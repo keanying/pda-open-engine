@@ -2,8 +2,11 @@
 
 Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 本机构建使用 Go 1.27.4、Node 22.22.0 和 npm 10.9.4。
+数据客户端使用 go-sql-driver/mysql 1.9.3、go-redis 9.17.2 和 franz-go 1.18.1。
 
 ## 目录
+
+- common-open-engine/ 提供数据连接、连通性检查和 JSON 响应函数。
 
 - pdd-open-engine/ 提供数据服务。
 - pdt-open-engine/ 提供标签中心。
@@ -15,7 +18,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 ## 配置与构建
 
-- config.yaml 统一声明服务地址、API 前缀和前端代理模式。
+- config.yaml 声明服务地址、API 前缀、前端代理和后端数据连接。
 - go.mod 和 go.sum 定义模块路径并校验依赖。
 - build.ps1 先构建前端，再编译五个程序。
 - README.md 说明启动、配置和验证步骤。
@@ -23,3 +26,4 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 业务包通过 Service.Register 扩展子路由。独立入口与主入口共享业务包。
 修改代码后核对文件头、模块地图和本文件。
+每次完成改动并通过验证后，提交本次变更并直接推送到 origin/dev。核对远端提交。

@@ -59,7 +59,30 @@ npm run dev
 浏览器从 /runtime-config.json 读取前缀与模块列表。API 请求始终使用同源路径。
 一体模式由 Go 直接分发请求。独立前端由 Vite 代理请求。
 
+## 本地数据连接
+
+根配置的 `data` 节点只供后端使用。默认值用于本地开发。
+
+| 用途 | 客户端 | 默认地址 | 密码环境变量 |
+| --- | --- | --- | --- |
+| 源库 | MySQL | 127.0.0.1:3306 | PDA_MYSQL_PASSWORD |
+| 缓存 | Redis DB 0 | 127.0.0.1:6379 | PDA_REDIS_PASSWORD |
+| 队列 | Kafka 明文 broker | 127.0.0.1:9092 | 无 |
+| 分析库 | StarRocks FE | 127.0.0.1:9030 | PDA_STARROCKS_PASSWORD |
+
+两套 SQL 连接池默认使用 pda 用户和 pda 库。按本地实例修改地址、用户名和库名。
+password_env 填环境变量名。未设置变量时客户端使用空密码。启动程序前在本机设置密码，勿提交密码。
+程序不会创建库、用户或 Kafka 主题。Kafka 的主题和消费组由具体业务确定。
+
+构建后运行 `.\bin\pdk-open-engine-app.exe -check-data` 逐项检查连接。任一失败时退出码非零。
+普通启动按需连接。模块的 /health 只表示 HTTP 服务可用。
+data.timeout 控制连接和单项检查超时。业务查询使用请求上下文设置截止时间。
+
 ## 开发验证
+
+路由注册函数签名为 `func(*http.ServeMux, *common.Clients)`。
+从 common-open-engine 获取共享的 MySQL、StarRocks、Redis 和 Kafka 客户端。
+同一进程的模块共用连接池。由启动入口统一关闭。响应可调用 `common.WriteJSON(w, value)`。
 
 在各模块的 module.go 中为 Service.Register 指定路由注册函数。子路由使用相对模块根的路径，例如 /items。平台统一添加 API 前缀和模块标识。
 

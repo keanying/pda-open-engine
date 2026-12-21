@@ -15,3 +15,33 @@ services:
     domain: http://127.0.0.1:8083
   pdk:
     domain: http://127.0.0.1:8084
+
+# 仅后端使用。密码取自指定环境变量，本地无密码时留空。
+data:
+  timeout: 5s
+  mysql:
+    address: 127.0.0.1:3306
+    username: pda
+    password_env: PDA_MYSQL_PASSWORD
+    database: pda
+    max_open: 20
+    max_idle: 5
+    lifetime: 5m
+  starrocks:
+    # FE 的 MySQL 协议查询端口
+    address: 127.0.0.1:9030
+    username: pda
+    password_env: PDA_STARROCKS_PASSWORD
+    database: pda
+    max_open: 10
+    max_idle: 3
+    lifetime: 5m
+  redis:
+    address: 127.0.0.1:6379
+    username: ""
+    password_env: PDA_REDIS_PASSWORD
+    db: 0
+    pool_size: 10
+  kafka:
+    brokers: [127.0.0.1:9092]
+    client_id: pda-open-engine
