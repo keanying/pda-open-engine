@@ -1,0 +1,90 @@
+/**
+ * [INPUT]: DataConfig、环境变量和 MySQL、Redis、Kafka 驱动。
+ * [OUTPUT]: Open 创建 Clients，Check 检查连接，Close 释放资源。
+ * [POS]: 每个进程共享客户端。业务模块负责查询和消息内容。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+package common
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/go-sql-driver/mysql"
+	"github.com/redis/go-redis/v9"
+	"github.com/twmb/franz-go/pkg/kgo"
+)
+
+type Clients struct {
+	MySQL, StarRocks *sql.DB
+	Redis            *redis.Client
+	Kafka            *kgo.Client
+	timeout          time.Duration
+}
+
+func openSQL(c SQLConfig, timeout time.Duration) (*sql.DB, error) {
+	cfg := mysql.NewConfig()
+	cfg.Net, cfg.Addr = "tcp", c.Address
+	cfg.User, cfg.Passwd, cfg.DBName = c.Username, os.Getenv(c.PasswordEnv), c.Database
+	cfg.ParseTime = true
+	cfg.Timeout = timeout
+	connector, err := mysql.NewConnector(cfg)
+	if err != nil {
+		return nil, err
+	}
+	db := sql.OpenDB(connector)
+	db.SetMaxOpenConns(c.MaxOpen)
+	db.SetMaxIdleConns(c.MaxIdle)
+	db.SetConnMaxLifetime(c.Lifetime)
+	return db, nil
+}
+
+func Open(c DataConfig) (*Clients, error) {
+	if err := c.validate(); err != nil {
+		return nil, err
+	}
+	source, err := openSQL(c.MySQL, c.Timeout)
+	if err != nil {
+		return nil, fmt.Errorf("mysql: %w", err)
+	}
+	analytics, err := openSQL(c.StarRocks, c.Timeout)
+	if err != nil {
+		source.Close()
+		return nil, fmt.Errorf("starrocks: %w", err)
+	}
+	queue, err := kgo.NewClient(kgo.SeedBrokers(c.Kafka.Brokers...), kgo.ClientID(c.Kafka.ClientID), kgo.DialTimeout(c.Timeout))
+	if err != nil {
+		source.Close()
+		analytics.Close()
+		return nil, fmt.Errorf("kafka: %w", err)
+	}
+	cache := redis.NewClient(&redis.Options{
+		Addr: c.Redis.Address, Username: c.Redis.Username, Password: os.Getenv(c.Redis.PasswordEnv),
+		DB: c.Redis.DB, PoolSize: c.Redis.PoolSize, DialTimeout: c.Timeout, ContextTimeoutEnabled: true,
+	})
+	return &Clients{MySQL: source, StarRocks: analytics, Redis: cache, Kafka: queue, timeout: c.Timeout}, nil
+}
+
+func (c *Clients) Check(ctx context.Context) map[string]error {
+	checks := map[string]func(context.Context) error{
+		"mysql": c.MySQL.PingContext, "starrocks": c.StarRocks.PingContext,
+		"redis": func(ctx context.Context) error { return c.Redis.Ping(ctx).Err() },
+		"kafka": c.Kafka.Ping,
+	}
+	results := make(map[string]error)
+	for name, ping := range checks {
+		probe, cancel := context.WithTimeout(ctx, c.timeout)
+		results[name] = ping(probe)
+		cancel()
+	}
+	return results
+}
+
+func (c *Clients) Close() error {
+	c.Kafka.Close()
+	return errors.Join(c.Redis.Close(), c.StarRocks.Close(), c.MySQL.Close())
+}

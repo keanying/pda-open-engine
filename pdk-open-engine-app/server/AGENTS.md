@@ -1,7 +1,7 @@
 # server/
 > L2 | Parent: ../AGENTS.md
 
-server.go 解析 YAML，按标识挂载健康检查和业务路由。Run 接收可选前端文件系统。
-server_test.go 验证模块隔离、前缀和运行时配置。
+server.go 解析 YAML，向 Register 注入 common.Clients。Run 支持检查连接或启动 HTTP 服务。
+server_test.go 验证模块隔离、前缀、客户端共享和前端配置边界。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
