@@ -4,7 +4,7 @@
  * [POS]: 约束前端配置与服务路由的一致性。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-package platform
+package server
 
 import (
 	"net/http/httptest"

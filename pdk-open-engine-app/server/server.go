@@ -1,10 +1,10 @@
 /**
  * [INPUT]: config.yaml 提供监听地址和 API 前缀。
  * [OUTPUT]: Run 按服务标识启动 HTTP 服务。
- * [POS]: 统一入口与独立入口共享配置和路由。
+ * [POS]: 主入口和独立入口共享配置和路由。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-package platform
+package server
 
 import (
 	"encoding/json"
