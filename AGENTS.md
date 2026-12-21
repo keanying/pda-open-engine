@@ -5,12 +5,11 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 ## 目录
 
-- internal/platform/ 提供配置、HTTP 路由和服务启动。
 - pdd-open-engine/ 提供数据服务。
 - pdt-open-engine/ 提供标签中心。
 - pdq-open-engine/ 提供即席分析。
 - pdk-open-engine/ 提供知识服务。
-- pdk-open-engine-app/ 组合四个服务和前端文件系统。
+- pdk-open-engine-app/ 组合四个服务和前端，提供 HTTP 启动逻辑。
 - web-open-engine/ 构建 Vue 前端，提供独立代理和 Go 嵌入接口。
 - bin/ 存放本机构建产物，Git 忽略此目录。
 
