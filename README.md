@@ -1,5 +1,7 @@
 # pda-open-engine · 数据平台引擎
 
+[产品模块职责讨论稿](MODULES.md) 覆盖 PDA、PDD、PDT、PDQ、PDK 和 PDS。
+
 Go 主入口在同一个进程内运行四个模块并提供 Vue 页面。每个模块也有独立入口。当前骨架提供健康检查与状态页，尚未接入业务数据。
 
 ## Windows 一体运行
