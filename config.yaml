@@ -1,6 +1,6 @@
 # domain 同时指定本地监听主机和端口。API 使用同源路径。
 app:
-  domain: http://127.0.0.1:8080
+  domain: http://127.0.0.1:8089
 web:
   domain: http://127.0.0.1:5173
   # app 转发到主入口，services 按模块转发到独立进程
