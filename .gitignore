@@ -1,0 +1,5 @@
+/bin/
+.idea/
+*.exe
+/web-open-engine/node_modules/
+/web-open-engine/public/dist/
