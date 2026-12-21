@@ -2,6 +2,8 @@
 # https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
 #
 # Binaries for programs and plugins
+/bin/
+.idea/
 *.exe
 *.exe~
 *.dll
@@ -32,3 +34,5 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+/web-open-engine/node_modules/
+/web-open-engine/public/dist/
