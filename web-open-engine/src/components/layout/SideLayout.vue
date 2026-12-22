@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 面板标题、展开宽度、计数，侧栏插槽、标题操作插槽和主内容插槽。
 [OUTPUT]: 左侧面板加主内容的两栏布局，面板贴底并可收起为竖排窄条（标题竖排整体阅读，点击展开）。
-[POS]: 查询类页面共用，收起状态在浏览器存储中跨页面保持。
+[POS]: 查询类页面、数据领域和标签目录共用，收起状态在浏览器存储中跨页面保持。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>

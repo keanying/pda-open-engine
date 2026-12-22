@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 工具类。
- * [OUTPUT]: 全局外观、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
+ * [OUTPUT]: 全局外观、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
  * [POS]: 补充设计稿中的公共样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -196,8 +196,6 @@ button:disabled{opacity:.45}
 .dir-row.on{background:#EEF0FE;color:#4338ca;font-weight:500}
 .dir-row small{font-size:max(10.5px,.6875rem);color:#94a3b8;padding-left:.25rem}
 .dir-row.on small{color:#6366f1}
-.dir-row.is-path{color:#4338ca}
-.dir-empty{padding:.125rem .375rem .25rem calc(var(--d) * .875rem + 1.625rem);font-size:max(10.5px,.6875rem);color:#94a3b8}
 .dir-caret{flex:none;display:grid;place-items:center;width:1rem;height:1rem;font-size:.625rem;color:#94a3b8;border-radius:.25rem}
 button.dir-caret:hover{color:#334155;background:#e2e8f0}
 .dir-name{flex:1;min-width:0;display:flex;align-items:center;gap:.4rem;height:100%;text-align:left}
@@ -222,3 +220,28 @@ button.dir-caret:hover{color:#334155;background:#e2e8f0}
 }
 /* 列表中当前打开（日志、详情）的行 */
 .semi-table tbody tr.is-active,.semi-table tbody tr.is-active:hover{background:rgba(93,95,239,.07)}
+
+/* 标签目录浏览树：业务域分组标题 → 数据域文件夹 → 模型叶子；固定缩进，不出现横向滚动 */
+.cat-tree{display:flex;flex-direction:column;gap:.5rem;overflow-x:hidden}
+.cat-head{display:flex;align-items:center;gap:.25rem;height:1.5rem;padding:0 .25rem;border-radius:.375rem;color:#94a3b8;font-size:max(10.5px,.6875rem);font-weight:500;letter-spacing:.02em}
+.cat-head:hover,.cat-head.on{color:#4338ca}
+.cat-fold{display:grid;place-items:center;width:1rem;height:1rem;font-size:.5rem;border-radius:.25rem}
+.cat-fold i{transition:transform .15s}
+.cat-head-name{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cat-num{flex:none;min-width:1.25rem;text-align:right;font-size:max(10.5px,.6875rem);color:#94a3b8;font-variant-numeric:tabular-nums}
+.cat-row{display:flex;align-items:center;gap:.125rem;height:1.625rem;padding:0 .375rem 0 .25rem;border-radius:.375rem;color:#334155;font-size:max(11.5px,.8125rem)}
+.cat-row:hover{background:#f1f5f9}
+.cat-row.on{background:#EEF0FE;color:#4338ca;font-weight:500}
+.cat-row.is-path{color:#4338ca}
+.cat-caret{flex:none;display:grid;place-items:center;width:1rem;height:1rem;font-size:.625rem;color:#94a3b8;border-radius:.25rem}
+.cat-caret i{transition:transform .15s}
+.cat-name{flex:1;min-width:0;display:flex;align-items:center;gap:.4rem;height:100%;text-align:left}
+.cat-name i{width:.9rem;flex:none;font-size:max(11px,.75rem)}
+.cat-leaves{margin:.125rem 0 .25rem 1.125rem;padding-left:.375rem;border-left:1px solid #e2e8f0}
+.cat-leaf{display:flex;align-items:center;gap:.4rem;width:100%;min-width:0;height:1.625rem;padding:0 .375rem;border-radius:.375rem;color:#475569;font-size:max(11.5px,.8125rem);text-align:left}
+.cat-leaf:hover{background:#f1f5f9;color:#0f172a}
+.cat-leaf.on{background:#EEF0FE;color:#4338ca;font-weight:500}
+.cat-leaf>i{flex:none;font-size:max(10.5px,.6875rem)}
+.cat-tag{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:.2rem;padding:0 .3rem;border-radius:999px;background:#EEF0FE;color:#4f46e5;font-size:max(10px,.625rem);line-height:1.1rem}
+.cat-tag i{font-size:.5rem}
+.cat-empty{padding:.125rem .375rem .25rem;font-size:max(10.5px,.6875rem);color:#94a3b8}

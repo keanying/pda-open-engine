@@ -1,15 +1,15 @@
 <!--
 [INPUT]: 本地业务域 / 数据域、已确认划分的模型和标签；ModelView 的数据阅览、字段、标签与血缘。
-[OUTPUT]: 标签目录：左侧紧凑目录树 业务域 → 数据域 → 模型（按标签数计数，顶部可搜索模型或表名），点数据域展开并选中第一个模型；右侧直接阅览所选模型的数据（列就是指标，列头悬停看字段描述和关联标签），可切到字段、标签、血缘，可新建标签、模型查询。选业务域时列出其数据域。
+[OUTPUT]: 标签目录：左侧可收起的「数据目录」面板（SideLayout），CatalogTree 以业务域分组 → 数据域文件夹 → 模型叶子展示（右侧为模型数，模型显示标签徽标，顶部可搜索模型或表名），点数据域展开并选中第一个模型；右侧直接阅览所选模型的数据（列就是指标，列头悬停看字段描述和关联标签），可切到字段、标签、血缘，可新建标签、模型查询。选业务域时列出其数据域。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供；新建的标签在「标签定义」中维护；待确认划分和已归档的模型不进目录，来源异常的模型在树上标红。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {ref,computed} from 'vue'
-import DomainTree from '../../components/business/DomainTree.vue'
+import CatalogTree from '../../components/business/CatalogTree.vue'
 import ModelView from '../../components/business/ModelView.vue'
 import TagDetail from '../../components/business/TagDetail.vue'
-import {domainTree,modelsIn,tagsOf,modelRow,modelIssue,SRC_BAD,M} from '../../mock/catalog'
+import {domainTree,modelsIn,tagsOf,modelRow,modelIssue,M} from '../../mock/catalog'
 import {ui,go} from '../../store/workspace'
 // 默认选中第一个有模型的数据域里的第一个模型
 const firstModel=domainTree().flatMap(b=>b.children).map(d=>modelsIn(d.name)[0]).find(Boolean)
@@ -22,10 +22,9 @@ const row=computed(()=>modelRow(model.value)?.values||[])
 const domainName=computed(()=>kind.value==='d'?name.value:kind.value==='m'?row.value[M.domain]:'')
 const business=computed(()=>domainTree().find(b=>kind.value==='b'?b.name===name.value:b.children.some(c=>c.name===domainName.value)))
 const tagCount=d=>modelsIn(d).reduce((n,m)=>n+tagsOf(m.values[0]).length,0)
-const count=(k,n)=>k==='b'?n.children.reduce((s,c)=>s+tagCount(c.name),0):tagCount(n.name)
-const modelCount=m=>tagsOf(m.values[0]).length
-// 来源异常的模型在树上标红，阅览区顶部提示
-const mark=m=>SRC_BAD.includes(m.values[M.src])?m.values[M.src]:''
+// 目录里的模型总数（收起后显示在竖条上）；来源异常时阅览区顶部提示
+const modelCount=computed(()=>domainTree().flatMap(b=>b.children).reduce((n,d)=>n+modelsIn(d.name).length,0))
+const matched=computed(()=>{const q=term.value.trim().toLowerCase();return domainTree().some(b=>b.children.some(d=>modelsIn(d.name).some(m=>[m.values[0],m.values[M.table]].join(' ').toLowerCase().includes(q))))})
 const issue=computed(()=>model.value?modelIssue(model.value):null)
 const stats=computed(()=>domainName.value?{models:modelsIn(domainName.value).length,tags:tagCount(domainName.value),owner:business.value?.children.find(c=>c.name===domainName.value)?.owner}:null)
 const tag=ref('')
@@ -34,26 +33,20 @@ function query(){ui.asset=model.value;go('modelQuery')}
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-1">
- <div id="layout" class="grid grid-cols-1 lg:grid-cols-[232px_minmax(0,1fr)] gap-4">
-  <aside id="domain-tree" v-fill class="panel fill-panel self-start flex flex-col">
-   <div class="flex items-center justify-between mb-2">
-    <h2 class="font-semibold">数据目录</h2>
-    <button class="op-icon" title="在「数据领域」中管理业务域和数据域" aria-label="管理数据领域" @click.stop="go('domains')"><i aria-hidden="true" class="fa-solid fa-gear text-xs"></i></button>
-   </div>
-   <label class="search-box !w-full mb-2" @click.stop><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="term" type="search" placeholder="搜索模型或表名" aria-label="搜索模型"></label>
-   <div class="min-h-0 flex-1 overflow-y-auto">
-    <DomainTree v-model="node" models :filter="term" :count="count" :model-count="modelCount" :mark="mark"/>
-    <EmptyState v-if="term&&!domainTree().some(b=>b.children.some(d=>modelsIn(d.name).some(m=>[m.values[0],m.values[M.table]].join(' ').toLowerCase().includes(term.trim().toLowerCase()))))" text="没有匹配的模型" hint="换个关键词"/>
-   </div>
-   <div v-if="stats" class="pt-3"><div class="p-3 rounded-lg bg-slate-50 text-xs space-y-1">
+ <SideLayout title="数据目录" width="232px" :count="modelCount">
+  <template #side>
+   <label class="search-box !w-full mb-3" @click.stop><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="term" type="search" placeholder="搜索模型或表名" aria-label="搜索模型"></label>
+   <CatalogTree id="domain-tree" v-model="node" :filter="term"/>
+   <EmptyState v-if="term&&!matched" text="没有匹配的模型" hint="换个关键词"/>
+   <div v-if="stats" class="sticky bottom-0 -mx-1 mt-4 pt-2 bg-white"><div class="p-3 rounded-lg bg-slate-50 text-xs space-y-1">
     <div class="text-11 text-slate-500">{{domainName}}</div>
     <div class="flex justify-between"><span class="text-slate-600">模型</span><b>{{stats.models}}</b></div>
     <div class="flex justify-between"><span class="text-slate-600">标签</span><b>{{stats.tags}}</b></div>
     <div class="flex justify-between"><span class="text-slate-600">数据负责人</span><b>{{stats.owner}}</b></div>
    </div></div>
-  </aside>
+  </template>
 
-  <div id="content" class="min-w-0">
+  <div id="content">
    <!-- 选中业务域：列出数据域 -->
    <section v-if="kind==='b'||!node" class="panel">
     <h2 class="font-semibold mb-1">{{business?.name||'数据目录'}}</h2>
@@ -89,7 +82,7 @@ function query(){ui.asset=model.value;go('modelQuery')}
     <ModelView :key="model" :model="model" @open-tag="tag=$event"/>
    </section>
   </div>
- </div>
+ </SideLayout>
  <TagDetail v-if="tag" :name="tag" @close="tag=''" @open-model="node='m:'+$event;tag=''"/>
 </main>
 </template>
