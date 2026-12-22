@@ -9,8 +9,8 @@ import { ui } from "../workspace.js"
 import SearchResults from "../SearchResults.vue"
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
-      <section id="search-hero" class="relative overflow-hidden rounded-[32px] bg-brand-500 px-6 sm:px-8 pt-7 pb-5 text-white">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
+      <section id="search-hero" class="relative overflow-hidden rounded-card bg-brand-500 px-6 sm:px-8 pt-7 pb-5 text-white">
         <div class="pointer-events-none absolute -right-12 -bottom-28 w-72 h-72 rounded-full border-[30px] border-white/10"></div>
         <div class="relative text-xs text-white/70">统一搜索 · 按名称、编码和说明搜索模型、字段、标签与 API</div>
         <div id="type-tabs" class="relative mt-5 flex flex-wrap gap-2 text-sm">
@@ -22,8 +22,8 @@ import SearchResults from "../SearchResults.vue"
           <span class="h-9 px-4 rounded-xl border border-white/20 text-white/50 flex items-center cursor-not-allowed">知识 <span class="ml-2 text-[10px]">PDK 启用后</span></span>
         </div>
       </section>
-      <div id="layout" class="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-5">
-        <aside id="filters" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5 self-start space-y-6 text-sm">
+      <div id="layout" class="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-4">
+        <aside id="filters" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start space-y-4 text-sm">
           <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">筛选</h2><button class="text-xs text-brand-600">重置</button></div>
           <div>
             <div class="text-xs font-medium text-slate-500 mb-2.5">所属域</div>

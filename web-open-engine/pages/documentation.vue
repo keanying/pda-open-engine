@@ -29,13 +29,13 @@ function save(){
 }
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
-      <div class="grid grid-cols-1 xl:grid-cols-[220px_minmax(0,1fr)] gap-5">
-        <aside id="toc" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 self-start xl:sticky xl:top-24 text-sm space-y-1">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
+      <div class="grid grid-cols-1 xl:grid-cols-[220px_minmax(0,1fr)] gap-4">
+        <aside id="toc" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 self-start xl:sticky xl:top-24 text-sm space-y-1">
           <div class="px-3 pb-2 text-xs text-slate-400">目录</div>
           <button v-for="(name,i) in sections" :key="name" @click.stop="jump(i)" :class="active===i?'bg-brand-50 text-brand-600':'text-slate-600'" class="block xl:w-full text-left px-3 py-2 rounded-xl hover:bg-brand-50">{{name}}</button>
 </aside>
-        <article id="doc" class="min-w-0 bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-8 space-y-8">
+        <article id="doc" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-8 space-y-8">
           <header class="flex flex-col lg:flex-row lg:items-start gap-4 lg:justify-between">
             <div>
               <div class="text-xs text-slate-400">PDD 数据服务 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 接口文档 · 按发布版本自动生成</div>
@@ -77,7 +77,7 @@ function save(){
               </table>
             </div>
           </section>
-          <section class="grid grid-cols-1 2xl:grid-cols-2 gap-5">
+          <section class="grid grid-cols-1 2xl:grid-cols-2 gap-4">
             <div>
               <h2 style="scroll-margin-top:6rem" id="chapter-1" class="text-lg font-semibold text-slate-900">请求示例</h2>
 <pre class="mt-3 text-[12px] leading-relaxed font-mono bg-slate-900 text-slate-100 rounded-2xl p-4 overflow-x-auto">curl -X {{api[2]}} https://dataapi.intra.corp{{api[1]}} \

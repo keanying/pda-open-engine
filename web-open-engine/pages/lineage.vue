@@ -10,20 +10,20 @@ import {ui} from '../workspace'
 const direction=ref('全部'),zoom=ref(1)
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
       <div class="px-1">
         <div class="text-xs text-slate-400">PDT 标签中心 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 治理</div>
         <h1 class="text-2xl font-semibold text-slate-900 mt-1">资产血缘</h1>
         <p class="text-sm text-slate-500 mt-1">向上追溯来源，向下查看影响。变更前通知下游负责人。</p>
       </div>
-      <section id="focus-bar" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
+      <section id="focus-bar" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
         <div class="h-11 px-4 rounded-2xl bg-canvas/70 flex items-center gap-2 text-sm min-w-[240px]"><i aria-hidden="true" class="fa-solid fa-crosshairs text-brand-500"></i>中心资产：<span class="font-semibold">支付金额合计 v3</span></div>
 <div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['上游','下游','全部']" :key="opt" :class="direction===opt?'primary':'minor'" @click="direction=opt">{{opt}}</button></div>
         <div class="h-11 px-4 rounded-2xl bg-canvas/70 flex items-center text-sm">层级 2 <i aria-hidden="true" class="fa-solid fa-chevron-down text-[10px] ml-2 text-slate-400"></i></div>
 <div class="ml-auto flex gap-2" @click.stop><button class="minor" @click="zoom=Math.max(.5,zoom-.1)">−</button><button class="minor" @click="zoom=1">{{Math.round(zoom*100)}}%</button><button class="minor" @click="zoom=Math.min(2,zoom+.1)">＋</button></div>
       </section>
-      <div class="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_320px] gap-5">
-        <section id="graph" class="min-w-0 bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-6 overflow-x-auto">
+      <div class="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_320px] gap-4">
+        <section id="graph" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6 overflow-x-auto">
 <div class="relative min-w-[900px]" :style="{zoom,clipPath:direction==='上游'?'inset(0 39% 0 0)':direction==='下游'?'inset(0 0 0 39%)':'none'}">
             <div class="grid grid-cols-5 gap-10 text-[11px] text-slate-400 mb-3"><div>数据源</div><div>模型字段</div><div class="text-center">中心标签</div><div>下游标签</div><div>消费方</div></div>
             <div class="relative grid grid-cols-5 gap-10 h-[420px]">
@@ -46,7 +46,7 @@ const direction=ref('全部'),zoom=ref(1)
                 <div class="p-3 rounded-2xl bg-aqua-50 border border-aqua-400/30"><div class="text-[10px] text-slate-500">订单明细模型</div><div class="text-sm font-mono font-semibold">pay_time</div></div>
               </div>
               <div class="flex flex-col justify-center">
-                <div class="p-4 rounded-[22px] bg-brand-500 text-white text-center shadow-xl shadow-brand-500/30 ring-4 ring-brand-100"><i aria-hidden="true" class="fa-solid fa-tag"></i><div class="font-semibold mt-1">支付金额合计</div><div class="text-[10px] text-white/75">v3 · F2 · 统计标签</div></div>
+                <div class="p-4 rounded-card bg-brand-500 text-white text-center shadow-xl shadow-brand-500/30 ring-4 ring-brand-100"><i aria-hidden="true" class="fa-solid fa-tag"></i><div class="font-semibold mt-1">支付金额合计</div><div class="text-[10px] text-white/75">v3 · F2 · 统计标签</div></div>
               </div>
               <div class="flex flex-col justify-around py-12">
                 <div class="p-3 rounded-2xl bg-brand-50 border border-brand-200"><div class="text-[10px] text-slate-500">组合标签</div><div class="text-sm font-semibold">客单价 v1</div></div>
@@ -60,7 +60,7 @@ const direction=ref('全部'),zoom=ref(1)
             </div>
           </div>
         </section>
-        <aside id="impact" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5 self-start space-y-4">
+        <aside id="impact" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start space-y-4">
           <div><h2 class="font-semibold text-slate-900">变更影响分析</h2><p class="text-xs text-slate-500 mt-1">若发布 v4（剔除优惠券抵扣），以下资产受影响：</p></div>
           <ul class="space-y-2 text-sm">
             <li class="flex items-center gap-3 p-3 rounded-2xl border border-slate-100"><i aria-hidden="true" class="fa-solid fa-tag text-brand-500"></i><div class="min-w-0 flex-1"><div class="truncate">客单价</div><div class="text-[11px] text-slate-500">负责人 林晓</div></div><span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">需重算</span></li>

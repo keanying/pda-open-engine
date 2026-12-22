@@ -11,8 +11,8 @@ const tasks=list('tasks',resources.tasks.seed)
 import { ui } from "../workspace.js"
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
-      <section id="greeting" class="relative overflow-hidden rounded-[32px] bg-brand-500 text-white px-6 sm:px-8 py-7 flex flex-col xl:flex-row xl:items-center gap-6 xl:justify-between">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-4">
+      <section id="greeting" class="relative overflow-hidden rounded-card bg-brand-500 text-white px-6 sm:px-8 py-7 flex flex-col xl:flex-row xl:items-center gap-4 xl:justify-between">
         <div class="pointer-events-none absolute -right-10 -bottom-24 w-64 h-64 rounded-full border-[28px] border-white/10"></div>
         <div class="pointer-events-none absolute right-40 -top-16 w-40 h-40 rounded-full bg-white/5"></div>
         <div class="relative">
@@ -28,38 +28,38 @@ import { ui } from "../workspace.js"
         </div>
       </section>
       <section id="module-entries" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
-        <a href="#/tags" class="group rounded-[28px] bg-white p-5 shadow-sm shadow-slate-900/[0.04] hover:ring-2 hover:ring-brand-200 transition">
+        <a href="#/tags" class="group rounded-card bg-white p-5 shadow-sm shadow-slate-900/[0.04] hover:ring-2 hover:ring-brand-200 transition">
           <div class="flex items-center justify-between"><span class="w-12 h-12 rounded-2xl bg-brand-500 text-white flex items-center justify-center font-mono font-bold text-xs shadow-md shadow-brand-500/30">PDT</span><i aria-hidden="true" class="fa-solid fa-arrow-right text-slate-300 group-hover:text-brand-500"></i></div>
           <div class="mt-4 font-semibold text-slate-900">标签中心</div>
           <div class="text-xs text-slate-500 mt-1">业务域、模型、标签定义与计算、血缘、质量</div>
           <div class="mt-3 text-[11px] text-brand-600">10 项功能 · 审核中 8</div>
         </a>
-        <a href="#/analysis" class="group rounded-[28px] bg-white p-5 shadow-sm shadow-slate-900/[0.04] hover:ring-2 hover:ring-brand-200 transition">
+        <a href="#/analysis" class="group rounded-card bg-white p-5 shadow-sm shadow-slate-900/[0.04] hover:ring-2 hover:ring-brand-200 transition">
           <div class="flex items-center justify-between"><span class="w-12 h-12 rounded-2xl bg-aqua-400 text-white flex items-center justify-center font-mono font-bold text-xs shadow-md shadow-aqua-400/30">PDQ</span><i aria-hidden="true" class="fa-solid fa-arrow-right text-slate-300 group-hover:text-brand-500"></i></div>
           <div class="mt-4 font-semibold text-slate-900">即席分析</div>
           <div class="text-xs text-slate-500 mt-1">SQL / 模型 / 标签三种模式取数、分析与导出</div>
           <div class="mt-3 text-[11px] text-brand-600">10 项功能 · 运行中 2</div>
         </a>
-        <a href="#/endpoints" class="group rounded-[28px] bg-white p-5 shadow-sm shadow-slate-900/[0.04] hover:ring-2 hover:ring-brand-200 transition">
+        <a href="#/endpoints" class="group rounded-card bg-white p-5 shadow-sm shadow-slate-900/[0.04] hover:ring-2 hover:ring-brand-200 transition">
           <div class="flex items-center justify-between"><span class="w-12 h-12 rounded-2xl bg-[#5A8DF0] text-white flex items-center justify-center font-mono font-bold text-xs shadow-md shadow-blue-400/30">PDD</span><i aria-hidden="true" class="fa-solid fa-arrow-right text-slate-300 group-hover:text-brand-500"></i></div>
           <div class="mt-4 font-semibold text-slate-900">数据服务</div>
           <div class="text-xs text-slate-500 mt-1">创建、调试、发布 API，订阅、治理与监控</div>
           <div class="mt-3 text-[11px] text-brand-600">11 项功能 · 草稿 1</div>
         </a>
-        <a href="#/review" class="group rounded-[28px] bg-white p-5 shadow-sm shadow-slate-900/[0.04] hover:ring-2 hover:ring-brand-200 transition">
+        <a href="#/review" class="group rounded-card bg-white p-5 shadow-sm shadow-slate-900/[0.04] hover:ring-2 hover:ring-brand-200 transition">
           <div class="flex items-center justify-between"><span class="w-12 h-12 rounded-2xl bg-coral-500 text-white flex items-center justify-center font-mono font-bold text-xs shadow-md shadow-coral-500/30">PDS</span><i aria-hidden="true" class="fa-solid fa-arrow-right text-slate-300 group-hover:text-brand-500"></i></div>
           <div class="mt-4 font-semibold text-slate-900">安全中心</div>
           <div class="text-xs text-slate-500 mt-1">认证、分级、授权审批、脱敏、审计与告警</div>
           <div class="mt-3 text-[11px] text-brand-600">15 项功能 · 我的申请 2</div>
         </a>
-        <div class="rounded-[28px] bg-white/50 border-2 border-dashed border-slate-300 p-5 text-slate-400">
+        <div class="rounded-card bg-white/50 border-2 border-dashed border-slate-300 p-5 text-slate-400">
           <div class="flex items-center justify-between"><span class="w-12 h-12 rounded-2xl bg-slate-200 text-slate-500 flex items-center justify-center font-mono font-bold text-xs">PDK</span><span class="text-[10px] px-2 py-0.5 rounded-full border border-slate-300">首版预留</span></div>
           <div class="mt-4 font-semibold text-slate-500">知识服务</div>
           <div class="text-xs mt-1">业务术语、知识库、分析案例，后续启用</div>
         </div>
       </section>
       <section id="kpis" class="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <div id="kpi-tags" role="link" tabindex="0" @keydown.enter="$event.target.click()" @click="ui.jump('tags')" class="cursor-pointer bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+        <div id="kpi-tags" role="link" tabindex="0" @keydown.enter="$event.target.click()" @click="ui.jump('tags')" class="cursor-pointer bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
           <div class="flex items-center justify-between">
             <span class="text-sm text-slate-500">已发布标签</span>
             <span class="w-11 h-11 rounded-2xl bg-brand-500 text-white flex items-center justify-center shadow-md shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-tags"></i></span>
@@ -67,7 +67,7 @@ import { ui } from "../workspace.js"
           <div class="mt-3 text-[28px] font-semibold text-slate-900 tracking-tight">1,284</div>
           <div class="mt-1 text-xs text-slate-500">本周新发布 <span class="text-emerald-600 font-medium">+23</span> · 审核中 8</div>
         </div>
-        <div id="kpi-models" role="link" tabindex="0" @keydown.enter="$event.target.click()" @click="ui.jump('models')" class="cursor-pointer bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+        <div id="kpi-models" role="link" tabindex="0" @keydown.enter="$event.target.click()" @click="ui.jump('models')" class="cursor-pointer bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
           <div class="flex items-center justify-between">
             <span class="text-sm text-slate-500">数据模型</span>
             <span class="w-11 h-11 rounded-2xl bg-aqua-400 text-white flex items-center justify-center shadow-md shadow-aqua-400/30"><i aria-hidden="true" class="fa-solid fa-table-cells"></i></span>
@@ -75,7 +75,7 @@ import { ui } from "../workspace.js"
           <div class="mt-3 text-[28px] font-semibold text-slate-900 tracking-tight">326</div>
           <div class="mt-1 text-xs text-slate-500">物理表 214 · SQL 71 · 关联 41</div>
         </div>
-        <div id="kpi-apis" role="link" tabindex="0" @keydown.enter="$event.target.click()" @click="ui.jump('endpoints')" class="cursor-pointer bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+        <div id="kpi-apis" role="link" tabindex="0" @keydown.enter="$event.target.click()" @click="ui.jump('endpoints')" class="cursor-pointer bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
           <div class="flex items-center justify-between">
             <span class="text-sm text-slate-500">已发布 API</span>
             <span class="w-11 h-11 rounded-2xl bg-[#5A8DF0] text-white flex items-center justify-center shadow-md shadow-blue-400/30"><i aria-hidden="true" class="fa-solid fa-plug"></i></span>
@@ -83,7 +83,7 @@ import { ui } from "../workspace.js"
           <div class="mt-3 text-[28px] font-semibold text-slate-900 tracking-tight">158</div>
           <div class="mt-1 text-xs text-slate-500">今日调用 <span class="text-slate-700 font-medium">2.41M</span> · 成功率 99.86%</div>
         </div>
-        <div id="kpi-todo" role="link" tabindex="0" @keydown.enter="$event.target.click()" @click="ui.jump('approvals')" class="cursor-pointer bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+        <div id="kpi-todo" role="link" tabindex="0" @keydown.enter="$event.target.click()" @click="ui.jump('approvals')" class="cursor-pointer bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
           <div class="flex items-center justify-between">
             <span class="text-sm text-slate-500">我的待办</span>
             <span class="w-11 h-11 rounded-2xl bg-coral-500 text-white flex items-center justify-center shadow-md shadow-coral-500/30"><i aria-hidden="true" class="fa-solid fa-inbox"></i></span>
@@ -92,8 +92,8 @@ import { ui } from "../workspace.js"
           <div class="mt-1 text-xs text-slate-500">待我处理 3 · 我的申请 2 · 到期提醒 2</div>
         </div>
       </section>
-      <section id="row-work" class="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div id="recent-work" class="xl:col-span-2 bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04]">
+      <section id="row-work" class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        <div id="recent-work" class="xl:col-span-2 bg-white rounded-card shadow-sm shadow-slate-900/[0.04]">
           <div class="flex items-center justify-between px-5 pt-5 pb-3">
             <div>
               <h2 class="font-semibold text-slate-900">继续最近工作</h2>
@@ -173,7 +173,7 @@ import { ui } from "../workspace.js"
             </li>
           </ul>
         </div>
-        <div id="todos" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] flex flex-col">
+        <div id="todos" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] flex flex-col">
           <div class="flex items-center justify-between px-5 pt-5 pb-3">
             <h2 class="font-semibold text-slate-900">待办与提醒</h2>
             <a href="#/approvals" class="text-xs text-brand-600 hover:underline">审批中心 <i aria-hidden="true" class="fa-solid fa-arrow-right text-[10px]"></i></a>
@@ -222,8 +222,8 @@ import { ui } from "../workspace.js"
           </div>
         </div>
       </section>
-      <section id="row-tasks" class="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div id="task-center" class="xl:col-span-2 bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04]">
+      <section id="row-tasks" class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        <div id="task-center" class="xl:col-span-2 bg-white rounded-card shadow-sm shadow-slate-900/[0.04]">
           <div class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
             <div>
               <h2 class="font-semibold text-slate-900">任务中心</h2>
@@ -257,7 +257,7 @@ import { ui } from "../workspace.js"
             </table>
           </div>
         </div>
-        <div id="messages" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04]">
+        <div id="messages" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04]">
           <div class="flex items-center justify-between px-5 pt-5 pb-3">
             <h2 class="font-semibold text-slate-900">消息中心</h2>
             <span class="text-xs text-slate-500">5 条未读</span>
@@ -297,8 +297,8 @@ import { ui } from "../workspace.js"
           </ul>
         </div>
       </section>
-      <section id="row-assets" class="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div id="favorites" class="xl:col-span-2 bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04]">
+      <section id="row-assets" class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        <div id="favorites" class="xl:col-span-2 bg-white rounded-card shadow-sm shadow-slate-900/[0.04]">
           <div class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
             <div>
               <h2 class="font-semibold text-slate-900">我的收藏资产</h2>
@@ -362,7 +362,7 @@ import { ui } from "../workspace.js"
             </table>
           </div>
         </div>
-        <div id="operations" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+        <div id="operations" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
           <div class="flex items-center justify-between">
             <h2 class="font-semibold text-slate-900">平台运营 · 近 7 日</h2>
             <a href="#/tasks" class="text-xs text-brand-600 hover:underline">详情</a>

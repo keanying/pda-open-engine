@@ -10,7 +10,7 @@ import {ui} from '../workspace'
 const fields=['order_id','coupon_amt','pay_amount']
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
       <div class="flex flex-wrap items-end justify-between gap-3 px-1">
         <div>
           <div class="text-xs text-slate-400">PDQ 即席分析 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 分析</div>
@@ -19,7 +19,7 @@ const fields=['order_id','coupon_amt','pay_amount']
         </div>
         <button class="h-10 px-5 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-play mr-2"></i>计算</button>
       </div>
-      <section id="measures" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-6">
+      <section id="measures" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">
         <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">度量</h2><span class="text-xs text-slate-400">来源：订单明细模型 v5</span></div>
         <div class="mt-4 space-y-3">
 <div v-for="(m,i) in ui.measures" :key="i" class="flex items-center flex-wrap gap-3" @click.stop><select v-model="m.field" class="control" aria-label="度量字段"><option v-for="f in fields" :key="f">{{f}}</option></select><button v-for="op in ['求和','计数','去重计数','平均']" :key="op" :class="op===m.op?'primary':'minor'" @click="m.op=op">{{op}}</button><button class="text-rose-600" @click="ui.measures.splice(i,1)">删除</button></div><button class="minor" @click.stop="ui.measures.push({field:'pay_amount',op:'求和'})">＋ 添加度量</button>
@@ -32,12 +32,12 @@ const fields=['order_id','coupon_amt','pay_amount']
           <span class="ml-auto text-[11px] px-2.5 py-1 rounded-full bg-amber-50 text-amber-700"><i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i>对「支付人数」求和会导致跨城市重复计数，已自动禁用</span>
         </div>
       </section>
-      <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_420px] gap-5">
-        <section class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+      <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_420px] gap-4">
+        <section class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
           <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">按城市对比</h2><div class="flex gap-3 text-xs text-slate-500"><span><span class="inline-block w-2.5 h-2.5 rounded-sm bg-brand-500 mr-1"></span>订单量</span><span><span class="inline-block w-2.5 h-2.5 rounded-sm bg-aqua-400 mr-1"></span>支付人数</span></div></div>
           <div id="chart-agg" class="h-[300px] mt-2"></div>
         </section>
-        <section class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] overflow-hidden">
+        <section class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] overflow-hidden">
           <div class="px-5 pt-5 pb-4"><h2 class="font-semibold text-slate-900">结果</h2></div>
           <table class="w-full text-sm">
             <thead><tr class="text-left text-xs text-slate-500 bg-slate-50 border-y border-slate-100"><th class="font-medium px-5 py-2.5">城市</th><th class="font-medium px-3 py-2.5 text-right">订单量</th><th class="font-medium px-3 py-2.5 text-right">券抵扣额</th><th class="font-medium px-5 py-2.5 text-right">支付人数</th></tr></thead>

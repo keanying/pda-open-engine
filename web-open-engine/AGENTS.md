@@ -9,7 +9,7 @@ main.js 加载本地字体和图标，挂载 Vue。
 App.vue 管理浅色可收起侧栏、模块切换器、独立导航、全局搜索、异步页面和图表生命周期。
 Actions.vue 处理跨模块跳转、查询预览、草稿和头像记录弹窗。
 SearchResults.vue 在搜索、目录和我的资产间共享收藏和分页。
-DataList.vue 按列定义渲染列表、表单和操作确认。
+DataList.vue 按列定义渲染紧凑列表、表单、操作收纳和确认。
 Conditions.vue 共享模型、标签和可视化查询的条件组。
 Records.vue 展示申请状态、处理意见和批准后的下载。
 resources.js 定义 31 个列表的字段、动作和初始样例。
@@ -23,7 +23,7 @@ mock.js 提供浏览器端检索、固定查询结果和本地记录接口。
 sample.sql.txt 提供 SQL 工作台初始示例。
 charts.js 按页面提供 Plotly 演示数据和布局。
 style.css 定义桌面密度、侧栏滚动条和窄屏卡片布局。
-tailwind.config.js 定义页面扫描范围、颜色和字体。
+tailwind.config.js 定义页面扫描范围、圆角、颜色和字体。
 postcss.config.js 编译 Tailwind 工具类并补齐浏览器前缀。
 pages/ 按路由拆分 UX Pilot 设计稿，首版不启用 PDK。
 public/ 保存构建产物。

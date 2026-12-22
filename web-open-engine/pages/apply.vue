@@ -8,14 +8,14 @@
 import { ui } from "../workspace.js"
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
       <div class="px-1">
         <div class="text-xs text-slate-400">PDS 安全中心 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 授权流程</div>
         <h1 class="text-2xl font-semibold text-slate-900 mt-1">权限申请</h1>
         <p class="text-sm text-slate-500 mt-1">填写用途，选择用户或应用、资产、操作、数据范围及有效期。F1 公共查看免申请，F2 及以上须申请并获批。</p>
       </div>
-      <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-5">
-        <section id="form" class="min-w-0 bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-6 space-y-6">
+      <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-4">
+        <section id="form" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6 space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <div><div class="text-xs text-slate-500 mb-1.5">申请主体</div><div class="flex p-1 rounded-2xl bg-canvas/70"><button v-for="name in ['用户','应用']" :key="name" @click.stop="ui.applicant=name" class="flex-1 h-9 rounded-xl" :class="{'bg-white text-brand-600':ui.applicant===name}">{{name}}</button></div></div>
             <div><div class="text-xs text-slate-500 mb-1.5">申请人</div><div class="h-11 px-4 rounded-2xl bg-canvas/60 flex items-center gap-2"><span class="w-6 h-6 rounded-full object-cover bg-brand-100 text-brand-600 inline-grid place-items-center"><i aria-hidden="true" class="fa-solid fa-user text-xs"></i></span>{{ui.applicant==='用户'?'林晓 · 开发 · 销售数据组':'运营看板应用'}}</div></div>
@@ -46,15 +46,15 @@ import { ui } from "../workspace.js"
             <div class="flex gap-2"><button class="h-10 px-4 rounded-2xl bg-canvas/70 text-sm text-slate-700">保存草稿</button><button class="primary">提交申请</button></div>
           </div>
         </section>
-        <aside class="space-y-5 self-start">
-          <section class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+        <aside class="space-y-4 self-start">
+          <section class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
             <h2 class="font-semibold text-slate-900">审批链示例</h2>
             <ol class="mt-4 space-y-3 text-xs">
               <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-brand-500 text-white flex items-center justify-center shrink-0">1</span><div><div class="font-medium text-slate-800">数据负责人 · 王振宇</div><div class="text-slate-500">F2 查询权限</div></div></li>
               <li class="flex gap-3 text-slate-400"><span class="w-6 h-6 rounded-full border border-slate-300 flex items-center justify-center shrink-0">2</span><div><div class="font-medium">安全负责人</div><div>若勾选明文 / 导出 / F3+ 时加签</div></div></li>
             </ol>
           </section>
-          <section class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+          <section class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
             <h2 class="font-semibold text-slate-900">最近申请</h2>
             <ul class="mt-3 space-y-2 text-xs">
               <li class="flex items-center justify-between p-3 rounded-2xl bg-canvas/50"><span>会员档案 · 查询</span><span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">审批中</span></li>

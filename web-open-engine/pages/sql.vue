@@ -10,7 +10,7 @@ const tab=ref('结果')
 import { ui } from "../workspace.js"
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
       <div class="flex flex-wrap items-end justify-between gap-3 px-1">
         <div>
           <div class="text-xs text-slate-400">PDQ 即席分析 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> SQL 模式 · 面向数据开发人员</div>
@@ -18,8 +18,8 @@ import { ui } from "../workspace.js"
         </div>
         <span class="text-xs px-3 py-1.5 rounded-full bg-white text-slate-600"><i aria-hidden="true" class="fa-solid fa-lock text-[10px] mr-1 text-brand-500"></i>只读查询 · 遵循 PDS 权限与脱敏规则</span>
       </div>
-      <div class="grid grid-cols-1 xl:grid-cols-[240px_minmax(0,1fr)] gap-5">
-        <aside id="schema" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 self-start text-sm">
+      <div class="grid grid-cols-1 xl:grid-cols-[240px_minmax(0,1fr)] gap-4">
+        <aside id="schema" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 self-start text-sm">
           <div class="h-10 px-3 rounded-2xl bg-canvas/70 flex items-center gap-2"><i aria-hidden="true" class="fa-solid fa-magnifying-glass text-xs text-slate-400"></i><span class="text-slate-400">检索模型和字段</span></div>
           <div class="mt-4 space-y-1">
             <div class="flex items-center gap-2 px-2 py-1.5 font-medium"><i aria-hidden="true" class="fa-solid fa-chevron-down text-[9px] text-slate-400 w-3"></i><i aria-hidden="true" class="fa-solid fa-table-cells text-aqua-500 text-xs"></i><span class="font-mono text-[13px]">dwd_order_detail</span></div>
@@ -37,8 +37,8 @@ import { ui } from "../workspace.js"
           </div>
           <div class="mt-4 p-3 rounded-2xl bg-canvas/50 text-[11px] text-slate-500 leading-relaxed">仅显示你有查询权限的模型；锁定模型需在 PDS 申请。</div>
         </aside>
-        <div class="min-w-0 space-y-5">
-          <section id="editor" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] overflow-hidden">
+        <div class="min-w-0 space-y-4">
+          <section id="editor" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] overflow-hidden">
             <div class="flex flex-wrap items-center gap-2 px-4 pt-4">
               <div class="flex gap-1 text-xs">
                 <span class="h-9 px-3 rounded-xl bg-slate-900 text-white flex items-center gap-2 font-mono">复购校验.sql<i aria-hidden="true" class="fa-solid fa-xmark text-[9px] text-slate-400"></i></span>
@@ -65,7 +65,7 @@ import { ui } from "../workspace.js"
               </div>
             </div>
           </section>
-          <section id="result" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] overflow-hidden">
+          <section id="result" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] overflow-hidden">
             <div class="flex flex-wrap items-center gap-3 px-5 pt-5 pb-4">
 <div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['结果','消息','执行计划']" :key="opt" :class="tab===opt?'primary':'minor'" @click="tab=opt">{{opt}}</button></div>
               <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i>成功</span>

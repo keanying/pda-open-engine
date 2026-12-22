@@ -20,8 +20,8 @@ const current=computed(()=>tags.value.find(t=>t.id===selected.value))
 function use(page){if(page==='analysis')ui.metrics=[current.value.name];if(page==='definition')ui.editTag=selected.value;ui.asset=current.value.name;ui.jump(page)}
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
-      <section id="page-head" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] px-6 py-5">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
+      <section id="page-head" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] px-6 py-5">
         <div class="flex flex-col md:flex-row md:items-center gap-4 md:justify-between">
           <div class="flex items-center gap-4">
             <span class="w-12 h-12 rounded-2xl bg-brand-500 text-white flex items-center justify-center shadow-md shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-tags text-lg"></i></span>
@@ -36,8 +36,8 @@ function use(page){if(page==='analysis')ui.metrics=[current.value.name];if(page=
           </div>
         </div>
       </section>
-      <div id="layout" class="grid grid-cols-1 lg:grid-cols-[232px_minmax(0,1fr)] gap-5">
-        <aside id="domain-tree" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 self-start">
+      <div id="layout" class="grid grid-cols-1 lg:grid-cols-[232px_minmax(0,1fr)] gap-4">
+        <aside id="domain-tree" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 self-start">
           <div class="flex items-center justify-between px-2 mb-3">
             <h2 class="text-sm font-semibold text-slate-900">业务域 / 数据域</h2>
             <button aria-label="添加" @click.stop="ui.jump('domains')" class="w-7 h-7 rounded-xl bg-brand-50 text-brand-600 text-xs"><i aria-hidden="true" class="fa-solid fa-plus"></i></button>
@@ -64,8 +64,8 @@ function use(page){if(page==='analysis')ui.metrics=[current.value.name];if(page=
             <div class="mt-1 flex justify-between text-xs"><span class="text-slate-600">数据负责人</span><span class="font-semibold text-slate-800">王振宇</span></div>
           </div>
         </aside>
-        <div id="content" class="min-w-0 space-y-5">
-          <section id="tag-list" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04]">
+        <div id="content" class="min-w-0 space-y-4">
+          <section id="tag-list" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04]">
             <div class="flex flex-wrap items-center gap-3 px-5 pt-5 pb-4">
               <div class="flex flex-wrap gap-1.5" id="type-chips">
                 <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='全部'" :class="ui.tag==='全部'?'bg-brand-500 text-white':'bg-slate-100'">全部 {{tags.length}}</button>
@@ -114,7 +114,7 @@ function use(page){if(page==='analysis')ui.metrics=[current.value.name];if(page=
  <button v-if="current.status==='已发布'" @click.stop="use('api')" class="minor ml-2">创建 API</button>
  <button @click.stop="use('definition')" class="minor ml-2">查看定义</button>
 </section>
-<section v-if="current?.id===1" id="tag-detail" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-6">
+<section v-if="current?.id===1" id="tag-detail" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">
             <div class="flex flex-col xl:flex-row xl:items-start gap-4 xl:justify-between">
               <div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -131,7 +131,7 @@ function use(page){if(page==='analysis')ui.metrics=[current.value.name];if(page=
                 <button class="h-10 px-4 rounded-2xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-plug mr-2"></i>创建 API</button>
               </div>
             </div>
-            <div class="mt-6 grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <div class="mt-6 grid grid-cols-1 xl:grid-cols-2 gap-4">
               <div id="definition" class="space-y-4">
                 <div>
                   <div class="text-xs font-medium text-slate-500 mb-2">业务口径</div>

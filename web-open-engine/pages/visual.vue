@@ -11,7 +11,7 @@ import Conditions from '../Conditions.vue'
 const choices=['支付人数','订单数','支付金额合计']
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
       <div class="flex flex-wrap items-end justify-between gap-3 px-1">
         <div>
           <div class="text-xs text-slate-400">PDQ 即席分析 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 查询</div>
@@ -20,8 +20,8 @@ const choices=['支付人数','订单数','支付金额合计']
         </div>
         <div class="flex gap-2"><button class="h-10 px-4 rounded-2xl bg-white text-sm text-slate-700"><i aria-hidden="true" class="fa-solid fa-code mr-2 text-brand-500"></i>查看 SQL</button><button class="h-10 px-5 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30 flex items-center"><i aria-hidden="true" class="fa-solid fa-play mr-2"></i>运行</button></div>
       </div>
-      <div class="grid grid-cols-1 xl:grid-cols-[230px_minmax(0,1fr)] gap-5">
-        <aside id="palette" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 self-start text-sm">
+      <div class="grid grid-cols-1 xl:grid-cols-[230px_minmax(0,1fr)] gap-4">
+        <aside id="palette" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 self-start text-sm">
           <div class="text-xs font-semibold text-slate-700 px-1">维度</div>
           <div class="mt-2 space-y-1.5">
             <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-aqua-50 cursor-grab"><i aria-hidden="true" class="fa-solid fa-grip-vertical text-[10px] text-slate-300"></i><i aria-hidden="true" class="fa-solid fa-store text-[11px] text-aqua-500"></i>门店</div>
@@ -37,16 +37,16 @@ const choices=['支付人数','订单数','支付金额合计']
             <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 text-slate-500 cursor-not-allowed"><i aria-hidden="true" class="fa-solid fa-lock text-[10px] text-amber-600"></i>支付金额合计</div>
           </div>
         </aside>
-        <div class="min-w-0 space-y-5">
-          <section id="drop-zones" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div class="min-w-0 space-y-4">
+          <section id="drop-zones" class="grid grid-cols-1 md:grid-cols-2 gap-4">
 <h2 class="font-semibold mb-3">分组维度</h2><div class="flex flex-wrap gap-2"><label v-for="d in ['城市','渠道','门店','支付日期']" :key="d" class="control"><input type="checkbox" :value="d" v-model="ui.dimensions"> {{d}}</label></div><h2 class="font-semibold my-3">输出指标</h2><div class="flex flex-wrap gap-2"><label class="control" v-for="x in choices" :key="x"><input type="checkbox" v-model="ui.metrics" :value="x"> {{x}}</label></div>
 
           </section>
-          <section id="condition-builder" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-6">
+          <section id="condition-builder" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">
 <h2 class="font-semibold">条件编排</h2><Conditions/>
 
           </section>
-          <section id="summary" class="rounded-[28px] bg-brand-500 text-white p-6 shadow-lg shadow-brand-500/25 relative overflow-hidden">
+          <section id="summary" class="rounded-card bg-brand-500 text-white p-6 shadow-lg shadow-brand-500/25 relative overflow-hidden">
             <div class="pointer-events-none absolute -right-10 -bottom-16 w-48 h-48 rounded-full border-[22px] border-white/10"></div>
             <div class="text-xs text-white/70">条件摘要</div>
             <p class="mt-2 text-base leading-relaxed relative">统计 <b>6 月 1 日—17 日</b>，<b>上海、杭州、南京</b> 的订单中，<b>渠道为小程序</b> 或 <b>会员等级不低于 GOLD</b> 的数据，按 <b>城市 × 渠道</b> 输出 <b>支付人数、订单数</b>。</p>

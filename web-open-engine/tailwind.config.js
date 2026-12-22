@@ -1,12 +1,13 @@
 /**
  * [INPUT]: Vue 模板和设计稿色板。
- * [OUTPUT]: 全局样式令牌。
+ * [OUTPUT]: 全局样式令牌，收紧圆角层级。
  * [POS]: 统一工作台与各模块的视觉规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export default {
  content:['./*.vue','./pages/*.vue','./*.js'],
  theme:{extend:{
+ borderRadius:{xl:'0.5rem','2xl':'0.625rem','3xl':'0.75rem',card:'0.75rem'},
  fontFamily:{sans:['Inter Variable','Microsoft YaHei','sans-serif'],mono:['JetBrains Mono','monospace']},
  colors:{
  ink:{900:'#0F1729',800:'#1A2338',700:'#2A3550'},

@@ -14,7 +14,7 @@ const business=ref('')
 const groups=computed(()=>domains.value.filter(x=>!business.value||(x.includes('会员')?'会员业务域':'销售业务域')===business.value))
 </script>
 <template>
-<main id="main" class="px-6 pb-8 space-y-5">
+<main id="main" class="px-6 pb-8 space-y-4">
  <section class="panel space-y-4" @click.stop>
   <div class="flex flex-wrap gap-3 items-center"><span class="bg-brand-500 text-white p-3 rounded-2xl fa-solid fa-folder-tree"></span><h1 class="mr-auto text-xl font-semibold">我的资产</h1><a class="minor" href="#/tags">在标签中心管理</a></div>
   <div class="flex flex-wrap gap-3">

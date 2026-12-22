@@ -16,8 +16,8 @@ const keyword=ref('')
 const choices=computed(()=>list('definition',resources.definition.seed).filter(r=>r.values[6]==='已发布'&&r.values[0].includes(keyword.value)).map(r=>r.values[0]))
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
-      <section id="page-head" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] px-6 py-5 flex flex-col xl:flex-row xl:items-center gap-4 xl:justify-between">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
+      <section id="page-head" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] px-6 py-5 flex flex-col xl:flex-row xl:items-center gap-4 xl:justify-between">
         <div class="flex items-center gap-4 min-w-0">
           <span class="w-12 h-12 rounded-2xl bg-aqua-400 text-white flex items-center justify-center shadow-md shadow-aqua-400/30 shrink-0"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart text-lg"></i></span>
           <div class="min-w-0">
@@ -40,13 +40,13 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
 
         </div>
       </section>
-      <div id="layout" class="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-5">
-        <aside id="picker" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 self-start">
+      <div id="layout" class="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-4">
+        <aside id="picker" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 self-start">
 <h2 class="font-semibold">已发布指标</h2><input v-model="keyword" type="search" class="field" placeholder="搜索已发布指标"><div class="flex flex-wrap gap-2"><label class="control" v-for="x in choices" :key="x"><input type="checkbox" v-model="ui.metrics" :value="x"> {{x}}</label></div><p v-if="!choices.length">暂无匹配指标</p>
 
         </aside>
-        <div id="content" class="min-w-0 space-y-5">
-          <section id="builder" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5 space-y-4">
+        <div id="content" class="min-w-0 space-y-4">
+          <section id="builder" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 space-y-4">
             <div class="grid grid-cols-1 md:grid-cols-[88px_minmax(0,1fr)] gap-2 md:gap-4 items-start">
               <div class="text-xs font-medium text-slate-500 pt-2">输出指标</div>
               <div class="flex flex-wrap gap-2">
@@ -77,7 +77,7 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
               </div>
             </div>
           </section>
-          <section v-if="pending" id="permission-banner" class="rounded-[24px] bg-amber-50 border border-amber-200 px-5 py-4 flex flex-col md:flex-row md:items-center gap-3">
+          <section v-if="pending" id="permission-banner" class="rounded-card bg-amber-50 border border-amber-200 px-5 py-4 flex flex-col md:flex-row md:items-center gap-3">
             <span class="w-10 h-10 rounded-2xl bg-amber-400 text-white flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-hourglass-half"></i></span>
             <div class="flex-1 text-sm">
               <div class="font-semibold text-amber-900">「支付金额合计」F2 查询权限审批中 · 当前节点：数据负责人 王振宇</div>
@@ -89,7 +89,7 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
               <dialog class="panel" ref="cancel" @click.stop><p class="mb-4">确认撤回支付金额合计的查询申请？</p><button class="minor" @click="cancel.close()">取消</button> <button class="primary" @click="cancel.close();ui.save({...pending,status:'已撤回'})">确认撤回</button></dialog>
             </div>
           </section>
-          <section id="result" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04]">
+          <section id="result" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04]">
             <div class="flex flex-wrap items-center gap-3 px-5 pt-5 pb-4">
               <h2 class="font-semibold text-slate-900">查询结果</h2>
               <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i>成功</span>

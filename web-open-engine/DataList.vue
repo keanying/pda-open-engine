@@ -1,11 +1,11 @@
 <!--
 [INPUT]: 列定义、样例数据、业务动作与本地列表接口。
-[OUTPUT]: 提供检索、筛选、排序、翻页和记录弹窗。
+[OUTPUT]: 提供检索、筛选、排序、翻页、操作收纳和记录弹窗。
 [POS]: 按资源标识共享列表，日志只读。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {ref,computed,watch,onMounted} from 'vue'
+import {ref,computed,watch,onMounted,onUnmounted} from 'vue'
 import {resources} from './resources'
 import {list,commit} from './ledger'
 import {ui,go} from './workspace'
@@ -88,25 +88,52 @@ function use(r,action){
  }
  show(action,r)
 }
+const once=['重试','重跑','立即运行','采集','测试连接','续期','轮换凭证']
+const stateIndex=computed(()=>props.columns.findIndex(x=>/状态|连接|结果/.test(x)))
+function ops(r){
+ const done=a=>!once.includes(a)&&status[a]&&r.values[stateIndex.value]===status[a]
+ const all=[...(props.actions||[]).filter(a=>!done(a)),...(props.readonly?['详情']:['编辑'])]
+ const tail=props.readonly?[]:['删除']
+ if(all.length+tail.length<=3)return {inline:[...all,...tail],more:[]}
+ return {inline:all.slice(0,2),more:[...all.slice(2),...tail]}
+}
+const menu=ref(null)
+function toggle(r,e){
+ if(menu.value?.id===r.id)return menu.value=null
+ const b=e.currentTarget.getBoundingClientRect()
+ const up=b.bottom+240>innerHeight
+ menu.value={id:r.id,row:r,style:{top:up?'auto':b.bottom+4+'px',bottom:up?innerHeight-b.top+4+'px':'auto',right:innerWidth-b.right+'px'}}
+}
+function run(r,a){menu.value=null;['编辑','删除','详情'].includes(a)?show(a,r):use(r,a)}
+function close(e){if(menu.value&&!e.target.closest?.('[data-menu]'))menu.value=null}
+const dismiss=()=>{menu.value=null}
 function order(i){direction.value=sort.value===i?-direction.value:1;sort.value=i;page.value=1}
 onMounted(()=>{
+ document.addEventListener('click',close,true)
+ window.addEventListener('scroll',dismiss,true)
+ window.addEventListener('resize',dismiss)
  if(props.source==='definition'&&ui.editTag){
   const tag=rows.find(r=>r.id===ui.editTag)
   ui.editTag=null
   if(tag)show('编辑',tag)
  }
 })
+onUnmounted(()=>{
+ document.removeEventListener('click',close,true)
+ window.removeEventListener('scroll',dismiss,true)
+ window.removeEventListener('resize',dismiss)
+})
 defineExpose({show})
 </script>
 <template>
 <section class="panel ledger" :data-source="source">
- <div v-if="['models','definition'].includes(source)" class="grid gap-3 sm:grid-cols-3 xl:grid-cols-5 mb-5">
-  <button v-for="(type,i) in variants('类型')" :key="type" class="text-left bg-slate-50 hover:bg-brand-50 rounded-2xl p-4" @click.stop="createAs(type)">
-   <i class="fa-solid block text-brand-500 mb-3" :class="['fa-table','fa-code','fa-link','fa-filter','fa-tags'][i]"></i>
+ <div v-if="['models','definition'].includes(source)" class="grid gap-3 sm:grid-cols-3 xl:grid-cols-5 mb-4">
+  <button v-for="(type,i) in variants('类型')" :key="type" class="text-left bg-slate-50 hover:bg-brand-50 rounded-lg px-3 py-2.5 text-sm" @click.stop="createAs(type)">
+   <i class="fa-solid mr-2 text-brand-500" :class="['fa-table','fa-code','fa-link','fa-filter','fa-tags'][i]"></i>
    新建{{type}}{{source==='definition'?'标签':''}}
   </button>
  </div>
- <div class="flex flex-wrap items-center gap-3 mb-5">
+ <div class="flex flex-wrap items-center gap-2 mb-4">
   <button v-if="source==='messages'" class="minor" @click.stop="readAll">全部标为已读</button>
   <h2 class="font-semibold text-base mr-auto">{{title}} <small class="text-slate-400">{{rows.length}}</small></h2>
   <input v-model="keyword" type="search" :aria-label="'查询'+title" class="control" placeholder="输入关键词查询">
@@ -123,17 +150,18 @@ defineExpose({show})
      <span v-else :class="{'pill':i===index}">{{v||'—'}}</span>
      <small v-if="!i&&r.flag" class="pill">{{r.flag}}</small>
     </td>
-    <td data-label="操作"><div class="flex flex-wrap gap-2">
-     <button v-for="a in actions" :key="a" class="text-brand-600" @click.stop="use(r,a)">{{a}}</button>
-     <button v-if="!readonly" class="text-brand-600" @click.stop="show('编辑',r)">编辑</button>
-     <button v-if="!readonly" class="text-rose-600" @click.stop="show('删除',r)">删除</button>
-     <button v-else @click.stop="show('详情',r)">详情</button>
+    <td data-label="操作"><div class="flex items-center gap-3">
+     <button v-for="a in ops(r).inline" :key="a" :class="a==='删除'?'text-rose-600':a==='详情'?'text-slate-600':'text-brand-600'" @click.stop="run(r,a)">{{a}}</button>
+     <button v-if="ops(r).more.length" data-menu class="text-slate-500 hover:text-brand-600" aria-haspopup="menu" :aria-expanded="menu?.id===r.id" @click.stop="toggle(r,$event)">更多<i aria-hidden="true" class="fa-solid fa-chevron-down ml-1 text-[10px]"></i></button>
     </div></td>
    </tr></tbody>
   </table>
   <p v-if="!visible.length" class="p-8 text-center text-slate-500">暂无匹配记录</p>
  </div>
- <div class="flex items-center justify-end gap-2 mt-4 text-sm flex-wrap">
+ <div v-if="menu" data-menu role="menu" class="fixed z-50 min-w-[7.5rem] rounded-lg bg-white p-1 text-sm shadow-lg ring-1 ring-slate-200" :style="menu.style">
+  <button v-for="a in ops(menu.row).more" :key="a" role="menuitem" class="block w-full rounded-md px-3 py-1.5 text-left hover:bg-slate-100 hover:!no-underline" :class="a==='删除'?'text-rose-600':'text-slate-700'" @click.stop="run(menu.row,a)">{{a}}</button>
+ </div>
+ <div class="flex items-center justify-end gap-2 mt-3 text-sm flex-wrap">
   <span class="mr-auto">共 {{filtered.length}} 条</span>
   <select v-model.number="size" aria-label="每页条数" class="control"><option v-for="n in [3,5,10,20]" :value="n" :key="n">{{n}} 条/页</option></select>
   <button class="minor" :disabled="page===1" @click.stop="page--">上一页</button>{{page}} / {{last}}

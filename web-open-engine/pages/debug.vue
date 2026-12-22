@@ -22,8 +22,8 @@ function send(){
 }
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
-      <section id="page-head" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] px-6 py-5">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
+      <section id="page-head" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] px-6 py-5">
         <div class="flex flex-col md:flex-row md:items-center gap-3 md:justify-between">
           <div>
             <div class="text-xs text-slate-400">PDD 数据服务 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 创建 API</div>
@@ -40,19 +40,19 @@ function send(){
           <a href="#/release" class="flex items-center gap-2 p-2.5 rounded-2xl bg-canvas/60"><span class="w-7 h-7 rounded-full bg-white text-slate-500 flex items-center justify-center text-xs font-semibold shrink-0">6</span><span class="text-xs text-slate-500 truncate">发布</span></a>
         </ol>
       </section>
-      <section id="identity" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
+      <section id="identity" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
         <span class="text-xs text-slate-500 pl-2">调用身份</span>
 <div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['开发者','模拟：运营看板应用']" :key="opt" :class="identity===opt?'primary':'minor'" @click="identity=opt">{{opt}}</button></div>
         <span class="text-xs px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-flask mr-1"></i>测试环境 · 内网</span>
 <button class="primary ml-auto" @click.stop="send">发送</button>
       </section>
-      <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        <section id="request" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <section id="request" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
 <b class="pill">{{ui.method}}</b> <code>{{ui.path}}</code>
 <textarea class="field font-mono" rows="10" v-model="input" aria-label="请求 JSON"></textarea><p role="alert" class="text-rose-600">{{error}}</p>
 
         </section>
-        <section id="response" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+        <section id="response" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
           <div class="flex flex-wrap items-center gap-2">
 <div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['响应体','响应头','耗时']" :key="opt" :class="tab===opt?'primary':'minor'" @click="tab=opt">{{opt}}</button></div>
 <span v-if="response" class="pill">模拟 · 200 OK</span>
@@ -67,8 +67,8 @@ function send(){
           </div>
         </section>
       </div>
-      <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        <section class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <section class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
           <h2 class="font-semibold text-slate-900">权限与脱敏效果对比</h2>
           <table class="mt-4 w-full text-sm">
             <thead><tr class="text-left text-xs text-slate-500"><th class="font-medium py-2">字段 / 范围</th><th class="font-medium py-2">开发者</th><th class="font-medium py-2">运营看板应用</th></tr></thead>
@@ -79,7 +79,7 @@ function send(){
             </tbody>
           </table>
         </section>
-        <section class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+        <section class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
           <h2 class="font-semibold text-slate-900">校验与历史</h2>
           <ul class="mt-4 space-y-2 text-xs">
             <li class="flex gap-2 p-3 rounded-2xl bg-emerald-50"><i aria-hidden="true" class="fa-solid fa-circle-check text-emerald-500 mt-0.5"></i>与 PDQ 方案同快照、同指标版本、同筛选下门店汇总金额一致</li>

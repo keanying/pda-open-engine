@@ -19,8 +19,8 @@ function publish(){
 }
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
-      <section id="page-head" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] px-6 py-5">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
+      <section id="page-head" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] px-6 py-5">
         <div class="flex flex-col lg:flex-row lg:items-center gap-4 lg:justify-between">
           <div>
             <div class="text-xs text-slate-400">PDD 数据服务 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 发布与版本</div>
@@ -34,8 +34,8 @@ function publish(){
           </div>
         </div>
       </section>
-      <div class="grid grid-cols-1 xl:grid-cols-[320px_minmax(0,1fr)_300px] gap-5">
-        <section id="versions" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5 self-start">
+      <div class="grid grid-cols-1 xl:grid-cols-[320px_minmax(0,1fr)_300px] gap-4">
+        <section id="versions" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start">
           <h2 class="font-semibold text-slate-900">版本记录</h2>
           <ol class="mt-4 space-y-3">
             <li class="p-4 rounded-2xl bg-sky-50 ring-1 ring-sky-200"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v4</span><span class="text-[11px] px-2 py-0.5 rounded-full bg-white text-sky-700">测试中</span></div><div class="text-xs text-slate-600 mt-1">新增 tagCodes 参数；引用会员活跃天数 v2</div><div class="text-[11px] text-slate-400 mt-1">周雨桐 · 06-17</div></li>
@@ -44,7 +44,7 @@ function publish(){
             <li class="p-4 rounded-2xl border border-slate-100 text-slate-400"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v1</span><span class="text-[11px]">已下线</span></div><div class="text-xs mt-1">首个版本</div></li>
           </ol>
         </section>
-        <section id="diff" class="min-w-0 bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-6 self-start">
+        <section id="diff" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6 self-start">
           <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">变更对比 · v3 → v4</h2><span class="text-xs text-slate-400">3 处变更</span></div>
           <div class="mt-4 rounded-2xl bg-slate-900 text-[12px] font-mono overflow-x-auto">
             <div class="px-4 py-2 text-slate-400 border-b border-white/10">request.body</div>
@@ -70,7 +70,7 @@ function publish(){
             </tbody>
           </table>
         </section>
-        <aside id="publish" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5 self-start space-y-4">
+        <aside id="publish" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start space-y-4">
           <h2 class="font-semibold text-slate-900">发布操作 · 当前 {{version}}</h2>
           <ul class="space-y-2 text-xs">
             <li class="flex gap-2"><i aria-hidden="true" class="fa-solid fa-circle-check text-emerald-500 mt-0.5"></i>调试用例 12/12 通过</li>
