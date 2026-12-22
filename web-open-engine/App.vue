@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 页面目录、共享导航和工作区状态。
-[OUTPUT]: 浅色圆角悬浮、可收起的侧栏、模块切换器和独立导航，提供全局搜索和记录入口。
+[OUTPUT]: 浅色圆角悬浮、可收起的侧栏、模块切换器和独立导航，顶栏提供全局搜索和记录入口。
 [POS]: 统一图表清理、快捷键和演示数据入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -120,11 +120,7 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
  <div class="flex flex-col min-w-0 flex-1">
   <header class="topbar h-14 mt-3 bg-canvas/90 backdrop-blur flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-20">
    <button class="lg:hidden w-9 h-9 rounded-lg hover:bg-white" aria-label="导航" @click="drawer=true"><i aria-hidden="true" class="fa-solid fa-bars"></i></button>
-   <div class="hidden lg:flex min-w-0 items-center gap-2 text-sm text-slate-500">
-    <span class="shrink-0">{{moduleName}}</span>
-    <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
-    <span class="truncate font-medium text-slate-800">{{pageName}}</span>
-   </div>
+   <div class="hidden lg:block" aria-hidden="true"></div>
    <form class="min-w-0 flex-1 max-w-xl bg-white shadow-sm ring-1 ring-slate-900/5 flex items-center px-3 h-9 rounded-lg gap-2 focus-within:ring-2 focus-within:ring-brand-200" role="search" @submit.prevent="globalSearch">
     <button aria-label="搜索"><i aria-hidden="true" class="fa-solid fa-magnifying-glass text-slate-400"></i></button>
     <input ref="search" aria-label="全局搜索" type="search" v-model="ui.keyword" class="min-w-0 flex-1 bg-transparent outline-none text-sm" placeholder="搜索模型、字段、标签、API">

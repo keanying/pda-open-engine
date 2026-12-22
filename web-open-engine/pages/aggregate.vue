@@ -13,8 +13,7 @@ const fields=['order_id','coupon_amt','pay_amount']
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
       <div class="page-head flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 class="text-xl font-semibold text-slate-900">聚合分析</h1>
-          <p class="text-sm text-slate-500 mt-1">对模型字段求和、计数、去重、平均和分组统计；已发布标签沿用原口径，避免重复聚合。</p>
+          <h1 class="flex items-center gap-1 text-xl font-semibold text-slate-900">聚合分析<InfoTip text="对模型字段求和、计数、去重、平均和分组统计；已发布标签沿用原口径，避免重复聚合。"/></h1>
         </div>
         <button class="h-10 px-5 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-play mr-2"></i>计算</button>
       </div>

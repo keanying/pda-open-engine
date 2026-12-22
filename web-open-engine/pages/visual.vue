@@ -16,8 +16,7 @@ const live=computed(()=>{try{return {rows:preview('visual',ui)}}catch(e){return 
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
       <div class="page-head flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 class="text-xl font-semibold text-slate-900">可视化查询</h1>
-          <p class="text-sm text-slate-500 mt-1">勾选字段组合查询，嵌套「且 / 或」条件组。</p>
+          <h1 class="flex items-center gap-1 text-xl font-semibold text-slate-900">可视化查询<InfoTip text="勾选字段组合查询，嵌套「且 / 或」条件组。"/></h1>
         </div>
         <div class="flex gap-2"><button class="h-10 px-4 rounded-2xl bg-white text-sm text-slate-700"><i aria-hidden="true" class="fa-solid fa-code mr-2 text-brand-500"></i>查看 SQL</button><button class="h-10 px-5 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30 flex items-center"><i aria-hidden="true" class="fa-solid fa-play mr-2"></i>运行</button></div>
       </div>
@@ -39,9 +38,13 @@ const live=computed(()=>{try{return {rows:preview('visual',ui)}}catch(e){return 
           </div>
         </template>
         <div class="min-w-0 space-y-4">
-          <section id="drop-zones" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-<h2 class="font-semibold mb-3">分组维度</h2><div class="flex flex-wrap gap-2"><label v-for="d in ['城市','渠道','门店','支付日期']" :key="d" class="control"><input type="checkbox" :value="d" v-model="ui.dimensions"> {{d}}</label></div><h2 class="font-semibold my-3">输出指标</h2><div class="flex flex-wrap gap-2"><label class="control" v-for="x in choices" :key="x"><input type="checkbox" v-model="ui.metrics" :value="x"> {{x}}</label></div>
-
+          <section id="drop-zones" class="panel">
+            <div class="grid grid-cols-1 md:grid-cols-[88px_minmax(0,1fr)] items-center gap-x-4 gap-y-3">
+              <h2 class="text-xs font-medium text-slate-500">分组维度</h2>
+              <div class="flex flex-wrap gap-2"><label v-for="d in ['城市','渠道','门店','支付日期']" :key="d" class="chip"><input type="checkbox" :value="d" v-model="ui.dimensions">{{d}}</label></div>
+              <h2 class="text-xs font-medium text-slate-500">输出指标</h2>
+              <div class="flex flex-wrap gap-2"><label v-for="x in choices" :key="x" class="chip"><input type="checkbox" v-model="ui.metrics" :value="x">{{x}}</label></div>
+            </div>
           </section>
           <section id="condition-builder" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">
 <h2 class="font-semibold">条件编排</h2><Conditions/>

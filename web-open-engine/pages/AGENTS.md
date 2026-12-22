@@ -23,7 +23,7 @@ lineage.vue 渲染 PDT 的资产血缘。
 lifecycle.vue 渲染 PDT 的生命周期。
 sql.vue 用 SideLayout 和 ResultDock 渲染 PDQ 的SQL工作台。
 modelQuery.vue 用 Conditions、SideLayout 和 ResultDock 展示 PDQ 的模型查询。
-visual.vue 用 Conditions、SideLayout 和 ResultDock 展示 PDQ 的可视化查询，结果实时预览。
+visual.vue 用 Conditions、SideLayout 和 ResultDock 展示 PDQ 的可视化查询，维度和指标以紧凑勾选标签排列，结果实时预览。
 aggregate.vue 渲染 PDQ 的聚合分析。
 results.vue 渲染 PDQ 的结果分析。
 plans.vue 用 DataList 展示 PDQ 的查询方案。

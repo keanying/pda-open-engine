@@ -33,7 +33,7 @@ const icon='grid place-items-center w-7 h-7 rounded-md text-slate-400 hover:bg-s
 </script>
 <template>
 <section id="result" class="dock fixed z-10 flex flex-col rounded-card bg-white shadow-[0_-6px_24px_-8px_rgba(15,23,41,.18)] ring-1 ring-slate-900/5" :style="{height:size}" :aria-label="title+'窗口'">
- <div v-if="state!=='min'" class="absolute -top-1.5 inset-x-6 h-3 cursor-row-resize group" title="拖动调整高度" @pointerdown.prevent="resize"><div class="mx-auto mt-1 h-1 w-10 rounded-full bg-slate-200 group-hover:bg-brand-300"></div></div>
+ <div v-if="state!=='min'" class="absolute -top-1.5 inset-x-6 h-3 cursor-row-resize group" title="拖动调整高度" @pointerdown.prevent="resize"><div class="mx-auto mt-1 h-1 w-10 rounded-full bg-slate-200 group-hover:bg-brand-200"></div></div>
  <div class="flex shrink-0 items-center gap-2 sm:gap-3 h-11 px-3 sm:px-4 border-b border-slate-100 whitespace-nowrap">
   <h2 class="font-semibold text-slate-900">{{title}}</h2>
   <div class="flex min-w-0 items-center gap-x-3 text-xs text-slate-500 overflow-hidden"><slot name="meta"/></div>

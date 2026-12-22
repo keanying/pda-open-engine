@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 工具类。
- * [OUTPUT]: 全局外观、紧凑表格与控件、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
+ * [OUTPUT]: 全局外观、紧凑表格与控件、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
  * [POS]: 补充设计稿中的公共样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,10 +12,12 @@
  .minor { @apply inline-flex justify-center items-center gap-1.5 bg-brand-50 text-brand-600 hover:bg-brand-100 rounded-lg px-3 py-2 text-sm }
  .field { @apply block w-full rounded-lg bg-slate-100 px-3 py-2 my-1.5 text-sm }
  .panel { @apply bg-white rounded-card p-4 shadow-sm ring-1 ring-slate-900/5 }
+ .chip { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-sm text-slate-600 cursor-pointer select-none hover:border-brand-200 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 has-[:checked]:text-brand-700 }
 }
 body { @apply bg-canvas font-sans text-slate-800 antialiased }
 #sidebar nav { scrollbar-width:thin; scrollbar-color:#cbd5e1 transparent }
 button:disabled {cursor:not-allowed}
+.chip input{accent-color:#5D5FEF}
 button:not(:disabled):hover {filter:brightness(.95)}
 :focus-visible {outline:2px solid #36BFCF;outline-offset:2px}
 dialog::backdrop {background:#10183566;backdrop-filter:blur(3px)}

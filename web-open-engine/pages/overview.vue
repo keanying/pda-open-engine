@@ -14,8 +14,7 @@ const factor=computed(()=>({'近 7 日':.36,'近 30 日':1,'近 90 日':2.1}[ran
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
       <div class="page-head flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 class="text-xl font-semibold text-slate-900">平台运营</h1>
-          <p class="text-sm text-slate-500 mt-1">按时间与业务域统计用户活跃度、资产使用率、热门标签与 API，识别闲置资产。</p>
+          <h1 class="flex items-center gap-1 text-xl font-semibold text-slate-900">平台运营<InfoTip text="按时间与业务域统计用户活跃度、资产使用率、热门标签与 API，识别闲置资产。"/></h1>
         </div>
         <div class="flex flex-wrap gap-2">
 <div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['近 7 日','近 30 日','近 90 日']" :key="opt" :class="range===opt?'primary':'minor'" @click="range=opt">{{opt}}</button></div>
