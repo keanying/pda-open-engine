@@ -1,0 +1,9 @@
+SELECT o.store_id,
+       COUNT(DISTINCT o.buyer_id) AS repurchase_users
+FROM   dwd_order_detail o
+JOIN   first_pay f ON f.buyer_id = o.buyer_id
+WHERE  o.pay_status = 'SUCCESS'
+  AND  o.pay_time > f.first_pay_time
+  AND  o.pay_time <= f.first_pay_time + INTERVAL 30 DAY
+GROUP BY o.store_id
+ORDER BY repurchase_users DESC

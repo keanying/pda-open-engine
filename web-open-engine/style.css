@@ -1,0 +1,86 @@
+/**
+ * [INPUT]: Tailwind 工具类。
+ * [OUTPUT]: 全局外观和窄屏适配。
+ * [POS]: 补充设计稿中的公共样式。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer components {
+ .primary { @apply inline-flex justify-center items-center bg-brand-500 hover:bg-brand-600 text-white rounded-2xl px-5 py-2.5 text-sm font-semibold }
+ .minor { @apply inline-flex justify-center items-center bg-brand-50 text-brand-600 hover:bg-brand-100 rounded-2xl px-4 py-2 text-sm }
+ .field { @apply block w-full rounded-xl bg-slate-100 p-3 my-2 text-sm }
+ .panel { @apply bg-white rounded-[24px] p-5 shadow-sm }
+}
+body { @apply bg-canvas font-sans text-slate-800 antialiased }
+#sidebar { scrollbar-width:thin; scrollbar-color:#ffffff44 transparent }
+button:disabled {cursor:not-allowed}
+button:not(:disabled):hover {filter:brightness(.95)}
+:focus-visible {outline:2px solid #36BFCF;outline-offset:2px}
+dialog::backdrop {background:#10183566;backdrop-filter:blur(3px)}
+main section,main article,main aside {min-width:0}
+main section:has(table),main article:has(table) {overflow-x:auto}
+@media(max-width:760px){
+ main {overflow-x:auto}
+ main section {overflow-x:auto}
+}
+
+@media(min-width:1024px){
+ html{font-size:90%}
+ #sidebar{height:calc(100dvh - 2rem)}
+ #sidebar nav a{padding-inline:.65rem;gap:.65rem}
+ #sidebar>div:first-child{padding-inline:.9rem}
+ .topbar{display:grid;grid-template-columns:1fr minmax(310px, min(48%, 590px)) 1fr}
+ .topbar>form{width:100%;max-width:none}
+ .topbar>div:last-child{justify-self:end}
+}
+main#main{max-width:none;width:100%;min-width:0}
+#sidebar>div{flex-shrink:0}
+#sidebar nav{flex-shrink:0}
+#sidebar nav a{white-space:nowrap}
+#sidebar>div:last-child{padding:.8rem}
+#doc section{scroll-margin-top:6rem}
+#doc pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#doc header>div:first-child{min-width:0}
+#doc{overflow-wrap:anywhere}
+dialog{max-height:88dvh;overflow:auto}
+@media(max-width:1023px){
+ #sidebar{height:calc(100dvh - 2rem)}
+ main#main{padding-inline:12px}
+ main .grid[class*="grid-cols-["]{grid-template-columns:minmax(0,1fr)}
+ main .grid>*{min-width:0}
+ main .grid[class*="grid-cols-["]>*{grid-column:auto}
+ #toc{display:flex;flex-wrap:wrap;align-items:center}
+ #doc{padding:1rem}
+}
+@media(max-width:640px){
+ #main :is(h1,h2){overflow-wrap:anywhere}
+ #main section>div.flex:not(.flex-col){flex-wrap:wrap}
+ #main .grid-cols-3,#main .grid-cols-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #main .flex>*{min-width:0}
+ .topbar{padding-inline:.75rem;gap:.5rem}
+ .topbar kbd{display:none}
+}
+
+.control{border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;padding:.58rem .85rem;max-width:100%;font-size:.92rem}
+.ledger{min-width:0}
+.ledger th,.ledger td{padding:1rem;text-align:left;border-bottom:1px solid #edf0f5;overflow-wrap:anywhere;max-width:30rem}
+.ledger th{font-weight:500;color:#55627b;background:#f7f8fc;white-space:nowrap}
+.ledger tbody tr:hover{background:#f6f6ff}
+.ledger td:last-child{width:20%;min-width:12rem}
+.ledger td button:hover{text-decoration:underline}
+.pill{display:inline-block;background:#edeeff;color:#494ac6;border-radius:9px;padding:.25rem .6rem;font-size:.85rem}
+button:disabled{opacity:.45}
+@media(max-width:850px){
+.ledger table,.ledger tr,.ledger tbody{display:block}
+.ledger thead{display:none}
+.ledger tr{border-top:1px solid #ddd;padding:.8rem 0}
+.ledger td,.ledger td:last-child{border:0;display:flex;gap:.8rem;width:100%;max-width:none;padding:.38rem 0}
+.ledger td:before{content:attr(data-label);color:#64748b;min-width:5em}
+.ledger .control{flex:auto}
+}
+
+#sidebar nav small{white-space:nowrap;font-size:10px}
+@media(max-width:1279px){#toc{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}#toc>div{display:none}}
+@media(max-width:640px){#doc{padding:1rem}#toc{font-size:.8rem}#toc button{padding:.35rem .5rem}}

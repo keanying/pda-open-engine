@@ -1,0 +1,17 @@
+/**
+ * [INPUT]: Vue 模板和设计稿色板。
+ * [OUTPUT]: 全局样式令牌。
+ * [POS]: 统一工作台与各模块的视觉规则。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+export default {
+ content:['./*.vue','./pages/*.vue','./*.js'],
+ theme:{extend:{
+ fontFamily:{sans:['Inter Variable','Microsoft YaHei','sans-serif'],mono:['JetBrains Mono','monospace']},
+ colors:{
+ ink:{900:'#0F1729',800:'#1A2338',700:'#2A3550'},
+ brand:{50:'#EFEFFE',100:'#DFE0FD',200:'#C4C6FB',500:'#5D5FEF',600:'#4C4EDB',700:'#3D3FBF'},
+ canvas:'#E9E9EF', aqua:{50:'#E6F8FA',400:'#5BD3E0',500:'#36BFCF'},coral:{50:'#FDEBF0',400:'#F7739A',500:'#EF4F7E'}
+ }
+ }}
+}
