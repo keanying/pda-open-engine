@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export default {
- content:['./*.vue','./pages/*.vue','./*.js'],
+ content:['./index.html','./src/**/*.{vue,js}'],
  theme:{extend:{
  borderRadius:{xl:'0.5rem','2xl':'0.625rem','3xl':'0.75rem',card:'0.75rem'},
  fontFamily:{sans:['Inter Variable','Microsoft YaHei','sans-serif'],mono:['JetBrains Mono','monospace']},
