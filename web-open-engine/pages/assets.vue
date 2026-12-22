@@ -14,9 +14,9 @@ const business=ref('')
 const groups=computed(()=>domains.value.filter(x=>!business.value||(x.includes('会员')?'会员业务域':'销售业务域')===business.value))
 </script>
 <template>
-<main id="main" class="px-6 pb-8 space-y-5">
+<main id="main" class="px-6 pb-8 space-y-4">
+ <PageHeader title="我的资产"><a class="minor" href="#/tags">在标签中心管理</a></PageHeader>
  <section class="panel space-y-4" @click.stop>
-  <div class="flex flex-wrap gap-3 items-center"><span class="bg-brand-500 text-white p-3 rounded-2xl fa-solid fa-folder-tree"></span><h1 class="mr-auto text-xl font-semibold">我的资产</h1><a class="minor" href="#/tags">在标签中心管理</a></div>
   <div class="flex flex-wrap gap-3">
    <button v-for="t in ['我创建的','我负责的','已获权','已收藏']" :key="t" :class="tab===t?'primary':'minor'" @click="tab=t">{{t}}</button>
    <select class="control" v-model="kind" aria-label="类型"><option v-for="t in ['全部','标签','模型','字段','API']" :key="t">{{t}}</option></select>

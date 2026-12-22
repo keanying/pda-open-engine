@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Vue、本地字体、图标和样式。
- * [OUTPUT]: 挂载 App。
+ * [OUTPUT]: 注册统一页头、提示图标、可收起侧面板布局和底部结果窗口，挂载 App。
  * [POS]: 浏览器入口，不依赖外部 CDN。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,4 +10,8 @@ import '@fontsource/jetbrains-mono/latin-400.css'
 import '@fortawesome/fontawesome-free/css/all.min.css'
 import './style.css'
 import App from './App.vue'
-createApp(App).mount('#app')
+import PageHeader from './PageHeader.vue'
+import ResultDock from './ResultDock.vue'
+import SideLayout from './SideLayout.vue'
+import InfoTip from './InfoTip.vue'
+createApp(App).component('PageHeader',PageHeader).component('ResultDock',ResultDock).component('SideLayout',SideLayout).component('InfoTip',InfoTip).mount('#app')

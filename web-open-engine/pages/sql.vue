@@ -1,6 +1,6 @@
 <!--
 [INPUT]: Vue 响应式状态与SQL工作台设计和工作区交互。
-[OUTPUT]: SQL工作台页面。
+[OUTPUT]: SQL工作台页面，结果在底部固定窗口中按结果、消息、执行计划切换。
 [POS]: PDQ 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,16 +10,15 @@ const tab=ref('结果')
 import { ui } from "../workspace.js"
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
-      <div class="flex flex-wrap items-end justify-between gap-3 px-1">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <div class="page-head flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div class="text-xs text-slate-400">PDQ 即席分析 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> SQL 模式 · 面向数据开发人员</div>
-          <h1 class="text-2xl font-semibold text-slate-900 mt-1">SQL 工作台</h1>
+          <h1 class="text-xl font-semibold text-slate-900">SQL 工作台</h1>
         </div>
         <span class="text-xs px-3 py-1.5 rounded-full bg-white text-slate-600"><i aria-hidden="true" class="fa-solid fa-lock text-[10px] mr-1 text-brand-500"></i>只读查询 · 遵循 PDS 权限与脱敏规则</span>
       </div>
-      <div class="grid grid-cols-1 xl:grid-cols-[240px_minmax(0,1fr)] gap-5">
-        <aside id="schema" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 self-start text-sm">
+      <SideLayout title="模型与字段" width="240px">
+        <template #side>
           <div class="h-10 px-3 rounded-2xl bg-canvas/70 flex items-center gap-2"><i aria-hidden="true" class="fa-solid fa-magnifying-glass text-xs text-slate-400"></i><span class="text-slate-400">检索模型和字段</span></div>
           <div class="mt-4 space-y-1">
             <div class="flex items-center gap-2 px-2 py-1.5 font-medium"><i aria-hidden="true" class="fa-solid fa-chevron-down text-[9px] text-slate-400 w-3"></i><i aria-hidden="true" class="fa-solid fa-table-cells text-aqua-500 text-xs"></i><span class="font-mono text-[13px]">dwd_order_detail</span></div>
@@ -36,9 +35,9 @@ import { ui } from "../workspace.js"
             <div class="flex items-center gap-2 px-2 py-1.5 text-slate-400"><i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] w-3"></i><i aria-hidden="true" class="fa-solid fa-lock text-xs"></i><span class="font-mono text-[13px]">dwd_order_receiver</span></div>
           </div>
           <div class="mt-4 p-3 rounded-2xl bg-canvas/50 text-[11px] text-slate-500 leading-relaxed">仅显示你有查询权限的模型；锁定模型需在 PDS 申请。</div>
-        </aside>
-        <div class="min-w-0 space-y-5">
-          <section id="editor" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] overflow-hidden">
+        </template>
+        <div class="min-w-0 space-y-4">
+          <section id="editor" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] overflow-hidden">
             <div class="flex flex-wrap items-center gap-2 px-4 pt-4">
               <div class="flex gap-1 text-xs">
                 <span class="h-9 px-3 rounded-xl bg-slate-900 text-white flex items-center gap-2 font-mono">复购校验.sql<i aria-hidden="true" class="fa-solid fa-xmark text-[9px] text-slate-400"></i></span>
@@ -65,17 +64,18 @@ import { ui } from "../workspace.js"
               </div>
             </div>
           </section>
-          <section id="result" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] overflow-hidden">
-            <div class="flex flex-wrap items-center gap-3 px-5 pt-5 pb-4">
-<div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['结果','消息','执行计划']" :key="opt" :class="tab===opt?'primary':'minor'" @click="tab=opt">{{opt}}</button></div>
+          <ResultDock>
+            <template #meta>
+              <div class="flex p-0.5 rounded-lg bg-slate-100" @click.stop><button v-for="opt in ['结果','消息','执行计划']" :key="opt" type="button" class="px-2.5 h-7 rounded-md" :class="tab===opt?'bg-white shadow-sm text-brand-600 font-medium':'text-slate-500'" @click="tab=opt">{{opt}}</button></div>
               <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i>成功</span>
-              <span class="text-xs text-slate-500">1,284 行 · 1.8s · 扫描 12.8M 行</span>
-              <div class="ml-auto flex gap-2">
-                <a href="#/results" class="h-9 px-3 rounded-xl bg-brand-50 text-brand-600 text-xs font-medium flex items-center"><i aria-hidden="true" class="fa-solid fa-chart-column mr-1"></i>结果分析</a>
-                <a href="#/export" class="h-9 px-3 rounded-xl bg-coral-500 text-white text-xs font-medium flex items-center"><i aria-hidden="true" class="fa-solid fa-file-export mr-1"></i>申请导出</a>
-              </div>
-            </div>
-<p v-if="tab!=='结果'" class="p-5">{{tab==='消息'?'仅返回本地样例，未连接数据库。':'模拟执行计划 · 扫描订单明细 → 按门店分组 → 去重计数'}}</p><div v-else class="overflow-x-auto">
+              <span class="hidden md:inline">1,284 行 · 1.8s · 扫描 12.8M 行</span>
+            </template>
+            <template #actions>
+              <a href="#/results" class="hidden sm:inline-flex minor !py-1.5 !text-xs"><i aria-hidden="true" class="fa-solid fa-chart-column"></i>结果分析</a>
+              <a href="#/export" class="inline-flex items-center gap-1.5 rounded-lg bg-coral-500 hover:bg-coral-400 px-3 py-1.5 text-xs font-medium text-white"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span class="hidden sm:inline">申请导出</span></a>
+            </template>
+            <p v-if="tab!=='结果'" class="p-5 text-sm">{{tab==='消息'?'仅返回本地样例，未连接数据库。':'模拟执行计划 · 扫描订单明细 → 按门店分组 → 去重计数'}}</p>
+            <template v-else>
               <table class="w-full text-sm min-w-[520px] font-mono">
                 <thead><tr class="text-left text-xs text-slate-500 bg-slate-50 border-y border-slate-100 font-sans"><th class="font-medium px-5 py-2.5 w-12">#</th><th class="font-medium px-3 py-2.5">store_id</th><th class="font-medium px-5 py-2.5 text-right">repurchase_users</th></tr></thead>
                 <tbody class="divide-y divide-slate-100 text-[13px]">
@@ -85,10 +85,10 @@ import { ui } from "../workspace.js"
                   <tr><td class="px-5 py-2.5 text-slate-400">4</td><td class="px-3 py-2.5">SZ022</td><td class="px-5 py-2.5 text-right">4,876</td></tr>
                 </tbody>
               </table>
-            </div>
-            <div class="px-5 py-3 text-xs text-slate-500 border-t border-slate-100"><i aria-hidden="true" class="fa-solid fa-lightbulb text-amber-500 mr-1"></i>此查询与已发布 SQL 标签「首付后 30 日复购人数」口径一致，可直接用标签查询复用。</div>
-          </section>
+              <div class="px-5 py-3 text-xs text-slate-500 border-t border-slate-100"><i aria-hidden="true" class="fa-solid fa-lightbulb text-amber-500 mr-1"></i>此查询与已发布 SQL 标签「首付后 30 日复购人数」口径一致，可直接用标签查询复用。</div>
+            </template>
+          </ResultDock>
         </div>
-      </div>
+      </SideLayout>
     </main>
 </template>

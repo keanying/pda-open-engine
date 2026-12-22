@@ -10,9 +10,9 @@ import {resources} from "../resources"
 import {ui} from "../workspace"
 </script>
 <template>
-<main id="main" class="px-4 sm:px-6 pb-8 space-y-5">
- <div class="panel flex flex-wrap gap-3 items-center"><i aria-hidden="true" class="fa-solid fa-plug rounded-2xl p-4 bg-brand-50 text-brand-600"></i><div class="mr-auto"><p class="text-xs text-slate-500">请求头 · 本地演示</p><h1 class="text-2xl font-semibold">门店销售汇总接口</h1></div></div>
-<section id="method" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-6">
+<main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
+ <PageHeader title="门店销售汇总接口"/>
+<section id="method" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">
             <h2 class="font-semibold text-slate-900">请求方法与路径</h2>
             <div class="mt-4 grid grid-cols-2 gap-3">
               <button class="text-left p-4 rounded-2xl" @click.stop="ui.method='GET'" :class="ui.method==='GET'?'bg-brand-50 ring-2 ring-brand-500':'border border-slate-200'"><span class="text-[11px] font-bold font-mono px-2 py-1 rounded-lg bg-aqua-500 text-white">GET</span><div class="text-xs text-slate-500 mt-2">适合简单参数，通过 Query 传递</div></button>
@@ -27,8 +27,8 @@ import {ui} from "../workspace"
               <div class="p-4 rounded-2xl bg-canvas/50 flex items-center gap-3 text-slate-400"><i aria-hidden="true" class="fa-solid fa-globe"></i><div><div class="font-medium">外部接入</div><div class="text-[11px]">外网链路开通后启用</div></div><span class="ml-auto w-10 h-6 rounded-full bg-slate-200 relative"><span class="absolute left-1 top-1 w-4 h-4 rounded-full bg-white"></span></span></div>
             </div>
           </section>
-<aside id="sample" class="self-start space-y-5">
-          <section class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+<aside id="sample" class="self-start space-y-4">
+          <section class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
             <div class="flex items-center justify-between mb-3"><h2 class="font-semibold text-slate-900">Body 示例</h2><span class="text-[11px] text-slate-400">application/json</span></div>
 <pre class="text-[12px] leading-relaxed font-mono bg-slate-900 text-slate-100 rounded-2xl p-4 overflow-x-auto">{
   <span class="text-brand-200">"storeIds"</span>: [<span class="text-amber-300">"SH001"</span>, <span class="text-amber-300">"HZ014"</span>],
@@ -39,7 +39,7 @@ import {ui} from "../workspace"
   <span class="text-brand-200">"groupBy"</span>: <span class="text-amber-300">"store"</span>
 }</pre>
           </section>
-          <section class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+          <section class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
             <h2 class="font-semibold text-slate-900">请求示例</h2>
 <pre class="mt-3 text-[11px] leading-relaxed font-mono bg-canvas/60 text-slate-700 rounded-2xl p-4 overflow-x-auto">curl -X {{ui.method}} \
   https://dataapi.intra.corp{{ui.path}} \

@@ -10,12 +10,12 @@ import {resources} from "../resources"
 import {ui} from "../workspace"
 </script>
 <template>
-<main id="main" class="px-4 sm:px-6 pb-8 space-y-5">
- <div class="panel flex flex-wrap gap-3 items-center"><i aria-hidden="true" class="fa-solid fa-plug rounded-2xl p-4 bg-brand-50 text-brand-600"></i><div class="mr-auto"><p class="text-xs text-slate-500">参数编排 · 本地演示</p><h1 class="text-2xl font-semibold">门店销售汇总接口</h1><p class="text-xs text-slate-500 mt-0.5">把外部参数映射到指标筛选项与模型条件；固定口径不可由调用方修改</p></div></div>
+<main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
+ <PageHeader title="门店销售汇总接口" desc="把外部参数映射到指标筛选项与模型条件；固定口径不可由调用方修改"/>
 <div id="stepper" class="mt-5 grid grid-cols-3 md:grid-cols-6 gap-2">
  <a v-for="(text,key,index) in {endpoints:'选择来源',request:'请求配置',api:'参数编排',response:'返回配置',debug:'接口调试',release:'发布'}" :key="key" :href="'#/'+key" class="px-3 py-2 text-sm rounded-xl text-center" :class="key==='api'?'bg-brand-500 text-white':'bg-canvas/60 hover:bg-brand-50'">{{index+1}}　{{text}}</a>
 </div>
-<section id="request-summary" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
+<section id="request-summary" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
             <div class="flex flex-wrap items-center gap-3">
               <span class="h-9 px-3 rounded-xl bg-coral-500 text-white text-xs font-bold font-mono flex items-center">{{ui.method}}</span>
               <div class="flex-1 min-w-[220px] h-9 px-3 rounded-xl bg-canvas/60 font-mono text-sm text-slate-700 flex items-center truncate">{{ui.path}}</div>

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: Vue 响应式状态与即席分析设计和工作区交互。
-[OUTPUT]: 即席分析页面。
+[OUTPUT]: 即席分析页面：SideLayout 指标面板和 ResultDock 查询结果窗口。
 [POS]: PDQ 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -16,13 +16,11 @@ const keyword=ref('')
 const choices=computed(()=>list('definition',resources.definition.seed).filter(r=>r.values[6]==='已发布'&&r.values[0].includes(keyword.value)).map(r=>r.values[0]))
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
-      <section id="page-head" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] px-6 py-5 flex flex-col xl:flex-row xl:items-center gap-4 xl:justify-between">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 space-y-4">
+      <section id="page-head" class="page-head flex flex-col xl:flex-row xl:items-center gap-4 xl:justify-between">
         <div class="flex items-center gap-4 min-w-0">
-          <span class="w-12 h-12 rounded-2xl bg-aqua-400 text-white flex items-center justify-center shadow-md shadow-aqua-400/30 shrink-0"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart text-lg"></i></span>
           <div class="min-w-0">
-            <div class="text-xs text-slate-400">PDQ 即席分析 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 查询方案</div>
-            <div class="flex items-center gap-2 mt-0.5">
+            <div class="flex items-center gap-2">
               <h1 class="text-xl font-semibold text-slate-900 truncate">门店支付金额 · 近 30 日</h1>
               <i aria-hidden="true" class="fa-regular fa-pen-to-square text-slate-400 text-sm"></i>
             </div>
@@ -30,7 +28,7 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
           </div>
         </div>
         <div class="flex flex-wrap xl:flex-nowrap items-center gap-2 shrink-0">
-          <div id="mode-switch" class="flex p-1 rounded-2xl bg-canvas/70 text-sm">
+          <div id="mode-switch" class="flex p-1 rounded-2xl bg-white shadow-sm text-sm">
             <button class="mode px-3 h-9 rounded-xl text-slate-500"><i aria-hidden="true" class="fa-solid fa-terminal mr-1.5 text-xs"></i>SQL 模式</button>
             <button class="mode px-3 h-9 rounded-xl text-slate-500"><i aria-hidden="true" class="fa-solid fa-table-cells mr-1.5 text-xs"></i>模型模式</button>
 <span class="primary">标签模式</span>
@@ -40,13 +38,12 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
 
         </div>
       </section>
-      <div id="layout" class="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-5">
-        <aside id="picker" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 self-start">
-<h2 class="font-semibold">已发布指标</h2><input v-model="keyword" type="search" class="field" placeholder="搜索已发布指标"><div class="flex flex-wrap gap-2"><label class="control" v-for="x in choices" :key="x"><input type="checkbox" v-model="ui.metrics" :value="x"> {{x}}</label></div><p v-if="!choices.length">暂无匹配指标</p>
-
-        </aside>
-        <div id="content" class="min-w-0 space-y-5">
-          <section id="builder" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5 space-y-4">
+      <SideLayout title="已发布指标" width="260px" :count="ui.metrics.length">
+        <template #side>
+<input v-model="keyword" type="search" class="field !mt-0" placeholder="搜索已发布指标"><div class="flex flex-wrap gap-2"><label class="chip" v-for="x in choices" :key="x"><input type="checkbox" v-model="ui.metrics" :value="x">{{x}}</label></div><p v-if="!choices.length">暂无匹配指标</p>
+        </template>
+        <div id="content" class="min-w-0 space-y-4">
+          <section id="builder" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 space-y-4">
             <div class="grid grid-cols-1 md:grid-cols-[88px_minmax(0,1fr)] gap-2 md:gap-4 items-start">
               <div class="text-xs font-medium text-slate-500 pt-2">输出指标</div>
               <div class="flex flex-wrap gap-2">
@@ -77,7 +74,7 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
               </div>
             </div>
           </section>
-          <section v-if="pending" id="permission-banner" class="rounded-[24px] bg-amber-50 border border-amber-200 px-5 py-4 flex flex-col md:flex-row md:items-center gap-3">
+          <section v-if="pending" id="permission-banner" class="rounded-card bg-amber-50 border border-amber-200 px-5 py-4 flex flex-col md:flex-row md:items-center gap-3">
             <span class="w-10 h-10 rounded-2xl bg-amber-400 text-white flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-hourglass-half"></i></span>
             <div class="flex-1 text-sm">
               <div class="font-semibold text-amber-900">「支付金额合计」F2 查询权限审批中 · 当前节点：数据负责人 王振宇</div>
@@ -89,50 +86,33 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
               <dialog class="panel" ref="cancel" @click.stop><p class="mb-4">确认撤回支付金额合计的查询申请？</p><button class="minor" @click="cancel.close()">取消</button> <button class="primary" @click="cancel.close();ui.save({...pending,status:'已撤回'})">确认撤回</button></dialog>
             </div>
           </section>
-          <section id="result" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04]">
-            <div class="flex flex-wrap items-center gap-3 px-5 pt-5 pb-4">
-              <h2 class="font-semibold text-slate-900">查询结果</h2>
-              <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i>成功</span>
-              <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-                <span>1,284 行</span><span>数据截至 06-17</span><span>耗时 1.6s</span><span class="text-violet-600"><i aria-hidden="true" class="fa-solid fa-eye-slash mr-1"></i>1 列按策略脱敏</span>
-              </div>
-              <div class="ml-auto flex p-1 rounded-xl bg-canvas/70 text-xs">
-<a href="#/results" class="minor">表格</a>
-                <button class="px-3 h-7 rounded-lg text-slate-500"><i aria-hidden="true" class="fa-solid fa-chart-column mr-1"></i>图表</button>
-              </div>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm min-w-[760px]">
+          <ResultDock>
+            <template #meta><span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i>成功</span><span class="hidden md:flex gap-x-3"><span>1,284 行</span><span>数据截至 06-17</span><span>耗时 1.6s</span><span class="text-violet-600"><i aria-hidden="true" class="fa-solid fa-eye-slash mr-1"></i>1 列按策略脱敏</span></span></template>
+            <template #actions><div class="hidden sm:flex p-0.5 rounded-lg bg-slate-100 text-xs"><span class="px-2.5 h-7 grid place-items-center rounded-md bg-white shadow-sm text-brand-600 font-medium">表格</span><button class="px-2.5 h-7 rounded-md text-slate-500"><i aria-hidden="true" class="fa-solid fa-chart-column mr-1"></i>图表</button></div>
+                <button class="hidden lg:inline-flex minor !py-1.5 !text-xs"><i aria-hidden="true" class="fa-solid fa-plug"></i>转为 API 草稿</button>
+                <button class="inline-flex items-center gap-1.5 rounded-lg bg-coral-500 hover:bg-coral-400 px-3 py-1.5 text-xs font-medium text-white"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span class="hidden sm:inline">申请导出 Excel / CSV</span></button></template>
+            <table class="w-full text-sm min-w-[760px]">
                 <thead>
                   <tr class="text-left text-xs text-slate-500 bg-slate-50 border-y border-slate-100">
                     <th class="font-medium px-5 py-2.5">门店</th>
                     <th class="font-medium px-3 py-2.5">支付日期 <i aria-hidden="true" class="fa-solid fa-arrow-down-short-wide text-[10px] ml-1 text-brand-500"></i></th>
                     <th class="font-medium px-3 py-2.5">店长手机号</th>
                     <th class="font-medium px-3 py-2.5 text-right">支付人数</th>
-                    <th class="font-medium px-3 py-2.5 text-right bg-amber-50/70"><i aria-hidden="true" class="fa-solid fa-lock text-[10px] text-amber-600 mr-1"></i>支付金额合计</th>
-                    <th class="font-medium px-5 py-2.5 text-right bg-amber-50/70"><i aria-hidden="true" class="fa-solid fa-lock text-[10px] text-amber-600 mr-1"></i>客单价</th>
+                    <th class="font-medium px-3 py-2.5 text-right bg-amber-50"><i aria-hidden="true" class="fa-solid fa-lock text-[10px] text-amber-600 mr-1"></i>支付金额合计</th>
+                    <th class="font-medium px-5 py-2.5 text-right bg-amber-50"><i aria-hidden="true" class="fa-solid fa-lock text-[10px] text-amber-600 mr-1"></i>客单价</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 font-mono text-[13px]">
-                  <tr><td class="px-5 py-3 font-sans text-slate-800">上海 · 南京西路旗舰店</td><td class="px-3 py-3 text-slate-600">2025-06-17</td><td class="px-3 py-3 text-violet-600">139****2218</td><td class="px-3 py-3 text-right text-slate-800">2,416</td><td class="px-3 py-3 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td><td class="px-5 py-3 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td></tr>
-                  <tr><td class="px-5 py-3 font-sans text-slate-800">杭州 · 湖滨银泰店</td><td class="px-3 py-3 text-slate-600">2025-06-17</td><td class="px-3 py-3 text-violet-600">136****0571</td><td class="px-3 py-3 text-right text-slate-800">1,982</td><td class="px-3 py-3 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td><td class="px-5 py-3 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td></tr>
-                  <tr><td class="px-5 py-3 font-sans text-slate-800">苏州 · 观前街店</td><td class="px-3 py-3 text-slate-600">2025-06-17</td><td class="px-3 py-3 text-violet-600">158****3306</td><td class="px-3 py-3 text-right text-slate-800">1,307</td><td class="px-3 py-3 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td><td class="px-5 py-3 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td></tr>
-                  <tr><td class="px-5 py-3 font-sans text-slate-800">上海 · 徐家汇社区店</td><td class="px-3 py-3 text-slate-600">2025-06-17</td><td class="px-3 py-3 text-violet-600">137****9024</td><td class="px-3 py-3 text-right text-slate-800">864</td><td class="px-3 py-3 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td><td class="px-5 py-3 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td></tr>
-                  <tr><td class="px-5 py-3 font-sans text-slate-800">南京 · 新街口店</td><td class="px-3 py-3 text-slate-600">2025-06-16</td><td class="px-3 py-3 text-violet-600">135****7781</td><td class="px-3 py-3 text-right text-slate-800">1,745</td><td class="px-3 py-3 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td><td class="px-5 py-3 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td></tr>
+                  <tr><td class="px-5 py-2.5 font-sans text-slate-800">上海 · 南京西路旗舰店</td><td class="px-3 py-2.5 text-slate-600">2025-06-17</td><td class="px-3 py-2.5 text-violet-600">139****2218</td><td class="px-3 py-2.5 text-right text-slate-800">2,416</td><td class="px-3 py-2.5 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td><td class="px-5 py-2.5 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td></tr>
+                  <tr><td class="px-5 py-2.5 font-sans text-slate-800">杭州 · 湖滨银泰店</td><td class="px-3 py-2.5 text-slate-600">2025-06-17</td><td class="px-3 py-2.5 text-violet-600">136****0571</td><td class="px-3 py-2.5 text-right text-slate-800">1,982</td><td class="px-3 py-2.5 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td><td class="px-5 py-2.5 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td></tr>
+                  <tr><td class="px-5 py-2.5 font-sans text-slate-800">苏州 · 观前街店</td><td class="px-3 py-2.5 text-slate-600">2025-06-17</td><td class="px-3 py-2.5 text-violet-600">158****3306</td><td class="px-3 py-2.5 text-right text-slate-800">1,307</td><td class="px-3 py-2.5 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td><td class="px-5 py-2.5 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td></tr>
+                  <tr><td class="px-5 py-2.5 font-sans text-slate-800">上海 · 徐家汇社区店</td><td class="px-3 py-2.5 text-slate-600">2025-06-17</td><td class="px-3 py-2.5 text-violet-600">137****9024</td><td class="px-3 py-2.5 text-right text-slate-800">864</td><td class="px-3 py-2.5 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td><td class="px-5 py-2.5 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td></tr>
+                  <tr><td class="px-5 py-2.5 font-sans text-slate-800">南京 · 新街口店</td><td class="px-3 py-2.5 text-slate-600">2025-06-16</td><td class="px-3 py-2.5 text-violet-600">135****7781</td><td class="px-3 py-2.5 text-right text-slate-800">1,745</td><td class="px-3 py-2.5 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td><td class="px-5 py-2.5 text-right bg-amber-50/40 text-amber-700/70 font-sans text-xs"><i aria-hidden="true" class="fa-solid fa-lock text-[9px] mr-1"></i>待授权</td></tr>
                 </tbody>
               </table>
-            </div>
-            <div class="flex flex-col md:flex-row md:items-center gap-3 md:justify-between px-5 py-4 border-t border-slate-100">
-              <div class="text-xs text-slate-500 leading-relaxed">
-                <i aria-hidden="true" class="fa-solid fa-shield-halved text-rose-400 mr-1"></i>所有等级的数据导出均须审批（含 F1）；批准导出不自动解除字段脱敏。
-              </div>
-              <div class="flex gap-2 shrink-0">
-                <button class="h-10 px-4 rounded-2xl bg-brand-50 text-brand-600 text-sm font-medium"><i aria-hidden="true" class="fa-solid fa-plug mr-2"></i>转为 API 草稿</button>
-                <button class="h-10 px-4 rounded-2xl bg-coral-500 hover:bg-coral-400 text-white text-sm font-medium shadow-sm shadow-coral-500/30"><i aria-hidden="true" class="fa-solid fa-file-export mr-2"></i>申请导出 Excel / CSV</button>
-              </div>
-            </div>
-          </section>
+              <div class="px-5 py-3 text-xs text-slate-500 border-t border-slate-100"><i aria-hidden="true" class="fa-solid fa-shield-halved text-rose-400 mr-1"></i>所有等级的数据导出均须审批（含 F1）；批准导出不自动解除字段脱敏。</div>
+          </ResultDock>
         </div>
-      </div>
+      </SideLayout>
     </main>
 </template>

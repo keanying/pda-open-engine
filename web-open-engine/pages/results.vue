@@ -12,11 +12,10 @@ const rows=[['南京西路旗舰店','06-15','139****2218','2,402'],['湖滨银�
 const visible=computed(()=>rows.filter(r=>!store.value||store.value===r[0]).sort((a,b)=>a[1].localeCompare(b[1])*(reverse.value?-1:1)))
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
-      <div class="flex flex-wrap items-end justify-between gap-3 px-1">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <div class="page-head flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div class="text-xs text-slate-400">PDQ 即席分析 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 分析</div>
-          <h1 class="text-2xl font-semibold text-slate-900 mt-1">结果分析 · 门店支付人数趋势</h1>
+          <h1 class="text-xl font-semibold text-slate-900">结果分析 · 门店支付人数趋势</h1>
           <div class="mt-2 flex flex-wrap gap-2 text-[11px]">
             <span class="px-2.5 py-1 rounded-full bg-white text-slate-600">1,284 行</span>
             <span class="px-2.5 py-1 rounded-full bg-white text-slate-600">数据截至 06-17</span>
@@ -26,18 +25,18 @@ const visible=computed(()=>rows.filter(r=>!store.value||store.value===r[0]).sort
         </div>
         <div class="flex gap-2"><a href="#/plans" class="h-10 px-4 rounded-2xl bg-white text-sm text-slate-700 flex items-center"><i aria-hidden="true" class="fa-regular fa-bookmark mr-2 text-brand-500"></i>保存方案</a><a href="#/export" class="h-10 px-4 rounded-2xl bg-coral-500 text-white text-sm font-medium flex items-center shadow-sm shadow-coral-500/30"><i aria-hidden="true" class="fa-solid fa-file-export mr-2"></i>申请导出</a></div>
       </div>
-      <section id="toolbar" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
+      <section id="toolbar" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
 <div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['表格','图表']" :key="opt" :class="tab===opt?'primary':'minor'" @click="tab=opt">{{opt}}</button></div>
 <div class="ml-auto flex gap-2" @click.stop><select v-model="store" aria-label="筛选表格门店" class="control"><option value="">全部门店</option><option v-for="s in new Set(rows.map(r=>r[0]))" :key="s">{{s}}</option></select><button class="minor" @click="reverse=!reverse">支付日期 {{reverse?'降序':'升序'}}</button></div>
 
       </section>
-      <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_280px] gap-5">
-        <div class="min-w-0 space-y-5">
+      <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_280px] gap-4">
+        <div class="min-w-0 space-y-4">
 <section v-show="tab==='图表'" class="panel">
             <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">支付人数 · 按日</h2><div class="flex gap-3 text-xs text-slate-500"><span><span class="inline-block w-2.5 h-2.5 rounded-full bg-brand-500 mr-1"></span>南京西路旗舰店</span><span><span class="inline-block w-2.5 h-2.5 rounded-full bg-aqua-400 mr-1"></span>湖滨银泰店</span><span><span class="inline-block w-2.5 h-2.5 rounded-full bg-coral-500 mr-1"></span>新街口店</span></div></div>
             <div id="chart-res" class="h-[300px] mt-2"></div>
           </section>
-          <section class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] overflow-hidden">
+          <section class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] overflow-hidden">
             <div class="overflow-x-auto">
               <table class="w-full text-sm min-w-[600px]">
                 <thead><tr class="text-left text-xs text-slate-500 bg-slate-50 border-b border-slate-100 whitespace-nowrap"><th class="font-medium px-5 py-3">门店 <i aria-hidden="true" class="fa-solid fa-filter text-[9px] text-brand-500 ml-1"></i></th><th class="font-medium px-3 py-3">支付日期 <i aria-hidden="true" class="fa-solid fa-arrow-up text-[9px] text-brand-500 ml-1"></i></th><th class="font-medium px-3 py-3">店长手机号</th><th class="font-medium px-5 py-3 text-right">支付人数 <i aria-hidden="true" class="fa-solid fa-sort text-[9px] text-slate-300 ml-1"></i></th></tr></thead>
@@ -49,7 +48,7 @@ const visible=computed(()=>rows.filter(r=>!store.value||store.value===r[0]).sort
             </div>
           </section>
         </div>
-        <aside class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5 self-start">
+        <aside class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start">
           <h2 class="font-semibold text-slate-900">字段设置</h2>
           <ul class="mt-3 space-y-2 text-sm">
             <li class="flex items-center justify-between p-2.5 rounded-xl bg-canvas/50"><span>门店</span><i aria-hidden="true" class="fa-solid fa-eye text-brand-500 text-xs"></i></li>

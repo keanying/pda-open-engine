@@ -9,14 +9,10 @@ import Records from '../Records.vue'
 import { ui } from "../workspace.js"
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
-      <div class="px-1">
-        <div class="text-xs text-slate-400">PDQ 即席分析 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 管理</div>
-        <h1 class="text-2xl font-semibold text-slate-900 mt-1">数据导出</h1>
-        <p class="text-sm text-slate-500 mt-1">确认字段和数据范围后提交审批；获批后生成文件并记录下载。F1 至 F4 均须审批。</p>
-      </div>
-      <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-5">
-        <section id="apply" class="min-w-0 bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-6 space-y-5">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <PageHeader title="数据导出" desc="确认字段和数据范围后提交审批；获批后生成文件并记录下载。F1 至 F4 均须审批。"/>
+      <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4">
+        <section id="apply" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6 space-y-4">
           <div class="flex flex-wrap items-center gap-3">
             <h2 class="font-semibold text-slate-900">新建导出申请</h2>
             <span class="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-600">来源：{{ui.asset||"门店支付人数趋势"}}</span>
@@ -44,7 +40,7 @@ import { ui } from "../workspace.js"
             <div class="flex gap-2"><button class="h-10 px-4 rounded-2xl bg-canvas/70 text-sm text-slate-700">保存草稿</button><button class="h-10 px-5 rounded-2xl bg-coral-500 text-white text-sm font-semibold shadow-sm shadow-coral-500/30">提交审批</button></div>
           </div>
         </section>
-        <aside class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5 self-start">
+        <aside class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start">
           <h2 class="font-semibold text-slate-900">审批与生成</h2>
           <ol class="mt-4 space-y-4 text-xs">
             <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-brand-500 text-white flex items-center justify-center shrink-0">1</span><div><div class="font-medium text-slate-800">提交申请</div><div class="text-slate-500">PDQ 传递用途、范围与字段</div></div></li>
