@@ -9,7 +9,7 @@ import {ref,watch,computed} from 'vue'
 import {ui,go,startFlow} from '../../store/workspace'
 import Records from '../business/Records.vue'
 import Status from './Status.vue'
-import {approvalChain,assetLevel,maxLevel,fieldLevel,plainAllowed,hasPlain,PLAIN_PERIODS} from '../../mock/catalog'
+import {approvalChain,assetLevel,maxLevel,fieldLevel,plainAllowed,hasPlain,PLAIN_PERIODS,MAX_YEARS,grant} from '../../mock/catalog'
 import {preview} from '../../mock/queries'
 import {commit,list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
@@ -59,7 +59,7 @@ function apply(){
  if(permission&&!ui.scope.trim())return tip('请填写数据范围')
  if(!reason.trim())return tip('请填写使用用途')
  if(permission && !ui.operations.length)return tip('请选择申请操作')
- if(permission && ui.period==='N 年' && (!Number.isInteger(ui.years)||ui.years<1))return tip('请填写有效的授权年数')
+ if(permission && ui.period==='N 年' && (!Number.isInteger(ui.years)||ui.years<1||ui.years>MAX_YEARS))return tip('授权年数须为 1～'+MAX_YEARS+' 年')
  const plainAsk=permission&&ui.operations.includes('明文')
  const plainFields=permission?(plainAsk?[...ui.plainFields]:[]):(ui.asset==='平台运营报表'?[]:ui.exportPlain.filter(f=>fields.includes(f)))
  if(plainAsk&&!plainFields.length)return tip('请选择要申请明文的字段')
@@ -70,7 +70,8 @@ function apply(){
  const period=ui.period==='N 年'?ui.years+' 年':ui.period
  // 按资产等级生成审批链：F1 访问免审批直接生效，其余从第一级开始
  const kind=permission?'权限申请':'导出申请',level=maxLevel(assetLevel(ui.asset||(permission?'支付金额合计':'门店支付人数趋势')),...plainFields.map(fieldLevel))
- ui.save({kind,level,plain:plainFields,step:0,page:page.value,status:approvalChain(kind,level,plainFields.length>0).length?'审批中':'已通过',reason,report:!permission&&ui.asset==='平台运营报表'?ui.report:null,fields:permission?null:[...fields],format:ui.format,
+ const auto=!approvalChain(kind,level,plainFields.length>0).length
+ ui.save({kind,level,plain:plainFields,step:0,period:permission?period:undefined,...(auto?grant({kind,period},[],new Date()):{}),page:page.value,status:auto?'已通过':'审批中',reason,report:!permission&&ui.asset==='平台运营报表'?ui.report:null,fields:permission?null:[...fields],format:ui.format,
  name:ui.asset|| (permission?'支付金额合计':'门店支付人数趋势'),
  detail:(permission?[ui.applicant,ui.operations.join('、')+(plainFields.length?'（明文：'+plainFields.join('、')+'）':''),ui.scope,period].join(' · '):[ui.format,fields.join('、')+(plainFields.length?'（明文：'+plainFields.join('、')+'）':'')].join(' · '))+' · '+reason})
  if(permission)ui.reason='';else ui.exportReason=''

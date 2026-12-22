@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 本地列表（业务域、数据域、数据源、模型、标签）与演示样例。
  * [OUTPUT]: 业务域→数据域树、数据源的表与被引用关系、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和是否明文生成审批链）与节点和消息正文。
- * [POS]: PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
+ * [POS]: 授权期限：addPeriod / expiryState / grant（N 年最长 3 年，通过时起算，续期顺延）。PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {resources} from './resources.js'
@@ -182,6 +182,31 @@ export function maskedFields(){
 }
 export const fieldLevel=f=>maskedFields().find(x=>x.field===f)?.level||'F2'
 // 申请人是否已有该字段有效的明文查看权限（已通过、含该字段的明文申请）
+// ---------- 授权期限 ----------
+// N 年最长 3 年；期限从最后一级审批通过时开始计算；到期前 7 天提醒（7 日授权提前 1 天）；
+// 续期即重新提交申请、按当前规则审批，通过后从原到期日顺延（已过期则从通过时起算）。
+export const MAX_YEARS=3
+const DAY=864e5
+export function addPeriod(from,period){
+ const d=new Date(from),m=String(period||'').match(/(\d+)\s*(日|年)/)
+ if(!m)return new Date(d.getTime()+30*DAY)
+ if(m[2]==='年'){d.setFullYear(d.getFullYear()+Number(m[1]));return d}
+ return new Date(d.getTime()+Number(m[1])*DAY)
+}
+export const remindDays=period=>period==='7 日'?1:7
+export const ymd=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')}
+export function expiryState(r,now=new Date()){
+ if(!r?.expiresAt)return null
+ const left=Math.ceil((new Date(r.expiresAt)-now)/DAY)
+ return {date:ymd(r.expiresAt),left,state:left<=0?'expired':left<=remindDays(r.period)?'soon':'ok'}
+}
+// 审批通过时生成授权时间；续期从原授权未过期的到期日顺延
+export function grant(r,records=[],now=new Date()){
+ if(r.kind!=='权限申请')return {approvedAt:now.toISOString()}
+ const old=r.renewOf&&records.find(x=>x.id===r.renewOf)
+ const base=old?.expiresAt&&new Date(old.expiresAt)>now?new Date(old.expiresAt):now
+ return {approvedAt:now.toISOString(),startsAt:base.toISOString(),expiresAt:addPeriod(base,r.period).toISOString()}
+}
 export const hasPlain=(records,field)=>records.some(r=>r.kind==='权限申请'&&r.status==='已通过'&&r.plain?.includes(field))
 // 资产等级：标签、模型、字段按名称查找；导出报表等未登记的按 F2
 const fieldLevels={实付金额:'F2',手机号:'F3',会员手机号:'F3',门店支付人数趋势:'F2',平台运营报表:'F1'}
@@ -206,7 +231,7 @@ export function approvalNodes(r){
   nodes.push(n)
  })
  const last={name:export_?'生成文件':'授权生效',who:'系统',role:'自动',time:'',state:finished?'done':/已驳回|已撤回/.test(st)?'skip':'wait'}
- if(finished)last.note=export_?'已按批准范围生成文件':chain.length?'授权已生效，'+(r.detail?.match(/\d+\s*日|\d+\s*年/)?.[0]||'30 日')+'后到期':'F1 数据免审批，提交即生效'
+ if(finished)last.note=export_?'已按批准范围生成文件':(chain.length?'授权已生效':'F1 数据免审批，提交即生效')+(r.expiresAt?'，'+ymd(r.startsAt||r.approvedAt||r.expiresAt)+' 起算，'+ymd(r.expiresAt)+' 到期':'')+(r.renewOf?'（续期，从原到期日顺延）':'')
  nodes.push(last)
  return nodes
 }
@@ -215,14 +240,14 @@ export function approvalNodes(r){
 const messageBody={
  审批已通过:['「支付金额合计」F2 查询权限申请已通过，授权 30 日，到期日 2025-07-17。','审批人：王振宇、周敏'],
  订单明细模型变更:['订单明细模型新增字段 coupon_amt（优惠金额），pay_amt 的口径说明已更新。','受影响：支付金额合计 v3、2 个 API、14 个查询方案'],
- 权限到期提醒:['「会员手机号」脱敏查询权限将在 3 日后（2025-06-21）到期。','到期后相关查询将无法返回该字段，可提前申请续期。'],
+ 权限到期提醒:['「会员手机号」脱敏查询权限将在 1 日后（'+ymd(Date.now()+DAY)+'）到期。','到期后相关查询将无法返回该字段。续期需重新审批，通过后从原到期日顺延。'],
  数据源异常:['数据源「会员主库」连接测试失败：连接超时（30s）。','最近一次成功采集：2025-06-17 23:00。依赖该数据源的 3 个模型可能无法更新。'],
  接口发布成功:['「门店支付金额日汇总接口」v2 已发布，订阅应用已收到变更通知。','发布人：王振宇'],
  版本回滚:['「会员首单支付」接口已从 v3 回滚到 v2。','原因：v3 返回字段 activeDays 与调用方约定不一致']
 }
 const actionsBy={
  审批:[['查看审批记录','approvals']],
- 权限:[['申请续期','apply'],['查看审批记录','approvals']],
+ 权限:[['去续期','approvals'],['查看审批记录','approvals']],
  资产:[['查看模型','models'],['查看受影响标签','definition']],
  异常:[['查看数据源','sources']],
 }

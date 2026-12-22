@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 工作区申请、审核结果与导出字段快照。
-[OUTPUT]: 以 Semi 风格表格筛选申请、确认审批、下载已批准的样例，分页贴底；点击申请名称打开审批流程抽屉查看各节点；按审批链逐级通过（状态下显示当前节点），任一级驳回即结束。
+[OUTPUT]: 以 Semi 风格表格筛选申请、确认审批、下载已批准的样例，分页贴底；点击申请名称打开审批流程抽屉查看各节点；已通过的权限申请显示到期日，可续期（重新审批，通过后从原到期日顺延）；按审批链逐级通过（状态下显示当前节点），任一级驳回即结束。
 [POS]: 审批中心、权限审核、权限回收与导出页共享同一状态。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,7 @@ import {computed,ref,watch} from 'vue'
 import {ui,go} from '../../store/workspace'
 import {download} from '../../store/ledger'
 import ApprovalFlow from './ApprovalFlow.vue'
-import {recordChain,recordLevel,APPROVERS} from '../../mock/catalog'
+import {recordChain,recordLevel,APPROVERS,grant,expiryState} from '../../mock/catalog'
 const props=defineProps({scope:String})
 const emit=defineEmits(['edit','resume'])
 const term=ref(''),status=ref(props.scope==='review'?'审批中':props.scope==='revoke'?'已通过':''),page=ref(1),size=ref(10)
@@ -17,7 +17,7 @@ const wide=computed(()=>!!props.scope)
 const dialog=ref(),current=ref(),action=ref(''),comment=ref(''),flow=ref(null)
 const rows=computed(()=>ui.records.filter(r=>
  (!props.scope||(props.scope==='export'?r.kind==='导出申请':r.kind.endsWith('申请')))&&
- (!status.value||r.status===status.value)&&
+ (!status.value||shown(r)===status.value)&&
  [r.name,r.kind,r.detail].join(' ').toLowerCase().includes(term.value.trim().toLowerCase())))
 watch([term,status],()=>page.value=1)
 const visible=computed(()=>rows.value.slice((page.value-1)*size.value,page.value*size.value))
@@ -31,15 +31,25 @@ function decide(){
  const r=current.value
  if(action.value==='删除'){
   ui.records=ui.records.filter(entry=>entry.id!==r.id)
-  localStorage.setItem('pda.mock.v2',JSON.stringify(ui.records))
+  localStorage.setItem('pda.mock.v3',JSON.stringify(ui.records))
  }else if(action.value==='已通过'&&r.status==='审批中'){
   // 逐级审批：未到最后一级时进入下一节点，仍为审批中
   const chain=recordChain(r),step=r.step||0,now=new Date().toLocaleString('zh-CN',{hour12:false})
   const trail=[...(r.trail||[]),{time:now,comment:comment.value}]
-  ui.save(step+1<chain.length?{...r,step:step+1,trail,comment:comment.value}:{...r,step:chain.length,trail,status:'已通过',comment:comment.value})
+  ui.save(step+1<chain.length?{...r,step:step+1,trail,comment:comment.value}:{...r,step:chain.length,trail,status:'已通过',comment:comment.value,...grant(r,ui.records)})
  }else if(action.value==='已驳回')ui.save({...r,status:'已驳回',rejectedAt:r.step||0,decidedAt:new Date().toLocaleString('zh-CN',{hour12:false}),comment:comment.value})
  else ui.save({...r,status:action.value,comment:comment.value})
  dialog.value.close()
+}
+// 授权到期：已通过的权限申请显示到期日，过期显示为「已过期」
+const exp=r=>r.status==='已通过'?expiryState(r):null
+const shown=r=>exp(r)?.state==='expired'?'已过期':r.status
+const renewing=r=>ui.records.some(x=>x.renewOf===r.id&&x.status==='审批中')
+const renewed=r=>ui.records.find(x=>x.renewOf===r.id&&x.status==='已通过')
+// 续期：按当前规则重新提交，审批通过后从原到期日顺延
+function renew(r){
+ const {id,step,trail,comment,approvedAt,startsAt,expiresAt,rejectedAt,decidedAt,time,...rest}=r
+ ui.save({...rest,renewOf:r.id,status:'审批中',step:0,trail:[],detail:'续期 · '+r.detail})
 }
 // 当前节点说明：第 n/m 级 · 角色 处理人
 function node(r){
@@ -70,7 +80,7 @@ function file(r){
  <div class="flex gap-2 flex-wrap items-center mb-3">
   <h2 v-if="wide" class="font-semibold text-base text-slate-900 mr-auto">申请记录 <small class="text-xs text-slate-400 font-normal">{{rows.length}}</small></h2>
   <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input type="search" v-model="term" aria-label="搜索记录" placeholder="搜索名称、用途或类型"></label>
-  <select class="control" aria-label="记录状态" v-model="status"><option value="">全部状态</option><option v-for="s in ['审批中','已通过','已驳回','已撤回','已撤销','已发布','草稿','成功']" :key="s">{{s}}</option></select>
+  <select class="control" aria-label="记录状态" v-model="status"><option value="">全部状态</option><option v-for="s in ['审批中','已通过','已驳回','已撤回','已撤销','已过期','已发布','草稿','成功']" :key="s">{{s}}</option></select>
  </div>
  <div class="overflow-x-auto">
   <table class="semi-table">
@@ -80,7 +90,7 @@ function file(r){
     <td v-if="wide" data-label="类型"><span class="pill">{{r.kind}}</span></td>
     <td v-if="wide" data-label="申请内容"><span class="cell-text" :title="[r.detail,r.method,r.path].filter(Boolean).join(' ')">{{r.detail}} {{r.method}} {{r.path}}</span></td>
     <td v-if="wide" data-label="提交时间" class="whitespace-nowrap text-slate-500">{{r.time}}</td>
-    <td data-label="状态"><StatusTag :text="r.status"/><small v-if="r.status==='审批中'&&node(r)" class="block mt-1 text-11 text-slate-500 whitespace-nowrap">{{node(r)}}</small><small v-else-if="r.status==='已驳回'&&recordChain(r)[r.rejectedAt??0]" class="block mt-1 text-11 text-rose-500 whitespace-nowrap">驳回于 {{recordChain(r)[r.rejectedAt??0]}}</small></td>
+    <td data-label="状态"><StatusTag :text="shown(r)"/><small v-if="exp(r)" class="block mt-1 text-11 whitespace-nowrap" :class="{expired:'text-rose-500',soon:'text-amber-600',ok:'text-slate-500'}[exp(r).state]">{{exp(r).state==='expired'?exp(r).date+' 已到期':exp(r).date+' 到期'+(exp(r).state==='soon'?' · 剩 '+exp(r).left+' 天':'')}}</small><small v-if="r.status==='审批中'&&node(r)" class="block mt-1 text-11 text-slate-500 whitespace-nowrap">{{node(r)}}</small><small v-else-if="r.status==='已驳回'&&recordChain(r)[r.rejectedAt??0]" class="block mt-1 text-11 text-rose-500 whitespace-nowrap">驳回于 {{recordChain(r)[r.rejectedAt??0]}}</small></td>
     <td v-if="wide" data-label="处理意见"><span class="cell-text text-slate-500" :title="r.comment">{{r.comment||'—'}}</span></td>
     <td data-label="操作"><div class="flex items-center gap-3">
      <template v-if="r.status==='审批中'">
@@ -90,7 +100,8 @@ function file(r){
      </template>
      <template v-if="r.status==='已通过'">
       <button v-if="r.fields?.length" class="op" @click="file(r)">下载</button>
-      <button class="op" @click="confirm(r,'已撤销')">撤销授权</button>
+      <template v-if="r.kind==='权限申请'&&exp(r)"><span v-if="renewed(r)" class="text-xs text-slate-400">已续期至 {{expiryState(renewed(r))?.date}}</span><span v-else-if="renewing(r)" class="text-xs text-slate-400">续期审批中</span><button v-else class="op" :class="{'!text-amber-600':exp(r).state!=='ok'}" @click="renew(r)">续期</button></template>
+      <button v-if="exp(r)?.state!=='expired'" class="op" @click="confirm(r,'已撤销')">撤销授权</button>
      </template>
      <template v-if="r.status==='草稿'&&!scope">
       <button class="op" @click="emit('edit',r.kind,r)">编辑草稿</button>

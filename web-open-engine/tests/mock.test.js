@@ -1,6 +1,6 @@
 /**
 [INPUT]: Node 测试框架、列表接口与本地查询。。
-[OUTPUT]: 回归验证样例数据、搜索、筛选、权限和审批规则。
+[OUTPUT]: 回归验证样例数据、搜索、筛选、权限、审批规则和授权期限。
 [POS]: 使用进程内存储，测试不修改用户数据。。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 */
@@ -10,7 +10,7 @@ import {preview} from '../src/mock/queries.js'
 import {list,commit} from '../src/store/ledger.js'
 import {resources} from '../src/mock/resources.js'
 import {mock} from '../src/mock/mock.js'
-import {approvalChain,approvalNodes,plainAllowed,hasPlain} from '../src/mock/catalog.js'
+import {approvalChain,approvalNodes,plainAllowed,hasPlain,addPeriod,expiryState,grant} from '../src/mock/catalog.js'
 
 const store=new Map()
 Object.defineProperty(globalThis,'localStorage',{value:{
@@ -80,4 +80,19 @@ test('明文：F2、F3 可申请，至少两级；明文导出加超级管理员
  const recs=[{kind:'权限申请',status:'已通过',plain:['手机号']},{kind:'权限申请',status:'审批中',plain:['姓名']}]
  assert.equal(hasPlain(recs,'手机号'),true)
  assert.equal(hasPlain(recs,'姓名'),false)
+})
+
+test('授权期限：从通过时起算，续期从原到期日顺延',()=>{
+ const t=new Date('2026-12-01T00:00:00Z')
+ assert.equal(addPeriod(t,'30 日').toISOString(),'2026-12-31T00:00:00.000Z')
+ assert.equal(addPeriod(t,'3 年').toISOString(),'2029-12-01T00:00:00.000Z')
+ const g=grant({kind:'权限申请',period:'30 日'},[],t)
+ assert.equal(g.expiresAt,'2026-12-31T00:00:00.000Z')
+ const old={id:1,expiresAt:'2026-12-05T00:00:00.000Z'}
+ assert.equal(grant({kind:'权限申请',period:'7 日',renewOf:1},[old],t).expiresAt,'2026-12-12T00:00:00.000Z')
+ const expired={id:2,expiresAt:'2026-11-20T00:00:00.000Z'}
+ assert.equal(grant({kind:'权限申请',period:'7 日',renewOf:2},[expired],t).expiresAt,'2026-12-08T00:00:00.000Z')
+ assert.equal(expiryState({period:'30 日',expiresAt:'2026-12-06T00:00:00Z'},t).state,'soon')
+ assert.equal(expiryState({period:'7 日',expiresAt:'2026-12-03T00:00:00Z'},t).state,'ok')
+ assert.equal(expiryState({period:'7 日',expiresAt:'2026-11-30T00:00:00Z'},t).state,'expired')
 })

@@ -41,14 +41,17 @@ function assets(){
  }
  return result
 }
-// v2：申请记录带数据等级和审批进度（level、step、trail）
-const key = 'pda.mock.v2'
+// v3：申请记录带期限与授权时间（period、approvedAt、expiresAt、renewOf）
+const key = 'pda.mock.v3'
+// 「会员手机号」7 日授权 6 天前通过，明天到期，用于演示到期提醒和续期
+const ago=d=>new Date(Date.now()-d*864e5).toISOString()
+const seedRecords=()=>[{id:101,name:'支付金额合计',kind:'权限申请',level:'F2',step:0,period:'30 日',page:'apply',reason:'门店分析',detail:'查询 · 华东区门店 · 30 日',time:'06-17',status:'审批中'},{id:102,name:'门店支付人数趋势',kind:'导出申请',level:'F2',step:1,trail:[{time:'06-16 10:20',comment:'用于运营月报，同意'}],page:'export',reason:'运营月报',detail:'CSV · 门店、支付人数 · 运营月报',fields:['门店','支付人数'],format:'CSV',time:'06-16',status:'审批中'},{id:103,name:'会员手机号',kind:'权限申请',level:'F3',step:2,period:'7 日',approvedAt:ago(6),expiresAt:ago(-1),trail:[{time:'06-15 16:05',comment:''},{time:'06-15 17:30',comment:''}],page:'apply',reason:'查看脱敏号码',detail:'脱敏查询 · 7 日',time:'06-15',status:'已通过'}]
 export const mock = {
  search(term,type,level) {
   return assets().filter(item=>(type==='全部'||type===item.type) && (!level||item.level===level)
    && Object.values(item).join(' ').toLowerCase().includes(term.trim().toLowerCase()))
  },
- list(){ return JSON.parse(localStorage.getItem(key)||JSON.stringify([{id:101,name:'支付金额合计',kind:'权限申请',level:'F2',step:0,page:'apply',reason:'门店分析',detail:'查询 · 华东区门店 · 30 日',time:'06-17',status:'审批中'},{id:102,name:'门店支付人数趋势',kind:'导出申请',level:'F2',step:1,trail:[{time:'06-16 10:20',comment:'用于运营月报，同意'}],page:'export',reason:'运营月报',detail:'CSV · 门店、支付人数 · 运营月报',fields:['门店','支付人数'],format:'CSV',time:'06-16',status:'审批中'},{id:103,name:'会员手机号',kind:'权限申请',level:'F3',step:1,trail:[{time:'06-15 16:05',comment:''}],page:'apply',reason:'查看脱敏号码',detail:'脱敏查询 · 7 日',time:'06-15',status:'已通过'}])) },
+ list(){ const saved=localStorage.getItem(key); return saved?JSON.parse(saved):seedRecords() },
  save(entry){
   const data={id:Date.now(),time:new Date().toLocaleString(),...entry}
   const source={API:'endpoints',查询方案:'plans',查询:'history'}[data.kind]

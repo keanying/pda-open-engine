@@ -1,6 +1,6 @@
 <!--
 [INPUT]: UX Pilot 的权限申请设计和工作区交互。
-[OUTPUT]: 权限申请页面；勾选明文时选择明文字段（F4 不可选）并限制期限为 7 日或 30 日；侧栏按等级和是否明文显示本次审批链。
+[OUTPUT]: 权限申请页面；勾选明文时选择明文字段（F4 不可选）并限制期限为 7 日或 30 日；N 年最长 3 年；侧栏按等级和是否明文显示本次审批链。
 [POS]: PDS 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,7 +8,7 @@
 import { ui } from "../../store/workspace.js"
 import ApprovalRule from "../../components/business/ApprovalRule.vue"
 import {computed,watch} from "vue"
-import {maskedFields,assetLevel,maxLevel,PLAIN_PERIODS} from "../../mock/catalog"
+import {maskedFields,assetLevel,maxLevel,PLAIN_PERIODS,MAX_YEARS} from "../../mock/catalog"
 const plain=computed(()=>ui.operations.includes('明文'))
 const masked=computed(()=>maskedFields())
 const level=computed(()=>maxLevel(assetLevel(ui.asset||'支付金额合计'),...(plain.value?ui.plainFields.map(f=>masked.value.find(m=>m.field===f)?.level):[])))
@@ -48,12 +48,12 @@ function togglePlain(f){ui.plainFields=ui.plainFields.includes(f)?ui.plainFields
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <div><div class="text-xs text-slate-500 mb-1.5">数据范围</div><input class="field" aria-label="数据范围" v-model="ui.scope"></div>
             <div><div class="text-xs text-slate-500 mb-1.5">有效期</div>
-              <div class="flex flex-wrap gap-2"><button class="h-11 px-4 rounded-2xl" :class="ui.period==='7 日'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='7 日'">7 日</button><button class="h-11 px-4 rounded-2xl" :class="ui.period==='30 日'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='30 日'">30 日</button><button class="h-11 px-4 rounded-2xl disabled:opacity-40 disabled:cursor-not-allowed" :disabled="plain" :title="plain?'明文授权期限只能选 7 日或 30 日':''" :class="ui.period==='90 日'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='90 日'">90 日</button><button class="h-11 px-4 rounded-2xl disabled:opacity-40 disabled:cursor-not-allowed" :disabled="plain" :title="plain?'明文授权期限只能选 7 日或 30 日':''" :class="ui.period==='N 年'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='N 年'">N 年</button><input v-if="ui.period==='N 年'" type="number" min="1" class="w-20 rounded-xl border px-2" v-model.number="ui.years" aria-label="年数"></div>
+              <div class="flex flex-wrap gap-2"><button class="h-11 px-4 rounded-2xl" :class="ui.period==='7 日'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='7 日'">7 日</button><button class="h-11 px-4 rounded-2xl" :class="ui.period==='30 日'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='30 日'">30 日</button><button class="h-11 px-4 rounded-2xl disabled:opacity-40 disabled:cursor-not-allowed" :disabled="plain" :title="plain?'明文授权期限只能选 7 日或 30 日':''" :class="ui.period==='90 日'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='90 日'">90 日</button><button class="h-11 px-4 rounded-2xl disabled:opacity-40 disabled:cursor-not-allowed" :disabled="plain" :title="plain?'明文授权期限只能选 7 日或 30 日':''" :class="ui.period==='N 年'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='N 年'">N 年</button><input v-if="ui.period==='N 年'" type="number" min="1" :max="MAX_YEARS" class="w-20 rounded-xl border px-2" v-model.number="ui.years" aria-label="年数"><span v-if="ui.period==='N 年'" class="self-center text-11 text-slate-400">最长 {{MAX_YEARS}} 年</span></div>
             </div>
           </div>
           <div><div class="text-xs text-slate-500 mb-1.5">使用用途 <span class="text-coral-500">*</span></div><textarea aria-label="用途" class="w-full min-h-[80px] p-4 rounded-2xl bg-canvas/60 text-sm" placeholder="请输入用途" v-model="ui.reason"></textarea></div>
           <div class="flex flex-col md:flex-row md:items-center gap-3 md:justify-between pt-1">
-            <span class="text-xs text-slate-500"><i aria-hidden="true" class="fa-solid fa-circle-info mr-1"></i>申请单显示申请期限；授权记录显示实际生效时间和到期时间。</span>
+            <span class="text-xs text-slate-500"><i aria-hidden="true" class="fa-solid fa-circle-info mr-1"></i>期限从最后一级审批通过时起算；到期前 7 天提醒（7 日授权提前 1 天），续期需重新审批并从原到期日顺延。</span>
             <div class="flex gap-2"><button class="minor">保存草稿</button><button class="primary">提交申请</button></div>
           </div>
         </section>
