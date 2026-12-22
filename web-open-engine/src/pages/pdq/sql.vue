@@ -46,10 +46,10 @@ import { ui } from "../../store/workspace.js"
 <button aria-label="新建查询" class="minor" @click.stop="ui.sql='';tab='结果'">＋</button>
               </div>
               <div class="ml-auto flex flex-wrap justify-end gap-2 whitespace-nowrap">
-                <button class="h-9 px-3 rounded-xl bg-canvas/70 text-xs text-slate-700"><i aria-hidden="true" class="fa-solid fa-align-left mr-1"></i>格式化</button>
-                <button class="h-9 px-3 rounded-xl bg-canvas/70 text-xs text-slate-700"><i aria-hidden="true" class="fa-regular fa-bookmark mr-1"></i>保存为方案</button>
-                <button class="h-9 px-3 rounded-xl bg-canvas/70 text-xs text-slate-400"><i aria-hidden="true" class="fa-solid fa-stop mr-1"></i>取消</button>
-                <button class="h-9 px-4 rounded-xl bg-brand-500 text-white text-xs font-semibold shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-play mr-1"></i>运行 ⌘↵</button>
+                <button class="minor"><i aria-hidden="true" class="fa-solid fa-align-left"></i>格式化</button>
+                <button class="minor"><i aria-hidden="true" class="fa-regular fa-bookmark"></i>保存为方案</button>
+                <button class="minor" disabled title="没有运行中的查询"><i aria-hidden="true" class="fa-solid fa-stop"></i>取消</button>
+                <button class="primary"><i aria-hidden="true" class="fa-solid fa-play"></i>运行 ⌘↵</button>
               </div>
             </div>
             <div class="m-4 rounded-2xl bg-slate-900 text-slate-200 font-mono text-13 leading-7 relative overflow-x-auto">
@@ -72,7 +72,7 @@ import { ui } from "../../store/workspace.js"
             </template>
             <template #actions>
               <a href="#/results" class="hidden sm:inline-flex minor !py-1.5 !text-xs"><i aria-hidden="true" class="fa-solid fa-chart-column"></i>结果分析</a>
-              <a href="#/export" class="inline-flex items-center gap-1.5 rounded-lg bg-coral-500 hover:bg-coral-400 px-3 py-1.5 text-xs font-medium text-white"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span class="hidden sm:inline">申请导出</span></a>
+              <a href="#/export" class="primary danger"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span class="hidden sm:inline">申请导出</span></a>
             </template>
             <p v-if="tab!=='结果'" class="p-5 text-sm">{{tab==='消息'?'仅返回本地样例，未连接数据库。':'模拟执行计划 · 扫描订单明细 → 按门店分组 → 去重计数'}}</p>
             <template v-else>

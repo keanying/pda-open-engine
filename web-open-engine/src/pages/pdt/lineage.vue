@@ -12,14 +12,14 @@ const direction=ref('全部'),zoom=ref(1)
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
       <PageHeader title="资产血缘" desc="向上追溯来源，向下查看影响。变更前通知下游负责人。"/>
-      <section id="focus-bar" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
+      <section id="focus-bar" class="panel flex flex-wrap items-center gap-3">
         <div class="h-11 px-4 rounded-2xl bg-canvas/70 flex items-center gap-2 text-sm min-w-[240px]"><i aria-hidden="true" class="fa-solid fa-crosshairs text-brand-500"></i>中心资产：<span class="font-semibold">支付金额合计 v3</span></div>
 <div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['上游','下游','全部']" :key="opt" :class="direction===opt?'primary':'minor'" @click="direction=opt">{{opt}}</button></div>
         <div class="h-11 px-4 rounded-2xl bg-canvas/70 flex items-center text-sm">层级 2 <i aria-hidden="true" class="fa-solid fa-chevron-down text-10 ml-2 text-slate-400"></i></div>
 <div class="ml-auto flex gap-2" @click.stop><button class="minor" @click="zoom=Math.max(.5,zoom-.1)">−</button><button class="minor" @click="zoom=1">{{Math.round(zoom*100)}}%</button><button class="minor" @click="zoom=Math.min(2,zoom+.1)">＋</button></div>
       </section>
       <div class="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_320px] gap-4">
-        <section id="graph" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6 overflow-x-auto">
+        <section id="graph" class="panel min-w-0 overflow-x-auto">
 <div class="relative min-w-[900px]" :style="{zoom,clipPath:direction==='上游'?'inset(0 39% 0 0)':direction==='下游'?'inset(0 0 0 39%)':'none'}">
             <div class="grid grid-cols-5 gap-10 text-11 text-slate-400 mb-3"><div>数据源</div><div>模型字段</div><div class="text-center">中心标签</div><div>下游标签</div><div>消费方</div></div>
             <div class="relative grid grid-cols-5 gap-10 h-[420px]">
@@ -56,14 +56,14 @@ const direction=ref('全部'),zoom=ref(1)
             </div>
           </div>
         </section>
-        <aside id="impact" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start space-y-4">
+        <aside id="impact" class="panel self-start space-y-4">
           <div><h2 class="font-semibold text-slate-900">变更影响分析</h2><p class="text-xs text-slate-500 mt-1">若发布 v4（剔除优惠券抵扣），以下资产受影响：</p></div>
           <ul class="space-y-2 text-sm">
             <li class="flex items-center gap-3 p-3 rounded-2xl border border-slate-100"><i aria-hidden="true" class="fa-solid fa-tag text-brand-500"></i><div class="min-w-0 flex-1"><div class="truncate">客单价</div><div class="text-11 text-slate-500">负责人 林晓</div></div><span class="text-10 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">需重算</span></li>
             <li class="flex items-center gap-3 p-3 rounded-2xl border border-slate-100"><i aria-hidden="true" class="fa-solid fa-plug text-[#5A8DF0]"></i><div class="min-w-0 flex-1"><div class="truncate">门店支付金额日汇总</div><div class="text-11 text-slate-500">何嘉豪 · 3 个订阅应用</div></div><span class="text-10 px-1.5 py-0.5 rounded bg-coral-50 text-coral-500">口径变化</span></li>
             <li class="flex items-center gap-3 p-3 rounded-2xl border border-slate-100"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart text-aqua-500"></i><div class="min-w-0 flex-1"><div class="truncate">查询方案 ×14</div><div class="text-11 text-slate-500">9 位所有者</div></div><span class="text-10 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">提醒</span></li>
           </ul>
-          <button class="w-full h-11 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-regular fa-paper-plane mr-2"></i>通知下游负责人</button>
+          <button class="primary w-full"><i aria-hidden="true" class="fa-regular fa-paper-plane"></i>通知下游负责人</button>
           <p class="text-11 text-slate-400 leading-relaxed">PDQ 与 PDD 引用的是已发布版本；新版本发布后，下游需重新核验后切换。</p>
         </aside>
       </div>

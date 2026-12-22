@@ -12,7 +12,7 @@ import { ui } from "../../store/workspace.js"
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
       <PageHeader title="数据导出" desc="确认字段和数据范围后提交审批；获批后生成文件并记录下载。F1 至 F4 均须审批。"/>
       <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4">
-        <section id="apply" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6 space-y-4">
+        <section id="apply" class="panel min-w-0 space-y-4">
           <div class="flex flex-wrap items-center gap-3">
             <h2 class="font-semibold text-slate-900">新建导出申请</h2>
             <span class="text-11 px-2 py-0.5 rounded-full bg-brand-50 text-brand-600">来源：{{ui.asset||"门店支付人数趋势"}}</span>
@@ -37,10 +37,10 @@ import { ui } from "../../store/workspace.js"
           </div>
           <div class="flex flex-col md:flex-row md:items-center gap-3 md:justify-between pt-1">
             <div class="text-xs text-slate-500"><i aria-hidden="true" class="fa-solid fa-shield-halved text-rose-400 mr-1"></i>批准导出不自动解除字段脱敏；文件 7 日后过期。</div>
-            <div class="flex gap-2"><button class="h-10 px-4 rounded-2xl bg-canvas/70 text-sm text-slate-700">保存草稿</button><button class="h-10 px-5 rounded-2xl bg-coral-500 text-white text-sm font-semibold shadow-sm shadow-coral-500/30">提交审批</button></div>
+            <div class="flex gap-2"><button class="minor">保存草稿</button><button class="primary danger">提交审批</button></div>
           </div>
         </section>
-        <aside class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start">
+        <aside class="panel self-start">
           <h2 class="font-semibold text-slate-900">审批与生成</h2>
           <ol class="mt-4 space-y-4 text-xs">
             <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-brand-500 text-white flex items-center justify-center shrink-0">1</span><div><div class="font-medium text-slate-800">提交申请</div><div class="text-slate-500">PDQ 传递用途、范围与字段</div></div></li>

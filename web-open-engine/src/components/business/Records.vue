@@ -54,7 +54,7 @@ function file(r){
 <template>
 <section class="ledger flex flex-col" @click.stop>
  <div class="flex gap-2 flex-wrap items-center mb-3">
-  <h2 v-if="wide" class="font-semibold text-base mr-auto">申请记录 <small class="text-xs text-slate-400 font-normal">{{rows.length}}</small></h2>
+  <h2 v-if="wide" class="font-semibold text-base text-slate-900 mr-auto">申请记录 <small class="text-xs text-slate-400 font-normal">{{rows.length}}</small></h2>
   <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input type="search" v-model="term" aria-label="搜索记录" placeholder="搜索名称、用途或类型"></label>
   <select class="control" aria-label="记录状态" v-model="status"><option value="">全部状态</option><option v-for="s in ['审批中','已通过','已驳回','已撤回','已撤销','已发布','草稿','成功']" :key="s">{{s}}</option></select>
  </div>
@@ -87,7 +87,7 @@ function file(r){
     </div></td>
    </tr></tbody>
   </table>
-  <EmptyState v-if="!rows.length" text="暂无匹配记录"><a href="#/apply" class="minor">发起权限申请</a></EmptyState>
+  <EmptyState v-if="!rows.length" :text="term?'没有找到匹配的申请':status?'暂无「'+status+'」的申请':'暂无申请记录'" :hint="term||status?'换个关键词，或切换状态筛选':''"><button v-if="term||status" class="minor" @click.stop="term='';status=''">清空筛选</button><a href="#/apply" class="minor">发起权限申请</a></EmptyState>
  </div>
  <Pager v-model:page="page" v-model:size="size" :total="rows.length" :sizes="[5,10,20]"/>
  <dialog ref="dialog" class="rounded-3xl p-6 w-[440px] max-w-[90vw]">

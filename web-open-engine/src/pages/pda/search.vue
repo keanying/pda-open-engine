@@ -23,7 +23,7 @@ import SearchResults from "../../components/business/SearchResults.vue"
         </div>
       </section>
       <div id="layout" class="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-4">
-        <aside id="filters" v-fill class="fill-panel bg-white rounded-card shadow-sm ring-1 ring-slate-900/5 p-5 self-start space-y-4 text-sm">
+        <aside id="filters" v-fill class="panel fill-panel self-start space-y-4 text-sm">
           <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">筛选</h2><button class="text-xs text-brand-600">重置</button></div>
           <div>
             <div class="text-xs font-medium text-slate-500 mb-2.5">所属域</div>

@@ -3,9 +3,9 @@
 
 ## base/ Semi 风格基础组件，main.js 全局注册
 Pager.vue 分页条：总数、页码、上下页和每页条数，位于所在面板底部。
-StatusTag.vue 按语义着色、带图标的圆角状态标签。
+StatusTag.vue 按语义着色、带图标的圆角状态标签（进行中类统一天蓝色，页面内手写状态标签沿用同一配色）。
 UserCell.vue 首字头像加名称。
-EmptyState.vue 空状态插画和说明。
+EmptyState.vue 空状态插画、说明和下一步提示；列表、申请记录、资产检索和标签目录筛选无结果时提供「清空筛选」。
 VanishingInput.vue 消散式搜索框：占位文字轮换，提交时文字化为粒子散开。
 
 ## layout/ 页面骨架，main.js 全局注册

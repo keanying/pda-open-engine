@@ -24,6 +24,6 @@ const groups=computed(()=>domains.value.filter(x=>!business.value||(x.includes('
    <input type="search" v-model="query" class="control" placeholder="搜索名称、编码或说明">
   </div>
  </section>
- <SearchResults :tab="tab" :domain="domain" :groups="groups" :kind="kind" :query="query"/>
+ <SearchResults :tab="tab" :domain="domain" :groups="groups" :kind="kind" :query="query" @reset="business='';domain='';kind='全部';query=''"/>
 </main>
 </template>

@@ -10,6 +10,9 @@ import {mock} from '../../mock/mock'
 import {resources} from '../../mock/resources'
 import {ui,go,startFlow} from '../../store/workspace'
 const props=defineProps({groups:Array,tab:String,domain:String,kind:String,query:String})
+const emit=defineEmits(['reset'])
+// 清空筛选：统一搜索清空全局条件，目录页交给父组件清空自己的筛选
+function reset(){if(props.tab)return emit('reset');Object.assign(ui,{type:'全部',keyword:'',level:'',domains:[],owner:'',access:'全部'})}
 const page=ref(1),size=ref(10)
 const favorites=ref(JSON.parse(localStorage.getItem('pda.favorites')||'[]'))
 function favorite(x){favorites.value=favorites.value.includes(x.name)?favorites.value.filter(n=>n!==x.name):[...favorites.value,x.name];localStorage.setItem('pda.favorites',JSON.stringify(favorites.value))}
@@ -91,7 +94,7 @@ onUnmounted(()=>{clearTimeout(openTimer);removeEventListener('scroll',hide,true)
   </tbody>
  </table>
  </div>
- <EmptyState v-if="!results.length" text="暂无匹配的演示资产，请调整关键词或筛选条件"/>
+ <EmptyState v-if="!results.length" text="没有找到匹配的资产" :hint="props.tab?'换个关键词，或调整业务域、数据域和类型':'换个关键词，或调整左侧筛选条件'"><button class="minor" @click.stop="reset">清空筛选</button></EmptyState>
  <Pager class="px-4" v-model:page="page" v-model:size="size" :total="results.length" :sizes="[10,20,50]" unit="个"/>
  <Teleport to="body">
   <div v-if="tip" ref="tipEl" role="tooltip" class="pointer-events-none fixed z-50 rounded-xl bg-white p-4 text-sm shadow-xl ring-1 ring-slate-200" :style="tip.style">

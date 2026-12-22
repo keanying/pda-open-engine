@@ -23,9 +23,9 @@ const visible=computed(()=>rows.filter(r=>!store.value||store.value===r[0]).sort
             <span class="px-2.5 py-1 rounded-full bg-violet-50 text-violet-700"><i aria-hidden="true" class="fa-solid fa-eye-slash mr-1"></i>店长手机号已脱敏</span>
           </div>
         </div>
-        <div class="flex gap-2"><a href="#/plans" class="h-10 px-4 rounded-2xl bg-white text-sm text-slate-700 flex items-center"><i aria-hidden="true" class="fa-regular fa-bookmark mr-2 text-brand-500"></i>保存方案</a><a href="#/export" class="h-10 px-4 rounded-2xl bg-coral-500 text-white text-sm font-medium flex items-center shadow-sm shadow-coral-500/30"><i aria-hidden="true" class="fa-solid fa-file-export mr-2"></i>申请导出</a></div>
+        <div class="flex gap-2"><a href="#/plans" class="minor"><i aria-hidden="true" class="fa-regular fa-bookmark text-brand-500"></i>保存方案</a><a href="#/export" class="primary danger"><i aria-hidden="true" class="fa-solid fa-file-export"></i>申请导出</a></div>
       </div>
-      <section id="toolbar" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
+      <section id="toolbar" class="panel flex flex-wrap items-center gap-3">
 <div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['表格','图表']" :key="opt" :class="tab===opt?'primary':'minor'" @click="tab=opt">{{opt}}</button></div>
 <div class="ml-auto flex gap-2" @click.stop><select v-model="store" aria-label="筛选表格门店" class="control"><option value="">全部门店</option><option v-for="s in new Set(rows.map(r=>r[0]))" :key="s">{{s}}</option></select><button class="minor" @click="reverse=!reverse">支付日期 {{reverse?'降序':'升序'}}</button></div>
 
@@ -48,7 +48,7 @@ const visible=computed(()=>rows.filter(r=>!store.value||store.value===r[0]).sort
             </div>
           </section>
         </div>
-        <aside class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start">
+        <aside class="panel self-start">
           <h2 class="font-semibold text-slate-900">字段设置</h2>
           <ul class="mt-3 space-y-2 text-sm">
             <li class="flex items-center justify-between p-2.5 rounded-xl bg-canvas/50"><span>门店</span><i aria-hidden="true" class="fa-solid fa-eye text-brand-500 text-xs"></i></li>

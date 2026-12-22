@@ -1,11 +1,11 @@
 <!--
-[INPUT]: 说明文字。
-[OUTPUT]: 空状态插画和说明，可在插槽中放操作。
+[INPUT]: 说明文字和提示。
+[OUTPUT]: 空状态插画、说明和下一步提示，可在插槽中放操作（如清空筛选）。
 [POS]: 列表、记录表和资产检索无结果时共用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-defineProps({text:{type:String,default:'搜索无结果'}})
+defineProps({text:{type:String,default:'暂无数据'},hint:String})
 </script>
 <template>
 <div class="flex flex-col items-center justify-center gap-3 py-10 text-sm text-slate-500" role="status">
@@ -18,7 +18,7 @@ defineProps({text:{type:String,default:'搜索无结果'}})
   <circle cx="80" cy="58" r="14" fill="#EFEFFE" stroke="#5D5FEF" stroke-width="3"/>
   <path d="M90 68l9 9" stroke="#5D5FEF" stroke-width="4" stroke-linecap="round"/>
  </svg>
- <p>{{text}}</p>
- <slot/>
+ <div class="text-center"><p class="font-medium text-slate-600">{{text}}</p><p v-if="hint" class="mt-1 text-xs text-slate-400">{{hint}}</p></div>
+ <div v-if="$slots.default" class="flex flex-wrap justify-center gap-2"><slot/></div>
 </div>
 </template>

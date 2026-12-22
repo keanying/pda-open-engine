@@ -14,7 +14,7 @@ import {ui} from "../../store/workspace"
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
  <ApiSteps current="request" desc="选择请求方法并确认接口路径。首版仅提供内网服务。"/>
  <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_400px] gap-4 items-start">
-<section id="method" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">
+<section id="method" class="panel">
             <h2 class="font-semibold text-slate-900">请求方法与路径</h2>
             <div class="mt-4 grid grid-cols-2 gap-3">
               <button class="text-left p-4 rounded-2xl" @click.stop="ui.method='GET'" :class="ui.method==='GET'?'bg-brand-50 ring-2 ring-brand-500':'border border-slate-200'"><span class="text-11 font-bold font-mono px-2 py-1 rounded-lg bg-aqua-500 text-white">GET</span><div class="text-xs text-slate-500 mt-2">适合简单参数，通过 Query 传递</div></button>
@@ -30,7 +30,7 @@ import {ui} from "../../store/workspace"
             </div>
           </section>
 <aside id="sample" class="space-y-4">
-          <section class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
+          <section class="panel">
             <div class="flex items-center justify-between mb-3"><h2 class="font-semibold text-slate-900">Body 示例</h2><span class="text-11 text-slate-400">application/json</span></div>
 <pre class="text-12 leading-relaxed font-mono bg-slate-900 text-slate-100 rounded-2xl p-4 overflow-x-auto">{
   <span class="text-brand-200">"storeIds"</span>: [<span class="text-amber-300">"SH001"</span>, <span class="text-amber-300">"HZ014"</span>],
@@ -41,7 +41,7 @@ import {ui} from "../../store/workspace"
   <span class="text-brand-200">"groupBy"</span>: <span class="text-amber-300">"store"</span>
 }</pre>
           </section>
-          <section class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
+          <section class="panel">
             <h2 class="font-semibold text-slate-900">请求示例</h2>
 <pre class="mt-3 text-11 leading-relaxed font-mono bg-canvas/60 text-slate-700 rounded-2xl p-4 overflow-x-auto">curl -X {{ui.method}} \
   https://dataapi.intra.corp{{ui.path}} \

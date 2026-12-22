@@ -15,13 +15,13 @@ import Conditions from '../../components/business/Conditions.vue'
         <div>
           <h1 class="text-xl font-semibold text-slate-900">模型查询</h1>
         </div>
-        <div class="flex gap-2"><button class="h-10 px-4 rounded-2xl bg-white text-sm text-slate-700"><i aria-hidden="true" class="fa-regular fa-bookmark mr-2 text-brand-500"></i>保存方案</button><button class="h-10 px-5 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-play mr-2"></i>运行</button></div>
+        <div class="flex gap-2"><button class="minor"><i aria-hidden="true" class="fa-regular fa-bookmark text-brand-500"></i>保存方案</button><button class="primary"><i aria-hidden="true" class="fa-solid fa-play"></i>运行</button></div>
       </div>
       <section id="steps" class="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div class="p-4 rounded-card bg-white shadow-sm flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-emerald-500 text-white text-xs flex items-center justify-center"><i aria-hidden="true" class="fa-solid fa-check"></i></span><div><div class="text-11 text-slate-500">选择模型</div><div class="text-sm font-semibold">订单明细模型</div></div></div>
-        <div class="p-4 rounded-card bg-white shadow-sm flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-emerald-500 text-white text-xs flex items-center justify-center"><i aria-hidden="true" class="fa-solid fa-check"></i></span><div><div class="text-11 text-slate-500">选择字段</div><div class="text-sm font-semibold">5 个字段</div></div></div>
+        <div class="panel flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-emerald-500 text-white text-xs flex items-center justify-center"><i aria-hidden="true" class="fa-solid fa-check"></i></span><div><div class="text-11 text-slate-500">选择模型</div><div class="text-sm font-semibold">订单明细模型</div></div></div>
+        <div class="panel flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-emerald-500 text-white text-xs flex items-center justify-center"><i aria-hidden="true" class="fa-solid fa-check"></i></span><div><div class="text-11 text-slate-500">选择字段</div><div class="text-sm font-semibold">5 个字段</div></div></div>
         <div class="p-4 rounded-card bg-brand-500 text-white shadow-lg shadow-brand-500/25 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-white text-brand-600 text-xs font-bold flex items-center justify-center">3</span><div><div class="text-11 text-white/75">关联</div><div class="text-sm font-semibold">门店维表</div></div></div>
-        <div class="p-4 rounded-card bg-white shadow-sm flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-canvas text-slate-500 text-xs font-bold flex items-center justify-center">4</span><div><div class="text-11 text-slate-500">筛选与排序</div><div class="text-sm font-semibold">2 个条件</div></div></div>
+        <div class="panel flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-canvas text-slate-500 text-xs font-bold flex items-center justify-center">4</span><div><div class="text-11 text-slate-500">筛选与排序</div><div class="text-sm font-semibold">2 个条件</div></div></div>
       </section>
       <SideLayout title="选择字段" width="280px" :count="ui.columns.length">
         <template #side>
@@ -30,7 +30,7 @@ import Conditions from '../../components/business/Conditions.vue'
 
         </template>
         <div class="min-w-0 space-y-4">
-          <section id="join" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">
+          <section id="join" class="panel">
             <h2 class="font-semibold text-slate-900">关联配置</h2>
             <div class="mt-4 flex flex-col md:flex-row items-stretch md:items-center gap-3">
               <div class="flex-1 p-4 rounded-2xl bg-brand-50 border border-brand-200"><div class="text-11 text-slate-500">主模型</div><div class="font-semibold">订单明细模型</div><div class="text-11 font-mono text-slate-500 mt-1">store_id</div></div>
@@ -39,7 +39,7 @@ import Conditions from '../../components/business/Conditions.vue'
             </div>
             <div class="mt-4 p-3.5 rounded-2xl bg-emerald-50 text-xs text-emerald-800"><i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i>多对一关联，不会产生重复行。若改为关联「门店品类表」（一对多），聚合时可能重复统计。</div>
           </section>
-          <section id="filters" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6 space-y-4">
+          <section id="filters" class="panel space-y-4">
 <h2 class="font-semibold">筛选条件</h2><Conditions/>
 
           </section>

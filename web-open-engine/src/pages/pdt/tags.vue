@@ -30,15 +30,15 @@ function use(page){if(page==='analysis')ui.metrics=[current.value.name];if(page=
             </div>
           </div>
           <div class="flex gap-2">
-            <a href="#/models" class="h-10 px-4 rounded-2xl bg-brand-50 text-brand-600 text-sm font-medium flex items-center"><i aria-hidden="true" class="fa-solid fa-table-cells mr-2"></i>新建模型</a>
-            <a href="#/definition" class="h-10 px-4 rounded-2xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium shadow-sm shadow-brand-500/30 flex items-center"><i aria-hidden="true" class="fa-solid fa-plus mr-2"></i>新建标签</a>
+            <a href="#/models" class="minor"><i aria-hidden="true" class="fa-solid fa-table-cells"></i>新建模型</a>
+            <a href="#/definition" class="primary"><i aria-hidden="true" class="fa-solid fa-plus"></i>新建标签</a>
           </div>
         </div>
       </section>
       <div id="layout" class="grid grid-cols-1 lg:grid-cols-[232px_minmax(0,1fr)] gap-4">
-        <aside id="domain-tree" v-fill class="fill-panel bg-white rounded-card shadow-sm ring-1 ring-slate-900/5 p-4 self-start">
+        <aside id="domain-tree" v-fill class="panel fill-panel self-start">
           <div class="flex items-center justify-between px-2 mb-3">
-            <h2 class="text-sm font-semibold text-slate-900">数据目录</h2>
+            <h2 class="font-semibold text-slate-900">数据目录</h2>
             <button aria-label="添加" @click.stop="ui.jump('domains')" class="w-7 h-7 rounded-xl bg-brand-50 text-brand-600 text-xs"><i aria-hidden="true" class="fa-solid fa-plus"></i></button>
           </div>
           <div class="text-sm space-y-0.5">
@@ -94,6 +94,7 @@ function use(page){if(page==='analysis')ui.metrics=[current.value.name];if(page=
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
+ <tr v-if="!filtered.length" class="empty-row"><td colspan="8"><EmptyState text="没有找到匹配的标签" hint="换个关键词，或调整类型、等级和状态筛选"><button class="minor" @click.stop="term='';level='';state='';ui.tag='全部'">清空筛选</button></EmptyState></td></tr>
  <tr v-for="t in filtered.slice((page-1)*size,page*size)" :key="t.id" :id="'tag-row-'+t.id" tabindex="0" class="cursor-pointer hover:bg-brand-50" :class="{'bg-brand-50':selected===t.id}" @click="selected=t.id" @keydown.enter="selected=t.id">
   <td class="px-5 py-3 border-l-4" :class="selected===t.id?'border-brand-500':'border-transparent'"><b>{{t.name}}</b><div class="text-11 font-mono text-slate-400">{{t.code}}</div></td>
   <td class="px-3 text-brand-600">{{t.type}}标签</td><td class="px-3"><span class="bg-sky-100 rounded px-2 text-xs">{{t.level}}</span></td><td class="px-3">{{t.version}}</td>
@@ -111,7 +112,7 @@ function use(page){if(page==='analysis')ui.metrics=[current.value.name];if(page=
  <button v-if="current.status==='已发布'" @click.stop="startFlow('new',{source:'标签',name:current.name+' 接口',asset:current.name})" class="minor ml-2">创建 API</button>
  <button @click.stop="use('definition')" class="minor ml-2">查看定义</button>
 </section>
-<section v-if="current?.id===1" id="tag-detail" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">
+<section v-if="current?.id===1" id="tag-detail" class="panel">
             <div class="flex flex-col xl:flex-row xl:items-start gap-4 xl:justify-between">
               <div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -123,9 +124,9 @@ function use(page){if(page==='analysis')ui.metrics=[current.value.name];if(page=
                 <div class="text-xs text-slate-500 mt-1.5 font-mono">{{current.code}} · 来源：{{current.model}} · {{current.description}}</div>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button @click.stop="use('definition')" class="h-10 px-4 rounded-2xl bg-canvas/70 text-sm text-slate-700"><i aria-hidden="true" class="fa-solid fa-code-branch mr-2 text-slate-400"></i>编辑新版本</button>
-                <button @click.stop="use('analysis')" class="h-10 px-4 rounded-2xl bg-brand-50 text-brand-600 text-sm font-medium"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart mr-2"></i>用标签分析</button>
-                <button class="h-10 px-4 rounded-2xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-plug mr-2"></i>创建 API</button>
+                <button @click.stop="use('definition')" class="minor"><i aria-hidden="true" class="fa-solid fa-code-branch text-slate-400"></i>编辑新版本</button>
+                <button @click.stop="use('analysis')" class="minor"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart"></i>用标签分析</button>
+                <button class="primary"><i aria-hidden="true" class="fa-solid fa-plug"></i>创建 API</button>
               </div>
             </div>
             <div class="mt-6 grid grid-cols-1 xl:grid-cols-2 gap-4">

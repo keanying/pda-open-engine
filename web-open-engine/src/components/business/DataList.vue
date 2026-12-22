@@ -142,7 +142,7 @@ defineExpose({show})
   </button>
  </div>
  <div class="flex flex-wrap items-center gap-2 mb-3">
-  <h2 class="font-semibold text-base mr-auto">{{title}} <small class="text-xs text-slate-400 font-normal">{{scoped.length}}</small></h2>
+  <h2 class="font-semibold text-base text-slate-900 mr-auto">{{title}} <small class="text-xs text-slate-400 font-normal">{{scoped.length}}</small></h2>
   <button v-if="source==='messages'" class="minor" @click.stop="readAll">全部标为已读</button>
   <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" :aria-label="'查询'+title" placeholder="输入关键词查询"></label>
   <select v-if="index>=0" v-model="filter" class="control" :aria-label="columns[index]"><option value="">全部{{columns[index]}}</option><option v-for="o in options" :key="o">{{o}}</option></select>
@@ -166,7 +166,7 @@ defineExpose({show})
     </div></td>
    </tr></tbody>
   </table>
-  <EmptyState v-if="!visible.length" :text="scoped.length?undefined:(scope?'「'+title+'」下暂无记录':'暂无数据')"/>
+  <EmptyState v-if="!visible.length" :text="scoped.length?'没有找到匹配的记录':(scope?'「'+title+'」下暂无记录':'暂无数据')" :hint="scoped.length?'换个关键词，或清空筛选条件':''"><button v-if="scoped.length" class="minor" @click.stop="keyword='';filter=''">清空筛选</button></EmptyState>
  </div>
  <div v-if="menu" data-menu role="menu" class="fixed z-50 min-w-[7.5rem] rounded-lg bg-white p-1 text-sm shadow-lg ring-1 ring-slate-200" :style="menu.style">
   <button v-for="a in ops(menu.row).more" :key="a" role="menuitem" class="block w-full rounded-md px-3 py-1.5 text-left hover:bg-slate-100" :class="a==='删除'?'text-rose-600':'text-slate-700'" @click.stop="run(menu.row,a)">{{a}}</button>

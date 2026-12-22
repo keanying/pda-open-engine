@@ -34,7 +34,7 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
 <span class="primary">标签模式</span>
           </div>
 <button class="minor">保存方案</button>
-          <button class="h-10 px-4 rounded-2xl bg-brand-50 text-brand-600 text-sm font-medium"><i aria-hidden="true" class="fa-solid fa-recycle mr-2"></i>成果复用<i aria-hidden="true" class="fa-solid fa-chevron-down text-10 ml-2"></i></button>
+          <button class="minor"><i aria-hidden="true" class="fa-solid fa-recycle"></i>成果复用<i aria-hidden="true" class="fa-solid fa-chevron-down text-10"></i></button>
 
         </div>
       </section>
@@ -43,7 +43,7 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
 <input v-model="keyword" type="search" class="field !mt-0" placeholder="搜索已发布指标"><div class="flex flex-wrap gap-2"><label class="chip" v-for="x in choices" :key="x"><input type="checkbox" v-model="ui.metrics" :value="x">{{x}}</label></div><p v-if="!choices.length">暂无匹配指标</p>
         </template>
         <div id="content" class="min-w-0 space-y-4">
-          <section id="builder" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 space-y-4">
+          <section id="builder" class="panel space-y-4">
             <div class="grid grid-cols-1 md:grid-cols-[88px_minmax(0,1fr)] gap-2 md:gap-4 items-start">
               <div class="text-xs font-medium text-slate-500 pt-2">输出指标</div>
               <div class="flex flex-wrap gap-2">
@@ -69,8 +69,8 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
             <div class="flex flex-col md:flex-row md:items-center gap-3 md:justify-between pt-1">
               <div class="text-xs text-slate-500"><i aria-hidden="true" class="fa-solid fa-circle-info text-slate-400 mr-1"></i>已发布指标沿用原口径，按门店 × 支付日期聚合，避免重复聚合</div>
               <div class="flex gap-2">
-                <button class="h-10 px-4 rounded-2xl bg-canvas/70 text-sm text-slate-600">查看生成 SQL</button>
-                <button class="h-10 px-5 rounded-2xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-play mr-2"></i>运行查询</button>
+                <button class="minor">查看生成 SQL</button>
+                <button class="primary"><i aria-hidden="true" class="fa-solid fa-play"></i>运行查询</button>
               </div>
             </div>
           </section>
@@ -90,7 +90,7 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
             <template #meta><span class="text-11 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i>成功</span><span class="hidden md:flex gap-x-3"><span>1,284 行</span><span>数据截至 06-17</span><span>耗时 1.6s</span><span class="text-violet-600"><i aria-hidden="true" class="fa-solid fa-eye-slash mr-1"></i>1 列按策略脱敏</span></span></template>
             <template #actions><div class="hidden sm:flex p-0.5 rounded-lg bg-slate-100 text-xs"><span class="px-2.5 h-7 grid place-items-center rounded-md bg-white shadow-sm text-brand-600 font-medium">表格</span><button class="px-2.5 h-7 rounded-md text-slate-500"><i aria-hidden="true" class="fa-solid fa-chart-column mr-1"></i>图表</button></div>
                 <button class="hidden lg:inline-flex minor !py-1.5 !text-xs"><i aria-hidden="true" class="fa-solid fa-plug"></i>转为 API 草稿</button>
-                <button class="inline-flex items-center gap-1.5 rounded-lg bg-coral-500 hover:bg-coral-400 px-3 py-1.5 text-xs font-medium text-white"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span class="hidden sm:inline">申请导出 Excel / CSV</span></button></template>
+                <button class="primary danger"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span class="hidden sm:inline">申请导出 Excel / CSV</span></button></template>
             <table class="w-full text-sm min-w-[760px]">
                 <thead>
                   <tr class="text-left text-xs text-slate-500 bg-slate-50 border-y border-slate-100">

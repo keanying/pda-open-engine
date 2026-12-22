@@ -20,9 +20,9 @@ watch(open,v=>localStorage.setItem('pda.sidepanel',v?'open':'closed'))
   <span class="side-vtitle font-medium text-slate-700 group-hover:text-brand-600"><span v-for="(t,i) in tokens" :key="i" :class="{'side-vword':/\w/.test(t)}">{{t}}</span></span>
   <span v-if="count!=null" class="pill">{{count}}</span>
  </button>
- <aside v-else v-fill class="side-panel fill-panel min-w-0 self-start rounded-card bg-white shadow-sm ring-1 ring-slate-900/5 p-4 text-sm">
+ <aside v-else v-fill class="panel side-panel fill-panel min-w-0 self-start text-sm">
   <div class="flex items-center justify-between gap-2 mb-3">
-   <h2 class="font-semibold text-slate-900 mr-auto">{{title}}</h2>
+   <h2 class="font-semibold text-base text-slate-900 mr-auto">{{title}}</h2>
    <slot name="actions"/>
    <button type="button" class="grid place-items-center w-7 h-7 rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700" :title="'收起'+title" :aria-label="'收起'+title" :aria-expanded="true" @click.stop="open=false"><i aria-hidden="true" class="fa-solid fa-angles-left text-xs"></i></button>
   </div>

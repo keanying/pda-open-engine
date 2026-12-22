@@ -31,11 +31,11 @@ function save(){
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
       <div class="grid grid-cols-1 xl:grid-cols-[220px_minmax(0,1fr)] gap-4">
-        <aside id="toc" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 self-start xl:sticky xl:top-24 text-sm space-y-1">
+        <aside id="toc" class="panel self-start xl:sticky xl:top-24 text-sm space-y-1">
           <div class="px-3 pb-2 text-xs text-slate-400">目录</div>
           <button v-for="(name,i) in sections" :key="name" @click.stop="jump(i)" :class="active===i?'bg-brand-50 text-brand-600':'text-slate-600'" class="block xl:w-full text-left px-3 py-2 rounded-xl hover:bg-brand-50">{{name}}</button>
 </aside>
-        <article id="doc" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-8 space-y-8">
+        <article id="doc" class="panel min-w-0 space-y-8">
           <header class="flex flex-col lg:flex-row lg:items-start gap-4 lg:justify-between">
             <div>
               <div class="text-xs text-slate-400">按发布版本自动生成</div>
@@ -49,8 +49,8 @@ function save(){
             </div>
             <div class="flex flex-wrap gap-2 items-center">
               <select aria-label="文档版本" v-model="version" class="control"><option value="v1">版本 v1</option><option value="v2">版本 v2</option></select><span role="status" v-if="copied" class="pill">{{copied}}</span>
-              <button aria-label="复制链接" @click.stop="copy" class="h-10 px-3 rounded-2xl bg-canvas/70 text-sm text-slate-700"><i aria-hidden="true" class="fa-solid fa-link"></i></button>
-              <button @click.stop="save" class="h-10 px-4 rounded-2xl bg-brand-500 text-white text-sm font-medium"><i aria-hidden="true" class="fa-solid fa-download mr-2"></i>OpenAPI</button>
+              <button aria-label="复制链接" @click.stop="copy" class="minor"><i aria-hidden="true" class="fa-solid fa-link"></i></button>
+              <button @click.stop="save" class="primary"><i aria-hidden="true" class="fa-solid fa-download"></i>OpenAPI</button>
             </div>
           </header>
           <section>

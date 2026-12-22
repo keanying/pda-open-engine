@@ -58,10 +58,10 @@ function decide(v){
           </div>
         </div>
       </section>
-      <section id="review" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">
+      <section id="review" class="panel">
         <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-lg font-semibold text-slate-900">发布审核 · 客单价 v1</h2>
-          <span class="text-11 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">审核中</span>
+          <span class="text-11 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">审核中</span>
           <span class="text-11 font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">F2</span>
           <span class="ml-auto text-xs text-slate-400">提交人 林晓 · 06-17 17:42</span>
         </div>

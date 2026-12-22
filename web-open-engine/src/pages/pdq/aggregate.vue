@@ -15,9 +15,9 @@ const fields=['order_id','coupon_amt','pay_amount']
         <div>
           <h1 class="flex items-center gap-1 text-xl font-semibold text-slate-900">聚合分析<InfoTip text="对模型字段求和、计数、去重、平均和分组统计；已发布标签沿用原口径，避免重复聚合。"/></h1>
         </div>
-        <button class="h-10 px-5 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-play mr-2"></i>计算</button>
+        <button class="primary"><i aria-hidden="true" class="fa-solid fa-play"></i>计算</button>
       </div>
-      <section id="measures" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">
+      <section id="measures" class="panel">
         <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">度量</h2><span class="text-xs text-slate-400">来源：订单明细模型 v5</span></div>
         <div class="mt-4 space-y-3">
 <div v-for="(m,i) in ui.measures" :key="i" class="flex items-center flex-wrap gap-3" @click.stop><select v-model="m.field" class="control" aria-label="度量字段"><option v-for="f in fields" :key="f">{{f}}</option></select><button v-for="op in ['求和','计数','去重计数','平均']" :key="op" :class="op===m.op?'primary':'minor'" @click="m.op=op">{{op}}</button><button class="text-rose-600" @click="ui.measures.splice(i,1)">删除</button></div><button class="minor" @click.stop="ui.measures.push({field:'pay_amount',op:'求和'})">＋ 添加度量</button>
@@ -31,7 +31,7 @@ const fields=['order_id','coupon_amt','pay_amount']
         </div>
       </section>
       <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_420px] gap-4">
-        <section class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
+        <section class="panel">
           <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">按城市对比</h2><div class="flex gap-3 text-xs text-slate-500"><span><span class="inline-block w-2.5 h-2.5 rounded-sm bg-brand-500 mr-1"></span>订单量</span><span><span class="inline-block w-2.5 h-2.5 rounded-sm bg-aqua-400 mr-1"></span>支付人数</span></div></div>
           <div id="chart-agg" class="h-[300px] mt-2"></div>
         </section>

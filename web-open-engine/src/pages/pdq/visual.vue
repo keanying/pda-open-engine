@@ -18,7 +18,7 @@ const live=computed(()=>{try{return {rows:preview('visual',ui)}}catch(e){return 
         <div>
           <h1 class="flex items-center gap-1 text-xl font-semibold text-slate-900">可视化查询<InfoTip text="勾选字段组合查询，嵌套「且 / 或」条件组。"/></h1>
         </div>
-        <div class="flex gap-2"><button class="h-10 px-4 rounded-2xl bg-white text-sm text-slate-700"><i aria-hidden="true" class="fa-solid fa-code mr-2 text-brand-500"></i>查看 SQL</button><button class="h-10 px-5 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30 flex items-center"><i aria-hidden="true" class="fa-solid fa-play mr-2"></i>运行</button></div>
+        <div class="flex gap-2"><button class="minor"><i aria-hidden="true" class="fa-solid fa-code text-brand-500"></i>查看 SQL</button><button class="primary"><i aria-hidden="true" class="fa-solid fa-play"></i>运行</button></div>
       </div>
       <SideLayout title="维度与指标" width="230px">
         <template #side>
@@ -46,7 +46,7 @@ const live=computed(()=>{try{return {rows:preview('visual',ui)}}catch(e){return 
               <div class="flex flex-wrap gap-2"><label v-for="x in choices" :key="x" class="chip"><input type="checkbox" v-model="ui.metrics" :value="x">{{x}}</label></div>
             </div>
           </section>
-          <section id="condition-builder" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">
+          <section id="condition-builder" class="panel">
 <h2 class="font-semibold">条件编排</h2><Conditions/>
 
           </section>

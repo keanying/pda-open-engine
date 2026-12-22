@@ -23,22 +23,22 @@ import { ui } from "../../store/workspace.js"
         </div>
       </PageHeader>
       <section id="module-entries" class="grid grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,.7fr)] gap-4">
-        <a href="#/tags" class="group rounded-card bg-white p-4 shadow-sm ring-1 ring-slate-900/5 hover:ring-brand-200 transition">
+        <a href="#/tags" class="panel group hover:ring-brand-200 transition">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-brand-500 text-white grid place-items-center font-mono font-bold text-10">PDT</span><span class="font-semibold text-slate-900">标签中心</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
           <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">1,284</span><span class="text-xs text-slate-500">已发布标签</span></div>
           <div class="mt-1 text-xs text-slate-500 truncate">本周 <span class="text-emerald-600 font-medium">+23</span> · 审核中 8</div>
         </a>
-        <a href="#/analysis" class="group rounded-card bg-white p-4 shadow-sm ring-1 ring-slate-900/5 hover:ring-brand-200 transition">
+        <a href="#/analysis" class="panel group hover:ring-brand-200 transition">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-aqua-400 text-white grid place-items-center font-mono font-bold text-10">PDQ</span><span class="font-semibold text-slate-900">即席分析</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
           <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">326</span><span class="text-xs text-slate-500">可查询模型</span></div>
           <div class="mt-1 text-xs text-slate-500 truncate">物理表 214 · SQL 71 · 关联 41 · 运行中 2</div>
         </a>
-        <a href="#/endpoints" class="group rounded-card bg-white p-4 shadow-sm ring-1 ring-slate-900/5 hover:ring-brand-200 transition">
+        <a href="#/endpoints" class="panel group hover:ring-brand-200 transition">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-[#5A8DF0] text-white grid place-items-center font-mono font-bold text-10">PDD</span><span class="font-semibold text-slate-900">数据服务</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
           <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">158</span><span class="text-xs text-slate-500">已发布 API</span></div>
           <div class="mt-1 text-xs text-slate-500 truncate">今日调用 <span class="text-slate-700 font-medium">2.41M</span> · 成功率 99.86%</div>
         </a>
-        <a href="#/review" class="group rounded-card bg-white p-4 shadow-sm ring-1 ring-slate-900/5 hover:ring-brand-200 transition">
+        <a href="#/review" class="panel group hover:ring-brand-200 transition">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-coral-500 text-white grid place-items-center font-mono font-bold text-10">PDS</span><span class="font-semibold text-slate-900">安全中心</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
           <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">7</span><span class="text-xs text-slate-500">我的待办</span></div>
           <div class="mt-1 text-xs text-slate-500 truncate">待我处理 3 · 我的申请 2 · 到期 2</div>
@@ -69,12 +69,12 @@ import { ui } from "../../store/workspace.js"
                 <div class="flex items-center gap-2 flex-wrap">
                   <span class="font-medium text-slate-800 truncate">门店支付金额 · 近 30 日</span>
                   <span class="text-10 font-mono px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">PDQ · 标签模式</span>
-                  <span class="text-10 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-100"><i aria-hidden="true" class="fa-solid fa-hourglass-half mr-1"></i>F2 权限审批中</span>
+                  <span class="text-10 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-100"><i aria-hidden="true" class="fa-solid fa-hourglass-half mr-1"></i>F2 权限审批中</span>
                 </div>
                 <div class="text-xs text-slate-500 mt-1 truncate">支付金额合计 v3 · 维度：门店 · 支付日期 2025-05-19 ~ 06-17 · 已保留条件</div>
               </div>
               <div class="hidden sm:block text-xs text-slate-400 shrink-0">10 分钟前</div>
-              <button class="shrink-0 h-8 px-3 rounded-xl bg-brand-50 text-xs text-brand-600 font-medium hover:border-brand-500 hover:text-brand-600">继续</button>
+              <button class="minor shrink-0">继续</button>
             </li>
             <li id="recent-2" class="px-5 py-4 flex items-center gap-4 hover:bg-slate-50" v-show="ui.recent==='全部'||ui.recent==='API 草稿'">
               <span class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-code"></i></span>
@@ -87,7 +87,7 @@ import { ui } from "../../store/workspace.js"
                 <div class="text-xs text-slate-500 mt-1 truncate">来源：PDQ 查询方案「门店支付金额」 · 参数 storeIds[] → 门店编号，dateRange → 支付时间</div>
               </div>
               <div class="hidden sm:block text-xs text-slate-400 shrink-0">1 小时前</div>
-              <button class="shrink-0 h-8 px-3 rounded-xl bg-brand-50 text-xs text-brand-600 font-medium hover:border-brand-500 hover:text-brand-600">继续</button>
+              <button class="minor shrink-0">继续</button>
             </li>
             <li id="recent-3" class="px-5 py-4 flex items-center gap-4 hover:bg-slate-50" v-show="ui.recent==='全部'||ui.recent==='查询'">
               <span class="w-11 h-11 rounded-2xl bg-violet-50 text-violet-600 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-divide"></i></span>
@@ -95,12 +95,12 @@ import { ui } from "../../store/workspace.js"
                 <div class="flex items-center gap-2 flex-wrap">
                   <span class="font-medium text-slate-800 truncate">客单价</span>
                   <span class="text-10 font-mono px-1.5 py-0.5 rounded bg-violet-50 text-violet-700">PDT · 组合标签</span>
-                  <span class="text-10 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">审核中</span>
+                  <span class="text-10 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">审核中</span>
                 </div>
                 <div class="text-xs text-slate-500 mt-1 truncate font-mono">支付金额合计 ÷ 支付人数 · 除零返回 NULL</div>
               </div>
               <div class="hidden sm:block text-xs text-slate-400 shrink-0">昨天 17:42</div>
-              <button class="shrink-0 h-8 px-3 rounded-xl bg-brand-50 text-xs text-brand-600 font-medium hover:border-brand-500 hover:text-brand-600">查看</button>
+              <button class="minor shrink-0">查看</button>
             </li>
             <li id="recent-4" class="px-5 py-4 flex items-center gap-4 hover:bg-slate-50" v-show="ui.recent==='全部'||ui.recent==='查询'">
               <span class="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-terminal"></i></span>
@@ -113,7 +113,7 @@ import { ui } from "../../store/workspace.js"
                 <div class="text-xs text-slate-500 mt-1 truncate font-mono">SELECT store_id, COUNT(DISTINCT user_id) FROM dwd_order_detail …</div>
               </div>
               <div class="hidden sm:block text-xs text-slate-400 shrink-0">昨天 15:10</div>
-              <button class="shrink-0 h-8 px-3 rounded-xl bg-brand-50 text-xs text-brand-600 font-medium hover:border-brand-500 hover:text-brand-600">继续</button>
+              <button class="minor shrink-0">继续</button>
             </li>
             <li id="recent-5" class="px-5 py-4 flex items-center gap-4 hover:bg-slate-50" v-show="ui.recent==='全部'||ui.recent==='查询'">
               <span class="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-diagram-project"></i></span>
@@ -126,7 +126,7 @@ import { ui } from "../../store/workspace.js"
                 <div class="text-xs text-slate-500 mt-1 truncate">主模型：订单明细 · 关联键 store_id · 一对多，需确认重复统计风险</div>
               </div>
               <div class="hidden sm:block text-xs text-slate-400 shrink-0">06-16</div>
-              <button class="shrink-0 h-8 px-3 rounded-xl bg-brand-50 text-xs text-brand-600 font-medium hover:border-brand-500 hover:text-brand-600">继续</button>
+              <button class="minor shrink-0">继续</button>
             </li>
           </ul>
         </div>
@@ -139,7 +139,7 @@ import { ui } from "../../store/workspace.js"
             <div id="todo-1" class="p-4 rounded-2xl border border-slate-200">
               <div class="flex items-center justify-between">
                 <span class="text-11 text-slate-500">我的申请 · 查询权限</span>
-                <span class="text-11 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">审批中</span>
+                <span class="text-11 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">审批中</span>
               </div>
               <div class="mt-1.5 text-sm font-medium text-slate-800">支付金额合计 <span class="ml-1 text-10 font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">F2</span></div>
               <div class="mt-2 flex items-center gap-1.5 text-11 text-slate-500">
@@ -284,7 +284,7 @@ import { ui } from "../../store/workspace.js"
                   <td class="px-5 py-3"><div class="flex items-center gap-2"><i aria-hidden="true" class="fa-solid fa-tag text-violet-500 text-xs"></i><span class="font-medium text-slate-800">支付金额合计</span></div><div class="text-11 text-slate-400 font-mono mt-0.5 whitespace-nowrap">TAG_PAY_AMT_SUM · 统计标签 · v3</div></td>
                   <td class="px-3 py-3"><span class="text-11 font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">F2</span></td>
                   <td class="px-3 py-3 text-xs text-slate-600">支付成功订单的实付金额合计</td>
-                  <td class="px-3 py-3"><span class="text-11 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">审批中</span></td>
+                  <td class="px-3 py-3"><span class="text-11 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">审批中</span></td>
                   <td class="px-5 py-3 text-right whitespace-nowrap"><button class="text-xs text-brand-600 hover:underline">用标签分析</button><span class="mx-1.5 text-slate-200">|</span><button class="text-xs text-brand-600 hover:underline">创建 API</button></td>
                 </tr>
                 <tr id="fav-2">
@@ -319,7 +319,7 @@ import { ui } from "../../store/workspace.js"
             </table>
           </div>
         </div>
-        <div id="operations" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
+        <div id="operations" class="panel">
           <div class="flex items-center justify-between">
             <h2 class="font-semibold text-slate-900">平台运营 · 近 7 日</h2>
             <a href="#/tasks" class="text-xs text-brand-600 hover:underline">详情</a>

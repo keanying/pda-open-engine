@@ -23,7 +23,7 @@ function publish(){
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
       <ApiSteps current="release" desc="对比版本变更、评估订阅应用影响后发布、回滚或下线。"/>
       <div class="grid grid-cols-1 xl:grid-cols-[320px_minmax(0,1fr)_300px] gap-4">
-        <section id="versions" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start">
+        <section id="versions" class="panel self-start">
           <h2 class="font-semibold text-slate-900">版本记录</h2>
           <ol class="mt-4 space-y-3">
             <li class="p-4 rounded-2xl bg-sky-50 ring-1 ring-sky-200"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v4</span><span class="text-11 px-2 py-0.5 rounded-full bg-white text-sky-700">测试中</span></div><div class="text-xs text-slate-600 mt-1">新增 tagCodes 参数；引用会员活跃天数 v2</div><div class="text-11 text-slate-400 mt-1">周雨桐 · 06-17</div></li>
@@ -32,7 +32,7 @@ function publish(){
             <li class="p-4 rounded-2xl border border-slate-100 text-slate-400"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v1</span><span class="text-11">已下线</span></div><div class="text-xs mt-1">首个版本</div></li>
           </ol>
         </section>
-        <section id="diff" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6 self-start">
+        <section id="diff" class="panel min-w-0 self-start">
           <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">变更对比 · v3 → v4</h2><span class="text-xs text-slate-400">3 处变更</span></div>
           <div class="mt-4 rounded-2xl bg-slate-900 text-12 font-mono overflow-x-auto">
             <div class="px-4 py-2 text-slate-400 border-b border-white/10">request.body</div>
@@ -58,7 +58,7 @@ function publish(){
             </tbody>
           </table>
         </section>
-        <aside id="publish" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start space-y-4">
+        <aside id="publish" class="panel self-start space-y-4">
           <h2 class="font-semibold text-slate-900">发布操作 · 当前 {{version}}</h2>
           <ul class="space-y-2 text-xs">
             <li class="flex gap-2"><i aria-hidden="true" class="fa-solid fa-circle-check text-emerald-500 mt-0.5"></i>调试用例 12/12 通过</li>
@@ -66,8 +66,8 @@ function publish(){
             <li class="flex gap-2"><i aria-hidden="true" class="fa-solid fa-circle-check text-emerald-500 mt-0.5"></i>接口文档已生成 v4</li>
           </ul>
           <label class="flex items-center justify-between p-3 rounded-2xl bg-canvas/50 text-sm">通知订阅应用<input class="w-5 h-5" v-model="notify" type="checkbox"></label>
-          <button @click.stop="select('v4')" class="w-full h-11 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-rocket mr-2"></i>发布 v4</button>
-          <button @click.stop="select('v2')" class="w-full h-10 rounded-2xl bg-canvas/70 text-sm text-slate-700"><i aria-hidden="true" class="fa-solid fa-rotate-left mr-2"></i>回滚到 v2</button>
+          <button @click.stop="select('v4')" class="primary w-full"><i aria-hidden="true" class="fa-solid fa-rocket"></i>发布 v4</button>
+          <button @click.stop="select('v2')" class="minor w-full"><i aria-hidden="true" class="fa-solid fa-rotate-left"></i>回滚到 v2</button>
           <button @click.stop="select('已下线')" class="w-full h-10 rounded-2xl bg-coral-50 text-sm text-coral-500 font-medium"><i aria-hidden="true" class="fa-solid fa-power-off mr-2"></i>下线接口</button>
         </aside>
       </div>
