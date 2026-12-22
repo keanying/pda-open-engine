@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 标题、表头信息插槽、操作插槽和结果内容。
-[OUTPUT]: 固定在页面底部、横向铺满内容区的结果窗口，可拖动调整高度、收起或最大化。
+[OUTPUT]: 桌面端固定在页面底部、横向铺满内容区的结果窗口，可拖动调整高度、收起或最大化；窄屏回到文档流，排在内容之后。
 [POS]: 查询类页面共用，窗口状态在浏览器存储中跨页面保持。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -32,7 +32,7 @@ function resize(){
 const icon='grid place-items-center w-7 h-7 rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700'
 </script>
 <template>
-<section id="result" class="dock fixed z-10 flex flex-col rounded-card bg-white shadow-[0_-6px_24px_-8px_rgba(15,23,41,.18)] ring-1 ring-slate-900/5" :style="{height:size}" :aria-label="title+'窗口'">
+<section id="result" class="dock relative lg:fixed z-10 flex flex-col rounded-card bg-white shadow-[0_-6px_24px_-8px_rgba(15,23,41,.18)] ring-1 ring-slate-900/5" :style="{height:size}" :aria-label="title+'窗口'">
  <div v-if="state!=='min'" class="absolute -top-1.5 inset-x-6 h-3 cursor-row-resize group" title="拖动调整高度" @pointerdown.prevent="resize"><div class="mx-auto mt-1 h-1 w-10 rounded-full bg-slate-200 group-hover:bg-brand-200"></div></div>
  <div class="flex shrink-0 items-center gap-2 sm:gap-3 h-11 px-3 sm:px-4 border-b border-slate-100 whitespace-nowrap">
   <h2 class="font-semibold text-slate-900">{{title}}</h2>

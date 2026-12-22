@@ -54,7 +54,7 @@ function file(r){
 <template>
 <section class="ledger flex flex-col" @click.stop>
  <div class="flex gap-2 flex-wrap items-center mb-3">
-  <h2 v-if="wide" class="font-semibold text-base mr-auto">申请记录 <small class="text-slate-400 font-normal">{{rows.length}}</small></h2>
+  <h2 v-if="wide" class="font-semibold text-base mr-auto">申请记录 <small class="text-xs text-slate-400 font-normal">{{rows.length}}</small></h2>
   <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input type="search" v-model="term" aria-label="搜索记录" placeholder="搜索名称、用途或类型"></label>
   <select class="control" aria-label="记录状态" v-model="status"><option value="">全部状态</option><option v-for="s in ['审批中','已通过','已驳回','已撤回','已撤销','已发布','草稿','成功']" :key="s">{{s}}</option></select>
  </div>

@@ -39,13 +39,13 @@ import { ui } from "../../store/workspace.js"
         <div class="min-w-0 space-y-4">
           <section id="editor" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] overflow-hidden">
             <div class="flex flex-wrap items-center gap-2 px-4 pt-4">
-              <div class="flex gap-1 text-xs">
+              <div class="flex gap-1 text-xs whitespace-nowrap max-w-full overflow-x-auto">
                 <span class="h-9 px-3 rounded-xl bg-slate-900 text-white flex items-center gap-2 font-mono">复购校验.sql<i aria-hidden="true" class="fa-solid fa-xmark text-9 text-slate-400"></i></span>
                 <span class="h-9 px-3 rounded-xl bg-canvas/70 text-slate-600 flex items-center gap-2 font-mono">门店日汇总.sql</span>
                 <span class="h-9 px-3 rounded-xl bg-coral-50 text-coral-500 flex items-center gap-2 font-mono"><i aria-hidden="true" class="fa-solid fa-circle-exclamation text-10"></i>草稿3.sql</span>
 <button aria-label="新建查询" class="minor" @click.stop="ui.sql='';tab='结果'">＋</button>
               </div>
-              <div class="ml-auto flex gap-2">
+              <div class="ml-auto flex flex-wrap justify-end gap-2 whitespace-nowrap">
                 <button class="h-9 px-3 rounded-xl bg-canvas/70 text-xs text-slate-700"><i aria-hidden="true" class="fa-solid fa-align-left mr-1"></i>格式化</button>
                 <button class="h-9 px-3 rounded-xl bg-canvas/70 text-xs text-slate-700"><i aria-hidden="true" class="fa-regular fa-bookmark mr-1"></i>保存为方案</button>
                 <button class="h-9 px-3 rounded-xl bg-canvas/70 text-xs text-slate-400"><i aria-hidden="true" class="fa-solid fa-stop mr-1"></i>取消</button>

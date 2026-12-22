@@ -33,13 +33,13 @@ onUnmounted(()=>removeEventListener('keydown',esc))
    </header>
    <div class="flex-1 overflow-y-auto p-5 space-y-6 text-sm">
     <section>
-     <h3 class="mb-2 flex items-center gap-2 font-semibold text-slate-900"><i aria-hidden="true" class="fa-solid fa-arrow-right-to-bracket text-brand-500"></i>请求参数<small class="font-normal text-slate-400">{{spec.params.length}}</small></h3>
+     <h3 class="mb-2 flex items-center gap-2 font-semibold text-slate-900"><i aria-hidden="true" class="fa-solid fa-arrow-right-to-bracket text-brand-500"></i>请求参数<small class="text-xs font-normal text-slate-400">{{spec.params.length}}</small></h3>
      <table class="semi-table w-full"><thead><tr><th class="text-left">参数名</th><th class="text-left">位置</th><th class="text-left">类型</th><th class="text-left">必填</th><th class="text-left">说明</th></tr></thead>
       <tbody><tr v-for="p in spec.params" :key="p[0]"><td class="font-mono text-slate-900">{{p[0]}}</td><td>{{p[1]}}</td><td><span class="pill font-mono">{{p[2]}}</span></td><td :class="p[3]==='是'?'text-coral-500':'text-slate-400'">{{p[3]}}</td><td class="text-slate-600">{{p[4]}}</td></tr></tbody>
      </table>
     </section>
     <section>
-     <h3 class="mb-2 flex items-center gap-2 font-semibold text-slate-900"><i aria-hidden="true" class="fa-solid fa-arrow-right-from-bracket text-emerald-500"></i>返回字段<small class="font-normal text-slate-400">{{spec.response.length}}</small></h3>
+     <h3 class="mb-2 flex items-center gap-2 font-semibold text-slate-900"><i aria-hidden="true" class="fa-solid fa-arrow-right-from-bracket text-emerald-500"></i>返回字段<small class="text-xs font-normal text-slate-400">{{spec.response.length}}</small></h3>
      <table class="semi-table w-full"><thead><tr><th class="text-left">字段</th><th class="text-left">来源指标</th><th class="text-left">类型</th><th class="text-left">展示方式</th></tr></thead>
       <tbody><tr v-for="f in spec.response" :key="f[0]"><td class="font-mono text-slate-900">{{f[0]}}</td><td>{{f[1]}}</td><td><span class="pill font-mono">{{f[2]}}</span></td><td><span :class="f[3]==='脱敏'?'text-violet-600':'text-slate-600'"><i v-if="f[3]==='脱敏'" aria-hidden="true" class="fa-solid fa-eye-slash mr-1"></i>{{f[3]}}</span></td></tr></tbody>
      </table>

@@ -142,7 +142,7 @@ defineExpose({show})
   </button>
  </div>
  <div class="flex flex-wrap items-center gap-2 mb-3">
-  <h2 class="font-semibold text-base mr-auto">{{title}} <small class="text-slate-400 font-normal">{{scoped.length}}</small></h2>
+  <h2 class="font-semibold text-base mr-auto">{{title}} <small class="text-xs text-slate-400 font-normal">{{scoped.length}}</small></h2>
   <button v-if="source==='messages'" class="minor" @click.stop="readAll">全部标为已读</button>
   <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" :aria-label="'查询'+title" placeholder="输入关键词查询"></label>
   <select v-if="index>=0" v-model="filter" class="control" :aria-label="columns[index]"><option value="">全部{{columns[index]}}</option><option v-for="o in options" :key="o">{{o}}</option></select>

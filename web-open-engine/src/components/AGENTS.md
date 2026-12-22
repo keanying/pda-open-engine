@@ -2,7 +2,7 @@
 > L3 | Parent: ../AGENTS.md
 
 ## base/ Semi 风格基础组件，main.js 全局注册
-Pager.vue 分页条：总数、页码、上下页和每页条数，吸附视口底部。
+Pager.vue 分页条：总数、页码、上下页和每页条数，位于所在面板底部。
 StatusTag.vue 按语义着色、带图标的圆角状态标签。
 UserCell.vue 首字头像加名称。
 EmptyState.vue 空状态插画和说明。
@@ -10,8 +10,8 @@ VanishingInput.vue 消散式搜索框：占位文字轮换，提交时文字化�
 
 ## layout/ 页面骨架，main.js 全局注册
 PageHeader.vue 提供无卡片的统一页头：标题、提示图标中的说明和右侧操作。
-SideLayout.vue 提供查询页共用的左侧面板两栏布局，面板贴底并可收起为竖排窄条，标题旁可放操作按钮。
-ResultDock.vue 提供查询页共用的底部固定结果窗口，可拖动、收起和最大化。
+SideLayout.vue 提供查询页共用的左侧面板两栏布局，面板贴底并可收起为竖排窄条（中文逐字直立、英文按词旋转），标题旁可放操作按钮。
+ResultDock.vue 提供查询页共用的结果窗口：桌面端固定在底部，可拖动、收起和最大化；窄屏排在内容之后。
 InfoTip.vue 提供标题旁的提示图标，悬停或聚焦时显示页面说明。
 
 ## business/ 业务组件，页面按需导入

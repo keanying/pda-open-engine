@@ -22,7 +22,7 @@ import { ui } from "../../store/workspace.js"
           <button class="primary"><i aria-hidden="true" class="fa-solid fa-plus"></i>创建 API</button>
         </div>
       </PageHeader>
-      <section id="module-entries" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,.7fr)] gap-4">
+      <section id="module-entries" class="grid grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,.7fr)] gap-4">
         <a href="#/tags" class="group rounded-card bg-white p-4 shadow-sm ring-1 ring-slate-900/5 hover:ring-brand-200 transition">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-brand-500 text-white grid place-items-center font-mono font-bold text-10">PDT</span><span class="font-semibold text-slate-900">标签中心</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
           <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">1,284</span><span class="text-xs text-slate-500">已发布标签</span></div>
@@ -51,12 +51,12 @@ import { ui } from "../../store/workspace.js"
       </section>
       <section id="row-work" class="grid grid-cols-1 xl:grid-cols-3 gap-4">
         <div id="recent-work" class="xl:col-span-2 bg-white rounded-card shadow-sm shadow-slate-900/[0.04]">
-          <div class="flex items-center justify-between px-5 pt-5 pb-3">
-            <div>
+          <div class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
+            <div class="min-w-0">
               <h2 class="font-semibold text-slate-900">继续最近工作</h2>
               <p class="text-xs text-slate-500 mt-0.5">从中断处继续，审批通过后自动回到原方案</p>
             </div>
-            <div class="flex text-xs bg-canvas rounded-full p-1" id="recent-tabs">
+            <div class="flex shrink-0 whitespace-nowrap text-xs bg-canvas rounded-full p-1" id="recent-tabs">
               <button class="px-3 py-1.5 rounded-full" @click.stop="ui.recent='全部'" :class="ui.recent==='全部'?'bg-white shadow-sm text-slate-800':'text-slate-500'">全部</button>
               <button class="px-3 py-1.5 rounded-full" @click.stop="ui.recent='查询'" :class="ui.recent==='查询'?'bg-white shadow-sm text-slate-800':'text-slate-500'">查询</button>
               <button class="px-3 py-1.5 rounded-full" @click.stop="ui.recent='API 草稿'" :class="ui.recent==='API 草稿'?'bg-white shadow-sm text-slate-800':'text-slate-500'">API 草稿</button>

@@ -115,7 +115,6 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
      </a>
     </template>
    </nav>
-   <div v-if="group==='PDA'&&!mini" class="mx-3 mb-2 shrink-0 rounded-xl bg-slate-50 p-3 text-11 leading-5 text-slate-500"><b class="text-slate-700">API 服务范围 · 首版仅内网</b><p>外网连通后，外部应用凭有效调用凭证访问已授权接口。</p></div>
    <button type="button" class="hidden lg:flex items-center gap-2.5 h-11 shrink-0 rounded-b-[16px] border-t border-slate-100 text-xs text-slate-500 hover:text-slate-800 hover:bg-slate-50" :class="mini?'justify-center':'px-5'"
     :title="mini?'展开侧栏':'收起侧栏'" :aria-label="mini?'展开侧栏':'收起侧栏'" @click="collapsed=!collapsed">
     <i aria-hidden="true" class="fa-solid" :class="mini?'fa-angles-right':'fa-angles-left'"></i><span v-if="!mini">收起侧栏</span>

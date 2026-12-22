@@ -1,21 +1,23 @@
 <!--
 [INPUT]: 面板标题、展开宽度、计数，侧栏插槽、标题操作插槽和主内容插槽。
-[OUTPUT]: 左侧面板加主内容的两栏布局，面板贴底并可收起为竖排窄条。
+[OUTPUT]: 左侧面板加主内容的两栏布局，面板贴底并可收起为竖排窄条（标题竖排整体阅读，点击展开）。
 [POS]: 查询类页面共用，收起状态在浏览器存储中跨页面保持。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {ref,watch} from 'vue'
-defineProps({title:String,width:{type:String,default:'260px'},count:Number})
+import {ref,watch,computed} from 'vue'
+const props=defineProps({title:String,width:{type:String,default:'260px'},count:Number})
+const tokens=computed(()=>(props.title||'').match(/[A-Za-z0-9]+|\S/g)||[])
+// 收起后竖排：中文逐字直立，英文和数字按词整体旋转，避免「API」被拆成单个字母
 const open=ref(localStorage.getItem('pda.sidepanel')!=='closed')
 watch(open,v=>localStorage.setItem('pda.sidepanel',v?'open':'closed'))
 </script>
 <template>
 <div class="side-layout grid grid-cols-1 gap-4" :style="{'--side-w':open?width:'44px'}">
- <button v-if="!open" v-fill type="button" class="side-panel fill-panel self-start lg:justify-start flex lg:flex-col items-center gap-2 rounded-card bg-white shadow-sm ring-1 ring-slate-900/5 px-3 py-3 text-sm text-slate-600 hover:text-brand-600"
+ <button v-if="!open" v-fill type="button" class="side-panel fill-panel group self-start lg:justify-start flex lg:flex-col items-center gap-2.5 rounded-card bg-white shadow-sm ring-1 ring-slate-900/5 px-3 py-3 text-sm text-slate-600 hover:text-brand-600"
   :title="'展开'+title" :aria-label="'展开'+title" :aria-expanded="false" @click.stop="open=true">
-  <i aria-hidden="true" class="fa-solid fa-angles-right text-xs"></i>
-  <span class="flex lg:flex-col items-center lg:leading-[1.35]"><span v-for="(c,i) in title" :key="i">{{c}}</span></span>
+  <span class="grid place-items-center w-7 h-7 rounded-md bg-slate-100 text-slate-500 group-hover:bg-brand-50 group-hover:text-brand-600"><i aria-hidden="true" class="fa-solid fa-angles-right text-xs"></i></span>
+  <span class="side-vtitle font-medium text-slate-700 group-hover:text-brand-600"><span v-for="(t,i) in tokens" :key="i" :class="{'side-vword':/\w/.test(t)}">{{t}}</span></span>
   <span v-if="count!=null" class="pill">{{count}}</span>
  </button>
  <aside v-else v-fill class="side-panel fill-panel min-w-0 self-start rounded-card bg-white shadow-sm ring-1 ring-slate-900/5 p-4 text-sm">
