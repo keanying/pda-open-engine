@@ -1,0 +1,339 @@
+<!doctype html>
+<!--
+[INPUT]: 浏览器本地存储与内置订单样例。
+[OUTPUT]: 可离线操作的 PDA 工作台及四个模块原型。
+[POS]: 独立设计评审入口，不接入正式服务。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDA · 数据平台引擎</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#19233e;--muted:#77839c;--line:#e7eaf2;--blue:#5655e5;--tint:#efefff}
+body{margin:0;background:#f5f7fc;color:var(--ink);font:14px/1.55 Inter,"Microsoft YaHei",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit;border:0;background:none;max-width:100%}
+button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:8px;padding:7px 10px;transition:.16s}
+button:hover{background:var(--tint);color:var(--blue)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid #8988fe;outline-offset:1px}
+svg{vertical-align:middle;flex:none}
+header{background:white;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:4}
+nav,main{width:min(92%,1540px);margin:auto}
+nav{height:68px;display:grid;grid-template-columns:1fr minmax(290px,38%) 1fr;align-items:center;gap:16px}
+.brand{font-size:17px;font-weight:700;padding:0;gap:10px;justify-self:start;white-space:nowrap}
+.brand:hover{background:none}
+.brand b{font-size:21px;letter-spacing:-.5px}
+.brand span{border-left:1px solid #d8ddeb;padding-left:12px;font-size:15px}
+.row,.spread,.tools,.search{display:flex;align-items:center;gap:12px}
+.spread{justify-content:space-between}
+.tools{flex-wrap:wrap}
+.end{justify-content:flex-end}
+.search{background:#f4f6fb;border:1px solid #eef0f7;border-radius:9px;color:var(--muted);padding:0 12px;gap:8px}
+.search:focus-within{border-color:#aaa9ff;background:white}
+.search input{width:100%;min-width:0;outline:none;padding:9px 0;color:var(--ink)}
+kbd{font:12px sans-serif;white-space:nowrap;border:1px solid #dde1ed;padding:1px 6px;border-radius:4px;background:white}
+.avatar,.tile{display:inline-grid;place-items:center;background:var(--tint);color:var(--blue);width:34px;height:34px;border-radius:9px;flex:none;font-weight:600}
+.avatar{border-radius:50%;background:linear-gradient(125deg,#736ffd,#4241c4);color:white}
+.bell{position:relative}
+.bell:after{content:"";position:absolute;right:9px;top:6px;background:#ff5f77;border:2px solid white;border-radius:50%;width:7px;height:7px}
+main{padding:30px 0 46px}
+h1,h2,h3,p{margin:0}
+h1{font-size:25px;letter-spacing:.2px}
+h2{font-size:17px}
+h3{font-size:15px}
+small,.sub{font-size:13px;color:var(--muted)}
+.sub{margin-top:5px}
+.primary{background:var(--blue);color:white;padding:10px 17px;font-weight:600;box-shadow:0 3px 8px #5451cd1f}
+.primary:hover{background:#4544cd;color:white}
+.outline{background:white;border:1px solid #dfe3ed}
+.link{color:var(--blue);font-size:13px;padding:5px}
+.modules,.split,.grid{display:grid;gap:18px;margin-top:22px}
+.modules{grid-template-columns:repeat(4,minmax(0,1fr))}
+.module,.panel,aside{background:white;border-radius:14px;border:1px solid var(--line);box-shadow:0 2px 5px #26387003;min-width:0}
+.module{position:relative;overflow:hidden;text-align:left;display:block;padding:21px 22px;background:linear-gradient(110deg,white 30%,var(--p));color:var(--ink)}
+.module:hover{transform:translateY(-3px);border-color:var(--c);box-shadow:0 9px 18px #4150810e;background:linear-gradient(110deg,white,var(--p))}
+.module strong{display:block;font-size:19px;margin:4px 0}
+.module b{font:700 12px Arial;letter-spacing:1px;color:var(--c)}
+.art{position:absolute;right:5%;top:50%;transform:translateY(-50%);width:min(36%,124px);filter:drop-shadow(0 9px 9px var(--p))}
+.split{grid-template-columns:minmax(0,2.15fr) minmax(318px,1fr);align-items:stretch}
+.panel{padding:20px 22px}
+.panel>.spread:first-child{margin-bottom:16px}
+.tabs{display:flex;gap:4px;background:#f4f6fb;border-radius:8px;padding:3px}
+.tabs button{font-size:13px;color:#727c96;padding:4px 13px;border-radius:6px}
+.tabs .active{background:white;color:var(--blue);box-shadow:0 1px 4px #30375b1c;font-weight:600}
+table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-size:13px}
+th{background:#f7f8fc;font-weight:500;color:#77829b;padding:10px 12px}
+td{border-bottom:1px solid #eff1f7;padding:11px 12px}
+tr:last-child td{border:0}
+tbody tr:hover{background:#fafaff}
+td:last-child,th:last-child{text-align:right}
+.name{font-weight:500;justify-content:flex-start;padding:0;text-align:left;gap:11px;font-size:14px;max-width:32em;white-space:normal;overflow-wrap:anywhere}
+.name:hover{background:none}
+.scroll{overflow:auto}
+.badge{font-size:12px;padding:3px 9px;border-radius:6px;background:var(--p,#ecfaf4);color:var(--c,#0a9264);display:inline-flex;align-items:center;gap:5px}
+.star{color:#a5afc6;padding:6px}
+.star.on{color:#f5aa20}
+.todo{width:100%;justify-content:flex-start;text-align:left;padding:16px 2px;border-bottom:1px solid var(--line);gap:12px;border-radius:0}
+.todo:last-child{border:0}
+.todo>span:nth-child(2){flex:1;overflow-wrap:anywhere}
+.todo small{display:block;margin-top:4px;font-size:12px}
+.todo strong{font-weight:500}
+.tile{color:var(--c,var(--blue));background:var(--p,var(--tint))}
+.todo .tile{width:39px;height:39px;border-radius:12px}
+.count{background:var(--tint);color:var(--blue);font-size:12px;padding:2px 7px;border-radius:6px;margin-left:7px}
+.grid{grid-template-columns:184px minmax(0,1fr)}
+aside{padding:12px;height:fit-content}
+aside button{width:100%;justify-content:flex-start;margin:2px 0;padding:10px}
+aside .active{color:var(--blue);background:var(--tint);font-weight:bold}
+aside h3{padding:10px}
+.empty{color:var(--muted);padding:40px 8px;text-align:center}
+.field,select,textarea{padding:8px 11px;background:white;border:1px solid #dce1ed;border-radius:8px}
+label{display:block;font-size:13px;margin:14px 0;color:#475471}
+label .field,label select,textarea{display:block;width:100%;margin-top:6px}
+textarea,pre{font:14px/1.8 Consolas,monospace;background:#1c2440;color:#caf3e5;padding:18px;border-radius:10px;overflow:auto}
+dialog{width:min(490px,94vw);max-height:90dvh;border:0;color:var(--ink);border-radius:16px;padding:22px;box-shadow:0 20px 80px #15173e33}
+dialog::backdrop{background:#11193755;backdrop-filter:blur(3px)}
+dialog p{margin:16px 0;overflow-wrap:anywhere}
+#toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;padding:11px 20px;border-radius:10px;z-index:6}
+.chart{width:100%;height:152px;overflow:visible}
+@media(min-width:1900px){nav,main{width:85%;max-width:2100px}.module{padding:26px}.split{grid-template-columns:2fr 1fr}}
+@media(max-width:1100px){.modules{grid-template-columns:1fr 1fr}.art{width:100px}.split{grid-template-columns:1fr}.brand span,.hide{display:none}.grid{grid-template-columns:1fr}aside{display:flex;overflow:auto;white-space:nowrap}aside button{width:auto;flex:none}}
+@media(max-width:680px){nav,main{width:94%}nav{display:flex;gap:5px;height:59px}.brand b,kbd,.user,.wide,.art{display:none}.search{flex:1;min-width:0}.search input{font-size:12px}.row,.spread{gap:7px}.spread{flex-wrap:wrap}.modules,.split,.grid{gap:10px;margin-top:14px}.module,.panel{padding:14px}.module strong{font-size:16px}.module small{font-size:11px}h1{font-size:20px}.tabs button{padding:4px 7px}main{padding-top:18px}.primary{padding:8px 11px}.tools{gap:6px}.field{min-width:0;width:100%}td,th{padding:10px 6px}.name{min-width:125px}.todo{padding:12px 0}}
+</style>
+<body><header><nav id="nav"></nav></header><main id="main"></main><dialog id="modal"></dialog><div role="status" id="toast" hidden></div>
+<script>
+
+const $=id=>document.getElementById(id),main=$('main'),modal=$('modal')
+const paths={
+ search:'M17 17l5 5M19 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+ bell:'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 21h4M12 2v1',
+ star:'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z',
+ 标签:'M3 3h9l10 10-9 9L3 12zM8 8h.1',
+ 查询:'M4 6l6 6-6 6M13 18h8',
+ API:'M8 6l-6 6 6 6M16 6l6 6-6 6M14 3l-4 18',
+ 模型:'M3 4h18v16H3zM3 10h18M10 10v10',
+ 审核:'M12 2l9 4v6q0 6-9 10-9-4-9-10V6zM8 12l3 3 5-6',
+ arrow:'M9 5l7 7-7 7',back:'M21 12H3m7-7-7 7 7 7',plus:'M12 4v16M4 12h16',close:'M5 5l14 14M19 5L5 19',clock:'M12 6v6l4 2M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0'
+}
+const icon=(name,size=18,fill='none')=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="${paths[name]}"/></svg>`
+const modules=[['标签中心','PDT','指标定义与模型管理','#6555ed','#eeebff'],['即席分析','PDQ','自助取数与分析','#128fbb','#e1f7fc'],['数据服务','PDD','接口开发与发布','#387bed','#e7f1ff'],['安全中心','PDS','权限申请与审核','#ce5980','#ffebf2']]
+const tone=i=>`style="--c:${modules[i][3]};--p:${modules[i][4]}"`
+const kinds=['标签','查询','API','模型','审核']
+const tile=k=>`<span class="tile" ${tone([0,1,2,2,3][kinds.indexOf(k)])}>${icon(k)}</span>`
+function art(i){
+ const body=[
+ [22,12,2].map((y,j)=>`<g transform="translate(0 ${y})"><path fill="url(#g0)" d="M16 40l43-21 46 21v6L60 69 16 46z"/><path fill="${['#aa9eff','#9380fe','#7563fa'][j]}" stroke="white" d="M16 40l43-22 46 22-45 23z"/></g>`).join('')+'<path d="M42 40l17-9 18 9-17 9z" fill="white"/>',
+ [0,1,2].map(j=>`<g transform="translate(${19+26*j} ${51-16*j})"><path d="M0 5l10-5 11 5v${22+16*j}l-11 6-10-6z" fill="url(#g1)"/><path d="M0 5l10-5 11 5-11 6z" fill="#7cdde9"/><path d="M10 11v${22+16*j}l11-6V5z" fill="#0088b3" opacity=".6"/></g>`).join(''),
+ '<path d="M24 33l36-19 36 19v41L60 93 24 74Z" fill="url(#g2)"/><path d="M24 33l36-19 36 19-36 19z" fill="#94bfff"/><path d="M60 52l36-19v41L60 93z" fill="#306de4"/><path d="M40 52l-8 4 8 11m8-11 6 10-6 6M70 64l16-8m-16 16 10-5" fill="none" stroke="white" stroke-width="3"/>',
+ '<path fill="#f9b3cc" d="M26 25l10-7 28 4 28-11 9 6v35q-4 24-34 40l-10-3Q24 75 26 25"/><path d="M36 21q32 8 64-5v33Q97 73 67 92 36 82 36 54Z" fill="url(#g3)" stroke="white"/><path d="M53 51l10 10 19-24" stroke="white" stroke-width="6" stroke-linecap="round" fill="none"/>'
+ ][i]
+ return `<svg class="art" viewBox="0 0 120 110" aria-hidden="true"><defs><linearGradient id="g${i}" x2=".8" y2="1"><stop stop-color="${['#b2a2ff','#6fe7ef','#90caff','#ffb0cd'][i]}"/><stop offset="1" stop-color="${modules[i][3]}"/></linearGradient></defs><path d="M6 78l52-26 55 26-55 27z" fill="var(--c)" opacity=".09"/>${body}</svg>`
+}
+const key='pda.preview.1'
+let items=['门店支付金额合计','华东区门店销售日报','会员画像查询接口','订单明细模型','近 30 日复购人数','门店经营分析','商品库存查询接口','会员档案模型','客单价','支付人数','订单量','活跃会员数','退款金额','销售转化率'].map((name,i)=>({
+ id:i+1,name,type:kinds[i<8?i%4:0],domain:['订单','门店','会员','订单','会员','门店','商品','会员'][i]||'订单',level:['F2','F1','F3','F2'][i%4],fav:[0,2,5].includes(i),time:['5 分钟前','24 分钟前','1 小时前','2 小时前','昨天 17:20','昨天 14:32'][i]||'上周',status:i===2?'草稿':i%4===1&&i<8?'已保存':'已发布',path:'/api/v1/data/'+(i+1),method:'POST'
+}))
+let jobs=['区域销售报表 · 导出申请','会员档案模型 · 查询权限','商品库存接口 · 调用授权','门店订单明细 · 明文申请'].map((name,i)=>({name,by:['陈佳','王浩','赵宇','林晓'][i],reason:['季度销售复盘','分析会员复购','库存看板接入','财务对账'][i],days:['7 日','30 日','90 日','1 年'][i],status:'待审核',level:['F2','F3','F2','F4'][i]}))
+try{const old=JSON.parse(localStorage.getItem(key));if(old)({items,jobs}=old)}catch{}
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+let timer
+function toast(msg){clearTimeout(timer);$('toast').textContent=msg;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,2400)}
+function save(msg){try{localStorage.setItem(key,JSON.stringify({items,jobs}))}catch{msg+=' · 仅本次有效'}modal.close();render();toast(msg)}
+const btn=(label,action,cls='')=>`<button type="button" class="${cls}" onclick="${action}">${label}</button>`
+const tabs=(arr,val,func)=>`<div class="tabs">${arr.map((x,i)=>btn(x,`${func}(${i})`,i===val?'active':'')).join('')}</div>`
+const pending=()=>jobs.filter(j=>j.status==='待审核')
+let view=0,id=0,tab=0,domain='',term='',page=1,period=0
+function go(v,n=0){modal.close();location.hash=v+'-'+n;load()}
+function load(){
+ const [v,n]=location.hash.slice(1).split('-').map(Number)
+ view=[1,2,3,4,5].includes(v)?v:0;id=items.some(x=>x.id===n)?n:0
+ page=1;tab=0;domain='';term=view===5?$('q')?.value||'':'';render();scrollTo(0,0)
+}
+window.onhashchange=load
+function render(){
+ $('nav').innerHTML=`<button class="brand" onclick="go(0)"><svg width="33" height="36" viewBox="0 0 34 36"><path d="M1 10L17 1l16 9-16 9z" fill="#8684ff"/><path d="M1 10l16 9v16L1 26z" fill="#5655e5"/><path d="M17 19l16-9v10l-16 9z" fill="#393bc4"/></svg><b>PDA</b><span>数据平台引擎</span></button>
+ <form class="search" onsubmit="event.preventDefault();go(5)">${icon('search')}<input id="q" aria-label="全局搜索" placeholder="搜索模型、标签、查询、API" type="search" value="${esc(view===5?term:'')}"><kbd class="wide">Ctrl K</kbd></form>
+ <div class="row end">${btn(icon('bell',20),'go(4)',pending().length?'bell':'').replace('<button','<button aria-label="待办"')}${btn('<span class="avatar">林</span><span class="user">林晓</span>','profile()')}</div>`
+ if(view===0)return home()
+ const title=modules[view-1]?.[0]||'搜索结果'
+ main.innerHTML=`<div class="row">${btn(icon('back')+' 工作台','go(0)','link')}<small>/</small><h2>${title}</h2></div><div id="body"></div>`
+ if(view===2)query()
+ else if(view===4)security()
+ else if(view===3&&id)api()
+ else catalog()
+}
+function pop(title,body){
+ modal.innerHTML=`<div class="spread"><h2>${esc(title)}</h2>${btn(icon('close'),'modal.close()').replace('<button','<button aria-label="关闭"')}</div>${body}`
+ if(!modal.open)modal.showModal()
+}
+function profile(){pop('林晓 · 开发','<p>销售数据组　｜　本地演示</p>'+btn('我的收藏','modal.close();showRecent(1)','outline')+btn('我的申请','go(4);setTimeout(()=>reviewTab(2),50)','link'))}
+function home(){
+ const d=new Date()
+ main.innerHTML=`<div class="spread"><div><h1>${d.getHours()<12?'上午':d.getHours()<18?'下午':'晚上'}好，林晓</h1><p class="sub">${d.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}　·　${pending().length} 项待办</p></div>${btn(icon('plus')+' 新建','create()','primary')}</div>
+ <div class="modules">${modules.map(([title,code,desc],i)=>`<button class="module" ${tone(i)} onclick="go(${i+1})"><b>${code}</b><strong>${title} ${icon('arrow',15)}</strong><small>${desc}</small>${art(i)}</button>`).join('')}</div>
+ <div class="split"><section class="panel" id="recent"></section>
+ <section class="panel"><div class="spread"><h2>待我审核<span class="count">${pending().length}</span></h2>${btn('查看全部 '+icon('arrow',13),'go(4)','link')}</div>${pending().slice(0,4).map(j=>jobRow(j)).join('')||empty('已处理全部待办')}</section></div>
+ <div class="split"><section class="panel" id="trend"></section><section class="panel"><div class="spread"><h2>我的收藏</h2>${btn('全部收藏 '+icon('arrow',13),'showRecent(1)','link')}</div>${items.filter(x=>x.fav).slice(0,4).map(x=>`<div class="spread" style="margin:14px 0">${nameBtn(x)}${star(x)}</div>`).join('')||empty('点击星标收藏资产')}</section></div>`
+ recent();trend(period)
+}
+function trend(n){
+ period=n
+ const values=n?[29,41,25,39,50,46,61,43,51,60,52,56,82,60,47,57,70,52,66,49,71,55,80,64,72,89,66,70,82,94]:[33,55,46,79,60,67,89]
+ const points=values.map((v,i)=>[i*700/(values.length-1),110-v])
+ const line=points.map(([x,y],i)=>i?`C${(points[i-1][0]+x)/2} ${points[i-1][1]},${(points[i-1][0]+x)/2} ${y},${x} ${y}`:`M0 ${y}`).join('')
+ $('trend').innerHTML=`<div class="spread"><h2>API 调用趋势 <small>　单位 · 万次</small></h2>${tabs(['近 7 天','近 30 天'],n,'trend')}</div>
+ <svg class="chart" viewBox="0 0 720 135" preserveAspectRatio="none"><defs><linearGradient id="area" x2="0" y2="1"><stop stop-color="#6966f8" stop-opacity=".22"/><stop offset="1" stop-color="#6966f8" stop-opacity="0"/></linearGradient></defs><g transform="translate(10 0)">${[10,35,60,85,110].map(y=>`<path d="M0 ${y}h700" stroke="#eaedf6" stroke-dasharray="4"/>`).join('')}<path d="${line}V110H0Z" fill="url(#area)"/><path d="${line}" stroke="#615ef3" stroke-width="2.5" fill="none"/>${points.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="3" fill="white" stroke="#615ef3" stroke-width="2"><title>${values[i]} 万次</title></circle>`).join('')}</g></svg><div class="spread"><small>${values.length-1} 天前</small><small>今天 · ${values.at(-1)} 万次</small></div>`
+}
+
+const empty=s=>`<div class="empty">${s}</div>`
+const nameBtn=x=>btn(tile(x.type)+esc(x.name),`openItem(${x.id})`,'name')
+const star=x=>btn(icon('star',17,x.fav?'currentColor':'none'),`favorite(${x.id})`,'star'+(x.fav?' on':'')).replace('<button',`<button aria-label="${x.fav?'取消收藏':'收藏'}"`)
+const get=n=>items.find(x=>x.id===n)
+const next=()=>Math.max(0,...items.map(x=>x.id))+1
+function favorite(n){const x=get(n);x.fav=!x.fav;save(x.fav?'已收藏':'已取消收藏')}
+function showRecent(n){if(view){history.pushState(null,'','#0-0');load()}tab=n;recent();$('recent').scrollIntoView({block:'nearest'})}
+function recent(){
+ const rows=items.filter(x=>!tab||tab===1&&x.fav||tab===2&&x.status==='草稿')
+ $('recent').innerHTML=`<div class="spread"><h2>最近工作</h2>${tabs(['全部','收藏','草稿'],tab,'showRecent')}</div>${table(rows.slice(0,5))}`
+}
+function badge(s){
+ const style=['草稿','待审核'].includes(s)?'color:#b67813;background:#fff5df':s==='已驳回'?'color:#cc4769;background:#ffedf0':''
+ return `<span class="badge" style="${style}">${esc(s)}</span>`
+}
+function table(rows){
+ return rows.length?`<div class="scroll"><table><thead><tr><th>资产名称</th><th>类型</th><th class="wide">数据域</th><th>状态</th><th class="wide">最近访问</th><th>操作</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${nameBtn(x)}</td><td>${x.type}</td><td class="wide">${x.domain}</td><td>${badge(x.status)}</td><td class="wide"><small>${x.time}</small></td><td>${star(x)}${view?btn('详情',`detail(${x.id})`,'link'):''}</td></tr>`).join('')}</tbody></table></div>`:empty('暂无符合条件的资产')
+}
+function touch(x){items=[x,...items.filter(a=>a.id!==x.id)];x.time='刚刚';try{localStorage.setItem(key,JSON.stringify({items,jobs}))}catch{}}
+function openItem(n){
+ const x=get(n);touch(x)
+ if(x.type==='查询')return go(2,n)
+ if(x.type==='API')return go(3,n)
+ detail(n)
+}
+function detail(n){
+ const x=get(n)
+ pop(x.name,`<p>${tile(x.type)}　${x.type}　·　${x.domain}数据域　·　${x.level}　${badge(x.status)}</p>
+ <p>${esc(x.desc||x.path&&x.type==='API'&&x.path||'按支付成功的订单统计，按门店与日期汇总。')}</p>
+ <div class="tools">${btn('删除',`remove(${n})`,'link')}${btn('编辑',`edit(${n})`,'outline')}${btn('申请权限',`applyFor(${n})`,'outline')}${x.type==='API'?btn('接口调试',`go(3,${n})`,'primary'):btn('进入分析',`go(2,${n})`,'primary')}</div>`)
+}
+function remove(n){
+ pop('删除资产',`<p>确定删除「${esc(get(n).name)}」？</p><div class="row end">${btn('取消','modal.close()')}${btn('确认删除',`erase(${n})`,'primary')}</div>`)
+}
+function erase(n){items=items.filter(x=>x.id!==n);save('已删除')}
+function create(){pop('新建',modules.map(([title,code],i)=>btn(tile(['标签','查询','API','审核'][i])+['新建标签','新建查询','创建 API','申请权限'][i],['edit(0)','go(2)','edit(0,2)','applyFor(0)'][i],'todo')).join(''))}
+const domains=['订单','会员','门店','商品']
+const opts=(list,selected)=>list.map(x=>`<option ${x===selected?'selected':''}>${esc(x)}</option>`).join('')
+function edit(n,k=0,source=''){
+ const x=get(n)||{name:source,domain:'订单',level:'F2',type:kinds[k]}
+ pop((n?'编辑':'新建')+x.type,`<form id="editform"><label>名称<input class="field" name="name" required maxlength="42" value="${esc(x.name)}"></label>
+ <label>数据域<select name="domain">${opts(domains,x.domain)}</select></label>
+ <label>安全等级<select name="level">${opts(['F1','F2','F3','F4'],x.level)}</select></label>
+ <label>${x.type==='标签'?'指标口径':'说明'}<input class="field" name="desc" value="${esc(x.desc)}" placeholder="填写业务含义"></label><div class="row end">${btn('取消','modal.close()')}<button class="primary">${n?'保存':'保存草稿'}</button></div></form>`)
+ $('editform').onsubmit=e=>{
+  e.preventDefault()
+  const data=Object.fromEntries(new FormData(e.target));data.name=data.name.trim()
+  const err=!data.name?'请输入名称':items.some(a=>a.name===data.name&&a.id!==n)?'名称已存在':''
+  if(err){const f=e.target.elements.namedItem('name');f.setCustomValidity(err);f.reportValidity();f.oninput=()=>f.setCustomValidity('');return}
+  const a={id:next(),method:'GET',path:'/api/v1/data/'+next(),status:'草稿',...x,...data}
+  touch(a);save('已保存')
+  if(!n){if(a.type==='API')go(3,a.id);else detail(a.id)}
+ }
+}
+function switchType(n){tab=n;page=1;catalog()}
+function setDomain(n){domain=domains[n]||'';page=1;catalog()}
+function catalog(){
+ const types=view===1?['标签','模型']:view===3?['API']:['全部','标签','模型','查询','API']
+ const side=`<aside><h3>数据域</h3>${['全部数据域',...domains].map((d,i)=>btn(d,`setDomain(${i-1})`,domain===(domains[i-1]||'')?'active':'')).join('')}</aside>`
+ $('body').innerHTML=`<div class="grid">${side}<section class="panel"><div class="spread"><div class="tools">${view===3?'<h2>API 目录</h2>':tabs(types,tab,'switchType')}${view===5?'':`<input id="filter" type="search" class="field" placeholder="按名称搜索" value="${esc(term)}" oninput="term=this.value;page=1;draw()">`}</div>${view===5?'':btn(icon('plus')+'新建'+types[tab],`edit(0,${kinds.indexOf(types[tab])})`,'primary')}</div><div id="rows"></div></section></div>`
+ draw()
+ function draw(){
+  const rows=items.filter(x=>(types[tab]==='全部'||x.type===types[tab])&&(!domain||x.domain===domain)&&x.name.toLowerCase().includes(term.toLowerCase().trim()))
+  const last=Math.max(1,Math.ceil(rows.length/6));page=Math.min(page,last)
+  $('rows').innerHTML=table(rows.slice((page-1)*6,page*6))+`<div class="spread" style="margin-top:18px"><small>共 ${rows.length} 条</small><div class="row"><button class="outline" ${page===1?'disabled':''} onclick="page--;catalog()">上一页</button>${page} / ${last}<button class="outline" ${page===last?'disabled':''} onclick="page++;catalog()">下一页</button></div></div>`
+ }
+ window.draw=draw
+}
+const stores=['南京西路店','西湖银泰店','新街口店','徐家汇店','滨江店','德基店']
+function query(){
+ const x=get(id)
+ $('body').innerHTML=`<div class="grid"><aside><h3>数据模型</h3>${['订单明细','门店档案','会员档案'].map((m,i)=>btn(icon('模型')+m,`chooseModel(${i})`)).join('')}</aside>
+ <section class="panel"><div class="spread"><h2>${esc(x?.name||'新建查询')}</h2><div class="tools">${btn('保存方案','saveQuery()','outline')}${btn('运行查询','run()','primary')}</div></div>
+ <textarea aria-label="查询语句" id="sql" rows="5"></textarea>
+ <div class="tools"><small>模拟结果</small><select aria-label="区域" id="city" onchange="run()">${opts(['全部城市','上海','杭州','南京'])}</select>${btn('转为 API','convert()','link')}${btn('申请导出',`applyFor(${id},true)`,'link')}</div><div id="result"></div></section></div>`
+ chooseModel(0)
+ if(x?.sql){$('sql').value=x.sql;run()}
+}
+function chooseModel(i){
+ $('sql').value=`SELECT city, store_name, ${['pay_amount','order_count','member_count'][i]}\nFROM ${['order_detail','store_info','member_info'][i]}\nORDER BY 3 DESC\nLIMIT 6`
+ document.querySelectorAll('aside button').forEach((el,j)=>el.classList.toggle('active',i===j));run()
+}
+function run(){
+ const sql=$('sql').value
+ if(!/^\s*select\s/i.test(sql))return $('result').innerHTML=empty('请输入 SELECT 查询')
+ const i=sql.includes('member_count')?2:sql.includes('order_count')?1:0
+ const rows=stores.map((s,j)=>[['上海','杭州','南京'][j%3],s,[95382-j*8110,862-j*52,560-j*47][i]]).filter(r=>$('city').selectedIndex===0||r[0]===$('city').value).slice(0,Number(sql.match(/limit\s+(\d+)/i)?.[1]??6))
+ $('result').innerHTML=`<p class="sub">已完成 · ${rows.length} 行 · ${new Date().toLocaleTimeString()} · 本地样例，仅模拟字段、城市与 LIMIT</p><table><thead><tr><th>城市</th><th>门店</th><th>${['支付金额','订单量','会员数'][i]}</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2].toLocaleString()}</td></tr>`).join('')}</tbody></table>`
+}
+function saveQuery(){
+ pop('保存查询方案','<form id="plan"><label>方案名称<input class="field" required pattern=".*\\S.*" maxlength="40"></label><button class="primary">保存</button></form>')
+ $('plan').onsubmit=e=>{e.preventDefault();touch({id:next(),name:e.target.elements[0].value,type:'查询',domain:'订单',status:'已保存',level:'F2',sql:$('sql').value});id=items[0].id;history.replaceState(null,'','#2-'+id);save('已保存到最近工作')}
+}
+function convert(){edit(0,2,(get(id)?.name||'门店统计')+' API')}
+
+function api(){
+ const x=get(id)
+ $('body').innerHTML=`<section class="panel" style="margin-top:20px"><div class="spread"><h2>${esc(x.name)}　${badge(x.status)}</h2>${btn('返回目录','go(3)','outline')}</div>
+ <form id="endpoint"><div class="tools"><select aria-label="请求方式" id="method">${opts(['GET','POST'],x.method)}</select>
+ <input id="path" aria-label="接口路径" class="field" style="flex:1" required pattern="/[^ ]+" value="${esc(x.path)}"><button class="primary">发送测试</button></div>
+ <div class="split"><div><h3>请求参数</h3><textarea id="payload" aria-label="请求参数" rows="7">${esc(x.payload||JSON.stringify({storeId:'SH001',pageSize:10},null,2))}</textarea><div class="tools">${btn('保存草稿','publish(false)','outline')}${btn('发布接口','publish(true)','primary')}</div></div><div><h3>响应预览</h3><pre id="reply">等待测试</pre></div></div></form></section>`
+ $('endpoint').onsubmit=e=>{e.preventDefault();testApi()}
+}
+function testApi(){
+ try{
+  const data=JSON.parse($('payload').value)
+  if(!data.storeId)throw Error('请填写 storeId')
+  $('reply').textContent='200 OK · 本地模拟\n'+JSON.stringify({storeId:data.storeId,payAmount:95382,orderCount:862},null,2)
+  return true
+ }catch(e){$('reply').textContent='400 · '+e.message;return false}
+}
+function publish(live){
+ if(!$('endpoint').reportValidity()||!testApi())return
+ if(live&&!confirm('确认在本地模拟发布该接口？'))return
+ const x=get(id)
+ Object.assign(x,{path:$('path').value,method:$('method').value,payload:$('payload').value,status:live?'已发布':'草稿'})
+ touch(x);save(live?'已模拟发布':'已保存草稿')
+}
+function jobRow(j){
+ const idx=jobs.indexOf(j)
+ return `<button class="todo" onclick="review(${idx})">${tile(j.name.includes('接口')?'API':j.name.includes('导出')?'查询':'审核')}<span><strong>${esc(j.name)}</strong><small>${esc(j.by)}　·　${j.level}　·　${esc(j.days)}</small></span>${view===4?badge(j.status):icon('arrow',15)}</button>`
+}
+function reviewTab(i){tab=i;security()}
+function security(){
+ const rows=jobs.filter(j=>tab===0?j.status==='待审核':tab===1?j.status!=='待审核':j.by==='林晓')
+ $('body').innerHTML=`<div class="split"><section class="panel"><div class="spread">${tabs(['待我审核','已处理','我的申请'],tab,'reviewTab')}${btn('申请权限','applyFor(0)','primary')}</div>${rows.map(jobRow).join('')||empty('暂无申请')}</section>
+ <section class="panel"><h2>审批规则</h2><p class="sub">F1 对全部登录用户开放查看。F2 至 F4 需先申请。所有导出均需审批。</p><br><h3>授权期限</h3><p class="sub">7 日、30 日、90 日或按年申请。</p></section></div>`
+}
+function applyFor(n,exp=false){
+ const x=get(n)
+ pop(exp?'申请导出':'申请权限',`<form id="request"><label>申请资产<input class="field" name="asset" required maxlength="50" value="${esc(x?.name||'门店销售日报')}"></label><label>授权期限<select name="days" onchange="$('years').disabled=this.selectedIndex!==3;$('years').hidden=this.selectedIndex!==3">${opts(['7 日','30 日','90 日','按年'],'30 日')}</select></label><input id="years" type="number" name="years" min="1" placeholder="年数" required disabled hidden><label>使用用途<input class="field" name="reason" maxlength="100" required></label><button class="primary">提交申请</button></form>`)
+ $('request').onsubmit=e=>{
+  e.preventDefault()
+  const d=Object.fromEntries(new FormData(e.target))
+  jobs.unshift({name:d.asset+' · '+(exp?'导出申请':'查询权限'),reason:d.reason,by:'林晓',status:'待审核',days:d.years?d.years+' 年':d.days,level:x?.level||'F2'})
+  save('已提交申请');go(4)
+ }
+}
+function review(i){
+ const j=jobs[i]
+ pop('申请详情',`<p><b>${esc(j.name)}</b>　${badge(j.status)}</p><p>${esc(j.by)}　·　${j.level}　·　${esc(j.days)}</p><p>使用用途　${esc(j.reason)}</p>${j.status==='待审核'?`<label>审批意见<input class="field" id="comment" maxlength="100" placeholder="驳回时必填"></label><div class="tools end">${j.by==='林晓'?btn('撤回',`decide(${i},'已撤回')`):''}${btn('驳回',`decide(${i},'已驳回')`,'outline')}${btn('通过',`decide(${i},'已通过')`,'primary')}</div>`:esc(j.comment)}`)
+}
+function decide(i,status){
+ const comment=$('comment').value.trim()
+ if(status==='已驳回'&&!comment){$('comment').required=true;$('comment').value='';$('comment').reportValidity();return}
+ Object.assign(jobs[i],{status,comment});save(status)
+}
+window.onkeydown=e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key==='k'&&!modal.open){e.preventDefault();$('q').focus()}
+}
+load()
+</script></body></html>
