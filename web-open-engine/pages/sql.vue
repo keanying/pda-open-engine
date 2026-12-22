@@ -17,8 +17,8 @@ import { ui } from "../workspace.js"
         </div>
         <span class="text-xs px-3 py-1.5 rounded-full bg-white text-slate-600"><i aria-hidden="true" class="fa-solid fa-lock text-[10px] mr-1 text-brand-500"></i>只读查询 · 遵循 PDS 权限与脱敏规则</span>
       </div>
-      <div class="grid grid-cols-1 xl:grid-cols-[240px_minmax(0,1fr)] gap-4">
-        <aside id="schema" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 self-start text-sm">
+      <SideLayout title="模型与字段" width="240px">
+        <template #side>
           <div class="h-10 px-3 rounded-2xl bg-canvas/70 flex items-center gap-2"><i aria-hidden="true" class="fa-solid fa-magnifying-glass text-xs text-slate-400"></i><span class="text-slate-400">检索模型和字段</span></div>
           <div class="mt-4 space-y-1">
             <div class="flex items-center gap-2 px-2 py-1.5 font-medium"><i aria-hidden="true" class="fa-solid fa-chevron-down text-[9px] text-slate-400 w-3"></i><i aria-hidden="true" class="fa-solid fa-table-cells text-aqua-500 text-xs"></i><span class="font-mono text-[13px]">dwd_order_detail</span></div>
@@ -35,7 +35,7 @@ import { ui } from "../workspace.js"
             <div class="flex items-center gap-2 px-2 py-1.5 text-slate-400"><i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] w-3"></i><i aria-hidden="true" class="fa-solid fa-lock text-xs"></i><span class="font-mono text-[13px]">dwd_order_receiver</span></div>
           </div>
           <div class="mt-4 p-3 rounded-2xl bg-canvas/50 text-[11px] text-slate-500 leading-relaxed">仅显示你有查询权限的模型；锁定模型需在 PDS 申请。</div>
-        </aside>
+        </template>
         <div class="min-w-0 space-y-4">
           <section id="editor" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] overflow-hidden">
             <div class="flex flex-wrap items-center gap-2 px-4 pt-4">
@@ -89,6 +89,6 @@ import { ui } from "../workspace.js"
             </template>
           </ResultDock>
         </div>
-      </div>
+      </SideLayout>
     </main>
 </template>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 工具类。
- * [OUTPUT]: 全局外观、紧凑表格与控件、浅色侧栏滚动条、页头对齐、底部固定窗口和窄屏适配。
+ * [OUTPUT]: 全局外观、紧凑表格与控件、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
  * [POS]: 补充设计稿中的公共样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -87,3 +87,4 @@ button:disabled{opacity:.45}
 @media(min-width:1024px){.dock{left:calc(var(--side) + 1.5rem)}}
 :root.has-dock main#main{padding-bottom:var(--dock-reserve)}
 .dock thead{position:sticky;top:0;z-index:1}
+@media(min-width:1024px){.side-layout{grid-template-columns:var(--side-w) minmax(0,1fr)}}

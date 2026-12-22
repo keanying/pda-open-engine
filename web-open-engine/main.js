@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Vue、本地字体、图标和样式。
- * [OUTPUT]: 注册统一页头和底部结果窗口，挂载 App。
+ * [OUTPUT]: 注册统一页头、可收起侧面板布局和底部结果窗口，挂载 App。
  * [POS]: 浏览器入口，不依赖外部 CDN。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,4 +12,5 @@ import './style.css'
 import App from './App.vue'
 import PageHeader from './PageHeader.vue'
 import ResultDock from './ResultDock.vue'
-createApp(App).component('PageHeader',PageHeader).component('ResultDock',ResultDock).mount('#app')
+import SideLayout from './SideLayout.vue'
+createApp(App).component('PageHeader',PageHeader).component('ResultDock',ResultDock).component('SideLayout',SideLayout).mount('#app')

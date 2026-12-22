@@ -23,12 +23,12 @@ import Conditions from '../Conditions.vue'
         <div class="p-4 rounded-card bg-brand-500 text-white shadow-lg shadow-brand-500/25 flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-white text-brand-600 text-xs font-bold flex items-center justify-center">3</span><div><div class="text-[11px] text-white/75">关联</div><div class="text-sm font-semibold">门店维表</div></div></div>
         <div class="p-4 rounded-card bg-white shadow-sm flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-canvas text-slate-500 text-xs font-bold flex items-center justify-center">4</span><div><div class="text-[11px] text-slate-500">筛选与排序</div><div class="text-sm font-semibold">2 个条件</div></div></div>
       </section>
-      <div class="grid grid-cols-1 xl:grid-cols-[280px_minmax(0,1fr)] gap-4">
-        <aside id="fields" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 self-start text-sm">
+      <SideLayout title="选择字段" width="280px" :count="ui.columns.length">
+        <template #side>
           <div class="flex items-center justify-between px-1"><span class="font-semibold text-slate-900">订单明细模型</span><span class="text-[10px] font-semibold px-1.5 rounded bg-sky-100 text-sky-700">F2</span></div>
 <label v-for="(name,key) in {order_id:'订单编号',store_id:'门店编号',pay_amount:'实付金额',pay_date:'支付日期',city:'城市',channel:'渠道',phone:'手机号（脱敏）'}" :key="key" class="flex gap-2 my-3 text-sm"><input type="checkbox" v-model="ui.columns" :value="key">{{name}} <code class="text-slate-400">{{key}}</code></label>
 
-        </aside>
+        </template>
         <div class="min-w-0 space-y-4">
           <section id="join" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">
             <h2 class="font-semibold text-slate-900">关联配置</h2>
@@ -56,6 +56,6 @@ import Conditions from '../Conditions.vue'
               </table>
           </ResultDock>
         </div>
-      </div>
+      </SideLayout>
     </main>
 </template>

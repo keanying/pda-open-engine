@@ -21,8 +21,8 @@ const live=computed(()=>{try{return {rows:preview('visual',ui)}}catch(e){return 
         </div>
         <div class="flex gap-2"><button class="h-10 px-4 rounded-2xl bg-white text-sm text-slate-700"><i aria-hidden="true" class="fa-solid fa-code mr-2 text-brand-500"></i>查看 SQL</button><button class="h-10 px-5 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30 flex items-center"><i aria-hidden="true" class="fa-solid fa-play mr-2"></i>运行</button></div>
       </div>
-      <div class="grid grid-cols-1 xl:grid-cols-[230px_minmax(0,1fr)] gap-4">
-        <aside id="palette" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 self-start text-sm">
+      <SideLayout title="维度与指标" width="230px">
+        <template #side>
           <div class="text-xs font-semibold text-slate-700 px-1">维度</div>
           <div class="mt-2 space-y-1.5">
             <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-aqua-50 cursor-grab"><i aria-hidden="true" class="fa-solid fa-grip-vertical text-[10px] text-slate-300"></i><i aria-hidden="true" class="fa-solid fa-store text-[11px] text-aqua-500"></i>门店</div>
@@ -37,7 +37,7 @@ const live=computed(()=>{try{return {rows:preview('visual',ui)}}catch(e){return 
             <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-brand-50 cursor-grab"><i aria-hidden="true" class="fa-solid fa-grip-vertical text-[10px] text-slate-300"></i><i aria-hidden="true" class="fa-solid fa-tag text-[11px] text-brand-500"></i>订单数</div>
             <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 text-slate-500 cursor-not-allowed"><i aria-hidden="true" class="fa-solid fa-lock text-[10px] text-amber-600"></i>支付金额合计</div>
           </div>
-        </aside>
+        </template>
         <div class="min-w-0 space-y-4">
           <section id="drop-zones" class="grid grid-cols-1 md:grid-cols-2 gap-4">
 <h2 class="font-semibold mb-3">分组维度</h2><div class="flex flex-wrap gap-2"><label v-for="d in ['城市','渠道','门店','支付日期']" :key="d" class="control"><input type="checkbox" :value="d" v-model="ui.dimensions"> {{d}}</label></div><h2 class="font-semibold my-3">输出指标</h2><div class="flex flex-wrap gap-2"><label class="control" v-for="x in choices" :key="x"><input type="checkbox" v-model="ui.metrics" :value="x"> {{x}}</label></div>
@@ -63,6 +63,6 @@ const live=computed(()=>{try{return {rows:preview('visual',ui)}}catch(e){return 
             </table>
           </ResultDock>
         </div>
-      </div>
+      </SideLayout>
     </main>
 </template>

@@ -1,11 +1,11 @@
 <!--
 [INPUT]: Vue 响应式状态与即席分析设计和工作区交互。
-[OUTPUT]: 即席分析页面：可收起的指标面板和 ResultDock 查询结果窗口。
+[OUTPUT]: 即席分析页面：SideLayout 指标面板和 ResultDock 查询结果窗口。
 [POS]: PDQ 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {ref,computed,watch} from 'vue'
+import {ref,computed} from 'vue'
 import {ui} from '../workspace'
 import Conditions from '../Conditions.vue'
 import {list} from '../ledger'
@@ -13,8 +13,6 @@ import {resources} from '../resources'
 const pending=computed(()=>ui.records.find(r=>r.kind==='权限申请'&&r.name==='支付金额合计'&&r.status==='审批中'))
 const cancel=ref()
 const keyword=ref('')
-const store=(key,fallback)=>{const v=ref(localStorage.getItem('pda.analysis.'+key)??fallback);watch(v,x=>localStorage.setItem('pda.analysis.'+key,x));return v}
-const picker=store('picker','open')
 const choices=computed(()=>list('definition',resources.definition.seed).filter(r=>r.values[6]==='已发布'&&r.values[0].includes(keyword.value)).map(r=>r.values[0]))
 </script>
 <template>
@@ -40,14 +38,10 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
 
         </div>
       </section>
-      <div id="layout" class="grid grid-cols-1 gap-4" :class="picker==='open'?'lg:grid-cols-[260px_minmax(0,1fr)]':'lg:grid-cols-[44px_minmax(0,1fr)]'">
-        <button v-if="picker!=='open'" id="picker" type="button" class="self-start flex lg:flex-col items-center gap-2 rounded-card bg-white shadow-sm ring-1 ring-slate-900/5 px-3 py-3 text-sm text-slate-600 hover:text-brand-600" title="展开已发布指标" aria-label="展开已发布指标" :aria-expanded="false" @click.stop="picker='open'">
-          <i aria-hidden="true" class="fa-solid fa-angles-right text-xs"></i><span class="flex lg:flex-col items-center lg:leading-[1.35]"><span v-for="c in '已发布指标'" :key="c">{{c}}</span></span><span class="pill">{{ui.metrics.length}}</span>
-        </button>
-        <aside v-else id="picker" class="bg-white rounded-card shadow-sm ring-1 ring-slate-900/5 p-4 self-start">
-<div class="flex items-center justify-between"><h2 class="font-semibold">已发布指标</h2><button type="button" class="grid place-items-center w-7 h-7 rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="收起指标面板" aria-label="收起指标面板" :aria-expanded="true" @click.stop="picker='closed'"><i aria-hidden="true" class="fa-solid fa-angles-left text-xs"></i></button></div><input v-model="keyword" type="search" class="field" placeholder="搜索已发布指标"><div class="flex flex-wrap gap-2"><label class="control" v-for="x in choices" :key="x"><input type="checkbox" v-model="ui.metrics" :value="x"> {{x}}</label></div><p v-if="!choices.length">暂无匹配指标</p>
-
-        </aside>
+      <SideLayout title="已发布指标" width="260px" :count="ui.metrics.length">
+        <template #side>
+<input v-model="keyword" type="search" class="field !mt-0" placeholder="搜索已发布指标"><div class="flex flex-wrap gap-2"><label class="control" v-for="x in choices" :key="x"><input type="checkbox" v-model="ui.metrics" :value="x"> {{x}}</label></div><p v-if="!choices.length">暂无匹配指标</p>
+        </template>
         <div id="content" class="min-w-0 space-y-4">
           <section id="builder" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 space-y-4">
             <div class="grid grid-cols-1 md:grid-cols-[88px_minmax(0,1fr)] gap-2 md:gap-4 items-start">
@@ -119,6 +113,6 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
               <div class="px-5 py-3 text-xs text-slate-500 border-t border-slate-100"><i aria-hidden="true" class="fa-solid fa-shield-halved text-rose-400 mr-1"></i>所有等级的数据导出均须审批（含 F1）；批准导出不自动解除字段脱敏。</div>
           </ResultDock>
         </div>
-      </div>
+      </SideLayout>
     </main>
 </template>
