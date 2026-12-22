@@ -9,7 +9,7 @@ import {ref,computed,nextTick,watch} from 'vue'
 import {domainTree,models,modelsIn,M} from '../../mock/catalog'
 import {list,commit} from '../../store/ledger'
 import {resources} from '../../mock/resources'
-const props=defineProps({modelValue:String,editable:Boolean,count:Function,models:Boolean,filter:String,modelCount:Function})
+const props=defineProps({modelValue:String,editable:Boolean,count:Function,models:Boolean,filter:String,modelCount:Function,mark:Function})
 const emit=defineEmits(['update:modelValue'])
 const tree=computed(()=>domainTree())
 const folded=ref([]),adding=ref(null),draft=ref(''),error=ref(''),input=ref()
@@ -84,7 +84,7 @@ defineExpose({add})
    <template v-if="models&&isOpen(d.name)">
     <div v-for="m in modelsOf(d.name)" :key="m.id" class="dir-row" :class="{on:modelValue==='m:'+m.values[0]}" style="--d:2">
      <span class="dir-caret"></span>
-     <button class="dir-name" :title="m.values[0]+' · '+m.values[M.table]" @click="pick('m:'+m.values[0])"><i aria-hidden="true" class="fa-solid fa-table text-sky-500"></i><span class="truncate">{{m.values[0]}}</span></button>
+     <button class="dir-name" :title="m.values[0]+' · '+m.values[M.table]" @click="pick('m:'+m.values[0])"><i aria-hidden="true" class="fa-solid fa-table text-sky-500"></i><span class="truncate">{{m.values[0]}}</span><i v-if="mark?.(m)" aria-hidden="true" class="fa-solid fa-triangle-exclamation text-rose-500 !w-auto" :title="mark(m)"></i></button>
      <small>{{modelCount?modelCount(m):''}}</small>
     </div>
     <p v-if="!modelsOf(d.name).length" class="dir-empty" style="--d:2">暂无模型</p>

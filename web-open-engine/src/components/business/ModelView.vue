@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 模型名称、可选的聚焦字段；mock/catalog 的字段、样例数据、标签与血缘。
-[OUTPUT]: 模型内容四个页签：数据阅览（列头悬停弹窗展示字段描述和关联标签）、字段、标签、血缘（可按字段过滤）；可从字段新建标签。
+[OUTPUT]: 模型内容四个页签：数据阅览（列头悬停弹窗展示字段描述和关联标签，来源有变化的列加圆点）、字段（来源新增 / 删除 / 改类型的字段标出，改类型显示原类型）、标签、血缘（可按字段过滤）；可从字段新建标签。
 [POS]: 标签目录内嵌展示，ModelDetail 抽屉、数据资产与模型管理点击模型时复用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -55,7 +55,7 @@ onUnmounted(()=>{clearTimeout(timer);removeEventListener('scroll',hide,true)})
  <div v-if="current==='data'" class="overflow-x-auto rounded-lg border border-slate-100">
   <table class="semi-table w-full text-sm">
    <thead><tr><th v-for="f in spec.fields" :key="f.field" class="text-left whitespace-nowrap" :class="{'!bg-brand-50':focus===f.field}" tabindex="0" @mouseenter="enter(f,$event)" @mouseleave="leave" @focus="enter(f,$event)" @blur="leave">
-    <span class="inline-flex items-center gap-1 cursor-help border-b border-dashed border-slate-300">{{f.cn}}<i v-if="f.tag" aria-hidden="true" class="fa-solid fa-tag text-10 text-brand-500" title="已有基础标签"></i></span>
+    <span class="inline-flex items-center gap-1 cursor-help border-b border-dashed border-slate-300">{{f.cn}}<i v-if="f.tag" aria-hidden="true" class="fa-solid fa-tag text-10 text-brand-500" title="已有基础标签"></i><i v-if="f.change" aria-hidden="true" class="fa-solid fa-circle text-[6px]" :class="f.change==='新增'?'text-emerald-500':'text-rose-500'" :title="'来源字段'+f.change"></i></span>
     <code class="block text-10 font-normal text-slate-400">{{f.field}}</code>
    </th></tr></thead>
    <tbody><tr v-for="(r,i) in spec.rows" :key="i"><td v-for="(v,j) in r" :key="j" class="whitespace-nowrap" :class="{'font-mono text-xs':/^[A-Z]{1,2}\d/.test(v),'text-right tabular-nums':/^[\d,.]+$/.test(v)}">{{v||'—'}}</td></tr></tbody>
@@ -66,7 +66,7 @@ onUnmounted(()=>{clearTimeout(timer);removeEventListener('scroll',hide,true)})
   <table class="semi-table w-full text-sm">
    <thead><tr><th class="text-left">字段</th><th class="text-left">中文名</th><th class="text-left">类型</th><th class="text-left">说明</th><th class="text-left">关联标签</th><th class="text-right">操作</th></tr></thead>
    <tbody><tr v-for="f in spec.fields" :key="f.field" :class="{'bg-brand-50':focus===f.field}">
-    <td class="font-mono text-slate-900">{{f.field}}</td><td class="whitespace-nowrap">{{f.cn}}</td><td><span class="pill font-mono">{{f.type}}</span></td>
+    <td class="font-mono text-slate-900" :class="{'line-through !text-slate-400':f.change==='已删除'}">{{f.field}}<span v-if="f.change" class="ml-1 pill no-underline" :class="f.change==='新增'?'!bg-emerald-50 !text-emerald-700':'!bg-rose-50 !text-rose-600'">{{f.change}}</span></td><td class="whitespace-nowrap">{{f.cn}}</td><td><span class="pill font-mono">{{f.type}}</span><span v-if="f.was" class="block text-11 text-slate-400 mt-0.5">原 {{f.was}}</span></td>
     <td class="text-slate-600 min-w-[12rem]">{{f.desc}}</td>
     <td><span v-for="t in fieldTags(model,f.field)" :key="t.id" class="pill mr-1 mb-1 cursor-pointer" @click.stop="emit('open-tag',t.values[0])">{{t.values[0]}}</span><span v-if="!fieldTags(model,f.field).length" class="text-slate-300">—</span></td>
     <td class="text-right whitespace-nowrap"><button class="op" @click.stop="lineage(f.field)">血缘</button><button class="op ml-3" @click.stop="create(f)">新建标签</button></td>

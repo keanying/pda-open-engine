@@ -6,8 +6,8 @@
 */
 import {reactive} from 'vue'
 const cache=reactive({})
-// v5：数据域增加表名匹配、模型增加划分状态（预划分），旧版本地记录不再沿用
-const prefix='pda.tables.v5.'
+// v6：模型增加来源状态（来源已删除 / 来源已变更 / 已归档），旧版本地记录不再沿用
+const prefix='pda.tables.v6.'
 export function list(key,seed=[]){
  if(!cache[key])cache[key]=JSON.parse(localStorage.getItem(prefix+key)||'null')??seed.map((values,i)=>({id:i+1,values}))
  return cache[key]

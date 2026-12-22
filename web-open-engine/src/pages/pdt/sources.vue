@@ -1,6 +1,6 @@
 <!--
 [INPUT]: resources 提供数据源列与样例；mock/catalog 提供数据源的表与被引用关系。
-[OUTPUT]: 数据源列表（引用数按实际引用计算，含创建人、创建时间）；点击数据源打开详情抽屉：基本信息、已采集的表及其模型 / 数据域归属、被引用清单（模型、标签、API、查询方案），可跳转到引用方。
+[OUTPUT]: 数据源列表（引用数按实际引用计算，含创建人、创建时间）；点击数据源打开详情抽屉：基本信息、已采集的表及其模型 / 数据域归属（已删除的表划线并标「来源已删除」）、被引用清单（模型、标签、API、查询方案），可跳转到引用方。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供；新表采集后出现在模型管理（未划分）。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -47,7 +47,7 @@ const icon={模型:'fa-table text-sky-500',标签:'fa-tag text-brand-500',API:'f
     <table class="semi-table w-full text-sm">
      <thead><tr><th class="text-left">表名</th><th class="text-left">表注释</th><th class="text-right">行数</th><th class="text-left">模型 / 数据域</th></tr></thead>
      <tbody><tr v-for="t in tables" :key="t.table">
-      <td class="font-mono text-slate-900">{{t.table}}</td><td>{{t.cn}}</td><td class="text-right tabular-nums text-slate-500">{{t.count}}</td>
+      <td class="font-mono text-slate-900" :class="{'line-through !text-slate-400':t.src==='来源已删除'}">{{t.table}}<span v-if="t.src==='来源已删除'||t.src==='来源已变更'" class="ml-1 pill !bg-rose-50 !text-rose-600 no-underline">{{t.src}}</span></td><td>{{t.cn}}</td><td class="text-right tabular-nums text-slate-500">{{t.count}}</td>
       <td><button v-if="t.model" class="cell-link" @click="model=t.model">{{t.model}}</button><span class="block text-xs" :class="t.domain?'text-slate-500':'text-amber-600'">{{t.domain||UNASSIGNED}}</span></td>
      </tr></tbody>
     </table>

@@ -10,8 +10,8 @@ import {resources} from '../../mock/resources'
 import {list,commit} from '../../store/ledger'
 import {ui,go,startFlow} from '../../store/workspace'
 // onOpen / onCreate：父组件接管名称点击和新增（如 API 目录打开详情抽屉、新增进入创建流程）；scope：父组件限定可见行（如按目录）
-// onAction(动作,行) 返回 true 表示父组件已处理；options 覆盖弹窗下拉选项；display(值数组,列号) 覆盖单元格展示（含等级标签）；active 高亮行名称；creatable=false 隐藏新增按钮（模型只来自数据源采集）；actionsFor(值数组) 按行给出操作（模型管理：待确认行多「确认划分」）
-const props=defineProps({source:String,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function,scope:Function,createText:String,onAction:Function,options:Object,display:Function,active:String,creatable:{type:Boolean,default:true},actionsFor:Function})
+// onAction(动作,行) 返回 true 表示父组件已处理；options 覆盖弹窗下拉选项；display(值数组,列号) 覆盖单元格展示（含等级标签）；active 高亮行名称；creatable=false 隐藏新增按钮（模型只来自数据源采集）；flagFor(值数组) 在名称后显示红色异常标记；actionsFor(值数组) 按行给出操作（模型管理：待确认行多「确认划分」）
+const props=defineProps({source:String,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function,scope:Function,createText:String,onAction:Function,options:Object,display:Function,active:String,creatable:{type:Boolean,default:true},actionsFor:Function,flagFor:Function})
 const rows=list(props.source,props.seed)
 const keyword=ref(''),page=ref(1),size=ref(5),sort=ref(-1),direction=ref(1)
 const dialog=ref(),mode=ref(''),draft=ref({}),error=ref(''),filter=ref('')
@@ -170,7 +170,7 @@ defineExpose({show})
    <thead><tr><th v-for="(c,i) in columns" :key="i" :aria-sort="sort===i?(direction===1?'ascending':'descending'):undefined"><button class="sort" @click.stop="order(i)">{{c}}<i aria-hidden="true" class="fa-solid" :class="sort!==i?'fa-sort':direction===1?'fa-sort-up':'fa-sort-down'"></i></button></th><th>操作</th></tr></thead>
    <tbody><tr v-for="r in visible" :key="r.id" :class="{'is-active':active&&r.values[0]===active}">
     <td v-for="(v,i) in r.values" :key="i" :data-label="columns[i]">
-     <template v-if="i===0"><button @click.stop="onOpen?onOpen(r.values):show('详情',r)" class="cell-link" :title="v">{{v}}</button><small v-if="r.flag" class="pill ml-2">{{r.flag}}</small></template>
+     <template v-if="i===0"><button @click.stop="onOpen?onOpen(r.values):show('详情',r)" class="cell-link" :title="v">{{v}}</button><small v-if="r.flag" class="pill ml-2">{{r.flag}}</small><small v-if="flagFor?.(r.values)" class="pill ml-2 !bg-rose-50 !text-rose-600 whitespace-nowrap"><i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i>{{flagFor(r.values)}}</small></template>
      <StatusTag v-else-if="i===stateIndex" :text="v"/>
      <span v-else-if="i===index&&v" class="pill">{{display?.(r.values,i)??v}}</span>
      <UserCell v-else-if="people[i]&&v" :name="v"/>

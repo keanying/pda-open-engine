@@ -1,6 +1,6 @@
 /**
 [INPUT]: Node 测试框架、列表接口与本地查询。。
-[OUTPUT]: 回归验证样例数据、搜索、筛选、权限、审批规则、授权期限和模型预划分。
+[OUTPUT]: 回归验证样例数据、搜索、筛选、权限、审批规则、授权期限、模型预划分和来源变化。
 [POS]: 使用进程内存储，测试不修改用户数据。。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 */
@@ -10,7 +10,7 @@ import {preview} from '../src/mock/queries.js'
 import {list,commit} from '../src/store/ledger.js'
 import {resources} from '../src/mock/resources.js'
 import {mock} from '../src/mock/mock.js'
-import {approvalChain,approvalNodes,plainAllowed,hasPlain,addPeriod,expiryState,grant,matchDomain,modelsIn,syncTables,models,M} from '../src/mock/catalog.js'
+import {approvalChain,approvalNodes,plainAllowed,hasPlain,addPeriod,expiryState,grant,matchDomain,modelsIn,syncTables,models,M,tagIssue,modelIssue,setSource,modelSpec} from '../src/mock/catalog.js'
 
 const store=new Map()
 Object.defineProperty(globalThis,'localStorage',{value:{
@@ -33,7 +33,7 @@ test('新增、编辑、删除同步到统一搜索与本地存储',()=>{
  assert.equal(mock.search('验收指标','标签','').length,0)
  assert.equal(mock.search('新名称','标签','').length,1)
  commit('definition',row,true)
- assert.equal(JSON.parse(store.get('pda.tables.v5.definition')).length,initial)
+ assert.equal(JSON.parse(store.get('pda.tables.v6.definition')).length,initial)
  assert.equal(mock.search('新名称','标签','').length,0)
 })
 test('审批记录按编号更新，查询权限改变指标输出',()=>{
@@ -107,4 +107,21 @@ test('模型预划分：按数据域表名匹配，命中为待确认，确认�
  const coupon=models().find(m=>m.values[M.table]==='dwd_order_coupon')
  assert.deepEqual([coupon.values[M.domain],coupon.values[M.assign]],['订单数据域','待确认'])
  assert.equal(syncTables().added.length,0)
+})
+
+test('来源变化：删表标来源已删除，删改字段只暂停引用它们的标签',()=>{
+ const st=n=>models().find(m=>m.values[0]===n).values[M.src]
+ assert.equal(st('会员标签旧表'),'来源已删除')
+ assert.equal(st('订单明细模型'),'来源已变更')
+ assert.ok(!modelsIn('会员档案域').some(m=>m.values[0]==='会员标签旧表')||st('会员标签旧表')==='来源已删除')
+ assert.match(tagIssue('支付金额合计'),/pay_amt 类型已变更，暂停计算/)
+ assert.equal(tagIssue('复购人数'),'')
+ assert.deepEqual(modelIssue('订单明细模型').paused.sort(),['客单价','支付金额合计'])
+ assert.ok(modelSpec('订单明细模型').fields.some(f=>f.field==='coupon_amt'&&f.change==='新增'))
+ setSource('订单明细模型','已确认变更')
+ assert.equal(tagIssue('支付金额合计'),'')
+ assert.equal(modelIssue('订单明细模型'),null)
+ setSource('会员标签旧表','已归档')
+ assert.ok(!modelsIn('会员档案域').some(m=>m.values[0]==='会员标签旧表'))
+ assert.equal(syncTables().deleted.length,0)
 })

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 标签名称；本地标签列表与 mock/catalog 的引用字段。
-[OUTPUT]: 标签详情抽屉：口径、计算规则、引用字段、血缘、版本记录；按状态提供提交审核 / 发布 / 停用 / 重新启用，以及用标签分析、创建 API、编辑定义。
+[OUTPUT]: 标签详情抽屉：来源模型异常时顶部提示暂停计算原因；口径、计算规则、引用字段、血缘、版本记录；按状态提供提交审核 / 发布 / 停用 / 重新启用，以及用标签分析、创建 API、编辑定义。
 [POS]: 标签目录、标签定义、模型详情和统一搜索点击标签时打开；标签状态变更（原生命周期）在这里完成。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,10 +8,11 @@
 import {computed} from 'vue'
 import {list,commit} from '../../store/ledger'
 import {resources} from '../../mock/resources'
-import {tagFields,modelRow,M} from '../../mock/catalog'
+import {tagFields,modelRow,M,tagIssue} from '../../mock/catalog'
 import {ui,go,startFlow} from '../../store/workspace'
 const props=defineProps({name:String})
 const emit=defineEmits(['close','open-model'])
+const issue=computed(()=>tagIssue(props.name))
 const row=computed(()=>list('definition',resources.definition.seed).find(r=>r.values[0]===props.name))
 const v=computed(()=>row.value?.values||[props.name,'','','','','',''])
 const model=computed(()=>modelRow(v.value[3])?.values||[])
@@ -34,6 +35,7 @@ function edit(){ui.editTag=row.value?.id;go('definition')}
  <template #icon><span aria-hidden="true" class="grid place-items-center w-10 h-10 shrink-0 rounded-lg bg-brand-500 text-white"><i class="fa-solid fa-tag"></i></span></template>
  <template #meta><span class="pill">{{v[2]}}标签</span><span class="pill !bg-slate-100 !text-slate-600">{{v[4]}}</span><span class="pill !bg-slate-100 !text-slate-600">{{version}}</span><StatusTag :text="v[6]"/><UserCell :name="owner"/></template>
  <div class="space-y-5">
+  <p v-if="issue" id="tag-issue" class="rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs text-rose-700"><i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i>{{issue}}<button class="ml-2 underline" @click="emit('open-model',v[3])">查看来源模型</button></p>
   <section><h3 class="drawer-h">业务口径</h3><p class="text-slate-700 leading-relaxed">{{v[5]}}<template v-if="v[0]==='支付金额合计'">。统计周期内<b>支付成功订单</b>的实付金额合计，不含退款冲减；支付成功为固定口径，PDQ 查询与 PDD 接口均不可通过参数修改。</template></p></section>
   <section><h3 class="drawer-h">计算规则</h3><pre class="text-12 leading-relaxed font-mono bg-slate-900 text-slate-100 rounded-xl p-4 overflow-x-auto whitespace-pre">{{sql}}</pre></section>
   <section class="grid grid-cols-2 gap-3">

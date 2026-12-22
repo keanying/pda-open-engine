@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 本地列表（业务域、数据域、数据源、模型、标签）与演示样例。
  * [OUTPUT]: 业务域→数据域树、数据源的表与被引用关系、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和是否明文生成审批链）与节点和消息正文。
- * [POS]: 模型预划分：matchDomain / syncTables（规则配在数据域上，命中为待确认，确认后进目录）。授权期限：addPeriod / expiryState / grant（N 年最长 3 年，通过时起算，续期顺延）。PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
+ * [POS]: 来源变化：syncTables 比对删表与结构变化，tagIssue / modelIssue 给出暂停计算的标签、受影响下游与通知对象。模型预划分：matchDomain / syncTables（规则配在数据域上，命中为待确认，确认后进目录）。授权期限：addPeriod / expiryState / grant（N 年最长 3 年，通过时起算，续期顺延）。PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {resources} from './resources.js'
@@ -20,11 +20,11 @@ export const businessOf=domain=>rows('domains').find(d=>d.values[0]===domain)?.v
 
 // ---------- 模型：列顺序见 resources.models.columns ----------
 // 模型、表名、数据源、业务域、数据域、等级、字段数（模型只有物理表模型，每张表一个）
-export const M={name:0,table:1,source:2,business:3,domain:4,level:5,count:6,assign:7}
+export const M={name:0,table:1,source:2,business:3,domain:4,level:5,count:6,assign:7,src:8}
 export const models=()=>rows('models')
 export const modelRow=name=>models().find(m=>m.values[0]===name||m.values[1]===name)
 // 目录只收已确认划分的模型；待确认的只在模型管理中出现
-export const confirmed=m=>!!m.values[M.domain]&&m.values[M.assign]!=='待确认'
+export const confirmed=m=>!!m.values[M.domain]&&m.values[M.assign]!=='待确认'&&m.values[M.src]!=='已归档'
 export const modelsIn=domain=>models().filter(m=>m.values[M.domain]===domain&&confirmed(m))
 // ---------- 模型预划分 ----------
 // 规则配在数据域上（表名匹配，* 为通配，多条用逗号分隔）；一张表命中多个数据域时取匹配文字最长的一条。
@@ -38,13 +38,56 @@ export function matchDomain(table){
  }
  return best
 }
-// 同步数据源表：把还没有登记为模型的表加入模型管理，并按规则预划分
+// ---------- 来源变化 ----------
+// 同步时比对数据源：表被删 → 「来源已删除」，依赖标签暂停计算，数据负责人确认后归档（表恢复则自动取消）；
+// 新增字段自动同步；字段被删或改类型 → 「来源已变更」，只有引用这些字段的标签暂停计算，负责人「确认变更」后恢复（引用已删字段的标签须改口径）。
+// 通知数据域负责人（处理）和受影响标签、API、查询方案的负责人（影响），都进消息中心「资产」类。
+export const DRIFT={dwd_order_detail:{added:[['coupon_amt','优惠金额','DECIMAL(12,2)','订单使用优惠券抵扣的金额']],removed:['channel'],retyped:[['pay_amt','DECIMAL(12,2)','VARCHAR(20)']]}}
+const consumers={订单明细模型:[['API','门店支付金额日汇总接口'],['查询方案','门店支付金额 · 近 30 日']],会员标签旧表:[['API','会员标签画像'],['查询方案','会员分层月报']]}
+export const SRC_BAD=['来源已删除','来源已变更']
+const drifted=m=>DRIFT[m?.values[M.table]]&&['来源已变更','已确认变更'].includes(m?.values[M.src])
+// 标签受来源影响的说明；空串表示正常
+export function tagIssue(name){
+ const t=tags().find(x=>x.values[0]===name),m=t&&modelRow(t.values[3])
+ const st=m?.values[M.src]
+ if(!st)return ''
+ if(st==='来源已删除')return '来源表已删除，暂停计算'
+ if(st==='已归档')return '来源模型已归档，停止计算'
+ if(!drifted(m))return ''
+ const d=DRIFT[m.values[M.table]],fs=tagFields(name)
+ const gone=fs.filter(f=>d.removed.includes(f)),re=fs.filter(f=>d.retyped.some(r=>r[0]===f))
+ if(st==='来源已变更'&&(gone.length||re.length))return '引用字段 '+[...gone.map(f=>f+' 已删除'),...re.map(f=>f+' 类型已变更')].join('、')+'，暂停计算'
+ if(gone.length)return '引用字段 '+gone.join('、')+' 已删除，需修改口径'
+ return ''
+}
+// 模型的来源问题：状态、变更明细、受影响的下游与通知对象
+export function modelIssue(name){
+ const m=modelRow(name),st=m?.values[M.src]
+ if(!m||!SRC_BAD.includes(st))return null
+ const d=st==='来源已变更'?DRIFT[m.values[M.table]]:null
+ const owner=domainTree().flatMap(b=>b.children).find(x=>x.name===m.values[M.domain])?.owner||'王振宇'
+ const paused=tagsOf(name).filter(t=>tagIssue(t.values[0])).map(t=>t.values[0])
+ return {state:st,table:m.values[M.table],source:m.values[M.source],changes:d?[...d.added.map(f=>['新增',f[0]+' '+f[2],'已自动同步']),...d.removed.map(f=>['删除',f,'']),...d.retyped.map(([f,a,b])=>['改类型',f+' '+a+' → '+b,''])]:[],
+  paused,consumers:consumers[name]||[],owner,notified:[owner+'（数据负责人）',...(paused.length||(consumers[name]||[]).length?['林晓（下游负责人）']:[])]}
+}
+// 处理来源问题：确认变更 → 已确认变更；归档 → 已归档（移出目录，记录保留）
+export function setSource(name,v){const m=modelRow(name);if(m)commit('models',{...m,values:m.values.map((x,i)=>i===M.src?v:x)})}
+function notify(title){commit('messages',{id:Date.now()+Math.random(),values:[title,'资产','未读']})}
+// 同步数据源表：把还没有登记为模型的表加入模型管理，并按规则预划分；同时比对已登记表的删除与结构变化
 export function syncTables(){
- const out={added:[],pending:0,free:0}
+ const out={added:[],pending:0,free:0,deleted:[],changed:[],restored:[]}
+ const exist=new Set(Object.values(tablesBySource).flat().map(t=>t[0]))
+ for(const m of models()){
+  const st=m.values[M.src],t=m.values[M.table],set=v=>commit('models',{...m,values:m.values.map((x,i)=>i===M.src?v:x)})
+  if(st==='已归档')continue
+  if(!exist.has(t)){if(st!=='来源已删除'){set('来源已删除');out.deleted.push(m.values[0]);notify(m.values[0]+' 来源表已删除')}continue}
+  if(st==='来源已删除'){set('正常');out.restored.push(m.values[0]);continue}
+  if(DRIFT[t]&&st==='正常'){set('来源已变更');out.changed.push(m.values[0]);notify(m.values[0]+' 来源结构已变更')}
+ }
  for(const [source,tables] of Object.entries(tablesBySource))for(const [table,cn,,level,count] of tables){
   if(modelRow(table))continue
   const hit=matchDomain(table)
-  commit('models',{id:Date.now()+out.added.length,values:[cn,table,source,hit?.business||'',hit?.domain||'',level||'F2',String(count||5),hit?'待确认':'未划分']})
+  commit('models',{id:Date.now()+out.added.length,values:[cn,table,source,hit?.business||'',hit?.domain||'',level||'F2',String(count||5),hit?'待确认':'未划分','正常']})
   out.added.push(table);hit?out.pending++:out.free++
  }
  return out
@@ -119,7 +162,15 @@ const generic=(row)=>{
 export function modelSpec(name){
  const row=modelRow(name); if(!row)return {fields:[],rows:[]}
  const s=specs[row.values[M.table]]||generic(row)
- return {...s,fields:s.fields.map(([field,cn,type,desc])=>({field,cn,type,desc,tag:fieldTag(row.values[0],field)}))}
+ const fields=s.fields.map(([field,cn,type,desc])=>({field,cn,type,desc,tag:fieldTag(row.values[0],field)}))
+ if(!drifted(row))return {...s,fields}
+ // 来源结构变化：新增字段已同步；删除、改类型的字段标出变化
+ const d=DRIFT[row.values[M.table]]
+ for(const f of fields){
+  if(d.removed.includes(f.field))f.change='已删除'
+  const r=d.retyped.find(x=>x[0]===f.field);if(r){f.change='改类型';f.was=r[1];f.type=r[2]}
+ }
+ return {...s,fields:[...fields,...d.added.map(([field,cn,type,desc])=>({field,cn,type,desc,tag:null,change:'新增'}))],rows:s.rows.map(r=>[...r,...d.added.map(()=>'0.00')])}
 }
 // 字段所在模型：按字段名在已知模型中查找
 export function fieldModel(field){return models().find(m=>(specs[m.values[M.table]]?.fields||[]).some(f=>f[0]===field))?.values[0]||''}
@@ -143,7 +194,9 @@ const tablesBySource={
  商品库:[['dim_goods','商品明细','8,812'],['ods_sku_price','商品价格','52,604','F1','4']]
 }
 export function sourceTables(source){
- return (tablesBySource[source]||[]).map(([table,cn,count])=>{const m=modelRow(table);return {table,cn,count,model:m?.values[0]||'',domain:m&&confirmed(m)?m.values[M.domain]:'',pending:m?.values[M.assign]==='待确认'?m.values[M.domain]:''}})
+ const now=(tablesBySource[source]||[]).map(([table,cn,count])=>{const m=modelRow(table);return {table,cn,count,model:m?.values[0]||'',domain:m&&confirmed(m)?m.values[M.domain]:'',pending:m?.values[M.assign]==='待确认'?m.values[M.domain]:'',src:m?.values[M.src]||''}})
+ const gone=models().filter(m=>m.values[M.source]===source&&m.values[M.src]==='来源已删除').map(m=>({table:m.values[M.table],cn:m.values[0],count:'—',model:m.values[0],domain:m.values[M.domain],pending:'',src:'来源已删除'}))
+ return [...now,...gone]
 }
 const extraRefs={订单源库:[['API','门店支付金额日汇总接口'],['API','会员首单支付金额'],['查询方案','门店支付金额 · 近 30 日'],['查询方案','复购校验.sql']],交易集群:[['查询方案','支付渠道对账']],门店分析库:[['API','门店日报接口']]}
 export function sourceRefs(source){
@@ -278,7 +331,9 @@ const actionsBy={
 }
 export function messageDetail(values){
  const [title,kind]=values
- const body=messageBody[title]||[`${title}。`,'']
+ const hit=/^(.+?) 来源(表已删除|结构已变更)$/.exec(title)
+ const issue=hit&&modelIssue(hit[1])
+ const body=issue?[`模型「${hit[1]}」（${issue.source} · ${issue.table}）${issue.state==='来源已删除'?'的来源表在最近一次同步中未找到。':'的表结构有变化：'+issue.changes.map(c=>c[0]+' '+c[1]).join('；')+'。'}`,`暂停计算的标签：${issue.paused.join('、')||'无'}；受影响：${issue.consumers.map(c=>c[0]+'「'+c[1]+'」').join('、')||'无'}。已通知 ${issue.notified.join('、')}。`]:messageBody[title]||[`${title}。`,'']
  let actions=actionsBy[kind]||[]
  if(/接口|回滚/.test(title))actions=[['查看 API 目录','endpoints']]
  return {title,kind,body,actions,time:'2025-06-18 09:'+String(10+title.length).padStart(2,'0')}
