@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 总条数、当前页、每页条数和可选条数。
 [OUTPUT]: Semi 风格分页条：总数、页码、上下页和每页条数，吸附在视口底部。
-[POS]: 列表、记录表和资产瀑布流共用的分页。
+[POS]: 列表、记录表和资产表格共用的分页。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>

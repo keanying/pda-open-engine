@@ -5,9 +5,9 @@
 
 ## pda/ PDA 平台入口，8 页
 home.vue 渲染 PDA 的工作台。
-search.vue 在全局搜索结果中筛选资产类型和数据域，筛选面板贴底，结果为瀑布流。
-catalog.vue 用 SearchResults 瀑布流展示 PDA 的数据资产。
-assets.vue 用 SearchResults 瀑布流展示 PDA 的我的资产。
+search.vue 在全局搜索结果中筛选资产类型和数据域，筛选面板贴底，结果为表格。
+catalog.vue 用 SearchResults 表格展示 PDA 的数据资产。
+assets.vue 用 SearchResults 表格展示 PDA 的我的资产。
 tasks.vue 用 DataList 展示 PDA 的任务中心。
 messages.vue 用 DataList 展示 PDA 的消息中心。
 approvals.vue 用 Records 展示 PDA 的审批中心。

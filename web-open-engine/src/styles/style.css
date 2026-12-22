@@ -95,7 +95,6 @@ dialog{max-height:88dvh;overflow:auto}
 .pager-btn:hover:not(:disabled){background:rgba(46,50,56,.05)}
 .pager-btn.active{background:#EFEFFE;color:#4C4EDB;font-weight:600}
 button.pager-btn:disabled{opacity:.35}
-.pager.pager-card{padding:.5rem 1rem;border-radius:.75rem;box-shadow:0 1px 2px rgba(0,0,0,.05),0 0 0 1px rgba(15,23,42,.05)}
 main#main{display:flex;flex-direction:column;min-height:calc(100dvh - 5rem)}
 main#main>:last-child:has(.pager){flex-grow:1}
 main#main{padding-bottom:.75rem}
@@ -158,3 +157,12 @@ button:disabled{opacity:.45}
 .vi-submit{position:absolute;right:.25rem;z-index:3;display:grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:9999px;background:#f1f5f9;color:#94a3b8;font-size:.75rem;transition:background .2s,color .2s}
 .vi-submit.ready{background:#1f1f21;color:#fff}
 @media(max-width:767px){.vi-kbd{display:none}.vi-field{padding-right:2.6rem}.vi-placeholder{right:2.6rem}}
+
+/* 资产表格：按表格自身宽度隐藏次要列，保证操作列完整可见 */
+.asset-wrap{container-type:inline-size}
+@container (max-width:1150px){.asset-table .c-attr{display:none}}
+@container (max-width:900px){.asset-table .c-desc{display:none}}
+.asset-table .c-name{min-width:12rem}
+@container (max-width:640px){.asset-table .c-domain,.asset-table .c-level{display:none}}
+@container (max-width:560px){.asset-table .c-owner{display:none}.asset-table .c-name{min-width:9rem}.asset-table .c-ops{white-space:normal}.asset-table .c-ops>div{flex-wrap:wrap;justify-content:flex-end;row-gap:.25rem}}
+@container (max-width:460px){.asset-table .c-type,.asset-table .c-access{display:none}.asset-table .c-name{min-width:8rem}}
