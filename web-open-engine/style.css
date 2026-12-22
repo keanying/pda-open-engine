@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 工具类。
- * [OUTPUT]: 全局外观和窄屏适配。
+ * [OUTPUT]: 全局外观、浅色侧栏滚动条和窄屏适配。
  * [POS]: 补充设计稿中的公共样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,7 +14,7 @@
  .panel { @apply bg-white rounded-[24px] p-5 shadow-sm }
 }
 body { @apply bg-canvas font-sans text-slate-800 antialiased }
-#sidebar { scrollbar-width:thin; scrollbar-color:#ffffff44 transparent }
+#sidebar nav { scrollbar-width:thin; scrollbar-color:#cbd5e1 transparent }
 button:disabled {cursor:not-allowed}
 button:not(:disabled):hover {filter:brightness(.95)}
 :focus-visible {outline:2px solid #36BFCF;outline-offset:2px}
@@ -28,25 +28,18 @@ main section:has(table),main article:has(table) {overflow-x:auto}
 
 @media(min-width:1024px){
  html{font-size:90%}
- #sidebar{height:calc(100dvh - 2rem)}
- #sidebar nav a{padding-inline:.65rem;gap:.65rem}
- #sidebar>div:first-child{padding-inline:.9rem}
  .topbar{display:grid;grid-template-columns:1fr minmax(310px, min(48%, 590px)) 1fr}
  .topbar>form{width:100%;max-width:none}
  .topbar>div:last-child{justify-self:end}
 }
 main#main{max-width:none;width:100%;min-width:0}
-#sidebar>div{flex-shrink:0}
-#sidebar nav{flex-shrink:0}
 #sidebar nav a{white-space:nowrap}
-#sidebar>div:last-child{padding:.8rem}
 #doc section{scroll-margin-top:6rem}
 #doc pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #doc header>div:first-child{min-width:0}
 #doc{overflow-wrap:anywhere}
 dialog{max-height:88dvh;overflow:auto}
 @media(max-width:1023px){
- #sidebar{height:calc(100dvh - 2rem)}
  main#main{padding-inline:12px}
  main .grid[class*="grid-cols-["]{grid-template-columns:minmax(0,1fr)}
  main .grid>*{min-width:0}
@@ -81,6 +74,6 @@ button:disabled{opacity:.45}
 .ledger .control{flex:auto}
 }
 
-#sidebar nav small{white-space:nowrap;font-size:10px}
+#sidebar nav small{white-space:nowrap}
 @media(max-width:1279px){#toc{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}#toc>div{display:none}}
 @media(max-width:640px){#doc{padding:1rem}#toc{font-size:.8rem}#toc button{padding:.35rem .5rem}}
