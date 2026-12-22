@@ -184,9 +184,19 @@ button:disabled{opacity:.45}
 .step-locked{color:#a3adbb;cursor:not-allowed}
 .step-locked .step-dot{color:#a3adbb}
 
-/* API 目录分组树 */
-.dir-item{display:flex;align-items:center;gap:.5rem;width:100%;height:2.125rem;padding:0 .6rem;border-radius:.5rem;color:#475569;font-size:.8125rem}
-.dir-item small{font-size:.6875rem;color:#94a3b8}
-.dir-item:hover{background:#f1f5f9;color:#0f172a}
-.dir-item.on{background:#EEF0FE;color:#4338ca;font-weight:500}
-.dir-item.on small{color:#6366f1}
+/* API 目录树：--d 为层级，悬停显示新建子目录与删除 */
+.dir-row{display:flex;align-items:center;gap:.125rem;height:2rem;padding:0 .375rem 0 calc(var(--d) * .875rem + .25rem);border-radius:.5rem;color:#475569;font-size:.8125rem}
+.dir-row:hover{background:#f1f5f9;color:#0f172a}
+.dir-row.on{background:#EEF0FE;color:#4338ca;font-weight:500}
+.dir-row small{font-size:.6875rem;color:#94a3b8;padding-left:.25rem}
+.dir-row.on small{color:#6366f1}
+.dir-caret{flex:none;display:grid;place-items:center;width:1rem;height:1rem;font-size:.625rem;color:#94a3b8;border-radius:.25rem}
+button.dir-caret:hover{color:#334155;background:#e2e8f0}
+.dir-name{flex:1;min-width:0;display:flex;align-items:center;gap:.4rem;height:100%;text-align:left}
+.dir-name i{width:.9rem;flex:none;font-size:.75rem}
+.dir-ops{display:none;align-items:center}
+.dir-row:hover .dir-ops,.dir-row:focus-within .dir-ops{display:flex}
+.dir-ops .op-icon{width:1.375rem;height:1.375rem;font-size:.6875rem}
+.dir-add{padding:.125rem .375rem .25rem calc(var(--d) * .875rem + 1.375rem)}
+.dir-add input{width:100%;height:1.75rem;padding:0 .5rem;border-radius:.375rem;border:1px solid #a5b4fc;background:#fff;font-size:.75rem;outline:none;box-shadow:0 0 0 3px rgba(99,102,241,.12)}
+.dir-add p{margin-top:.25rem;font-size:.6875rem;color:#f43f5e}

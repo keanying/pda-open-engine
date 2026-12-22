@@ -70,11 +70,11 @@ onMounted(()=>{window.addEventListener('hashchange',change);window.addEventListe
 onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);window.removeEventListener('keydown',hotkey)})
 </script>
 <template>
-<div class="flex min-h-screen" :style="{'--side':mini?'calc(76px * var(--z))':'calc(228px * var(--z))'}">
+<div class="flex min-h-screen" :style="{'--side':mini?'calc(76px * var(--z))':'calc(184px * var(--z))'}">
  <button v-if="drawer" aria-label="关闭菜单" class="fixed inset-0 z-30 bg-slate-900/30 lg:hidden" @click="drawer=false"></button>
  <button v-if="picker" aria-label="关闭模块切换" tabindex="-1" class="fixed inset-0 z-40 cursor-default" @click="picker=false"></button>
  <div class="shrink-0 fixed top-0 left-0 z-40 h-[100dvh] py-3 pl-3 lg:sticky lg:self-start transition-[width] duration-200"
-  :class="[drawer?'block':'hidden lg:block',mini?'w-[calc(76px*var(--z))]':'w-[244px] lg:w-[calc(228px*var(--z))]']">
+  :class="[drawer?'block':'hidden lg:block',mini?'w-[calc(76px*var(--z))]':'w-[244px] lg:w-[calc(184px*var(--z))]']">
   <aside id="sidebar" class="flex flex-col h-full rounded-[16px] bg-white shadow-sm ring-1 ring-slate-900/5" :class="{mini}">
    <a href="#/home" class="flex items-center gap-2.5 h-14 shrink-0 border-b border-slate-100 rounded-t-[16px]" :class="mini?'justify-center':'px-4'" :title="moduleName">
     <span class="grid place-items-center w-8 h-8 shrink-0 rounded-lg bg-brand-500 text-white"><i aria-hidden="true" class="fa-solid fa-cubes-stacked text-sm"></i></span>

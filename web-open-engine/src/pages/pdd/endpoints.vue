@@ -1,7 +1,7 @@
 <!--
-[INPUT]: resources 提供 API 列与样例，workspace 提供 API 目录分组，mock/apis 提供请求与返回规格。
-[OUTPUT]: API 目录：左侧分组树（全部 / 目录 / 未分组，可新建和删除目录），右侧按目录筛选的 API 列表；
-         新建 API 进入创建流程并带上当前目录，点击接口名称查看请求参数与返回字段。
+[INPUT]: resources 提供 API 列与样例，workspace 提供 API 目录树，mock/apis 提供请求与返回规格。
+[OUTPUT]: API 目录：左侧目录树（全部 / 多级目录 / 未分组；标题「+」新建目录，目录悬停「+」新建子目录、删除，可折叠），
+         右侧按目录（含子目录）筛选的 API 列表；新建 API 带上当前目录进入创建流程，点击接口名称查看请求参数与返回字段。
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,52 +11,81 @@ import DataList from "../../components/business/DataList.vue"
 import ApiDetail from "../../components/business/ApiDetail.vue"
 import {resources} from "../../mock/resources"
 import {list} from "../../store/ledger"
-import {apiDirs,startFlow} from "../../store/workspace"
+import {apiDirs,dirTree,dirName,startFlow} from "../../store/workspace"
 const detail=ref(null)
 const rows=list('endpoints',resources.endpoints.seed)
-const UNGROUPED='__none'
+const UNGROUPED='__none',MAX_DEPTH=3
 const current=ref('')
+const folded=ref([])
+const tree=computed(()=>dirTree(folded.value))
 const dirOf=name=>apiDirs.list.includes(apiDirs.map[name])?apiDirs.map[name]:UNGROUPED
-const count=dir=>rows.filter(r=>!dir||dirOf(r.values[0])===dir).length
-const scope=computed(()=>{const dir=current.value;return dir?values=>dirOf(values[0])===dir:null})
-const title=computed(()=>current.value===UNGROUPED?'未分组':current.value||'全部 API')
-// 新建目录：行内输入，回车确认，Esc 取消
-const adding=ref(false),draft=ref(''),error=ref(''),input=ref()
-async function add(){adding.value=true;draft.value='';error.value='';await nextTick();input.value?.focus()}
+const within=(dir,target)=>target===dir||target.startsWith(dir+'/')
+const count=dir=>rows.filter(r=>!dir||(dir===UNGROUPED?dirOf(r.values[0])===UNGROUPED:within(dir,dirOf(r.values[0])))).length
+const scope=computed(()=>{const dir=current.value;if(!dir)return null;return dir===UNGROUPED?v=>dirOf(v[0])===UNGROUPED:v=>within(dir,dirOf(v[0]))})
+const title=computed(()=>current.value===UNGROUPED?'未分组':current.value?dirName(current.value):'全部 API')
+const toggle=path=>folded.value=folded.value.includes(path)?folded.value.filter(p=>p!==path):[...folded.value,path]
+// 新建目录 / 子目录：在父目录下方出现行内输入，回车确认，Esc 或清空后失焦取消
+const adding=ref(null),draft=ref(''),error=ref(''),input=ref()
+async function add(parent=''){
+ adding.value={parent};draft.value='';error.value=''
+ if(parent)folded.value=folded.value.filter(p=>p!==parent)
+ await nextTick();(Array.isArray(input.value)?input.value[0]:input.value)?.focus()
+}
 function confirm(){
- const name=draft.value.trim()
+ const name=draft.value.trim(),parent=adding.value.parent
  if(!name)return error.value='请输入目录名称'
- if(apiDirs.list.includes(name))return error.value='目录已存在'
- apiDirs.list.push(name);current.value=name;adding.value=false
+ if(name.includes('/'))return error.value='名称不能包含 /'
+ const path=parent?parent+'/'+name:name
+ if(apiDirs.list.includes(path))return error.value='同级已有该目录'
+ const at=apiDirs.list.indexOf(parent)
+ // 插在父目录的最后一个子孙之后，保持先序
+ let i=at<0?apiDirs.list.length:at+1
+ while(parent&&i<apiDirs.list.length&&apiDirs.list[i].startsWith(parent+'/'))i++
+ apiDirs.list.splice(i,0,path);current.value=path;adding.value=null
 }
+function blur(){if(!draft.value.trim())adding.value=null}
 function remove(dir){
- if(!confirmDelete(dir))return
- apiDirs.list=apiDirs.list.filter(d=>d!==dir)
- for(const k of Object.keys(apiDirs.map))if(apiDirs.map[k]===dir)delete apiDirs.map[k]
- if(current.value===dir)current.value=''
+ const n=count(dir),subs=apiDirs.list.filter(p=>p!==dir&&within(dir,p)).length
+ if((n||subs)&&!window.confirm(`删除目录「${dirName(dir)}」${subs?`及其 ${subs} 个子目录`:''}？${n?`其中 ${n} 个 API 将移到未分组。`:''}`))return
+ apiDirs.list=apiDirs.list.filter(p=>!within(dir,p))
+ for(const k of Object.keys(apiDirs.map))if(within(dir,apiDirs.map[k]))delete apiDirs.map[k]
+ if(current.value!==UNGROUPED&&current.value&&within(dir,current.value))current.value=''
 }
-const confirmDelete=dir=>count(dir)===0||window.confirm(`删除目录「${dir}」？其中 ${count(dir)} 个 API 将移到未分组。`)
 const create=()=>startFlow('new',{dir:current.value===UNGROUPED?'':current.value})
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
  <PageHeader title="API 目录" desc="按目录管理 API，把标签、模型、SQL 或查询方案发布为可订阅、可监控的 API。首版仅内网提供服务。点击接口名称查看请求参数与返回字段。"/>
- <SideLayout title="API 分组" width="240px" :count="apiDirs.list.length">
+ <SideLayout title="API 分组" width="188px" :count="apiDirs.list.length">
+  <template #actions>
+   <button class="op-icon" title="新建目录" aria-label="新建目录" @click.stop="add('')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i></button>
+  </template>
   <template #side>
-   <nav class="space-y-0.5" aria-label="API 分组">
-    <button class="dir-item" :class="{on:current===''}" @click.stop="current=''"><i aria-hidden="true" class="fa-solid fa-layer-group w-4"></i><span class="flex-1 truncate text-left">全部 API</span><small>{{count('')}}</small></button>
-    <div v-for="dir in apiDirs.list" :key="dir" class="group relative">
-     <button class="dir-item pr-8" :class="{on:current===dir}" @click.stop="current=dir"><i aria-hidden="true" class="w-4" :class="current===dir?'fa-solid fa-folder-open':'fa-regular fa-folder'"></i><span class="flex-1 truncate text-left">{{dir}}</span><small class="group-hover:invisible">{{count(dir)}}</small></button>
-     <button class="op-icon absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" :aria-label="'删除目录 '+dir" :title="'删除目录 '+dir" @click.stop="remove(dir)"><i aria-hidden="true" class="fa-regular fa-trash-can text-xs"></i></button>
-    </div>
-    <button v-if="count(UNGROUPED)" class="dir-item" :class="{on:current===UNGROUPED}" @click.stop="current=UNGROUPED"><i aria-hidden="true" class="fa-regular fa-folder w-4 text-slate-300"></i><span class="flex-1 truncate text-left text-slate-500">未分组</span><small>{{count(UNGROUPED)}}</small></button>
+   <nav class="-mx-2 space-y-0.5" aria-label="API 分组" @click.stop>
+    <div class="dir-row" :class="{on:current===''}" style="--d:0"><span class="dir-caret"></span>
+     <button class="dir-name" @click="current=''"><i aria-hidden="true" class="fa-solid fa-layer-group"></i><span class="truncate">全部 API</span></button><small>{{count('')}}</small></div>
+    <template v-for="d in tree" :key="d.path">
+     <div class="dir-row group" :class="{on:current===d.path}" :style="{'--d':d.depth}">
+      <button v-if="d.kids" class="dir-caret" :aria-label="(folded.includes(d.path)?'展开':'折叠')+' '+d.name" :aria-expanded="!folded.includes(d.path)" @click="toggle(d.path)"><i aria-hidden="true" class="fa-solid fa-caret-right transition-transform" :class="{'rotate-90':!folded.includes(d.path)}"></i></button><span v-else class="dir-caret"></span>
+      <button class="dir-name" :title="d.path" @click="current=d.path"><i aria-hidden="true" :class="current===d.path?'fa-solid fa-folder-open':'fa-regular fa-folder'"></i><span class="truncate">{{d.name}}</span></button>
+      <small class="group-hover:hidden group-focus-within:hidden">{{count(d.path)}}</small>
+      <span class="dir-ops">
+       <button v-if="d.depth<MAX_DEPTH-1" class="op-icon" :title="'在「'+d.name+'」下新建子目录'" :aria-label="'新建子目录 '+d.name" @click="add(d.path)"><i aria-hidden="true" class="fa-solid fa-plus"></i></button>
+       <button class="op-icon hover:!text-coral-500" :title="'删除目录 '+d.name" :aria-label="'删除目录 '+d.name" @click="remove(d.path)"><i aria-hidden="true" class="fa-regular fa-trash-can"></i></button>
+      </span>
+     </div>
+     <form v-if="adding&&adding.parent===d.path" class="dir-add" :style="{'--d':d.depth+1}" @submit.prevent="confirm">
+      <input ref="input" v-model="draft" placeholder="子目录名称，回车确认" maxlength="20" aria-label="新子目录名称" @keydown.esc="adding=null" @blur="blur" @input="error=''">
+      <p v-if="error" role="alert">{{error}}</p>
+     </form>
+    </template>
+    <form v-if="adding&&adding.parent===''" class="dir-add" style="--d:0" @submit.prevent="confirm">
+     <input ref="input" v-model="draft" placeholder="目录名称，回车确认" maxlength="20" aria-label="新目录名称" @keydown.esc="adding=null" @blur="blur" @input="error=''">
+     <p v-if="error" role="alert">{{error}}</p>
+    </form>
+    <div v-if="count(UNGROUPED)" class="dir-row" :class="{on:current===UNGROUPED}" style="--d:0"><span class="dir-caret"></span>
+     <button class="dir-name text-slate-500" @click="current=UNGROUPED"><i aria-hidden="true" class="fa-regular fa-folder text-slate-300"></i><span class="truncate">未分组</span></button><small>{{count(UNGROUPED)}}</small></div>
    </nav>
-   <form v-if="adding" class="mt-2" @submit.prevent="confirm" @click.stop>
-    <input ref="input" v-model="draft" class="field !mt-0" placeholder="目录名称" maxlength="20" aria-label="新目录名称" @keydown.esc="adding=false">
-    <p v-if="error" role="alert" class="mt-1 text-xs text-coral-500">{{error}}</p>
-    <div class="mt-2 flex gap-2"><button class="primary">确定</button><button type="button" class="minor" @click="adding=false">取消</button></div>
-   </form>
-   <button v-else class="mt-2 w-full h-8 rounded-md border border-dashed border-slate-300 text-xs text-slate-500 hover:border-brand-300 hover:text-brand-600" @click.stop="add"><i aria-hidden="true" class="fa-solid fa-folder-plus mr-1.5"></i>新建目录</button>
   </template>
   <DataList class="lg:h-full" v-bind="resources.endpoints" :title="title" create-text="新建 API" :scope="scope" :on-open="row=>detail=row" :on-create="create"/>
  </SideLayout>

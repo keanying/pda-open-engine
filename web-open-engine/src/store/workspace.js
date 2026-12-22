@@ -24,13 +24,26 @@ export const ui=reactive({
 })
 
 // API 创建/编辑流程：新建时按步骤推进，已到达的步骤可回溯修改；编辑已有 API 时可自由跳转任意步骤
-// API 目录分组：目录列表和「接口名称 → 目录」映射，保存在浏览器存储
+// API 目录树：目录以路径表示（如「销售服务/门店日报」），map 记录「接口名称 → 目录路径」，保存在浏览器存储
 export const apiDirs=reactive({
- list:['销售服务','会员服务','商品与订单'],
- map:{'门店支付金额日汇总':'销售服务','门店销售汇总':'销售服务','会员首单支付':'会员服务','会员积分':'会员服务','商品库存':'商品与订单','订单查询':'商品与订单'},
- ...JSON.parse(localStorage.getItem('pda.apidirs')||'{}')
+ list:['销售服务','销售服务/门店日报','会员服务','商品与订单'],
+ map:{'门店支付金额日汇总':'销售服务/门店日报','门店销售汇总':'销售服务','会员首单支付':'会员服务','会员积分':'会员服务','商品库存':'商品与订单','订单查询':'商品与订单'},
+ ...JSON.parse(localStorage.getItem('pda.apitree')||'{}')
 })
-watch(apiDirs,v=>localStorage.setItem('pda.apidirs',JSON.stringify(v)),{deep:true})
+watch(apiDirs,v=>localStorage.setItem('pda.apitree',JSON.stringify(v)),{deep:true})
+export const dirParent=path=>path.includes('/')?path.slice(0,path.lastIndexOf('/')):''
+export const dirName=path=>path.slice(path.lastIndexOf('/')+1)
+// 按树的先序展开目录：[{path,name,depth,kids}]；skip 中的目录不展开子级
+export function dirTree(skip=[]){
+ const out=[]
+ const walk=(parent,depth)=>apiDirs.list.filter(p=>dirParent(p)===parent).forEach(path=>{
+  const kids=apiDirs.list.some(p=>dirParent(p)===path)
+  out.push({path,name:dirName(path),depth,kids})
+  if(!skip.includes(path))walk(path,depth+1)
+ })
+ walk('',0)
+ return out
+}
 export const steps=[['source','选择来源'],['request','请求配置'],['api','参数编排'],['response','返回配置'],['debug','接口调试'],['release','发布']]
 export const flowPages=[...steps.map(([k])=>k),'nested']
 export const flow=reactive({mode:'edit',reach:steps.length-1,source:'标签',name:'门店销售汇总接口',dir:'',...JSON.parse(localStorage.getItem('pda.apiflow')||'{}')})

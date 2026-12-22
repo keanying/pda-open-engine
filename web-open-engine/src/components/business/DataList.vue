@@ -166,7 +166,7 @@ defineExpose({show})
     </div></td>
    </tr></tbody>
   </table>
-  <EmptyState v-if="!visible.length"/>
+  <EmptyState v-if="!visible.length" :text="scoped.length?undefined:(scope?'「'+title+'」下暂无记录':'暂无数据')"/>
  </div>
  <div v-if="menu" data-menu role="menu" class="fixed z-50 min-w-[7.5rem] rounded-lg bg-white p-1 text-sm shadow-lg ring-1 ring-slate-200" :style="menu.style">
   <button v-for="a in ops(menu.row).more" :key="a" role="menuitem" class="block w-full rounded-md px-3 py-1.5 text-left hover:bg-slate-100" :class="a==='删除'?'text-rose-600':'text-slate-700'" @click.stop="run(menu.row,a)">{{a}}</button>

@@ -12,7 +12,7 @@ style.css 定义桌面整体缩放（根字号 81%、--z=0.9）、Semi 风格表
 routes.js 定义模块分组、导航和路由标识。
 
 ## store/ 跨页面状态
-workspace.js 保存跨页面选择，调用 mock.js 读写演示记录；保存 PDD 创建 API 流程状态（新建 / 编辑、已到达步骤），startFlow 进入流程并记录引用资产与所属目录；apiDirs 保存 API 目录分组。
+workspace.js 保存跨页面选择，调用 mock.js 读写演示记录；保存 PDD 创建 API 流程状态（新建 / 编辑、已到达步骤），startFlow 进入流程并记录引用资产与所属目录；apiDirs 保存 API 目录树（路径表示层级），dirTree 按先序展开。
 ledger.js 同步响应式列表和浏览器存储，生成下载文件。
 
 ## directives/ 指令

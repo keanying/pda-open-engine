@@ -7,7 +7,7 @@
 <script setup>
 import {watch,computed} from 'vue'
 import ApiSteps from "../../components/business/ApiSteps.vue"
-import {flow,ui,apiDirs} from "../../store/workspace"
+import {flow,ui,apiDirs,dirTree} from "../../store/workspace"
 // 所属目录随名称记录到 API 目录分组，保存或发布后的 API 出现在对应目录
 watch(()=>[flow.name,flow.dir],([name,dir])=>{if(!name)return;if(dir)apiDirs.map[name]=dir;else delete apiDirs.map[name]})
 const sources=[
@@ -37,7 +37,7 @@ const ready=computed(()=>!!flow.source&&!!flow.name.trim())
   </div>
   <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
    <label class="block text-sm"><span class="font-medium text-slate-700">接口名称<span class="ml-1 text-coral-500">*</span></span><input v-model="flow.name" class="field mt-1.5" placeholder="例如：门店销售汇总接口" maxlength="40"></label>
-   <label class="block text-sm"><span class="font-medium text-slate-700">所属目录</span><select v-model="flow.dir" class="field mt-1.5"><option value="">未分组</option><option v-for="d in apiDirs.list" :key="d" :value="d">{{d}}</option></select></label>
+   <label class="block text-sm"><span class="font-medium text-slate-700">所属目录</span><select v-model="flow.dir" class="field mt-1.5"><option value="">未分组</option><option v-for="d in dirTree()" :key="d.path" :value="d.path">{{'\u3000'.repeat(d.depth)+d.name}}</option></select></label>
    <label class="block text-sm"><span class="font-medium text-slate-700">接口说明</span><input class="field mt-1.5" placeholder="调用方能看到的用途说明，选填"></label>
   </div>
  </section>
