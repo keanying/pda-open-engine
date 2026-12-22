@@ -40,8 +40,8 @@ reuse.vue 渲染 PDQ 的成果复用。
 ## pdd/ PDD 数据服务，12 页
 创建 API 的六个步骤不进侧栏，由 ApiSteps 串成一个流程：source → request → api（含 nested）→ response → debug → release。
 新建时逐步推进、已到达步骤可回溯修改；从 API 目录编辑已有 API 时可自由跳转任意步骤。
-endpoints.vue API 目录：按来源新建 API，点击接口名称打开 ApiDetail 查看请求参数与返回字段。
-source.vue 流程第 1 步：选择数据来源、填写接口名称，显示引用资产（编辑时来源只读）。API 流程各页不显示顶部「来源资产」条。
+endpoints.vue API 目录（PDD 服务目录唯一入口）：左侧分组树可新建、删除目录并按目录筛选；「新建 API」带当前目录进入流程；点击接口名称打开 ApiDetail 查看请求参数与返回字段。
+source.vue 流程第 1 步：选择数据来源（只在这里选）、填写接口名称和所属目录，显示引用资产（编辑时来源只读）。API 流程各页不显示顶部「来源资产」条。
 request.vue 流程第 2 步：请求方法、接口路径、服务范围、示例和请求头。
 api.vue 流程第 3 步「参数编排 · 基础参数」。
 nested.vue 流程第 3 步「参数编排 · 复杂参数」。

@@ -488,11 +488,6 @@ export const menus = {
       "page": "endpoints"
     },
     {
-      "label": "新建 API",
-      "icon": "fa-solid fa-plus w-4",
-      "page": "source"
-    },
-    {
       "section": "运行与治理"
     },
     {

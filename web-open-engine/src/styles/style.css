@@ -183,3 +183,10 @@ button:disabled{opacity:.45}
 .step-open .step-dot{background:#fff;color:#5D5FEF;box-shadow:inset 0 0 0 1px #C4C6FB}
 .step-locked{color:#a3adbb;cursor:not-allowed}
 .step-locked .step-dot{color:#a3adbb}
+
+/* API 目录分组树 */
+.dir-item{display:flex;align-items:center;gap:.5rem;width:100%;height:2.125rem;padding:0 .6rem;border-radius:.5rem;color:#475569;font-size:.8125rem}
+.dir-item small{font-size:.6875rem;color:#94a3b8}
+.dir-item:hover{background:#f1f5f9;color:#0f172a}
+.dir-item.on{background:#EEF0FE;color:#4338ca;font-weight:500}
+.dir-item.on small{color:#6366f1}

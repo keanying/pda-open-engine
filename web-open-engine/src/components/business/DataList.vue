@@ -9,21 +9,22 @@ import {ref,computed,watch,onMounted,onUnmounted} from 'vue'
 import {resources} from '../../mock/resources'
 import {list,commit} from '../../store/ledger'
 import {ui,go,startFlow} from '../../store/workspace'
-// onOpen / onCreate：父组件接管名称点击和新增（如 API 目录打开详情抽屉、新增进入创建流程）
-const props=defineProps({source:String,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function})
+// onOpen / onCreate：父组件接管名称点击和新增（如 API 目录打开详情抽屉、新增进入创建流程）；scope：父组件限定可见行（如按目录）
+const props=defineProps({source:String,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function,scope:Function,createText:String})
 const rows=list(props.source,props.seed)
 const keyword=ref(''),page=ref(1),size=ref(5),sort=ref(-1),direction=ref(1)
 const dialog=ref(),mode=ref(''),draft=ref({}),error=ref(''),filter=ref('')
 const index=computed(()=>props.columns.findIndex(x=>/状态|类型|等级|角色|分类|方式/.test(x)))
 const options=computed(()=>[...new Set(rows.map(r=>r.values[index.value]).filter(Boolean))])
+const scoped=computed(()=>props.scope?rows.filter(r=>props.scope(r.values)):rows)
 const filtered=computed(()=>{
- const result=rows.filter(r=>(!filter.value||r.values[index.value]===filter.value)&&r.values.join(' ').toLowerCase().includes(keyword.value.trim().toLowerCase()))
+ const result=scoped.value.filter(r=>(!filter.value||r.values[index.value]===filter.value)&&r.values.join(' ').toLowerCase().includes(keyword.value.trim().toLowerCase()))
  if(sort.value>=0)result.sort((a,b)=>direction.value*String(a.values[sort.value]).localeCompare(String(b.values[sort.value]),'zh',{numeric:true}))
  return result
 })
 const last=computed(()=>Math.max(1,Math.ceil(filtered.value.length/size.value)))
 const visible=computed(()=>filtered.value.slice((page.value-1)*size.value,page.value*size.value))
-watch([keyword,size,filter],()=>page.value=1)
+watch([keyword,size,filter,()=>props.scope],()=>page.value=1)
 watch(last,n=>page.value=Math.min(page.value,n))
 function reset(){keyword.value=filter.value='';page.value=1;sort.value=-1}
 function show(action,row){
@@ -141,12 +142,12 @@ defineExpose({show})
   </button>
  </div>
  <div class="flex flex-wrap items-center gap-2 mb-3">
-  <h2 class="font-semibold text-base mr-auto">{{title}} <small class="text-slate-400 font-normal">{{rows.length}}</small></h2>
+  <h2 class="font-semibold text-base mr-auto">{{title}} <small class="text-slate-400 font-normal">{{scoped.length}}</small></h2>
   <button v-if="source==='messages'" class="minor" @click.stop="readAll">全部标为已读</button>
   <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" :aria-label="'查询'+title" placeholder="输入关键词查询"></label>
   <select v-if="index>=0" v-model="filter" class="control" :aria-label="columns[index]"><option value="">全部{{columns[index]}}</option><option v-for="o in options" :key="o">{{o}}</option></select>
   <button class="minor" @click.stop="reset">重置</button>
-  <button v-if="!readonly" class="primary" @click.stop="onCreate?onCreate():show('新增')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>新增{{title}}</button>
+  <button v-if="!readonly" class="primary" @click.stop="onCreate?onCreate():show('新增')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>{{createText||'新增'+title}}</button>
  </div>
  <div class="overflow-x-auto">
   <table class="semi-table">

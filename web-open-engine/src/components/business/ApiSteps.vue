@@ -32,7 +32,7 @@ function save(){
   <InfoTip v-if="desc" :text="desc"/>
   <div class="ml-auto flex flex-wrap items-center gap-2">
    <span v-if="saved" role="status" class="text-xs text-slate-400">{{saved}}</span>
-   <a v-if="flow.mode==='edit'" href="#/endpoints" class="minor">返回 API 目录</a>
+   <a href="#/endpoints" class="minor">返回 API 目录</a>
    <button class="minor" @click.stop="save">保存草稿</button>
    <button v-if="index>0" class="minor" @click.stop="go(steps[index-1][0])"><i aria-hidden="true" class="fa-solid fa-arrow-left mr-1.5"></i>上一步</button>
    <button v-if="index<steps.length-1" class="primary" :disabled="!ready" :title="ready?'':'请先完成本步骤的必填项'" @click.stop="next">下一步：{{steps[index+1][1]}}<i aria-hidden="true" class="fa-solid fa-arrow-right ml-1.5"></i></button>
