@@ -210,7 +210,6 @@ button.dir-caret:hover{color:#334155;background:#e2e8f0}
 .dir-add p{margin-top:.25rem;font-size:max(10.5px,.6875rem);color:#f43f5e}
 
 /* 左侧面板收起后的竖排标题：中文逐字直立，英文按词旋转 90°，按一个词阅读 */
-@media(min-width:1024px){.side-vtitle{display:flex;flex-direction:column;align-items:center;gap:.15em;line-height:1.15}.side-vword{writing-mode:vertical-rl;white-space:nowrap;padding:.1em 0}}
 /* 详情抽屉小标题、可切换小标签、血缘节点（ModelView / TagDetail / ApprovalFlow） */
 @layer components {
  .drawer-h { @apply mb-2 text-xs font-medium text-slate-400 }

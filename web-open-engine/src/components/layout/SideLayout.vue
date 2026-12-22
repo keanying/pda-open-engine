@@ -1,14 +1,12 @@
 <!--
-[INPUT]: 面板标题（只用于收起后的竖条和读屏）、展开宽度、计数，顶行插槽（head，如搜索框）、顶行操作插槽（actions）、侧栏插槽和主内容插槽。
-[OUTPUT]: 左侧面板加主内容的两栏布局：展开时不显示标题文字，顶行为 head 插槽 + 操作按钮，内容区单独滚动；「收起」固定在面板底部，与左侧导航的「收起侧栏」对齐；收起为竖排窄条（标题竖排整体阅读，底部为展开按钮）。
+[INPUT]: 面板标题（只用于按钮提示和读屏，不显示）、展开宽度、计数，顶行插槽（head，如搜索框）、顶行操作插槽（actions）、侧栏插槽和主内容插槽。
+[OUTPUT]: 左侧面板加主内容的两栏布局：展开时不显示标题文字，顶行为 head 插槽 + 操作按钮，内容区单独滚动；「收起」固定在面板底部，与左侧导航的「收起侧栏」对齐；收起为窄条（不显示标题文字，只留计数和底部的展开按钮）。
 [POS]: 查询类页面、数据领域和标签目录共用，收起状态在浏览器存储中跨页面保持。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {ref,watch,computed} from 'vue'
+import {ref,watch} from 'vue'
 const props=defineProps({title:String,width:{type:String,default:'260px'},count:Number})
-const tokens=computed(()=>(props.title||'').match(/[A-Za-z0-9]+|\S/g)||[])
-// 收起后竖排：中文逐字直立，英文和数字按词整体旋转，避免「API」被拆成单个字母
 const open=ref(localStorage.getItem('pda.sidepanel')!=='closed')
 watch(open,v=>localStorage.setItem('pda.sidepanel',v?'open':'closed'))
 </script>
@@ -16,8 +14,7 @@ watch(open,v=>localStorage.setItem('pda.sidepanel',v?'open':'closed'))
 <div class="side-layout grid grid-cols-1 gap-4" :style="{'--side-w':open?width:'44px'}">
  <button v-if="!open" v-fill type="button" class="side-panel fill-panel group self-start flex lg:flex-col items-center gap-2.5 lg:gap-0 rounded-card bg-white shadow-sm ring-1 ring-slate-900/5 px-3 py-3 lg:p-0 text-sm text-slate-600 hover:text-brand-600 lg:!overflow-hidden"
   :title="'展开'+title" :aria-label="'展开'+title" :aria-expanded="false" @click.stop="open=true">
-  <span class="side-vtitle lg:mt-3 font-medium text-slate-700 group-hover:text-brand-600"><span v-for="(t,i) in tokens" :key="i" :class="{'side-vword':/\w/.test(t)}">{{t}}</span></span>
-  <span v-if="count!=null" class="pill lg:mt-2.5">{{count}}</span>
+  <span v-if="count!=null" class="pill lg:mt-3">{{count}}</span>
   <span class="ml-auto lg:ml-0 lg:mt-auto grid place-items-center lg:w-full lg:h-11 lg:shrink-0 lg:border-t lg:border-slate-100 text-xs text-slate-500 group-hover:text-brand-600 group-hover:lg:bg-slate-50"><i aria-hidden="true" class="fa-solid fa-angles-right"></i></span>
  </button>
  <aside v-else v-fill class="panel side-panel fill-panel min-w-0 self-start text-sm !p-0 flex flex-col lg:!overflow-hidden">
