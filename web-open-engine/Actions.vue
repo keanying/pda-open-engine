@@ -7,14 +7,18 @@
 <script setup>
 import {ref,watch,computed} from 'vue'
 import {ui,go} from './workspace'
+import Records from './Records.vue'
 import Status from './Status.vue'
+import {preview} from './queries'
+import {commit,list} from './ledger'
+import {resources} from './resources'
 import {mock} from './mock'
 
 
 const props=defineProps({route:Object})
 const dialog=ref(),mode=ref(''),form=ref({}),rows=ref([]),notice=ref('')
 const page=computed(()=>props.route.page)
-let timer
+let timer, run=0
 function tip(text){
  notice.value=text
  clearTimeout(timer)
@@ -31,7 +35,7 @@ watch(page,()=>{close();notice.value=''})
 function edit(kind,record){
  form.value=record ? {...record} : {
   kind,page:page.value,name:ui.asset|| (kind==='API'?'门店销售汇总接口':props.route.title),
-  status:'草稿',detail:page.value==='sql'?ui.sql:'',method:ui.method,path:'/api/v1/sales/store-summary'
+  status:'草稿',detail:page.value==='sql'?ui.sql:kind==='查询方案'?ui.statement:'',method:ui.method,path:ui.path
  }
  open('编辑'+kind)
 }
@@ -43,36 +47,36 @@ function save(){
 function apply(){
  const permission=page.value==='apply'
  const reason=permission?ui.reason:ui.exportReason
- if(!permission&&!ui.fields.length)return tip('请至少选择一个字段')
+ const fields=ui.asset==='平台运营报表'?['指标','数值','环比']:ui.fields
+ if(!permission&&!fields.length)return tip('请至少选择一个字段')
  if(permission&&!ui.scope.trim())return tip('请填写数据范围')
  if(!reason.trim())return tip('请填写使用用途')
  if(permission && !ui.operations.length)return tip('请选择申请操作')
  if(permission && ui.period==='N 年' && (!Number.isInteger(ui.years)||ui.years<1))return tip('请填写有效的授权年数')
  const period=ui.period==='N 年'?ui.years+' 年':ui.period
- ui.save({kind:permission?'权限申请':'导出申请',page:page.value,status:'审批中',
+ ui.save({kind:permission?'权限申请':'导出申请',page:page.value,status:'审批中',reason,report:!permission&&ui.asset==='平台运营报表'?ui.report:null,fields:permission?null:[...fields],format:ui.format,
  name:ui.asset|| (permission?'支付金额合计':'门店支付人数趋势'),
- detail:(permission?[ui.applicant,ui.operations.join('、'),ui.scope,period].join(' · '):[ui.format,ui.fields.join('、')].join(' · '))+' · '+reason})
+ detail:(permission?[ui.applicant,ui.operations.join('、'),ui.scope,period].join(' · '):[ui.format,fields.join('、')].join(' · '))+' · '+reason})
  if(permission)ui.reason='';else ui.exportReason=''
  records()
-}
-function update(row,status){
- ui.save({...row,status})
 }
 async function query(){
  const sql=page.value==='sql'?ui.sql:''
  if(page.value==='sql'&&!sql.trim())return tip('请填写 SQL')
- const source=page.value
+ const source=page.value, id=++run
  try{
-  rows.value=await mock.query(sql)
+  const result=sql?await mock.query(sql):preview(source,ui)
+  if(id!==run)return
+  rows.value=result
   if(source!==page.value)return
-  ui.save({kind:'查询',status:'成功',name:ui.asset||props.route.title,page:source,detail:sql||'按门店汇总'})
+  ui.save({kind:'查询',status:'成功',name:ui.asset||props.route.title,page:source,detail:sql||ui.statement,count:result.length})
   open('模拟查询结果')
  }catch(error){tip(error.message)}
 }
 function resume(row){
  ui.asset=row.name
  if(row.page==='apply')ui.reason=row.detail
- if(row.page==='export')ui.exportReason=row.detail
+ if(row.page==='export'){ui.exportReason=row.reason||row.detail;if(row.report)ui.report=row.report;else if(row.fields)ui.fields=[...row.fields];ui.format=row.format||'CSV'}
  if(row.page==='sql')ui.sql=row.detail
  jump(row.page)
 }
@@ -96,6 +100,27 @@ function handle(event){
   if(label==='重置'){ui.type='全部';ui.keyword='';ui.level='';ui.domains=[];ui.owner='';ui.access='全部';return}
  }
  if(page.value==='definition' && /^(基础|统计|组合|规则|SQL)\s*标签/.test(label))return edit(label.match(/^(基础|统计|组合|规则|SQL)/)[0]+'标签')
+ if(label==='取消'&&page.value==='sql'){run++;return tip('已取消执行')}
+ if(label==='试算'||label==='计算')return query()
+ if(label==='查看 SQL'||label==='查看生成 SQL')ui.sql=ui.statement
+ if(label==='查询')return go('modelQuery')
+ if(label==='血缘')return go('lineage')
+ if(label==='申请明文'){ui.operations=['明文'];return go('apply')}
+ if(label==='导出报表'){ui.asset='平台运营报表';ui.report=[...document.querySelectorAll('#kpis>div')].map(el=>el.innerText.split('\n'));return go('export')}
+ if(['重试','取消'].includes(label)&&page.value==='home'){
+  const key=el.closest('tr')?.id
+  const tasks=list('tasks',resources.tasks.seed)
+  const row=tasks.find(r=>r.id===Number(key?.split('-')[1]))
+  if(!row)return go('tasks')
+  const state=label==='取消'?'已取消':'成功'
+  commit('tasks',{id:row.id,values:[...row.values.slice(0,3),state]})
+  return go('tasks')
+ }
+ if(['通知下游负责人','批量通知负责人'].includes(label)){
+  const messages=list('messages',resources.messages.seed)
+  commit('messages',{id:Date.now(),values:[label+' · '+(ui.asset||props.route.title),'提醒','未读']})
+  return tip('已在本地消息中心生成提醒')
+ }
  if(label==='搜索')return ui.search()
  if(label==='提交申请'||label==='提交审批')return apply()
 
@@ -110,12 +135,12 @@ function handle(event){
  if(label==='格式化'){ui.sql=ui.sql.replace(/\s+(FROM|WHERE|JOIN|GROUP BY|ORDER BY)\b/gi,'\n$1');return}
  if(links[label]&&links[label]!==page.value){
   if(page.value==='home')ui.asset=''
-  if(page.value==='tags')ui.asset='支付金额合计'
+  if(page.value==='tags')ui.asset=el.closest('#tag-detail')?.querySelector('h2')?.textContent||ui.asset
   return go(links[label])
  }
  if(/^(新建|添加|登记|订阅|调整额度)/.test(label))return edit(label.split('选择')[0].slice(0,14))
  if(['通过','驳回','撤回','调整范围后通过','下载'].includes(label))return records()
- tip('此处为设计预览，暂未接入该操作')
+ if(label==='对比')document.getElementById('diff')?.scrollIntoView({block:'center'})
 }
 defineExpose({records,query,handle,status:()=>open('服务状态')})
 </script>
@@ -130,25 +155,7 @@ defineExpose({records,query,handle,status:()=>open('服务状态')})
   <Status v-if="mode==='服务状态'"/>
   <template v-else>
   <p class="mb-4 text-xs text-slate-500">本地演示 · 不发送真实请求，不授予真实权限。</p>
-  <div v-if="mode==='我的记录'" class="space-y-3">
-   <div v-if="!ui.records.length">还没有本地记录。可先运行查询或提交申请。</div>
-   <article v-for="r in ui.records" :key="r.id" class="border rounded-2xl p-4 text-sm">
-    <span class="float-right text-brand-600">{{r.status}}</span>
-    <b>{{r.name}}</b><p class="text-xs text-slate-500 mt-1">{{r.kind}} · {{r.time}}</p>
-    <p class="my-2 whitespace-pre-wrap break-words">{{r.detail}}</p>
-    <p v-if="r.kind==='API'" class="font-mono">{{r.method}} {{r.path}}</p>
-    <div class="flex gap-2 flex-wrap mt-2">
-     <button v-if="r.status==='草稿'" class="minor" @click="edit(r.kind,r)">编辑草稿</button>
-     <button v-if="r.status==='草稿'&&r.kind==='API'" class="minor" @click="update(r,'已发布')">模拟发布</button>
-     <template v-if="r.status==='审批中'">
-      <button class="primary" @click="update(r,'已通过')">模拟通过</button>
-      <button class="minor" @click="update(r,'已驳回')">模拟驳回</button>
-      <button class="minor" @click="update(r,'已撤回')">撤回</button>
-     </template>
-     <button class="minor" @click="resume(r)">返回来源</button>
-    </div>
-   </article>
-  </div>
+  <Records v-if="mode==='我的记录'" @resume="resume" @edit="edit"/>
   <form v-else-if="mode.startsWith('编辑')" @submit.prevent="save">
    <label>名称<input required v-model="form.name" class="field"></label>
    <template v-if="form.kind==='API'">
@@ -160,7 +167,7 @@ defineExpose({records,query,handle,status:()=>open('服务状态')})
   </form>
   <div v-else-if="mode==='模拟查询结果'">
    <p class="text-xs text-slate-500">示例数据，未执行真实 SQL</p>
-   <table class="w-full text-sm my-4 text-left"><thead><tr><th v-for="key in Object.keys(rows[0])" :key="key">{{key}}</th></tr></thead>
+   <p v-if="!rows.length" class="my-5">没有符合条件的记录，请调整筛选条件。</p><table v-else class="w-full text-sm my-4 text-left"><thead><tr><th v-for="key in Object.keys(rows[0])" :key="key">{{key}}</th></tr></thead>
     <tbody><tr v-for="(r,i) in rows" :key="i"><td v-for="(v,k) in r" :key="k" class="py-3 border-b">{{v}}</td></tr></tbody>
    </table>
    <div class="flex flex-wrap gap-2"><button class="primary" @click="jump('export')">申请导出</button><button class="minor" @click="jump('api')">转为 API 草稿</button><button class="minor" @click="edit('查询方案')">保存方案</button></div>

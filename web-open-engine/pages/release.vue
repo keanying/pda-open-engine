@@ -4,6 +4,20 @@
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
+<script setup>
+import {ref} from 'vue'
+import {ui} from '../workspace'
+const notify=ref(true)
+const version=ref(localStorage.getItem('pda.version')||'v3')
+const dialog=ref(),target=ref('')
+function select(v){target.value=v;dialog.value.showModal()}
+function publish(){
+ version.value=target.value
+ localStorage.setItem('pda.version',version.value)
+ ui.save({name:'会员标签画像',kind:'版本变更',page:'release',detail:version.value+(notify.value?' · 已模拟通知订阅应用':''),status:version.value==='已下线'?'已下线':'已发布'})
+ dialog.value.close()
+}
+</script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
       <section id="page-head" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] px-6 py-5">
@@ -25,8 +39,8 @@
           <h2 class="font-semibold text-slate-900">版本记录</h2>
           <ol class="mt-4 space-y-3">
             <li class="p-4 rounded-2xl bg-sky-50 ring-1 ring-sky-200"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v4</span><span class="text-[11px] px-2 py-0.5 rounded-full bg-white text-sky-700">测试中</span></div><div class="text-xs text-slate-600 mt-1">新增 tagCodes 参数；引用会员活跃天数 v2</div><div class="text-[11px] text-slate-400 mt-1">周雨桐 · 06-17</div></li>
-            <li class="p-4 rounded-2xl bg-emerald-50"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v3</span><span class="text-[11px] px-2 py-0.5 rounded-full bg-white text-emerald-700">已发布 · 当前</span></div><div class="text-xs text-slate-600 mt-1">返回字段增加 level</div><div class="text-[11px] text-slate-400 mt-1">周雨桐 · 05-20</div></li>
-            <li class="p-4 rounded-2xl border border-slate-100"><div class="flex items-center justify-between"><span class="font-mono font-semibold text-slate-600">v2</span><span class="text-[11px] text-slate-400">已归档</span></div><div class="text-xs text-slate-500 mt-1">分页上限 200 → 500</div><div class="mt-2 flex gap-3 text-xs"><button class="text-brand-600">对比</button><button class="text-coral-500">回滚到此版本</button></div></li>
+            <li class="p-4 rounded-2xl bg-emerald-50"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v3</span><span class="text-[11px] px-2 py-0.5 rounded-full bg-white text-emerald-700">历史发布</span></div><div class="text-xs text-slate-600 mt-1">返回字段增加 level</div><div class="text-[11px] text-slate-400 mt-1">周雨桐 · 05-20</div></li>
+            <li class="p-4 rounded-2xl border border-slate-100"><div class="flex items-center justify-between"><span class="font-mono font-semibold text-slate-600">v2</span><span class="text-[11px] text-slate-400">已归档</span></div><div class="text-xs text-slate-500 mt-1">分页上限 200 → 500</div><div class="mt-2 flex gap-3 text-xs"><button class="text-brand-600">对比</button><button @click.stop="select('v2')" class="text-coral-500">回滚到此版本</button></div></li>
             <li class="p-4 rounded-2xl border border-slate-100 text-slate-400"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v1</span><span class="text-[11px]">已下线</span></div><div class="text-xs mt-1">首个版本</div></li>
           </ol>
         </section>
@@ -57,17 +71,17 @@
           </table>
         </section>
         <aside id="publish" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5 self-start space-y-4">
-          <h2 class="font-semibold text-slate-900">发布操作</h2>
+          <h2 class="font-semibold text-slate-900">发布操作 · 当前 {{version}}</h2>
           <ul class="space-y-2 text-xs">
             <li class="flex gap-2"><i aria-hidden="true" class="fa-solid fa-circle-check text-emerald-500 mt-0.5"></i>调试用例 12/12 通过</li>
             <li class="flex gap-2"><i aria-hidden="true" class="fa-solid fa-circle-check text-emerald-500 mt-0.5"></i>PDS 发布权限校验通过</li>
             <li class="flex gap-2"><i aria-hidden="true" class="fa-solid fa-circle-check text-emerald-500 mt-0.5"></i>接口文档已生成 v4</li>
           </ul>
-          <label class="flex items-center justify-between p-3 rounded-2xl bg-canvas/50 text-sm">通知订阅应用<span class="w-10 h-6 rounded-full bg-brand-500 relative"><span class="absolute right-1 top-1 w-4 h-4 rounded-full bg-white"></span></span></label>
-          <button class="w-full h-11 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-rocket mr-2"></i>发布 v4</button>
-          <button class="w-full h-10 rounded-2xl bg-canvas/70 text-sm text-slate-700"><i aria-hidden="true" class="fa-solid fa-rotate-left mr-2"></i>回滚到 v2</button>
-          <button class="w-full h-10 rounded-2xl bg-coral-50 text-sm text-coral-500 font-medium"><i aria-hidden="true" class="fa-solid fa-power-off mr-2"></i>下线接口</button>
+          <label class="flex items-center justify-between p-3 rounded-2xl bg-canvas/50 text-sm">通知订阅应用<input class="w-5 h-5" v-model="notify" type="checkbox"></label>
+          <button @click.stop="select('v4')" class="w-full h-11 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-rocket mr-2"></i>发布 v4</button>
+          <button @click.stop="select('v2')" class="w-full h-10 rounded-2xl bg-canvas/70 text-sm text-slate-700"><i aria-hidden="true" class="fa-solid fa-rotate-left mr-2"></i>回滚到 v2</button>
+          <button @click.stop="select('已下线')" class="w-full h-10 rounded-2xl bg-coral-50 text-sm text-coral-500 font-medium"><i aria-hidden="true" class="fa-solid fa-power-off mr-2"></i>下线接口</button>
         </aside>
       </div>
-    </main>
+    <dialog ref="dialog" class="panel" @click.stop><p class="mb-5">确认将会员标签画像切换为 {{target}}？</p><button class="minor" @click="dialog.close()">取消</button> <button class="primary" @click="publish">确认变更</button></dialog></main>
 </template>

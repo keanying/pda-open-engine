@@ -9,8 +9,11 @@ import {computed,defineAsyncComponent,ref,onMounted,onUnmounted,watch} from 'vue
 import {routes,menus} from './routes'
 import {ui,go} from './workspace'
 import {charts} from './charts'
+import {list} from './ledger'
+import {resources} from './resources'
 import Actions from './Actions.vue'
 
+const unread=computed(()=>list('messages',resources.messages.seed).filter(r=>r.values[2]==='未读').length)
 const pages=import.meta.glob('./pages/*.vue')
 const views=Object.fromEntries(routes.map(({page})=>[page,defineAsyncComponent(pages['./pages/'+page+'.vue'])]))
 const resolve=()=>routes.find(r=>r.page===location.hash.slice(2))||routes[0]
@@ -51,7 +54,7 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
 <template>
 <div class="flex min-h-screen">
  <button v-if="drawer" aria-label="关闭菜单" class="fixed inset-0 z-30 bg-slate-900/30 lg:hidden" @click="drawer=false"></button>
- <div class="w-[272px] shrink-0 pl-4 py-4 fixed lg:static z-40 lg:block" :class="{'hidden':!drawer}">
+ <div class="w-[228px] lg:w-[206px] shrink-0 pl-4 py-4 fixed lg:static z-40 lg:block" :class="{'hidden':!drawer}">
   <aside id="sidebar" ref="sidebar" class="sticky top-4 flex flex-col h-[calc(100vh-2rem)] rounded-[28px] bg-brand-500 text-white/80 shadow-xl shadow-brand-500/25 overflow-y-auto">
    <div v-if="group==='PDA'" class="flex items-center gap-3 px-5 pt-6 pb-4">
     <i aria-hidden="true" class="fa-solid fa-cubes-stacked bg-white rounded-2xl text-brand-500 p-3"></i>
@@ -82,17 +85,17 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
   </aside>
  </div>
  <div class="flex flex-col min-w-0 flex-1">
-  <header class="h-20 bg-canvas/95 backdrop-blur flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-20">
+  <header class="topbar h-20 bg-canvas/95 backdrop-blur flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-20">
    <button class="lg:hidden" aria-label="导航" @click="drawer=true"><i aria-hidden="true" class="fa-solid fa-bars"></i></button>
    <div class="hidden lg:flex items-center gap-2 text-xs text-brand-600"><button @click="actions.records()">演示数据 · 我的记录</button><button title="服务状态" aria-label="服务状态" @click="actions.status()"><i aria-hidden="true" class="fa-solid fa-heart-pulse"></i></button></div>
    <form class="min-w-0 flex-1 max-w-xl bg-white flex items-center px-4 h-11 rounded-2xl gap-2 shadow-sm" @submit.prevent="ui.search()">
     <button aria-label="搜索"><i aria-hidden="true" class="fa-solid fa-magnifying-glass text-slate-400"></i></button>
     <input ref="search" v-model="ui.keyword" class="min-w-0 flex-1 outline-none text-sm" placeholder="搜索模型、字段、标签、API">
-    <button v-for="t in ['全部','模型','字段','标签','API']" :key="t" type="button" class="hidden xl:block text-[11px] px-2 py-1 rounded-full" :class="ui.type===t?'bg-brand-500 text-white':'text-slate-500'" @click="ui.type=t">{{t}}</button>
-    <kbd class="hidden md:block text-xs text-slate-400">⌘K</kbd>
+    <button v-for="t in ['全部','模型','字段','标签','API']" :key="t" type="button" class="hidden 2xl:block text-[11px] px-2 py-1 rounded-full" :class="ui.type===t?'bg-brand-500 text-white':'text-slate-500'" @click="ui.type=t">{{t}}</button>
+    <kbd class="hidden md:block text-xs text-slate-400">Ctrl K</kbd>
    </form>
    <div class="flex items-center gap-3">
-    <a href="#/messages" aria-label="消息中心" class="relative bg-white w-10 h-10 rounded-2xl grid place-items-center"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute -top-1 -right-1 bg-coral-500 text-xs rounded-full text-white px-1.5">5</span></a>
+    <a href="#/messages" aria-label="消息中心" class="relative bg-white w-10 h-10 rounded-2xl grid place-items-center"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute -top-1 -right-1 bg-coral-500 text-xs rounded-full text-white px-1.5" v-if="unread">{{unread}}</span></a>
     <button @click="actions.records()" class="flex items-center gap-2 text-left" aria-label="我的记录">
      <span class="rounded-full bg-brand-100 text-brand-700 p-2 text-sm"><i aria-hidden="true" class="fa-solid fa-user w-5 text-center"></i></span>
      <span class="hidden md:block text-sm">林晓<small class="block text-slate-500">开发 · 销售数据组</small></span>

@@ -4,6 +4,18 @@
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
+<script setup>
+import {ref} from 'vue'
+import {list,commit} from '../ledger'
+import {resources} from '../resources'
+const comment=ref('')
+const row=list('definition',resources.definition.seed).find(r=>r.id===3)
+const state=ref(row?.values[6])
+function decide(v){
+ state.value=v
+ commit('definition',{...row,values:[...row.values.slice(0,6),v],comment:comment.value})
+}
+</script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
       <div class="px-1">
@@ -75,8 +87,8 @@
           </div>
           <div class="space-y-3">
             <div class="text-xs font-medium text-slate-500">审核意见</div>
-            <textarea rows="3" class="w-full resize-none rounded-2xl bg-canvas/60 px-4 py-3 text-sm outline-none placeholder:text-slate-400" placeholder="退回时必填"></textarea>
-            <div class="grid grid-cols-2 gap-2"><button class="h-10 rounded-2xl bg-canvas/70 text-sm text-coral-500 font-medium">退回修改</button><button class="h-10 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30">通过并发布</button></div>
+            <textarea v-model="comment" rows="3" class="w-full resize-none rounded-2xl bg-canvas/60 px-4 py-3 text-sm outline-none placeholder:text-slate-400" placeholder="退回时必填"></textarea>
+            <div v-if="state==='审核中'" @click.stop><button class="minor" @click="decide('草稿')">退回修改</button> <button class="primary" @click="decide('已发布')">通过并发布</button></div><p v-else class="pill">{{state||'本地记录已删除'}}</p>
           </div>
         </div>
       </section>

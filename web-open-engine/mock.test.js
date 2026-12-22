@@ -1,0 +1,56 @@
+/**
+[INPUT]: Node 测试框架、列表接口与本地查询。。
+[OUTPUT]: 回归验证样例数据、搜索、筛选和权限。。
+[POS]: 使用进程内存储，测试不修改用户数据。。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+*/
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {preview} from './queries.js'
+import {list,commit} from './ledger.js'
+import {resources} from './resources.js'
+import {mock} from './mock.js'
+
+const store=new Map()
+Object.defineProperty(globalThis,'localStorage',{value:{
+ getItem:key=>store.get(key)??null,
+ setItem:(key,value)=>store.set(key,value)
+}})
+test('列表字段与样例列数一致',()=>{
+ for(const [key,config] of Object.entries(resources)){
+  assert.equal(key,config.source)
+  config.seed.forEach(row=>assert.equal(row.length,config.columns.length,key))
+ }
+})
+test('新增、编辑、删除同步到统一搜索与本地存储',()=>{
+ const rows=list('definition',resources.definition.seed)
+ const initial=rows.length
+ const row={id:999,values:['验收指标','TEST','基础','门店','F1','样例','已发布']}
+ commit('definition',row)
+ assert.equal(mock.search('验收指标','标签','F1').length,1)
+ commit('definition',{...row,values:['新名称',...row.values.slice(1)]})
+ assert.equal(mock.search('验收指标','标签','').length,0)
+ assert.equal(mock.search('新名称','标签','').length,1)
+ commit('definition',row,true)
+ assert.equal(JSON.parse(store.get('pda.tables.definition')).length,initial)
+ assert.equal(mock.search('新名称','标签','').length,0)
+})
+test('审批记录按编号更新，查询权限改变指标输出',()=>{
+ const ui={records:mock.list(),filters:[],metrics:['支付金额合计','支付人数']}
+ assert.ok(!('支付金额合计' in preview('analysis',ui)[0]))
+ const approval=ui.records.find(r=>r.kind==='权限申请'&&r.name==='支付金额合计')
+ ui.records=mock.save({...approval,status:'已通过'})
+ assert.equal(preview('analysis',ui)[0].支付金额合计,230)
+ assert.equal(ui.records.filter(r=>r.id===approval.id).length,1)
+})
+test('模型过滤支持逻辑组、空结果和字段投影',()=>{
+ const rules=[{field:'city',op:'=',value:'上海'},{field:'pay_amount',op:'>',value:'400'}]
+ const ui={columns:['city'],filters:[{logic:'AND',rules}]}
+ assert.deepEqual(preview('modelQuery',ui),[])
+ ui.filters[0].logic='OR'
+ assert.deepEqual(preview('modelQuery',ui).map(r=>r.city),['上海','上海','杭州','南京'])
+ assert.equal(preview('aggregate',{measures:[{field:'pay_amount',op:'求和'}]})[0].结果,2360)
+})
+test('模拟 SQL 拒绝写操作',async()=>{
+ await assert.rejects(mock.query('delete from sample'),/只读/)
+})

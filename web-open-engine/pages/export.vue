@@ -1,10 +1,11 @@
 <!--
-[INPUT]: UX Pilot 的数据导出设计和工作区交互。
+[INPUT]: Records 提供共享审批数据和数据导出设计和工作区交互。
 [OUTPUT]: 数据导出页面。
 [POS]: PDQ 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import Records from '../Records.vue'
 import { ui } from "../workspace.js"
 </script>
 <template>
@@ -18,16 +19,16 @@ import { ui } from "../workspace.js"
         <section id="apply" class="min-w-0 bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-6 space-y-5">
           <div class="flex flex-wrap items-center gap-3">
             <h2 class="font-semibold text-slate-900">新建导出申请</h2>
-            <span class="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-600">来源：门店支付人数趋势</span>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-600">来源：{{ui.asset||"门店支付人数趋势"}}</span>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
             <div><div class="text-xs text-slate-500 mb-1.5">文件格式</div><div class="flex p-1 rounded-2xl bg-canvas/70"><button v-for="fmt in ['Excel','CSV']" :key="fmt" @click.stop="ui.format=fmt" class="flex-1 h-9 rounded-xl" :class="{'bg-white text-brand-600':ui.format===fmt}">{{fmt}}</button></div></div>
-            <div><div class="text-xs text-slate-500 mb-1.5">数据范围</div><div class="h-11 px-4 rounded-2xl bg-canvas/60 flex items-center font-mono text-xs">06-01 ~ 06-17 · 华东区</div></div>
-            <div><div class="text-xs text-slate-500 mb-1.5">预计行数</div><div class="h-11 px-4 rounded-2xl bg-canvas/60 flex items-center">48,210 行</div></div>
+            <div><div class="text-xs text-slate-500 mb-1.5">数据范围</div><div class="h-11 px-4 rounded-2xl bg-canvas/60 flex items-center font-mono text-xs">{{ui.asset==='平台运营报表'?'运营指标快照':'06-01 ~ 06-17 · 华东区'}}</div></div>
+            <div><div class="text-xs text-slate-500 mb-1.5">预计行数</div><div class="h-11 px-4 rounded-2xl bg-canvas/60 flex items-center">{{ui.asset==='平台运营报表'?ui.report?.length:2}} 行</div></div>
           </div>
           <div>
             <div class="text-xs text-slate-500 mb-2">输出字段</div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
+            <p v-if="ui.asset==='平台运营报表'" class="pill">指标、数值、环比</p><div v-else class="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
               <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="门店">门店<span class="ml-auto text-[10px] font-semibold px-1.5 rounded bg-emerald-100 text-emerald-700">F1</span></label>
               <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="支付日期">支付日期<span class="ml-auto text-[10px] font-semibold px-1.5 rounded bg-emerald-100 text-emerald-700">F1</span></label>
               <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="支付人数">支付人数<span class="ml-auto text-[10px] font-semibold px-1.5 rounded bg-sky-100 text-sky-700">F2</span></label>
@@ -53,22 +54,6 @@ import { ui } from "../workspace.js"
           </ol>
         </aside>
       </div>
-      <section id="records" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] overflow-hidden">
-        <div class="px-5 pt-5 pb-4"><h2 class="font-semibold text-slate-900">导出记录</h2></div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm min-w-[760px]">
-            <thead><tr class="text-left text-xs text-slate-500 bg-slate-50 border-y border-slate-100 whitespace-nowrap"><th class="font-medium px-5 py-2.5">文件</th><th class="font-medium px-3 py-2.5">最高等级</th><th class="font-medium px-3 py-2.5">申请时间</th><th class="font-medium px-3 py-2.5">状态</th><th class="font-medium px-3 py-2.5">下载</th><th class="font-medium px-5 py-2.5 text-right">操作</th></tr></thead>
-            <tbody class="divide-y divide-slate-100 whitespace-nowrap">
-              <tr><td class="px-5 py-3">华东门店日销售.xlsx</td><td class="px-3 py-3"><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">F1</span></td><td class="px-3 py-3 text-xs text-slate-500">今天 08:12</td><td class="px-3 py-3"><span class="text-[11px] px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">生成中 24%</span></td><td class="px-3 py-3 text-xs text-slate-400">—</td><td class="px-5 py-3 text-right"><a href="#/tasks" class="text-xs text-brand-600">进度</a></td></tr>
-              <tr><td class="px-5 py-3">门店支付人数趋势.csv</td><td class="px-3 py-3"><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">F3</span></td><td class="px-3 py-3 text-xs text-slate-500">今天 09:30</td><td class="px-3 py-3"><span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">审批中</span></td><td class="px-3 py-3 text-xs text-slate-400">—</td><td class="px-5 py-3 text-right"><button class="text-xs text-slate-500">撤回</button></td></tr>
-              <tr><td class="px-5 py-3">门店订单明细.csv</td><td class="px-3 py-3"><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">F3</span></td><td class="px-3 py-3 text-xs text-slate-500">昨天 16:40</td><td class="px-3 py-3"><span class="text-[11px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-600">已驳回</span></td><td class="px-3 py-3 text-xs text-slate-400">—</td><td class="px-5 py-3 text-right"><button class="text-xs text-brand-600 font-medium">修改重提</button></td></tr>
-              <tr><td class="px-5 py-3">门店月销售汇总.csv</td><td class="px-3 py-3"><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">F2</span></td><td class="px-3 py-3 text-xs text-slate-500">06-16</td><td class="px-3 py-3"><span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">可下载</span></td><td class="px-3 py-3 text-xs text-slate-600">已下载 1 次</td><td class="px-5 py-3 text-right"><button class="h-8 px-3 rounded-xl bg-brand-50 text-brand-600 text-xs font-medium"><i aria-hidden="true" class="fa-solid fa-download mr-1"></i>下载</button></td></tr>
-              <tr><td class="px-5 py-3">会员等级分布.xlsx</td><td class="px-3 py-3"><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">F2</span></td><td class="px-3 py-3 text-xs text-slate-500">06-12</td><td class="px-3 py-3"><span class="text-[11px] px-2 py-0.5 rounded-full bg-coral-50 text-coral-500">失败</span></td><td class="px-3 py-3 text-xs text-slate-400">—</td><td class="px-5 py-3 text-right"><button class="text-xs text-brand-600">重试</button></td></tr>
-              <tr class="text-slate-400"><td class="px-5 py-3">5 月门店汇总.csv</td><td class="px-3 py-3"><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">F1</span></td><td class="px-3 py-3 text-xs">06-02</td><td class="px-3 py-3"><span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100">已过期</span></td><td class="px-3 py-3 text-xs">已下载 2 次</td><td class="px-5 py-3 text-right"><button class="text-xs">重新申请</button></td></tr>
-              <tr class="text-slate-400"><td class="px-5 py-3">会员手机号清单.csv</td><td class="px-3 py-3"><span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">F3</span></td><td class="px-3 py-3 text-xs">06-10</td><td class="px-3 py-3"><span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100">已撤回</span></td><td class="px-3 py-3 text-xs">—</td><td class="px-5 py-3 text-right"><button class="text-xs">—</button></td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </main>
+      <section class="panel"><div class="flex items-center gap-4 flex-wrap mb-5"><h1 class="font-semibold text-xl mr-auto">导出记录</h1><a href="#/apply" class="minor">发起权限申请</a><a href="#/export" class="minor">申请导出</a></div><Records scope="export"/></section>
+</main>
 </template>

@@ -5,6 +5,9 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import {list} from '../ledger'
+import {resources} from '../resources'
+const tasks=list('tasks',resources.tasks.seed)
 import { ui } from "../workspace.js"
 </script>
 <template>
@@ -227,11 +230,7 @@ import { ui } from "../workspace.js"
               <p class="text-xs text-slate-500 mt-0.5">汇总查询、计算与导出任务，失败可前往来源模块处理</p>
             </div>
             <div class="flex flex-wrap gap-1.5 text-[11px]">
-              <span class="px-2 py-1 rounded-md bg-slate-100 text-slate-600">排队中 1</span>
-              <span class="px-2 py-1 rounded-md bg-sky-50 text-sky-700">运行中 2</span>
-              <span class="px-2 py-1 rounded-md bg-emerald-50 text-emerald-700">成功 14</span>
-              <span class="px-2 py-1 rounded-md bg-rose-50 text-rose-700">失败 1</span>
-              <span class="px-2 py-1 rounded-md bg-slate-50 text-slate-400">已取消 2</span>
+              <span v-for="status in ['排队中','运行中','成功','失败','已取消']" :key="status" class="pill">{{status}} {{tasks.filter(t=>t.values[3]===status).length}}</span>
             </div>
           </div>
           <div class="overflow-x-auto">
@@ -246,55 +245,13 @@ import { ui } from "../workspace.js"
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
-                <tr id="task-1">
-                  <td class="px-5 py-3"><div class="font-medium text-slate-800">支付金额合计 · 增量计算</div><div class="text-[11px] text-slate-400 font-mono">T-20250618-0412</div></td>
-                  <td class="px-3 py-3"><span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-violet-50 text-violet-700">PDT 计算</span></td>
-                  <td class="px-3 py-3">
-                    <div class="flex items-center gap-2"><div class="flex-1 h-1.5 rounded-full bg-slate-100"><div class="h-1.5 rounded-full bg-sky-500 w-[68%]"></div></div><span class="text-xs text-sky-700 w-9 text-right">68%</span></div>
-                    <div class="text-[11px] text-slate-400 mt-1">运行中 · 预计 4 分钟</div>
-                  </td>
-                  <td class="px-3 py-3 text-xs text-slate-500">09:12</td>
-                  <td class="px-5 py-3 text-right"><button class="text-xs text-slate-500 hover:text-rose-600">取消</button></td>
-                </tr>
-                <tr id="task-2" class="bg-rose-50/30">
-                  <td class="px-5 py-3"><div class="font-medium text-slate-800">门店 × 品类 支付人数</div><div class="text-[11px] text-rose-600 mt-0.5"><i aria-hidden="true" class="fa-solid fa-circle-exclamation mr-1"></i>关联模型存在一对多，可能重复统计</div></td>
-                  <td class="px-3 py-3"><span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">PDQ 查询</span></td>
-                  <td class="px-3 py-3">
-                    <div class="flex items-center gap-2"><div class="flex-1 h-1.5 rounded-full bg-slate-100"><div class="h-1.5 rounded-full bg-rose-500 w-[42%]"></div></div><span class="text-xs text-rose-600 w-9 text-right">失败</span></div>
-                    <div class="text-[11px] text-slate-400 mt-1">耗时 38s 后中止</div>
-                  </td>
-                  <td class="px-3 py-3 text-xs text-slate-500">08:47</td>
-                  <td class="px-5 py-3 text-right whitespace-nowrap"><button class="text-xs text-brand-600 font-medium hover:underline">去 PDQ 处理</button><span class="mx-1.5 text-slate-200">|</span><button class="text-xs text-slate-500 hover:text-slate-800">重试</button></td>
-                </tr>
-                <tr id="task-3">
-                  <td class="px-5 py-3"><div class="font-medium text-slate-800">华东门店日销售.xlsx</div><div class="text-[11px] text-slate-400">导出 · 12 个字段 · 48,210 行</div></td>
-                  <td class="px-3 py-3"><span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">PDQ 导出</span></td>
-                  <td class="px-3 py-3">
-                    <div class="flex items-center gap-2"><div class="flex-1 h-1.5 rounded-full bg-slate-100"><div class="h-1.5 rounded-full bg-sky-500 w-[24%]"></div></div><span class="text-xs text-sky-700 w-9 text-right">24%</span></div>
-                    <div class="text-[11px] text-slate-400 mt-1">已获批 · 生成中</div>
-                  </td>
-                  <td class="px-3 py-3 text-xs text-slate-500">08:30</td>
-                  <td class="px-5 py-3 text-right"><button class="text-xs text-slate-300 cursor-not-allowed">下载</button></td>
-                </tr>
-                <tr id="task-4">
-                  <td class="px-5 py-3"><div class="font-medium text-slate-800">会员月度活跃 · 模型查询</div><div class="text-[11px] text-slate-400">排在第 2 位</div></td>
-                  <td class="px-3 py-3"><span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">PDQ 查询</span></td>
-                  <td class="px-3 py-3">
-                    <div class="flex items-center gap-2"><div class="flex-1 h-1.5 rounded-full bg-slate-100"></div><span class="text-xs text-slate-500 w-9 text-right">排队</span></div>
-                    <div class="text-[11px] text-slate-400 mt-1">排队中</div>
-                  </td>
-                  <td class="px-3 py-3 text-xs text-slate-500">08:26</td>
-                  <td class="px-5 py-3 text-right"><button class="text-xs text-slate-500 hover:text-rose-600">取消</button></td>
-                </tr>
-                <tr id="task-5">
-                  <td class="px-5 py-3"><div class="font-medium text-slate-800">门店月销售汇总.csv</div><div class="text-[11px] text-slate-400">导出 · 7 日后过期</div></td>
-                  <td class="px-3 py-3"><span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">PDQ 导出</span></td>
-                  <td class="px-3 py-3">
-                    <div class="flex items-center gap-2"><div class="flex-1 h-1.5 rounded-full bg-emerald-100"><div class="h-1.5 rounded-full bg-emerald-500 w-full"></div></div><span class="text-xs text-emerald-600 w-9 text-right">成功</span></div>
-                    <div class="text-[11px] text-slate-400 mt-1">可下载 · 2.4 MB</div>
-                  </td>
-                  <td class="px-3 py-3 text-xs text-slate-500">昨天</td>
-                  <td class="px-5 py-3 text-right"><button class="text-xs text-brand-600 font-medium hover:underline"><i aria-hidden="true" class="fa-solid fa-download mr-1"></i>下载</button></td>
+                <tr v-for="task in tasks.slice(0,5)" :key="task.id" :id="'task-'+task.id">
+                  <td class="px-5 py-4 font-medium">{{task.values[0]}}</td>
+                  <td>{{task.values[1]}} · {{task.values[2]}}</td>
+                  <td><span class="pill">{{task.values[3]}}</span></td>
+                  <td class="text-slate-500">{{task.id>100?new Date(task.id).toLocaleTimeString():'演示数据'}}</td>
+                  <td class="text-right px-5"><button v-if="['运行中','失败'].includes(task.values[3])" class="text-brand-600">{{task.values[3]==='运行中'?'取消':'重试'}}</button>
+                  <a v-else :href="task.values[2]==='导出'?'#/export':'#/tasks'" class="text-brand-600">查看</a></td>
                 </tr>
               </tbody>
             </table>

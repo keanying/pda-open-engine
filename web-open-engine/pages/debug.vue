@@ -1,9 +1,26 @@
 <!--
-[INPUT]: UX Pilot 的接口调试设计和工作区交互。
+[INPUT]: Vue 响应式状态与接口调试设计和工作区交互。
 [OUTPUT]: 接口调试页面。
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
+<script setup>
+import {ref,computed} from 'vue'
+import {ui} from '../workspace'
+const identity=ref('开发者'),tab=ref('响应体'),response=ref(null),error=ref('')
+const input=ref(JSON.stringify({storeIds:['SH001','HZ014'],pageSize:100},null,2))
+function send(){
+ error.value=''
+ response.value=null
+ try{
+  const data=JSON.parse(input.value)
+  if(!Array.isArray(data.storeIds)||!data.storeIds.length||data.storeIds.some(x=>typeof x!=='string'||!x.trim()))throw Error('请输入门店编号数组 storeIds')
+  if(data.pageSize!==undefined&&(!Number.isInteger(data.pageSize)||data.pageSize<1||data.pageSize>500))throw Error('pageSize 应为 1 到 500 的整数')
+  response.value=data.storeIds.slice(0,data.pageSize||100).map((storeId,i)=>({storeId,payAmount:34002+i*152,identity:identity.value}))
+  tab.value='响应体'
+ }catch(e){error.value=e.message}
+}
+</script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
       <section id="page-head" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] px-6 py-5">
@@ -25,38 +42,23 @@
       </section>
       <section id="identity" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
         <span class="text-xs text-slate-500 pl-2">调用身份</span>
-        <div class="flex p-1 rounded-2xl bg-canvas/70 text-sm"><button class="px-4 h-9 rounded-xl text-slate-500"><i aria-hidden="true" class="fa-solid fa-user-gear mr-1.5"></i>开发者</button><button class="px-4 h-9 rounded-xl bg-white shadow-sm font-semibold text-brand-600"><i aria-hidden="true" class="fa-solid fa-cube mr-1.5"></i>模拟：运营看板应用</button></div>
+<div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['开发者','模拟：运营看板应用']" :key="opt" :class="identity===opt?'primary':'minor'" @click="identity=opt">{{opt}}</button></div>
         <span class="text-xs px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-flask mr-1"></i>测试环境 · 内网</span>
-        <button class="ml-auto h-10 px-5 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-paper-plane mr-2"></i>发送</button>
+<button class="primary ml-auto" @click.stop="send">发送</button>
       </section>
       <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
         <section id="request" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
-          <div class="flex items-center gap-2"><span class="text-[10px] font-bold font-mono px-2 py-1 rounded-lg bg-coral-500 text-white">POST</span><span class="font-mono text-sm text-slate-700 truncate">/api/v1/sales/store-summary</span></div>
-          <div class="mt-4 grid grid-cols-2 gap-3 text-sm">
-            <label class="block"><span class="text-xs text-slate-500">storeIds</span><div class="mt-1 h-10 px-3 rounded-xl bg-canvas/60 flex items-center font-mono text-xs">SH001, HZ014, NJ007</div></label>
-            <label class="block"><span class="text-xs text-slate-500">dateRange</span><div class="mt-1 h-10 px-3 rounded-xl bg-canvas/60 flex items-center font-mono text-xs">05-19 ~ 06-17</div></label>
-            <label class="block"><span class="text-xs text-slate-500">groupBy</span><div class="mt-1 h-10 px-3 rounded-xl bg-canvas/60 flex items-center font-mono text-xs">store</div></label>
-            <label class="block"><span class="text-xs text-slate-500">pageSize</span><div class="mt-1 h-10 px-3 rounded-xl bg-canvas/60 flex items-center font-mono text-xs">100</div></label>
-          </div>
-<pre class="mt-4 text-[11.5px] leading-relaxed font-mono bg-slate-900 text-slate-100 rounded-2xl p-4 overflow-x-auto">{
-  <span class="text-brand-200">"storeIds"</span>: [<span class="text-amber-300">"SH001"</span>, <span class="text-amber-300">"HZ014"</span>, <span class="text-amber-300">"NJ007"</span>],
-  <span class="text-brand-200">"dateRange"</span>: { <span class="text-brand-200">"start"</span>: <span class="text-amber-300">"2025-05-19"</span>, <span class="text-brand-200">"end"</span>: <span class="text-amber-300">"2025-06-17"</span> },
-  <span class="text-brand-200">"groupBy"</span>: <span class="text-amber-300">"store"</span>
-}</pre>
+<b class="pill">{{ui.method}}</b> <code>{{ui.path}}</code>
+<textarea class="field font-mono" rows="10" v-model="input" aria-label="请求 JSON"></textarea><p role="alert" class="text-rose-600">{{error}}</p>
+
         </section>
         <section id="response" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-5">
           <div class="flex flex-wrap items-center gap-2">
-            <div class="flex p-1 rounded-xl bg-canvas/70 text-xs"><button class="px-3 h-7 rounded-lg bg-white shadow-sm font-medium">响应体</button><button class="px-3 h-7 rounded-lg text-slate-500">响应头</button><button class="px-3 h-7 rounded-lg text-slate-500">耗时</button></div>
-            <span class="ml-auto text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-mono">200 OK</span><span class="text-[11px] font-mono text-slate-500">182 ms</span>
+<div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['响应体','响应头','耗时']" :key="opt" :class="tab===opt?'primary':'minor'" @click="tab=opt">{{opt}}</button></div>
+<span v-if="response" class="pill">模拟 · 200 OK</span>
           </div>
-<pre class="mt-4 text-[11.5px] leading-relaxed font-mono bg-canvas/60 text-slate-700 rounded-2xl p-4 overflow-x-auto">{
-  <span class="text-brand-600">"total"</span>: 2,
-  <span class="text-brand-600">"data"</span>: [
-    { <span class="text-brand-600">"storeId"</span>: <span class="text-emerald-700">"SH001"</span>, <span class="text-brand-600">"payAmount"</span>: 3862140.50, <span class="text-brand-600">"payUsers"</span>: 61204 },
-    { <span class="text-brand-600">"storeId"</span>: <span class="text-emerald-700">"HZ014"</span>, <span class="text-brand-600">"payAmount"</span>: 2511870.20, <span class="text-brand-600">"payUsers"</span>: 41633 }
-  ],
-  <span class="text-coral-500">"omitted"</span>: [<span class="text-coral-500">"NJ007"</span>]   <span class="text-slate-400">// 应用无该门店授权</span>
-}</pre>
+<pre class="field whitespace-pre-wrap">{{response ? tab==='响应头'?'Content-Type: application/json':tab==='耗时'?'模拟耗时 182 ms':JSON.stringify(response,null,2):'发送后查看响应'}}</pre>
+
           <div class="mt-4 space-y-1.5 text-xs">
             <div class="flex items-center gap-2"><span class="w-16 text-slate-500">鉴权</span><div class="flex-1 h-2 rounded-full bg-slate-100"><div class="h-2 rounded-full bg-brand-500 w-[8%]"></div></div><span class="w-12 text-right font-mono">14ms</span></div>
             <div class="flex items-center gap-2"><span class="w-16 text-slate-500">参数校验</span><div class="flex-1 h-2 rounded-full bg-slate-100"><div class="h-2 rounded-full bg-aqua-400 w-[4%]"></div></div><span class="w-12 text-right font-mono">6ms</span></div>

@@ -8,18 +8,16 @@
 import { computed, ref, watch } from 'vue'
 import { ui } from "../workspace.js"
 const term=ref(''), level=ref(''), state=ref(''), selected=ref(1)
-const tags=[
- ['支付金额合计','TAG_PAY_AMT_SUM','统计','F2','v3','已发布','王振宇','06-12','支付成功订单的实付金额合计。'],
- ['支付人数','TAG_PAY_USER_CNT','统计','F2','v2','已发布','王振宇','06-10','按支付用户编号去重计数。'],
- ['客单价','TAG_AVG_ORDER_AMT','组合','F2','v1','审核中','林晓','昨天','支付金额合计除以支付人数。'],
- ['大额订单','TAG_BIG_ORDER_FLAG','规则','F1','v1','草稿','林晓','06-16','实付金额达到 1000 元。'],
- ['首付后 30 日复购人数','TAG_REPURCHASE_30D','SQL','F3','v2','已发布','何嘉豪','06-03','首次支付后 30 日内再次支付的人数。'],
- ['单笔实付金额（旧口径）','TAG_PAY_AMT_V0','基础','F2','v1','已停用','王振宇','03-28','旧版订单实付金额。']
-].map(([name,code,type,level,version,status,owner,date,description],i)=>({id:i+1,name,code,type,level,version,status,owner,date,description}))
-const filtered=computed(()=>tags.filter(t=>(ui.tag==='全部'||t.type===ui.tag)&&(!level.value||level.value===t.level)&&(!state.value||state.value===t.status)&&[t.name,t.code,t.owner].join(' ').toLowerCase().includes(term.value.trim().toLowerCase())))
-watch(filtered,list=>selected.value=list[0]?.id,{immediate:true})
-const current=computed(()=>tags.find(t=>t.id===selected.value))
-function use(page){ui.asset=current.value.name;ui.jump(page)}
+import {list} from '../ledger'
+import {resources} from '../resources'
+const tags=computed(()=>list('definition',resources.definition.seed).map(({id,values:[name,code,type,model,level,description,status]})=>({
+ id,name,code,type,level,description,status,model,version:id===1?'v3':'v1',owner:id===1?'王振宇':'林晓',date:'本地'
+})))
+const page=ref(1)
+const filtered=computed(()=>tags.value.filter(t=>(ui.tag==='全部'||t.type===ui.tag)&&(!level.value||level.value===t.level)&&(!state.value||state.value===t.status)&&[t.name,t.code,t.owner].join(' ').toLowerCase().includes(term.value.trim().toLowerCase())))
+watch(filtered,list=>{page.value=1;selected.value=list[0]?.id},{immediate:true})
+const current=computed(()=>tags.value.find(t=>t.id===selected.value))
+function use(page){if(page==='analysis')ui.metrics=[current.value.name];if(page==='definition')ui.editTag=selected.value;ui.asset=current.value.name;ui.jump(page)}
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
@@ -42,12 +40,12 @@ function use(page){ui.asset=current.value.name;ui.jump(page)}
         <aside id="domain-tree" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 self-start">
           <div class="flex items-center justify-between px-2 mb-3">
             <h2 class="text-sm font-semibold text-slate-900">业务域 / 数据域</h2>
-            <button aria-label="添加" class="w-7 h-7 rounded-xl bg-brand-50 text-brand-600 text-xs"><i aria-hidden="true" class="fa-solid fa-plus"></i></button>
+            <button aria-label="添加" @click.stop="ui.jump('domains')" class="w-7 h-7 rounded-xl bg-brand-50 text-brand-600 text-xs"><i aria-hidden="true" class="fa-solid fa-plus"></i></button>
           </div>
           <div class="text-sm space-y-0.5">
             <div class="flex items-center gap-2 px-2 py-2 rounded-xl text-slate-800 font-medium"><i aria-hidden="true" class="fa-solid fa-chevron-down text-[10px] text-slate-400 w-3"></i><i aria-hidden="true" class="fa-solid fa-briefcase text-brand-500 text-xs"></i>销售业务域</div>
             <div class="ml-5 border-l border-slate-200 pl-2 space-y-0.5">
-              <div class="flex items-center gap-2 px-2 py-2 rounded-xl bg-brand-500 text-white font-medium"><i aria-hidden="true" class="fa-regular fa-folder-open text-xs"></i>订单数据域<span class="ml-auto text-[10px] px-1.5 rounded-full bg-white/20">86</span></div>
+              <div class="flex items-center gap-2 px-2 py-2 rounded-xl bg-brand-500 text-white font-medium"><i aria-hidden="true" class="fa-regular fa-folder-open text-xs"></i>订单数据域<span class="ml-auto text-[10px] px-1.5 rounded-full bg-white/20">{{tags.length}}</span></div>
               <div class="flex items-center gap-2 px-2 py-2 rounded-xl text-slate-600 hover:bg-slate-50"><i aria-hidden="true" class="fa-regular fa-folder text-xs text-slate-400"></i>支付数据域<span class="ml-auto text-[10px] text-slate-400">42</span></div>
               <div class="flex items-center gap-2 px-2 py-2 rounded-xl text-slate-600 hover:bg-slate-50"><i aria-hidden="true" class="fa-regular fa-folder text-xs text-slate-400"></i>门店数据域<span class="ml-auto text-[10px] text-slate-400">31</span></div>
             </div>
@@ -62,7 +60,7 @@ function use(page){ui.asset=current.value.name;ui.jump(page)}
           <div class="mt-4 p-3 rounded-2xl bg-canvas/60">
             <div class="text-[11px] text-slate-500">订单数据域</div>
             <div class="mt-1 flex justify-between text-xs"><span class="text-slate-600">模型</span><span class="font-semibold text-slate-800">12</span></div>
-            <div class="mt-1 flex justify-between text-xs"><span class="text-slate-600">标签</span><span class="font-semibold text-slate-800">86</span></div>
+            <div class="mt-1 flex justify-between text-xs"><span class="text-slate-600">标签</span><span class="font-semibold text-slate-800">{{tags.length}}</span></div>
             <div class="mt-1 flex justify-between text-xs"><span class="text-slate-600">数据负责人</span><span class="font-semibold text-slate-800">王振宇</span></div>
           </div>
         </aside>
@@ -70,12 +68,12 @@ function use(page){ui.asset=current.value.name;ui.jump(page)}
           <section id="tag-list" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04]">
             <div class="flex flex-wrap items-center gap-3 px-5 pt-5 pb-4">
               <div class="flex flex-wrap gap-1.5" id="type-chips">
-                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='全部'" :class="ui.tag==='全部'?'bg-brand-500 text-white':'bg-slate-100'">全部 86</button>
-                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='基础'" :class="ui.tag==='基础'?'bg-brand-500 text-white':'bg-slate-100'">基础 24</button>
-                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='规则'" :class="ui.tag==='规则'?'bg-brand-500 text-white':'bg-slate-100'">规则 15</button>
-                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='统计'" :class="ui.tag==='统计'?'bg-brand-500 text-white':'bg-slate-100'">统计 31</button>
-                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='组合'" :class="ui.tag==='组合'?'bg-brand-500 text-white':'bg-slate-100'">组合 10</button>
-                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='SQL'" :class="ui.tag==='SQL'?'bg-brand-500 text-white':'bg-slate-100'">SQL 6</button>
+                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='全部'" :class="ui.tag==='全部'?'bg-brand-500 text-white':'bg-slate-100'">全部 {{tags.length}}</button>
+                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='基础'" :class="ui.tag==='基础'?'bg-brand-500 text-white':'bg-slate-100'">基础 {{tags.filter(t=>t.type==='基础').length}}</button>
+                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='规则'" :class="ui.tag==='规则'?'bg-brand-500 text-white':'bg-slate-100'">规则 {{tags.filter(t=>t.type==='规则').length}}</button>
+                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='统计'" :class="ui.tag==='统计'?'bg-brand-500 text-white':'bg-slate-100'">统计 {{tags.filter(t=>t.type==='统计').length}}</button>
+                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='组合'" :class="ui.tag==='组合'?'bg-brand-500 text-white':'bg-slate-100'">组合 {{tags.filter(t=>t.type==='组合').length}}</button>
+                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='SQL'" :class="ui.tag==='SQL'?'bg-brand-500 text-white':'bg-slate-100'">SQL {{tags.filter(t=>t.type==='SQL').length}}</button>
               </div>
               <div class="ml-auto flex flex-wrap gap-2">
                 <select v-model="level" class="text-xs rounded-xl px-3 bg-canvas/70 h-9" aria-label="等级"><option value="">等级：全部</option><option v-for="n in 4" :key="n">F{{n}}</option></select>
@@ -97,7 +95,7 @@ function use(page){ui.asset=current.value.name;ui.jump(page)}
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
- <tr v-for="t in filtered" :key="t.id" :id="'tag-row-'+t.id" tabindex="0" class="cursor-pointer hover:bg-brand-50" :class="{'bg-brand-50':selected===t.id}" @click="selected=t.id" @keydown.enter="selected=t.id">
+ <tr v-for="t in filtered.slice((page-1)*5,page*5)" :key="t.id" :id="'tag-row-'+t.id" tabindex="0" class="cursor-pointer hover:bg-brand-50" :class="{'bg-brand-50':selected===t.id}" @click="selected=t.id" @keydown.enter="selected=t.id">
   <td class="px-5 py-3 border-l-4" :class="selected===t.id?'border-brand-500':'border-transparent'"><b>{{t.name}}</b><div class="text-[11px] font-mono text-slate-400">{{t.code}}</div></td>
   <td class="px-3 text-brand-600">{{t.type}}标签</td><td class="px-3"><span class="bg-sky-100 rounded px-2 text-xs">{{t.level}}</span></td><td class="px-3">{{t.version}}</td>
   <td class="px-3" :class="t.status==='已发布'?'text-emerald-600':'text-amber-600'">{{t.status}}</td><td class="px-3">{{t.owner}}</td><td class="px-3">{{t.date}}</td>
@@ -106,7 +104,7 @@ function use(page){ui.asset=current.value.name;ui.jump(page)}
               </table>
             </div>
             <div class="flex items-center justify-between px-5 py-3 text-xs text-slate-500">
-              <span>当前示例中匹配 {{filtered.length}} 个标签</span>
+              <span>共 {{filtered.length}} 个标签</span><button class="minor" @click.stop="page--;selected=filtered[(page-1)*5].id" :disabled="page===1">上一页</button>{{page}}<button class="minor" @click.stop="page++;selected=filtered[(page-1)*5].id" :disabled="page*5>=filtered.length">下一页</button>
             </div>
           </section>
           <section v-if="current && current.id!==1" class="panel">
@@ -120,16 +118,16 @@ function use(page){ui.asset=current.value.name;ui.jump(page)}
             <div class="flex flex-col xl:flex-row xl:items-start gap-4 xl:justify-between">
               <div>
                 <div class="flex flex-wrap items-center gap-2">
-                  <h2 class="text-xl font-semibold text-slate-900">支付金额合计</h2>
-                  <span class="text-[11px] px-2 py-0.5 rounded-full bg-violet-50 text-violet-700">统计标签</span>
-                  <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">F2 受限</span>
-                  <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i>v3 已发布</span>
+                  <h2 class="text-xl font-semibold text-slate-900">{{current.name}}</h2>
+                  <span class="text-[11px] px-2 py-0.5 rounded-full bg-violet-50 text-violet-700">{{current.type}}标签</span>
+                  <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">{{current.level}}</span>
+                  <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i>{{current.version}} {{current.status}}</span>
                 </div>
-                <div class="text-xs text-slate-500 mt-1.5 font-mono">TAG_PAY_AMT_SUM · 销售业务域 › 订单数据域 · 来源：订单明细模型 v5</div>
+                <div class="text-xs text-slate-500 mt-1.5 font-mono">{{current.code}} · 来源：{{current.model}} · {{current.description}}</div>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button class="h-10 px-4 rounded-2xl bg-canvas/70 text-sm text-slate-700"><i aria-hidden="true" class="fa-solid fa-code-branch mr-2 text-slate-400"></i>编辑新版本</button>
-                <button class="h-10 px-4 rounded-2xl bg-brand-50 text-brand-600 text-sm font-medium"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart mr-2"></i>用标签分析</button>
+                <button @click.stop="use('definition')" class="h-10 px-4 rounded-2xl bg-canvas/70 text-sm text-slate-700"><i aria-hidden="true" class="fa-solid fa-code-branch mr-2 text-slate-400"></i>编辑新版本</button>
+                <button @click.stop="use('analysis')" class="h-10 px-4 rounded-2xl bg-brand-50 text-brand-600 text-sm font-medium"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart mr-2"></i>用标签分析</button>
                 <button class="h-10 px-4 rounded-2xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-plug mr-2"></i>创建 API</button>
               </div>
             </div>

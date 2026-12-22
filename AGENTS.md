@@ -13,7 +13,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 - pdq-open-engine/ 提供即席分析。
 - pdk-open-engine/ 提供知识服务。
 - pdk-open-engine-app/ 组合四个服务和前端，提供 HTTP 启动逻辑。
-- web-open-engine/ 构建 54 个 Vue 页面，提供本地演示数据、独立代理和 Go 嵌入接口。
+- web-open-engine/ 构建 54 个 Vue 页面，提供本地列表、模拟查询和审批、独立代理和 Go 嵌入接口。
 - bin/ 存放本机构建产物，Git 忽略此目录。
 
 ## 配置与构建

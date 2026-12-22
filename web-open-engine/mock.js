@@ -4,7 +4,9 @@
  * [POS]: 仅模拟业务，不执行 SQL 或向外部服务提交数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-const assets = [
+import {resources} from './resources.js'
+import {list,commit} from './ledger.js'
+const examples = [
  ['支付金额合计','标签','TAG_PAY_AMT_SUM','F2','支付成功订单的实付金额合计，不含退款冲减。'],
  ['订单明细模型','模型','dwd_order_detail','F2','订单编号、门店、支付时间、支付金额及订单状态。'],
  ['实付金额','字段','pay_amt','F2','订单明细模型中的单笔支付金额。'],
@@ -24,15 +26,38 @@ const assets = [
  access:level==='F1'?'可直接使用':index===0?'审批中':'需申请'
 }))
 
+function assets(){
+ const result=examples.filter(r=>r.type==='字段')
+ for(const [key,type] of Object.entries({definition:'标签',models:'模型',endpoints:'API'})){
+  for(const {values:v} of list(key,resources[key].seed)){
+   const [name]=v
+   const sample=examples.find(e=>e.name===name)
+   const level=key==='definition'?v[4]:key==='models'?v[5]:'F2'
+   result.push({name,type,values:v,code:key==='models'?(sample?.code||v[4]):v[1],level,
+    domain:key==='models'?v[2]:sample?.domain||'订单数据域',owner:key==='endpoints'?v[5]:sample?.owner||'林晓',
+    access:level==='F1'?'可直接使用':sample?.access==='审批中'?'审批中':'需申请',
+    description:key==='definition'?v[5]:key==='models'?v[1]+' · '+v[4]:v[2]+' '+v[1]})
+  }
+ }
+ return result
+}
 const key = 'pda.mock.v1'
 export const mock = {
  search(term,type,level) {
-  return assets.filter(item=>(type==='全部'||type===item.type) && (!level||item.level===level)
+  return assets().filter(item=>(type==='全部'||type===item.type) && (!level||item.level===level)
    && Object.values(item).join(' ').toLowerCase().includes(term.trim().toLowerCase()))
  },
- list(){ return JSON.parse(localStorage.getItem(key)||'[]') },
+ list(){ return JSON.parse(localStorage.getItem(key)||JSON.stringify([{id:101,name:'支付金额合计',kind:'权限申请',page:'apply',reason:'门店分析',detail:'查询 · 华东区门店 · 30 日',time:'06-17',status:'审批中'},{id:102,name:'门店支付人数趋势',kind:'导出申请',page:'export',reason:'运营月报',detail:'CSV · 门店、支付人数 · 运营月报',fields:['门店','支付人数'],format:'CSV',time:'06-16',status:'审批中'},{id:103,name:'会员手机号',kind:'权限申请',page:'apply',reason:'查看脱敏号码',detail:'脱敏查询 · 7 日',time:'06-15',status:'已通过'}])) },
  save(entry){
   const data={id:Date.now(),time:new Date().toLocaleString(),...entry}
+  const source={API:'endpoints',查询方案:'plans',查询:'history'}[data.kind]
+  if(source){
+   list(source,resources[source].seed)
+   const values=source==='endpoints'?[data.name,data.path,data.method,'v1',data.status,'林晓']:
+    source==='plans'?[data.name,data.page==='sql'?'SQL':'标签','本人','林晓']:
+    resources.history.columns.map(c=>/时间/.test(c)?data.time:/状态/.test(c)?data.status:c==='行数'?String(data.count??2):c==='模式'?(data.page==='sql'?'SQL':'可视化'):/耗时/.test(c)?'0.25s':data.name)
+   commit(source,{id:data.id,values,sql:data.detail})
+  }
   localStorage.setItem(key,JSON.stringify([data,...this.list().filter(row=>row.id!==data.id)]))
   return this.list()
  },

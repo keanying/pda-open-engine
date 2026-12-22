@@ -1,10 +1,12 @@
 <!--
-[INPUT]: UX Pilot 的SQL工作台设计和工作区交互。
+[INPUT]: Vue 响应式状态与SQL工作台设计和工作区交互。
 [OUTPUT]: SQL工作台页面。
 [POS]: PDQ 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import {ref} from 'vue'
+const tab=ref('结果')
 import { ui } from "../workspace.js"
 </script>
 <template>
@@ -42,7 +44,7 @@ import { ui } from "../workspace.js"
                 <span class="h-9 px-3 rounded-xl bg-slate-900 text-white flex items-center gap-2 font-mono">复购校验.sql<i aria-hidden="true" class="fa-solid fa-xmark text-[9px] text-slate-400"></i></span>
                 <span class="h-9 px-3 rounded-xl bg-canvas/70 text-slate-600 flex items-center gap-2 font-mono">门店日汇总.sql</span>
                 <span class="h-9 px-3 rounded-xl bg-coral-50 text-coral-500 flex items-center gap-2 font-mono"><i aria-hidden="true" class="fa-solid fa-circle-exclamation text-[10px]"></i>草稿3.sql</span>
-                <button aria-label="添加" class="h-9 w-9 rounded-xl bg-canvas/70 text-slate-500"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i></button>
+<button aria-label="新建查询" class="minor" @click.stop="ui.sql='';tab='结果'">＋</button>
               </div>
               <div class="ml-auto flex gap-2">
                 <button class="h-9 px-3 rounded-xl bg-canvas/70 text-xs text-slate-700"><i aria-hidden="true" class="fa-solid fa-align-left mr-1"></i>格式化</button>
@@ -65,7 +67,7 @@ import { ui } from "../workspace.js"
           </section>
           <section id="result" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] overflow-hidden">
             <div class="flex flex-wrap items-center gap-3 px-5 pt-5 pb-4">
-              <div class="flex p-1 rounded-xl bg-canvas/70 text-xs"><button class="px-3 h-7 rounded-lg bg-white shadow-sm font-medium">结果</button><button class="px-3 h-7 rounded-lg text-slate-500">消息</button><button class="px-3 h-7 rounded-lg text-slate-500">执行计划</button></div>
+<div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['结果','消息','执行计划']" :key="opt" :class="tab===opt?'primary':'minor'" @click="tab=opt">{{opt}}</button></div>
               <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i>成功</span>
               <span class="text-xs text-slate-500">1,284 行 · 1.8s · 扫描 12.8M 行</span>
               <div class="ml-auto flex gap-2">
@@ -73,7 +75,7 @@ import { ui } from "../workspace.js"
                 <a href="#/export" class="h-9 px-3 rounded-xl bg-coral-500 text-white text-xs font-medium flex items-center"><i aria-hidden="true" class="fa-solid fa-file-export mr-1"></i>申请导出</a>
               </div>
             </div>
-            <div class="overflow-x-auto">
+<p v-if="tab!=='结果'" class="p-5">{{tab==='消息'?'仅返回本地样例，未连接数据库。':'模拟执行计划 · 扫描订单明细 → 按门店分组 → 去重计数'}}</p><div v-else class="overflow-x-auto">
               <table class="w-full text-sm min-w-[520px] font-mono">
                 <thead><tr class="text-left text-xs text-slate-500 bg-slate-50 border-y border-slate-100 font-sans"><th class="font-medium px-5 py-2.5 w-12">#</th><th class="font-medium px-3 py-2.5">store_id</th><th class="font-medium px-5 py-2.5 text-right">repurchase_users</th></tr></thead>
                 <tbody class="divide-y divide-slate-100 text-[13px]">

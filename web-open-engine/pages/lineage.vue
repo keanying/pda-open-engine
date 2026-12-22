@@ -1,9 +1,14 @@
 <!--
-[INPUT]: UX Pilot 的资产血缘设计和工作区交互。
+[INPUT]: Vue 响应式状态与资产血缘设计和工作区交互。
 [OUTPUT]: 资产血缘页面。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
+<script setup>
+import {ref,computed} from 'vue'
+import {ui} from '../workspace'
+const direction=ref('全部'),zoom=ref(1)
+</script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
       <div class="px-1">
@@ -13,13 +18,13 @@
       </div>
       <section id="focus-bar" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
         <div class="h-11 px-4 rounded-2xl bg-canvas/70 flex items-center gap-2 text-sm min-w-[240px]"><i aria-hidden="true" class="fa-solid fa-crosshairs text-brand-500"></i>中心资产：<span class="font-semibold">支付金额合计 v3</span></div>
-        <div class="flex p-1 rounded-2xl bg-canvas/70 text-sm"><button class="px-3 h-9 rounded-xl text-slate-500">上游</button><button class="px-3 h-9 rounded-xl text-slate-500">下游</button><button class="px-3 h-9 rounded-xl bg-white shadow-sm font-semibold">全部</button></div>
+<div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['上游','下游','全部']" :key="opt" :class="direction===opt?'primary':'minor'" @click="direction=opt">{{opt}}</button></div>
         <div class="h-11 px-4 rounded-2xl bg-canvas/70 flex items-center text-sm">层级 2 <i aria-hidden="true" class="fa-solid fa-chevron-down text-[10px] ml-2 text-slate-400"></i></div>
-        <div class="ml-auto flex gap-2"><button aria-label="查看操作" class="w-11 h-11 rounded-2xl bg-canvas/70 text-slate-500"><i aria-hidden="true" class="fa-solid fa-minus"></i></button><button aria-label="添加" class="w-11 h-11 rounded-2xl bg-canvas/70 text-slate-500"><i aria-hidden="true" class="fa-solid fa-plus"></i></button><button aria-label="查看操作" class="w-11 h-11 rounded-2xl bg-canvas/70 text-slate-500"><i aria-hidden="true" class="fa-solid fa-expand"></i></button></div>
+<div class="ml-auto flex gap-2" @click.stop><button class="minor" @click="zoom=Math.max(.5,zoom-.1)">−</button><button class="minor" @click="zoom=1">{{Math.round(zoom*100)}}%</button><button class="minor" @click="zoom=Math.min(2,zoom+.1)">＋</button></div>
       </section>
       <div class="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_320px] gap-5">
         <section id="graph" class="min-w-0 bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-6 overflow-x-auto">
-          <div class="relative min-w-[900px]">
+<div class="relative min-w-[900px]" :style="{zoom,clipPath:direction==='上游'?'inset(0 39% 0 0)':direction==='下游'?'inset(0 0 0 39%)':'none'}">
             <div class="grid grid-cols-5 gap-10 text-[11px] text-slate-400 mb-3"><div>数据源</div><div>模型字段</div><div class="text-center">中心标签</div><div>下游标签</div><div>消费方</div></div>
             <div class="relative grid grid-cols-5 gap-10 h-[420px]">
               <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 1000 420" preserveAspectRatio="none">

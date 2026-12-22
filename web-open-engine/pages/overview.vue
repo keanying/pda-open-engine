@@ -1,9 +1,15 @@
 <!--
-[INPUT]: UX Pilot 的平台运营设计和工作区交互。
+[INPUT]: Vue 响应式状态与平台运营设计和工作区交互。
 [OUTPUT]: 平台运营页面。
 [POS]: PDA 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
+<script setup>
+import {ref,computed} from 'vue'
+import {ui} from '../workspace'
+const range=ref('近 30 日'),domain=ref('全部业务域')
+const factor=computed(()=>({'近 7 日':.36,'近 30 日':1,'近 90 日':2.1}[range.value])*(domain.value==='全部业务域'?1:domain.value==='销售业务域'?.72:.28))
+</script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
       <div class="flex flex-wrap items-end justify-between gap-3 px-1">
@@ -12,20 +18,17 @@
           <p class="text-sm text-slate-500 mt-1">按时间与业务域统计用户活跃度、资产使用率、热门标签与 API，识别闲置资产。</p>
         </div>
         <div class="flex flex-wrap gap-2">
-          <div id="range-seg" class="flex p-1 rounded-2xl bg-white text-sm">
-            <button class="rg px-3 h-9 rounded-xl text-slate-500">近 7 日</button>
-            <button class="rg px-3 h-9 rounded-xl bg-brand-500 text-white font-semibold">近 30 日</button>
-            <button class="rg px-3 h-9 rounded-xl text-slate-500">近 90 日</button>
-          </div>
-          <button class="h-11 px-4 rounded-2xl bg-white text-sm text-slate-700">全部业务域 <i aria-hidden="true" class="fa-solid fa-chevron-down text-[10px] ml-1"></i></button>
+<div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['近 7 日','近 30 日','近 90 日']" :key="opt" :class="range===opt?'primary':'minor'" @click="range=opt">{{opt}}</button></div>
+
+<select class="control" v-model="domain" aria-label="业务域"><option>全部业务域</option><option>销售业务域</option><option>会员业务域</option></select>
           <button class="h-11 px-4 rounded-2xl bg-white text-sm text-brand-600 font-medium"><i aria-hidden="true" class="fa-solid fa-download mr-2"></i>导出报表</button>
         </div>
       </div>
       <section id="kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
-        <div class="rounded-[24px] bg-white p-5 shadow-sm shadow-slate-900/[0.04]"><div class="flex items-center justify-between"><span class="text-sm text-slate-500">活跃用户</span><span class="w-9 h-9 rounded-xl bg-brand-500 text-white flex items-center justify-center"><i aria-hidden="true" class="fa-solid fa-users text-sm"></i></span></div><div class="mt-3 text-2xl font-semibold text-slate-900">2,846</div><div class="text-xs text-emerald-600 mt-0.5"><i aria-hidden="true" class="fa-solid fa-arrow-up text-[10px]"></i> 8.4% 环比</div></div>
-        <div class="rounded-[24px] bg-white p-5 shadow-sm shadow-slate-900/[0.04]"><div class="flex items-center justify-between"><span class="text-sm text-slate-500">查询人数</span><span class="w-9 h-9 rounded-xl bg-aqua-400 text-white flex items-center justify-center"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart text-sm"></i></span></div><div class="mt-3 text-2xl font-semibold text-slate-900">1,412</div><div class="text-xs text-emerald-600 mt-0.5"><i aria-hidden="true" class="fa-solid fa-arrow-up text-[10px]"></i> 5.1% 环比</div></div>
-        <div class="rounded-[24px] bg-white p-5 shadow-sm shadow-slate-900/[0.04]"><div class="flex items-center justify-between"><span class="text-sm text-slate-500">API 调用量</span><span class="w-9 h-9 rounded-xl bg-[#5A8DF0] text-white flex items-center justify-center"><i aria-hidden="true" class="fa-solid fa-plug text-sm"></i></span></div><div class="mt-3 text-2xl font-semibold text-slate-900">68.2M</div><div class="text-xs text-emerald-600 mt-0.5"><i aria-hidden="true" class="fa-solid fa-arrow-up text-[10px]"></i> 12.7% 环比</div></div>
-        <div class="rounded-[24px] bg-white p-5 shadow-sm shadow-slate-900/[0.04]"><div class="flex items-center justify-between"><span class="text-sm text-slate-500">资产使用率</span><span class="w-9 h-9 rounded-xl bg-violet-500 text-white flex items-center justify-center"><i aria-hidden="true" class="fa-solid fa-chart-pie text-sm"></i></span></div><div class="mt-3 text-2xl font-semibold text-slate-900">71.3%</div><div class="text-xs text-emerald-600 mt-0.5"><i aria-hidden="true" class="fa-solid fa-arrow-up text-[10px]"></i> 2.1 pt</div></div>
+        <div class="rounded-[24px] bg-white p-5 shadow-sm shadow-slate-900/[0.04]"><div class="flex items-center justify-between"><span class="text-sm text-slate-500">活跃用户</span><span class="w-9 h-9 rounded-xl bg-brand-500 text-white flex items-center justify-center"><i aria-hidden="true" class="fa-solid fa-users text-sm"></i></span></div><div class="mt-3 text-2xl font-semibold text-slate-900">{{Math.round(2846*factor).toLocaleString()}}</div><div class="text-xs text-emerald-600 mt-0.5"><i aria-hidden="true" class="fa-solid fa-arrow-up text-[10px]"></i> 8.4% 环比</div></div>
+        <div class="rounded-[24px] bg-white p-5 shadow-sm shadow-slate-900/[0.04]"><div class="flex items-center justify-between"><span class="text-sm text-slate-500">查询人数</span><span class="w-9 h-9 rounded-xl bg-aqua-400 text-white flex items-center justify-center"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart text-sm"></i></span></div><div class="mt-3 text-2xl font-semibold text-slate-900">{{Math.round(1412*factor).toLocaleString()}}</div><div class="text-xs text-emerald-600 mt-0.5"><i aria-hidden="true" class="fa-solid fa-arrow-up text-[10px]"></i> 5.1% 环比</div></div>
+        <div class="rounded-[24px] bg-white p-5 shadow-sm shadow-slate-900/[0.04]"><div class="flex items-center justify-between"><span class="text-sm text-slate-500">API 调用量</span><span class="w-9 h-9 rounded-xl bg-[#5A8DF0] text-white flex items-center justify-center"><i aria-hidden="true" class="fa-solid fa-plug text-sm"></i></span></div><div class="mt-3 text-2xl font-semibold text-slate-900">{{(68.2*factor).toFixed(1)}}M</div><div class="text-xs text-emerald-600 mt-0.5"><i aria-hidden="true" class="fa-solid fa-arrow-up text-[10px]"></i> 12.7% 环比</div></div>
+        <div class="rounded-[24px] bg-white p-5 shadow-sm shadow-slate-900/[0.04]"><div class="flex items-center justify-between"><span class="text-sm text-slate-500">资产使用率</span><span class="w-9 h-9 rounded-xl bg-violet-500 text-white flex items-center justify-center"><i aria-hidden="true" class="fa-solid fa-chart-pie text-sm"></i></span></div><div class="mt-3 text-2xl font-semibold text-slate-900">{{(65+factor*6.3).toFixed(1)}}%</div><div class="text-xs text-emerald-600 mt-0.5"><i aria-hidden="true" class="fa-solid fa-arrow-up text-[10px]"></i> 2.1 pt</div></div>
         <div class="rounded-[24px] bg-coral-500 text-white p-5 shadow-lg shadow-coral-500/25"><div class="flex items-center justify-between"><span class="text-sm text-white/85">闲置资产</span><span class="w-9 h-9 rounded-xl bg-white text-coral-500 flex items-center justify-center"><i aria-hidden="true" class="fa-solid fa-box-archive text-sm"></i></span></div><div class="mt-3 text-2xl font-semibold">37</div><div class="text-xs text-white/80 mt-0.5">30 日无查询或调用</div></div>
       </section>
       <section class="grid grid-cols-1 xl:grid-cols-3 gap-5">

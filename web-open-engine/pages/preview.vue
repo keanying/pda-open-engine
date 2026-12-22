@@ -1,9 +1,14 @@
 <!--
-[INPUT]: UX Pilot 的标签预览设计和工作区交互。
+[INPUT]: Vue 响应式状态与标签预览设计和工作区交互。
 [OUTPUT]: 标签预览页面。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
+<script setup>
+import {ui} from '../workspace'
+import {computed} from 'vue'
+const dim=computed({get:()=>ui.previewDim||'城市',set:v=>ui.previewDim=v})
+</script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-5">
       <div class="px-1">
@@ -14,7 +19,7 @@
       <section id="controls" class="bg-white rounded-[28px] shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
         <div class="h-11 px-4 rounded-2xl bg-brand-50 flex items-center gap-2 text-sm"><i aria-hidden="true" class="fa-solid fa-tag text-brand-500"></i><span class="font-semibold text-slate-900">支付金额合计</span><span class="text-xs font-mono text-slate-500">v3</span><span class="text-slate-300">vs</span><span class="text-xs font-mono text-coral-500">v4 草稿</span></div>
         <div class="h-11 px-4 rounded-2xl bg-canvas/70 flex items-center gap-2 text-sm font-mono"><i aria-hidden="true" class="fa-regular fa-calendar text-slate-400"></i>05-19 ~ 06-17</div>
-        <div class="flex p-1 rounded-2xl bg-canvas/70 text-sm"><button class="px-3 h-9 rounded-xl bg-white shadow-sm font-semibold">城市</button><button class="px-3 h-9 rounded-xl text-slate-500">门店</button><button class="px-3 h-9 rounded-xl text-slate-500">渠道</button></div>
+<div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['城市','门店','渠道']" :key="opt" :class="dim===opt?'primary':'minor'" @click="dim=opt">{{opt}}</button></div>
         <button class="ml-auto h-11 px-5 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-play mr-2"></i>试算</button>
       </section>
       <section id="stats" class="grid grid-cols-2 md:grid-cols-4 gap-4">
