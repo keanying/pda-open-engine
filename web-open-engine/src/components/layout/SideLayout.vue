@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 面板标题（只用于收起后的竖条和读屏）、展开宽度、计数，顶行插槽（head，如搜索框）、顶行操作插槽、侧栏插槽和主内容插槽。
-[OUTPUT]: 左侧面板加主内容的两栏布局：展开时不显示标题文字，顶行为 head 插槽 + 操作 + 收起按钮；面板贴底并可收起为竖排窄条（标题竖排整体阅读，点击展开）。
+[INPUT]: 面板标题（只用于收起后的竖条和读屏）、展开宽度、计数，顶行插槽（head，如搜索框）、顶行操作插槽（actions）、侧栏插槽和主内容插槽。
+[OUTPUT]: 左侧面板加主内容的两栏布局：展开时不显示标题文字，顶行为 head 插槽 + 操作按钮，内容区单独滚动；「收起」固定在面板底部，与左侧导航的「收起侧栏」对齐；收起为竖排窄条（标题竖排整体阅读，底部为展开按钮）。
 [POS]: 查询类页面、数据领域和标签目录共用，收起状态在浏览器存储中跨页面保持。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -14,19 +14,21 @@ watch(open,v=>localStorage.setItem('pda.sidepanel',v?'open':'closed'))
 </script>
 <template>
 <div class="side-layout grid grid-cols-1 gap-4" :style="{'--side-w':open?width:'44px'}">
- <button v-if="!open" v-fill type="button" class="side-panel fill-panel group self-start lg:justify-start flex lg:flex-col items-center gap-2.5 rounded-card bg-white shadow-sm ring-1 ring-slate-900/5 px-3 py-3 text-sm text-slate-600 hover:text-brand-600"
+ <button v-if="!open" v-fill type="button" class="side-panel fill-panel group self-start flex lg:flex-col items-center gap-2.5 lg:gap-0 rounded-card bg-white shadow-sm ring-1 ring-slate-900/5 px-3 py-3 lg:p-0 text-sm text-slate-600 hover:text-brand-600 lg:!overflow-hidden"
   :title="'展开'+title" :aria-label="'展开'+title" :aria-expanded="false" @click.stop="open=true">
-  <span class="grid place-items-center w-7 h-7 rounded-md bg-slate-100 text-slate-500 group-hover:bg-brand-50 group-hover:text-brand-600"><i aria-hidden="true" class="fa-solid fa-angles-right text-xs"></i></span>
-  <span class="side-vtitle font-medium text-slate-700 group-hover:text-brand-600"><span v-for="(t,i) in tokens" :key="i" :class="{'side-vword':/\w/.test(t)}">{{t}}</span></span>
-  <span v-if="count!=null" class="pill">{{count}}</span>
+  <span class="side-vtitle lg:mt-3 font-medium text-slate-700 group-hover:text-brand-600"><span v-for="(t,i) in tokens" :key="i" :class="{'side-vword':/\w/.test(t)}">{{t}}</span></span>
+  <span v-if="count!=null" class="pill lg:mt-2.5">{{count}}</span>
+  <span class="ml-auto lg:ml-0 lg:mt-auto grid place-items-center lg:w-full lg:h-11 lg:shrink-0 lg:border-t lg:border-slate-100 text-xs text-slate-500 group-hover:text-brand-600 group-hover:lg:bg-slate-50"><i aria-hidden="true" class="fa-solid fa-angles-right"></i></span>
  </button>
- <aside v-else v-fill class="panel side-panel fill-panel min-w-0 self-start text-sm">
-  <div class="flex items-center gap-1.5" :class="$slots.head?'mb-3':'-mt-1 mb-1 justify-end'" :aria-label="title" role="group">
-   <div v-if="$slots.head" class="flex-1 min-w-0"><slot name="head"/></div>
-   <slot name="actions"/>
-   <button type="button" class="grid place-items-center w-7 h-7 rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700" :title="'收起'+title" :aria-label="'收起'+title" :aria-expanded="true" @click.stop="open=false"><i aria-hidden="true" class="fa-solid fa-angles-left text-xs"></i></button>
+ <aside v-else v-fill class="panel side-panel fill-panel min-w-0 self-start text-sm !p-0 flex flex-col lg:!overflow-hidden">
+  <div class="flex-1 min-h-0 overflow-y-auto [scrollbar-width:thin] p-4">
+   <div v-if="$slots.head||$slots.actions" class="flex items-center gap-1.5 mb-3" :class="{'justify-end':!$slots.head}" :aria-label="title" role="group">
+    <div v-if="$slots.head" class="flex-1 min-w-0"><slot name="head"/></div>
+    <slot name="actions"/>
+   </div>
+   <slot name="side"/>
   </div>
-  <slot name="side"/>
+  <button type="button" class="flex items-center gap-2.5 h-11 shrink-0 px-5 rounded-b-card border-t border-slate-100 text-xs text-slate-500 hover:text-slate-800 hover:bg-slate-50" :title="'收起'+title" :aria-label="'收起'+title" :aria-expanded="true" @click.stop="open=false"><i aria-hidden="true" class="fa-solid fa-angles-left"></i><span>收起</span></button>
  </aside>
  <div class="min-w-0"><slot/></div>
 </div>

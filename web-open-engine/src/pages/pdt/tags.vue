@@ -26,7 +26,6 @@ const tagCount=d=>modelsIn(d).reduce((n,m)=>n+tagsOf(m.values[0]).length,0)
 const modelCount=computed(()=>domainTree().flatMap(b=>b.children).reduce((n,d)=>n+modelsIn(d.name).length,0))
 const matched=computed(()=>{const q=term.value.trim().toLowerCase();return domainTree().some(b=>b.children.some(d=>modelsIn(d.name).some(m=>[m.values[0],m.values[M.table]].join(' ').toLowerCase().includes(q))))})
 const issue=computed(()=>model.value?modelIssue(model.value):null)
-const stats=computed(()=>domainName.value?{models:modelsIn(domainName.value).length,tags:tagCount(domainName.value),owner:business.value?.children.find(c=>c.name===domainName.value)?.owner}:null)
 const tag=ref('')
 function newTag(){ui.newTag={model:model.value,field:'',name:''};go('definition')}
 function query(){ui.asset=model.value;go('modelQuery')}
@@ -38,12 +37,6 @@ function query(){ui.asset=model.value;go('modelQuery')}
   <template #side>
    <CatalogTree id="domain-tree" v-model="node" :filter="term"/>
    <EmptyState v-if="term&&!matched" text="没有匹配的模型" hint="换个关键词"/>
-   <div v-if="stats" class="sticky bottom-0 -mx-1 mt-4 pt-2 bg-white"><div class="p-3 rounded-lg bg-slate-50 text-xs space-y-1">
-    <div class="text-11 text-slate-500">{{domainName}}</div>
-    <div class="flex justify-between"><span class="text-slate-600">模型</span><b>{{stats.models}}</b></div>
-    <div class="flex justify-between"><span class="text-slate-600">标签</span><b>{{stats.tags}}</b></div>
-    <div class="flex justify-between"><span class="text-slate-600">数据负责人</span><b>{{stats.owner}}</b></div>
-   </div></div>
   </template>
 
   <div id="content">
