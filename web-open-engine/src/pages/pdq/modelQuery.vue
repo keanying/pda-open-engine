@@ -24,8 +24,8 @@ import Conditions from '../../components/business/Conditions.vue'
         <div class="panel flex items-center gap-3"><span class="w-8 h-8 rounded-full bg-canvas text-slate-500 text-xs font-bold flex items-center justify-center">4</span><div><div class="text-11 text-slate-500">筛选与排序</div><div class="text-sm font-semibold">2 个条件</div></div></div>
       </section>
       <SideLayout title="选择字段" width="280px" :count="ui.columns.length">
+        <template #head><div class="flex items-center gap-2 px-1"><span class="font-semibold text-slate-900 truncate">订单明细模型</span><span class="text-10 font-semibold px-1.5 rounded bg-sky-100 text-sky-700">F2</span></div></template>
         <template #side>
-          <div class="flex items-center justify-between px-1"><span class="font-semibold text-slate-900">订单明细模型</span><span class="text-10 font-semibold px-1.5 rounded bg-sky-100 text-sky-700">F2</span></div>
 <label v-for="(name,key) in {order_id:'订单编号',store_id:'门店编号',pay_amount:'实付金额',pay_date:'支付日期',city:'城市',channel:'渠道',phone:'手机号（脱敏）'}" :key="key" class="flex gap-2 my-3 text-sm"><input type="checkbox" v-model="ui.columns" :value="key">{{name}} <code class="text-slate-400">{{key}}</code></label>
 
         </template>

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 本地业务域 / 数据域、已确认划分的模型和标签；ModelView 的数据阅览、字段、标签与血缘。
-[OUTPUT]: 标签目录：左侧可收起的「数据目录」面板（SideLayout），CatalogTree 以业务域分组 → 数据域文件夹 → 模型叶子展示（右侧为模型数，模型显示标签徽标，顶部可搜索模型或表名），点数据域展开并选中第一个模型；右侧直接阅览所选模型的数据（列就是指标，列头悬停看字段描述和关联标签），可切到字段、标签、血缘，可新建标签、模型查询。选业务域时列出其数据域。
+[OUTPUT]: 标签目录：左侧可收起的数据目录面板（SideLayout，不显示标题，顶行为搜索框和收起按钮），CatalogTree 以业务域分组 → 数据域文件夹 → 模型叶子展示（右侧为模型数，模型显示标签徽标，顶部可搜索模型或表名），点数据域展开并选中第一个模型；右侧直接阅览所选模型的数据（列就是指标，列头悬停看字段描述和关联标签），可切到字段、标签、血缘，可新建标签、模型查询。选业务域时列出其数据域。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供；新建的标签在「标签定义」中维护；待确认划分和已归档的模型不进目录，来源异常的模型在树上标红。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -34,8 +34,8 @@ function query(){ui.asset=model.value;go('modelQuery')}
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-1">
  <SideLayout title="数据目录" width="232px" :count="modelCount">
+  <template #head><label class="search-box !w-full" @click.stop><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="term" type="search" placeholder="搜索模型或表名" aria-label="搜索模型"></label></template>
   <template #side>
-   <label class="search-box !w-full mb-3" @click.stop><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="term" type="search" placeholder="搜索模型或表名" aria-label="搜索模型"></label>
    <CatalogTree id="domain-tree" v-model="node" :filter="term"/>
    <EmptyState v-if="term&&!matched" text="没有匹配的模型" hint="换个关键词"/>
    <div v-if="stats" class="sticky bottom-0 -mx-1 mt-4 pt-2 bg-white"><div class="p-3 rounded-lg bg-slate-50 text-xs space-y-1">

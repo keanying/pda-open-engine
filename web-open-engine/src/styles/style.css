@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 工具类。
- * [OUTPUT]: 全局外观、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
+ * [OUTPUT]: 全局外观（桌面端内容区左边距与导航外边距一致）、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
  * [POS]: 补充设计稿中的公共样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -39,6 +39,8 @@ main section:has(table):not(:has(.pager)),main article:has(table):not(:has(.page
  html{font-size:81%}
 }
 main#main{max-width:none;width:100%;min-width:0}
+/* 桌面端内容区和顶栏贴近左侧导航：左边距与导航外边距一致 */
+@media(min-width:1024px){main#main{padding-left:.75rem}header.topbar{padding-left:.75rem}}
 #sidebar nav a{white-space:nowrap}
 #doc section{scroll-margin-top:6rem}
 #doc pre{white-space:pre-wrap;overflow-wrap:anywhere}

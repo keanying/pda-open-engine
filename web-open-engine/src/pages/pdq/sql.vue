@@ -18,9 +18,9 @@ import { ui } from "../../store/workspace.js"
         <span class="text-xs px-3 py-1.5 rounded-full bg-white text-slate-600"><i aria-hidden="true" class="fa-solid fa-lock text-10 mr-1 text-brand-500"></i>只读查询 · 遵循 PDS 权限与脱敏规则</span>
       </div>
       <SideLayout title="模型与字段" width="240px">
+        <template #head><div class="h-8 px-3 rounded-lg bg-canvas/70 flex items-center gap-2"><i aria-hidden="true" class="fa-solid fa-magnifying-glass text-xs text-slate-400"></i><span class="text-slate-400 truncate">检索模型和字段</span></div></template>
         <template #side>
-          <div class="h-10 px-3 rounded-2xl bg-canvas/70 flex items-center gap-2"><i aria-hidden="true" class="fa-solid fa-magnifying-glass text-xs text-slate-400"></i><span class="text-slate-400">检索模型和字段</span></div>
-          <div class="mt-4 space-y-1">
+          <div class="space-y-1">
             <div class="flex items-center gap-2 px-2 py-1.5 font-medium"><i aria-hidden="true" class="fa-solid fa-chevron-down text-9 text-slate-400 w-3"></i><i aria-hidden="true" class="fa-solid fa-table-cells text-aqua-500 text-xs"></i><span class="font-mono text-13">dwd_order_detail</span></div>
             <div class="ml-6 space-y-0.5 font-mono text-12">
               <div class="flex items-center justify-between px-2 py-1 rounded-lg hover:bg-slate-50"><span>order_id</span><span class="text-10 text-slate-400">STRING</span></div>

@@ -21,9 +21,9 @@ const live=computed(()=>{try{return {rows:preview('visual',ui)}}catch(e){return 
         <div class="flex gap-2"><button class="minor"><i aria-hidden="true" class="fa-solid fa-code text-brand-500"></i>查看 SQL</button><button class="primary"><i aria-hidden="true" class="fa-solid fa-play"></i>运行</button></div>
       </div>
       <SideLayout title="维度与指标" width="230px">
+        <template #head><div class="text-xs font-semibold text-slate-700 px-1">维度</div></template>
         <template #side>
-          <div class="text-xs font-semibold text-slate-700 px-1">维度</div>
-          <div class="mt-2 space-y-1.5">
+          <div class="space-y-1.5">
             <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-aqua-50 cursor-grab"><i aria-hidden="true" class="fa-solid fa-grip-vertical text-10 text-slate-300"></i><i aria-hidden="true" class="fa-solid fa-store text-11 text-aqua-500"></i>门店</div>
             <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-aqua-50 cursor-grab"><i aria-hidden="true" class="fa-solid fa-grip-vertical text-10 text-slate-300"></i><i aria-hidden="true" class="fa-solid fa-city text-11 text-aqua-500"></i>城市</div>
             <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-aqua-50 cursor-grab"><i aria-hidden="true" class="fa-solid fa-grip-vertical text-10 text-slate-300"></i><i aria-hidden="true" class="fa-solid fa-mobile-screen text-11 text-aqua-500"></i>渠道</div>

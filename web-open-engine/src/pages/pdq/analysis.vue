@@ -39,8 +39,8 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
         </div>
       </section>
       <SideLayout title="已发布指标" width="260px" :count="ui.metrics.length">
-        <template #side>
-<input v-model="keyword" type="search" class="field !mt-0" placeholder="搜索已发布指标"><div class="flex flex-wrap gap-2"><label class="chip" v-for="x in choices" :key="x"><input type="checkbox" v-model="ui.metrics" :value="x">{{x}}</label></div><p v-if="!choices.length">暂无匹配指标</p>
+        <template #head><input v-model="keyword" type="search" class="field !mt-0" placeholder="搜索已发布指标" aria-label="搜索已发布指标"></template>
+        <template #side><div class="flex flex-wrap gap-2"><label class="chip" v-for="x in choices" :key="x"><input type="checkbox" v-model="ui.metrics" :value="x">{{x}}</label></div><p v-if="!choices.length">暂无匹配指标</p>
         </template>
         <div id="content" class="min-w-0 space-y-4">
           <section id="builder" class="panel space-y-4">
