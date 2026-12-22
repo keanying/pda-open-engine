@@ -16,7 +16,7 @@ overview.vue 渲染 PDA 的平台运营。
 ## pdt/ PDT 标签中心，6 页
 domains.vue 数据领域：DomainTree 两级树（新建业务域、在业务域下新建数据域、删除），右侧列出业务域的数据域或数据域内的模型和标签，可把未划分模型归入数据域。
 sources.vue 数据源管理：引用数按实际引用计算，点击数据源打开抽屉看已采集的表和被引用清单。
-models.vue 模型管理：展示数据源采集到的全部表，按数据域 / 未划分筛选，「划分域」指定业务域和数据域，点击模型打开 ModelDetail；无发布状态。
+models.vue 模型管理：只有物理表模型，即数据源采集到的全部表；按数据域 / 未划分筛选，「划分域」指定业务域和数据域，点击模型打开 ModelDetail；无发布状态，不提供手工新建。
 tags.vue 标签目录：无页头；左侧 DomainTree，选数据域列出模型，选模型用 ModelView 阅览数据（列头悬停看字段说明），可新建标签。
 definition.vue 标签定义：DataList 列表，点击标签打开 TagDetail；提交审核、发布、停用在这里完成（原生命周期）。
 calculation.vue 用 TaskList 展示 PDT 的标签计算，点击任务看执行日志。
@@ -32,7 +32,7 @@ results.vue 渲染 PDQ 的结果分析。
 plans.vue 用 DataList 展示 PDQ 的查询方案。
 history.vue 用 TaskList 展示 PDQ 的历史与任务，点击查询看执行日志。
 export.vue 用 Records 展示 PDQ 的数据导出。
-reuse.vue 渲染 PDQ 的成果复用。
+reuse.vue 渲染 PDQ 的成果复用：转为 API 草稿或提交为标签草稿（模型只来自数据源采集）。
 
 ## pdd/ PDD 数据服务，12 页
 创建 API 的六个步骤不进侧栏，由 ApiSteps 串成一个流程：source → request → api（含 nested）→ response → debug → release。

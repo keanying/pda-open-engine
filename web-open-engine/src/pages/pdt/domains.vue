@@ -76,9 +76,9 @@ function newTag(){ui.newTag={model:domainModels.value[0]?.values[0]||'',field:''
    <section class="panel">
     <div class="flex flex-wrap items-center gap-2 mb-3"><h2 class="font-semibold mr-auto">模型 <small class="text-xs text-slate-400 font-normal">{{domainModels.length}}</small></h2><button class="minor" @click.stop="assign"><i aria-hidden="true" class="fa-solid fa-right-to-bracket text-xs"></i>归入模型<span v-if="free.length" class="ml-1 text-xs text-slate-400">{{free.length}} 个未划分</span></button></div>
     <table v-if="domainModels.length" class="semi-table w-full text-sm">
-     <thead><tr><th class="text-left">模型</th><th class="text-left">表名</th><th class="text-left">类型</th><th class="text-left">数据源</th><th class="text-left">等级</th><th class="text-right">字段</th><th class="text-right">标签</th></tr></thead>
+     <thead><tr><th class="text-left">模型</th><th class="text-left">表名</th><th class="text-left">数据源</th><th class="text-left">等级</th><th class="text-right">字段</th><th class="text-right">标签</th></tr></thead>
      <tbody><tr v-for="m in domainModels" :key="m.id" class="cursor-pointer" tabindex="0" @click="model=m.values[0]" @keydown.enter="model=m.values[0]">
-      <td><b class="cell-link">{{m.values[0]}}</b></td><td class="font-mono text-xs text-slate-500">{{m.values[M.table]}}</td><td><span class="pill">{{m.values[M.type]}}</span></td><td>{{m.values[M.source]}}</td><td>{{m.values[M.level]}}</td><td class="text-right tabular-nums">{{m.values[M.count]}}</td><td class="text-right tabular-nums">{{tagsOf(m.values[0]).length}}</td>
+      <td><b class="cell-link">{{m.values[0]}}</b></td><td class="font-mono text-xs text-slate-500">{{m.values[M.table]}}</td><td>{{m.values[M.source]}}</td><td>{{m.values[M.level]}}</td><td class="text-right tabular-nums">{{m.values[M.count]}}</td><td class="text-right tabular-nums">{{tagsOf(m.values[0]).length}}</td>
      </tr></tbody>
     </table>
     <EmptyState v-else text="这个数据域还没有模型" hint="新增数据源后，表会出现在模型管理中，可在这里归入"><button class="primary" @click.stop="assign">归入模型</button></EmptyState>

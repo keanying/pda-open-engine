@@ -19,8 +19,8 @@ export function domainTree(){
 export const businessOf=domain=>rows('domains').find(d=>d.values[0]===domain)?.values[2]||''
 
 // ---------- 模型：列顺序见 resources.models.columns ----------
-// 模型、表名、类型、数据源、业务域、数据域、等级、字段数
-export const M={name:0,table:1,type:2,source:3,business:4,domain:5,level:6,count:7}
+// 模型、表名、数据源、业务域、数据域、等级、字段数（模型只有物理表模型，每张表一个）
+export const M={name:0,table:1,source:2,business:3,domain:4,level:5,count:6}
 export const models=()=>rows('models')
 export const modelRow=name=>models().find(m=>m.values[0]===name||m.values[1]===name)
 export const modelsIn=domain=>models().filter(m=>m.values[M.domain]===domain)

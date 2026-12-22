@@ -119,11 +119,11 @@ import { ui } from "../../store/workspace.js"
               <span class="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-diagram-project"></i></span>
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-medium text-slate-800 truncate">订单 × 门店 关联模型</span>
-                  <span class="text-10 font-mono px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">PDT · 关联模型</span>
+                  <span class="font-medium text-slate-800 truncate">门店库存 · 待划分数据域</span>
+                  <span class="text-10 font-mono px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">PDT · 模型</span>
                   <span class="text-10 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">草稿</span>
                 </div>
-                <div class="text-xs text-slate-500 mt-1 truncate">主模型：订单明细 · 关联键 store_id · 一对多，需确认重复统计风险</div>
+                <div class="text-xs text-slate-500 mt-1 truncate">门店分析库新采集的 ods_store_stock，尚未划分业务域 / 数据域</div>
               </div>
               <div class="hidden sm:block text-xs text-slate-400 shrink-0">06-16</div>
               <button class="minor shrink-0">继续</button>

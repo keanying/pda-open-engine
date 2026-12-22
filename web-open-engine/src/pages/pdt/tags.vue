@@ -71,7 +71,7 @@ function query(){ui.asset=model.value;go('modelQuery')}
       <button v-for="m in list" :key="m.id" class="text-left rounded-lg border px-3 py-2.5 transition" :class="model===m.values[0]?'border-brand-400 bg-brand-50 ring-1 ring-brand-200':'border-slate-100 hover:border-slate-300'" :aria-pressed="model===m.values[0]" @click="model=m.values[0]">
        <div class="flex items-center gap-2"><i aria-hidden="true" class="fa-solid fa-table text-sky-500 text-xs"></i><b class="truncate">{{m.values[0]}}</b><span class="ml-auto pill !bg-slate-100 !text-slate-600">{{m.values[M.level]}}</span></div>
        <code class="block mt-0.5 text-11 text-slate-400 truncate">{{m.values[M.table]}}</code>
-       <p class="mt-1.5 text-11 text-slate-500">字段 {{m.values[M.count]}} · 标签 {{tagsOf(m.values[0]).length}} · {{m.values[M.type]}}</p>
+       <p class="mt-1.5 text-11 text-slate-500">字段 {{m.values[M.count]}} · 标签 {{tagsOf(m.values[0]).length}}</p>
       </button>
      </div>
      <EmptyState v-else :text="term?'没有找到匹配的模型':'这个数据域还没有模型'" :hint="term?'换个关键词':'在「模型管理」中把数据源的表划分到这个数据域'"><button v-if="!term" class="minor" @click.stop="go('models')">去模型管理</button></EmptyState>
@@ -80,7 +80,7 @@ function query(){ui.asset=model.value;go('modelQuery')}
     <!-- 选中模型：数据阅览 / 字段 / 标签 / 血缘 -->
     <section v-if="model" id="model-view" class="panel">
      <div class="flex flex-wrap items-start gap-3 mb-4">
-      <div class="min-w-0 flex-1"><h2 class="!text-base font-semibold">{{model}}</h2><p class="text-xs text-slate-500 mt-0.5"><code>{{row[M.source]}} · {{row[M.table]}}</code> · {{row[M.type]}} · {{row[M.level]}}</p></div>
+      <div class="min-w-0 flex-1"><h2 class="!text-base font-semibold">{{model}}</h2><p class="text-xs text-slate-500 mt-0.5"><code>{{row[M.source]}} · {{row[M.table]}}</code> · {{row[M.level]}}</p></div>
       <button class="minor" @click.stop="query"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart text-xs"></i>模型查询</button>
      </div>
      <ModelView :model="model" @open-tag="tag=$event"/>

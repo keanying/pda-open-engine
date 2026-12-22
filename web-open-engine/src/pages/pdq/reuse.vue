@@ -1,6 +1,6 @@
 <!--
 [INPUT]: UX Pilot 的成果复用设计和工作区交互。
-[OUTPUT]: 成果复用页面；生成 API 草稿进入 PDD 新建流程并预选 PDQ 查询方案。
+[OUTPUT]: 成果复用页面：生成 API 草稿进入 PDD 新建流程并预选 PDQ 查询方案；或申请沉淀为标签。模型只来自数据源采集，不从查询结果生成。
 [POS]: PDQ 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,13 +9,13 @@ import {startFlow} from '../../store/workspace'
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
-      <PageHeader title="成果复用" desc="把查询方案转为 API 草稿，或提交为模型、标签草稿，交由目标模块审核发布。"/>
+      <PageHeader title="成果复用" desc="把查询方案转为 API 草稿，或提交为标签草稿，交由目标模块审核发布。模型只来自数据源采集，不从查询结果生成。"/>
       <section id="source" class="panel flex flex-wrap items-center gap-4">
         <span class="w-12 h-12 rounded-2xl bg-aqua-400 text-white flex items-center justify-center"><i aria-hidden="true" class="fa-regular fa-bookmark"></i></span>
         <div class="min-w-0"><div class="text-xs text-slate-500">来源查询方案</div><div class="font-semibold text-slate-900">门店支付金额 · 近 30 日</div><div class="text-11 text-slate-500">标签模式 · 支付金额合计 v3、支付人数 v2 · 维度 门店 × 支付日期</div></div>
         <button class="minor ml-auto">更换方案 <i aria-hidden="true" class="fa-solid fa-chevron-down text-10"></i></button>
       </section>
-      <section id="paths" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <section id="paths" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <article class="relative overflow-hidden rounded-card bg-brand-500 text-white p-6 shadow-lg shadow-brand-500/25">
           <div class="pointer-events-none absolute -right-10 -bottom-14 w-40 h-40 rounded-full border-[20px] border-white/10"></div>
           <span class="text-10 font-mono font-bold px-2 py-1 rounded-lg bg-white text-brand-600">→ PDD</span>
@@ -26,16 +26,6 @@ import {startFlow} from '../../store/workspace'
             <li><i aria-hidden="true" class="fa-solid fa-xmark mr-1.5"></i>不复制结果与个人权限</li>
           </ul>
           <button type="button" @click.stop="startFlow('new',{source:'PDQ 查询方案',name:'门店支付金额 · 近 30 日 接口',asset:'门店支付金额 · 近 30 日'})" class="minor !bg-white hover:!bg-brand-50 mt-5">生成 API 草稿 <i aria-hidden="true" class="fa-solid fa-arrow-right text-xs"></i></button>
-        </article>
-        <article class="panel">
-          <span class="text-10 font-mono font-bold px-2 py-1 rounded-lg bg-brand-50 text-brand-600">→ PDT</span>
-          <h2 class="mt-4 text-lg font-semibold text-slate-900">提交为模型草稿</h2>
-          <ul class="mt-3 space-y-1.5 text-xs text-slate-600">
-            <li><i aria-hidden="true" class="fa-solid fa-check text-emerald-500 mr-1.5"></i>以查询结果定义 SQL 模型</li>
-            <li><i aria-hidden="true" class="fa-solid fa-check text-emerald-500 mr-1.5"></i>需声明数据粒度：门店 × 日</li>
-            <li><i aria-hidden="true" class="fa-solid fa-circle-info text-slate-400 mr-1.5"></i>PDT 审核通过后才可复用</li>
-          </ul>
-          <a href="#/models" class="minor mt-5">提交模型草稿</a>
         </article>
         <article class="panel">
           <span class="text-10 font-mono font-bold px-2 py-1 rounded-lg bg-brand-50 text-brand-600">→ PDT</span>
@@ -55,8 +45,8 @@ import {startFlow} from '../../store/workspace'
             <thead><tr class="text-left text-xs text-slate-500 bg-slate-50 border-y border-slate-100 whitespace-nowrap"><th class="font-medium px-5 py-2.5">成果</th><th class="font-medium px-3 py-2.5">目标模块</th><th class="font-medium px-3 py-2.5">草稿</th><th class="font-medium px-3 py-2.5">审核状态</th><th class="font-medium px-5 py-2.5 text-right">提交时间</th></tr></thead>
             <tbody class="divide-y divide-slate-100 whitespace-nowrap">
               <tr><td class="px-5 py-3">门店支付金额 · 近 30 日</td><td class="px-3 py-3"><span class="text-11 font-mono px-1.5 py-0.5 rounded bg-blue-50 text-blue-600">PDD</span></td><td class="px-3 py-3"><a href="#/api" class="text-xs text-brand-600">门店销售汇总接口 v0.3</a></td><td class="px-3 py-3"><span class="text-11 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">草稿编辑中</span></td><td class="px-5 py-3 text-right text-xs text-slate-500">今天 08:40</td></tr>
-              <tr><td class="px-5 py-3">客单价临时计算</td><td class="px-3 py-3"><span class="text-11 font-mono px-1.5 py-0.5 rounded bg-brand-50 text-brand-600">PDT</span></td><td class="px-3 py-3"><a href="#/lifecycle" class="text-xs text-brand-600">客单价 v1</a></td><td class="px-3 py-3"><span class="text-11 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">审核中</span></td><td class="px-5 py-3 text-right text-xs text-slate-500">06-17</td></tr>
-              <tr><td class="px-5 py-3">日门店订单汇总</td><td class="px-3 py-3"><span class="text-11 font-mono px-1.5 py-0.5 rounded bg-brand-50 text-brand-600">PDT</span></td><td class="px-3 py-3"><a href="#/models" class="text-xs text-brand-600">SQL 模型 v3</a></td><td class="px-3 py-3"><span class="text-11 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">已发布</span></td><td class="px-5 py-3 text-right text-xs text-slate-500">05-28</td></tr>
+              <tr><td class="px-5 py-3">客单价临时计算</td><td class="px-3 py-3"><span class="text-11 font-mono px-1.5 py-0.5 rounded bg-brand-50 text-brand-600">PDT</span></td><td class="px-3 py-3"><a href="#/definition" class="text-xs text-brand-600">客单价 v1</a></td><td class="px-3 py-3"><span class="text-11 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">审核中</span></td><td class="px-5 py-3 text-right text-xs text-slate-500">06-17</td></tr>
+              <tr><td class="px-5 py-3">门店日复购人数</td><td class="px-3 py-3"><span class="text-11 font-mono px-1.5 py-0.5 rounded bg-brand-50 text-brand-600">PDT</span></td><td class="px-3 py-3"><a href="#/definition" class="text-xs text-brand-600">复购人数 · SQL 标签 v3</a></td><td class="px-3 py-3"><span class="text-11 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">已发布</span></td><td class="px-5 py-3 text-right text-xs text-slate-500">05-28</td></tr>
             </tbody>
           </table>
         </div>

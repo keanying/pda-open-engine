@@ -10,8 +10,8 @@ import {resources} from '../../mock/resources'
 import {list,commit} from '../../store/ledger'
 import {ui,go,startFlow} from '../../store/workspace'
 // onOpen / onCreate：父组件接管名称点击和新增（如 API 目录打开详情抽屉、新增进入创建流程）；scope：父组件限定可见行（如按目录）
-// onAction(动作,行) 返回 true 表示父组件已处理；options 覆盖弹窗下拉选项；display(值数组,列号) 覆盖单元格展示；active 高亮行名称
-const props=defineProps({source:String,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function,scope:Function,createText:String,onAction:Function,options:Object,display:Function,active:String})
+// onAction(动作,行) 返回 true 表示父组件已处理；options 覆盖弹窗下拉选项；display(值数组,列号) 覆盖单元格展示；active 高亮行名称；creatable=false 隐藏新增按钮（模型只来自数据源采集）
+const props=defineProps({source:String,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function,scope:Function,createText:String,onAction:Function,options:Object,display:Function,active:String,creatable:{type:Boolean,default:true}})
 const rows=list(props.source,props.seed)
 const keyword=ref(''),page=ref(1),size=ref(5),sort=ref(-1),direction=ref(1)
 const dialog=ref(),mode=ref(''),draft=ref({}),error=ref(''),filter=ref('')
@@ -163,7 +163,7 @@ defineExpose({show})
   <select v-if="index>=0" v-model="filter" class="control" :aria-label="columns[index]"><option value="">全部{{columns[index]}}</option><option v-for="o in options" :key="o">{{o}}</option></select>
   <button class="minor" @click.stop="reset">重置</button>
   <slot name="toolbar"/>
-  <button v-if="!readonly" class="primary" @click.stop="onCreate?onCreate():show('新增')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>{{createText||'新增'+title}}</button>
+  <button v-if="!readonly&&creatable" class="primary" @click.stop="onCreate?onCreate():show('新增')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>{{createText||'新增'+title}}</button>
  </div>
  <div class="overflow-x-auto">
   <table class="semi-table">

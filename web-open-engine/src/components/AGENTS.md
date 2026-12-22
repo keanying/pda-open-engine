@@ -17,7 +17,7 @@ ResultDock.vue 提供查询页共用的结果窗口：桌面端固定在底部�
 InfoTip.vue 提供标题旁的提示图标，悬停或聚焦时显示页面说明。
 
 ## business/ 业务组件，页面按需导入
-DataList.vue 按列定义渲染 Semi 风格列表：状态标签、头像、空状态、贴底分页、操作收纳和确认；名称点击、新增和行操作（onAction）可由父组件接管，可按 scope 限定行、覆盖弹窗下拉选项（options）和单元格展示（display）、高亮当前行（active）、在工具栏插槽加按钮；标签定义页接收「从字段新建标签」的预填。
+DataList.vue 按列定义渲染 Semi 风格列表：状态标签、头像、空状态、贴底分页、操作收纳和确认；名称点击、新增和行操作（onAction）可由父组件接管，可按 scope 限定行、覆盖弹窗下拉选项（options）和单元格展示（display）、高亮当前行（active）、隐藏新增按钮（creatable）、在工具栏插槽加按钮；标签定义页接收「从字段新建标签」的预填。
 ApiSteps.vue PDD 创建 API 流程头部：接口名与模式、六步步骤条（当前 / 已完成 / 可进入 / 锁定）、上一步 / 保存草稿 / 下一步。
 ApiDetail.vue PDD API 详情抽屉：请求参数、请求头、返回字段（含来源指标），可进入编辑配置、调试、文档和版本管理。
 SearchResults.vue 资产表格：点击行打开详情（模型 → ModelDetail，字段 → 所在模型并定位字段，标签 → TagDetail，API → ApiDetail），行内主操作、申请权限和收藏，共享收藏和贴底分页；全局搜索时显示可清除的关键词。

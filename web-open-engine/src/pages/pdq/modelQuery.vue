@@ -35,7 +35,7 @@ import Conditions from '../../components/business/Conditions.vue'
             <div class="mt-4 flex flex-col md:flex-row items-stretch md:items-center gap-3">
               <div class="flex-1 p-4 rounded-2xl bg-brand-50 border border-brand-200"><div class="text-11 text-slate-500">主模型</div><div class="font-semibold">订单明细模型</div><div class="text-11 font-mono text-slate-500 mt-1">store_id</div></div>
               <div class="flex md:flex-col items-center justify-center gap-1 text-xs"><span class="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-mono">LEFT JOIN</span><span class="text-coral-500 font-medium">N : 1</span></div>
-              <div class="flex-1 p-4 rounded-2xl bg-aqua-50 border border-aqua-400/30"><div class="text-11 text-slate-500">关联模型</div><div class="font-semibold">门店维表</div><div class="text-11 font-mono text-slate-500 mt-1">store_id</div></div>
+              <div class="flex-1 p-4 rounded-2xl bg-aqua-50 border border-aqua-400/30"><div class="text-11 text-slate-500">临时关联（仅本次查询）</div><div class="font-semibold">门店维表</div><div class="text-11 font-mono text-slate-500 mt-1">store_id</div></div>
             </div>
             <div class="mt-4 p-3.5 rounded-2xl bg-emerald-50 text-xs text-emerald-800"><i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i>多对一关联，不会产生重复行。若改为关联「门店品类表」（一对多），聚合时可能重复统计。</div>
           </section>

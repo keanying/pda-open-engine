@@ -30,7 +30,7 @@ function open(item,target){if(item.type==="API"){ui.endpoint=item.values;ui.path
 const primary=item=>item.type==='API'?['接口文档','documentation']:item.type==='标签'?['用标签分析','analysis']:['模型查询','modelQuery']
 const look={标签:['fa-tag','bg-brand-500'],模型:['fa-table','bg-sky-500'],字段:['fa-table-columns','bg-teal-500'],API:['fa-code','bg-slate-800']}
 const source={标签:'definition',模型:'models',API:'endpoints'}
-// 表格「属性」列展示的属性：标签取类型/模型/状态，模型取类型/数据源/业务域，API 取方法/版本/状态
+// 表格「属性」列展示的属性：标签取类型/模型/状态，模型取数据源/业务域/数据域，API 取方法/版本/状态
 const extras=item=>{
  const key=source[item.type]; if(!key||!item.values)return []
  const pick={definition:[2,3,6],models:[2,3,4],endpoints:[2,3,4]}[key]

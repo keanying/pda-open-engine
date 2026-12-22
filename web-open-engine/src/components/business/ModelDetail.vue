@@ -20,7 +20,7 @@ function query(){ui.asset=current.value;go('modelQuery')}
 <template>
 <Drawer :title="current" :subtitle="row[M.table]" width="min(64rem,96vw)" @close="emit('close')">
  <template #icon><span aria-hidden="true" class="grid place-items-center w-10 h-10 shrink-0 rounded-lg bg-sky-500 text-white"><i class="fa-solid fa-table"></i></span></template>
- <template #meta><span class="pill">{{row[M.type]}}</span><span><i aria-hidden="true" class="fa-solid fa-database mr-1 text-slate-400"></i>{{row[M.source]}}</span><span><i aria-hidden="true" class="fa-solid fa-folder-tree mr-1 text-slate-400"></i>{{row[M.business]||UNASSIGNED}} › {{row[M.domain]||UNASSIGNED}}</span><span class="pill !bg-slate-100 !text-slate-600">{{row[M.level]}}</span></template>
+ <template #meta><span class="pill">物理表模型</span><span><i aria-hidden="true" class="fa-solid fa-database mr-1 text-slate-400"></i>{{row[M.source]}}</span><span><i aria-hidden="true" class="fa-solid fa-folder-tree mr-1 text-slate-400"></i>{{row[M.business]||UNASSIGNED}} › {{row[M.domain]||UNASSIGNED}}</span><span class="pill !bg-slate-100 !text-slate-600">{{row[M.level]}}</span></template>
  <ModelView :model="current" :field="field" :tab="tab||(field?'fields':'data')" @open-tag="tag=$event"/>
  <template #footer>
   <button class="primary" @click="query">模型查询</button>

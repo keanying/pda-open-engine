@@ -1,6 +1,6 @@
 <!--
 [INPUT]: resources 提供模型列与样例；mock/catalog 提供业务域 / 数据域树。
-[OUTPUT]: 模型列表：展示已登记数据源采集到的全部表（物理表模型）及 SQL / 关联模型，未划分的显示「未划分」；按数据域筛选；「划分域」为模型指定业务域和数据域；点击模型打开字段、数据阅览与血缘；可同步数据源新表、新建 SQL / 关联模型。
+[OUTPUT]: 模型列表：只有物理表模型，即已登记数据源采集到的全部表，未划分的显示「未划分」；按数据域筛选；「划分域」为模型指定业务域和数据域；点击模型打开字段、数据阅览与血缘；可同步数据源新表；不提供手工新建模型。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供；业务域和数据域在「数据领域」中创建。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -17,7 +17,7 @@ const domainFilter=ref('')
 const scope=computed(()=>domainFilter.value?v=>domainFilter.value===UNASSIGNED?!v[M.domain]:v[M.domain]===domainFilter.value:null)
 const unassigned=computed(()=>list('models',res.seed).filter(r=>!r.values[M.domain]).length)
 const display=(v,i)=>(i===M.domain||i===M.business)&&!v[i]?UNASSIGNED:undefined
-const options=computed(()=>({类型:['SQL模型','关联模型'],业务域:tree.value.map(b=>b.name),数据域:tree.value.flatMap(b=>b.children.map(c=>c.name)),数据源:list('sources',resources.sources.seed).map(r=>r.values[0]),等级:['F1','F2','F3','F4']}))
+const options=computed(()=>({业务域:tree.value.map(b=>b.name),数据域:tree.value.flatMap(b=>b.children.map(c=>c.name)),数据源:list('sources',resources.sources.seed).map(r=>r.values[0]),等级:['F1','F2','F3','F4']}))
 const open=ref('')
 // 划分域：先选业务域，再选其下的数据域
 const dialog=ref(),target=ref(null),pickB=ref(''),pickD=ref('')
@@ -39,7 +39,7 @@ function sync(){synced.value='已同步 6 个数据源，没有新表';setTimeou
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
  <PageHeader title="模型管理" desc="新增数据源并采集后，数据源的表在这里显示为物理表模型。为模型划分业务域 / 数据域，点击模型查看字段和数据。"/>
- <DataList v-bind="res" :scope="scope" :display="display" :options="options" :on-open="v=>open=v[0]" :on-action="onAction" :active="open" create-text="新建 SQL / 关联模型">
+ <DataList v-bind="res" :scope="scope" :display="display" :options="options" :on-open="v=>open=v[0]" :on-action="onAction" :active="open" :creatable="false">
   <template #toolbar>
    <select v-model="domainFilter" class="control" aria-label="数据域">
     <option value="">全部数据域</option><option :value="UNASSIGNED">未划分（{{unassigned}}）</option>

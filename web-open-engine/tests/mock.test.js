@@ -32,7 +32,7 @@ test('新增、编辑、删除同步到统一搜索与本地存储',()=>{
  assert.equal(mock.search('验收指标','标签','').length,0)
  assert.equal(mock.search('新名称','标签','').length,1)
  commit('definition',row,true)
- assert.equal(JSON.parse(store.get('pda.tables.v2.definition')).length,initial)
+ assert.equal(JSON.parse(store.get('pda.tables.v3.definition')).length,initial)
  assert.equal(mock.search('新名称','标签','').length,0)
 })
 test('审批记录按编号更新，查询权限改变指标输出',()=>{

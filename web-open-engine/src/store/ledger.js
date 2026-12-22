@@ -6,8 +6,8 @@
 */
 import {reactive} from 'vue'
 const cache=reactive({})
-// v2：数据域、数据源、模型列结构调整，旧版本地记录不再沿用
-const prefix='pda.tables.v2.'
+// v3：模型只保留物理表模型并去掉类型列，旧版本地记录不再沿用
+const prefix='pda.tables.v3.'
 export function list(key,seed=[]){
  if(!cache[key])cache[key]=JSON.parse(localStorage.getItem(prefix+key)||'null')??seed.map((values,i)=>({id:i+1,values}))
  return cache[key]
