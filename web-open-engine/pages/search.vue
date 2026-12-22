@@ -1,6 +1,6 @@
 <!--
 [INPUT]: UX Pilot 的统一搜索设计和工作区交互。
-[OUTPUT]: 统一搜索页面。
+[OUTPUT]: 沿用顶部搜索词，在结果页筛选类型和数据域。
 [POS]: PDA 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,14 +13,6 @@ import SearchResults from "../SearchResults.vue"
       <section id="search-hero" class="relative overflow-hidden rounded-[32px] bg-brand-500 px-6 sm:px-8 pt-7 pb-5 text-white">
         <div class="pointer-events-none absolute -right-12 -bottom-28 w-72 h-72 rounded-full border-[30px] border-white/10"></div>
         <div class="relative text-xs text-white/70">统一搜索 · 按名称、编码和说明搜索模型、字段、标签与 API</div>
-        <div class="relative mt-3 flex flex-col md:flex-row gap-3">
-          <div class="flex-1 flex items-center gap-3 h-14 px-5 rounded-2xl bg-white text-slate-800 shadow-lg shadow-brand-700/20">
-            <i aria-hidden="true" class="fa-solid fa-magnifying-glass text-brand-500"></i>
-            <input class="flex-1 min-w-0 bg-transparent outline-none text-base font-medium" v-model="ui.keyword" @keydown.enter="ui.search()">
-            <button aria-label="关闭" class="w-7 h-7 rounded-full bg-slate-100 text-slate-400 text-xs" @click.stop="ui.keyword = ''; ui.search()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
-          </div>
-          <button class="h-14 px-7 rounded-2xl bg-white/15 hover:bg-white/25 text-sm font-semibold">搜索</button>
-        </div>
         <div id="type-tabs" class="relative mt-5 flex flex-wrap gap-2 text-sm">
           <button class="px-4 py-2 rounded-xl text-sm" :class="ui.type==='全部'?'bg-white text-brand-600':'text-white'" @click.stop="ui.type='全部'">全部</button>
           <button class="px-4 py-2 rounded-xl text-sm" :class="ui.type==='标签'?'bg-white text-brand-600':'text-white'" @click.stop="ui.type='标签'">标签</button>

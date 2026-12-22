@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 路由、共享工作区和本地 Mock 接口。
-[OUTPUT]: 查询预览、草稿编辑和审批记录。
+[OUTPUT]: 查询预览、草稿编辑和头像打开的记录弹窗。
 [POS]: 集中处理跨模块动作，演示审批仅改变本地记录。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -149,7 +149,6 @@ defineExpose({records,query,handle,status:()=>open('服务状态')})
  <div v-if="ui.asset && ['api','analysis','apply','modelQuery','export'].includes(page)" class="mx-6 mb-2 p-3 rounded-xl bg-brand-50 text-brand-700 text-sm">
   来源资产 · {{ui.asset}} <button class="ml-3" @click="ui.asset=''">清除</button>
  </div>
- <button v-if="ui.records.length && ['review','approvals','assets','plans','history','export','endpoints'].includes(page)" class="minor mx-6 mb-3" @click="records">我的演示记录（{{ui.records.length}}）</button>
  <dialog ref="dialog" class="rounded-3xl p-6 w-[570px] max-w-[94vw] text-slate-800 shadow-xl" @click.self="close">
   <div class="flex justify-between items-center mb-4"><h2 class="font-semibold text-lg">{{mode}}</h2><button class="minor" @click="close">关闭</button></div>
   <Status v-if="mode==='服务状态'"/>

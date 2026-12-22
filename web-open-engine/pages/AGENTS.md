@@ -6,7 +6,7 @@ tags.vue 渲染 PDT 的标签中心。
 analysis.vue 用 Conditions 展示 PDQ 的即席分析。
 api.vue 用 DataList 展示 PDD 的数据服务。
 review.vue 用 Records 展示 PDS 的安全中心。
-search.vue 用 SearchResults 展示 PDA 的统一搜索。
+search.vue 在全局搜索结果中筛选资产类型和数据域。
 catalog.vue 用 SearchResults 展示 PDA 的数据资产目录。
 assets.vue 用 SearchResults 展示 PDA 的我的资产。
 tasks.vue 用 DataList 展示 PDA 的任务中心。

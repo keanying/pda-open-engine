@@ -6,8 +6,8 @@ package-lock.json 固定依赖版本。
 vite.config.js 从根配置生成代理和运行时配置。
 index.html 提供挂载节点。
 main.js 加载本地字体和图标，挂载 Vue。
-App.vue 管理导航、顶部搜索、异步页面和图表生命周期。
-Actions.vue 处理跨模块跳转、查询预览、草稿和审批入口。
+App.vue 管理模块独立导航、全局搜索、异步页面和图表生命周期。
+Actions.vue 处理跨模块跳转、查询预览、草稿和头像记录弹窗。
 SearchResults.vue 在搜索、目录和我的资产间共享收藏和分页。
 DataList.vue 按列定义渲染列表、表单和操作确认。
 Conditions.vue 共享模型、标签和可视化查询的条件组。
