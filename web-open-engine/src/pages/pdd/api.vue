@@ -19,9 +19,9 @@ import {ui} from "../../store/workspace"
             <div class="flex flex-wrap items-center gap-3">
               <span class="h-9 px-3 rounded-xl bg-coral-500 text-white text-xs font-bold font-mono flex items-center">{{ui.method}}</span>
               <div class="flex-1 min-w-[220px] h-9 px-3 rounded-xl bg-canvas/60 font-mono text-sm text-slate-700 flex items-center truncate">{{ui.path}}</div>
-              <span class="text-[11px] px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-network-wired mr-1"></i>内网服务</span>
-              <span class="text-[11px] px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">application/json</span>
-              <span class="text-[11px] px-2.5 py-1 rounded-full bg-rose-50 text-rose-600"><i aria-hidden="true" class="fa-solid fa-key mr-1"></i>应用凭证认证</span>
+              <span class="text-11 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-network-wired mr-1"></i>内网服务</span>
+              <span class="text-11 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">application/json</span>
+              <span class="text-11 px-2.5 py-1 rounded-full bg-rose-50 text-rose-600"><i aria-hidden="true" class="fa-solid fa-key mr-1"></i>应用凭证认证</span>
             </div>
           </section>
 <div class="panel"><a href="#/debug" class="minor">生成示例并调试</a></div>

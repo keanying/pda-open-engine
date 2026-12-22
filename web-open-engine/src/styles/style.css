@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 工具类。
- * [OUTPUT]: 全局外观、紧凑表格与控件、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
+ * [OUTPUT]: 全局外观、Semi 风格表格/输入/按钮/分页、贴底分页布局、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
  * [POS]: 补充设计稿中的公共样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,9 +8,9 @@
 @tailwind components;
 @tailwind utilities;
 @layer components {
- .primary { @apply inline-flex justify-center items-center gap-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-lg px-4 py-2 text-sm font-medium }
- .minor { @apply inline-flex justify-center items-center gap-1.5 bg-brand-50 text-brand-600 hover:bg-brand-100 rounded-lg px-3 py-2 text-sm }
- .field { @apply block w-full rounded-lg bg-slate-100 px-3 py-2 my-1.5 text-sm }
+ .primary { @apply inline-flex justify-center items-center gap-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-md px-3 h-8 text-sm font-semibold whitespace-nowrap }
+ .minor { @apply inline-flex justify-center items-center gap-1.5 bg-[rgba(46,50,56,.05)] text-brand-600 hover:bg-[rgba(46,50,56,.09)] rounded-md px-3 h-8 text-sm font-semibold whitespace-nowrap }
+ .field { @apply block w-full rounded-md border border-transparent bg-[rgba(46,50,56,.05)] hover:bg-[rgba(46,50,56,.09)] focus:bg-white focus:border-brand-500 focus:outline-none px-3 py-1.5 my-1.5 text-sm }
  .panel { @apply bg-white rounded-card p-4 shadow-sm ring-1 ring-slate-900/5 }
  .chip { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-sm text-slate-600 cursor-pointer select-none hover:border-brand-200 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 has-[:checked]:text-brand-700 }
 }
@@ -22,17 +22,18 @@ button:not(:disabled):hover {filter:brightness(.95)}
 :focus-visible {outline:2px solid #36BFCF;outline-offset:2px}
 dialog::backdrop {background:#10183566;backdrop-filter:blur(3px)}
 main section,main article,main aside {min-width:0}
-main section:has(table),main article:has(table) {overflow-x:auto}
+/* 含分页的区块不能成为滚动容器，否则分页无法吸附视口底部 */
+main section:has(table):not(:has(.pager)),main article:has(table):not(:has(.pager)) {overflow-x:auto}
 @media(max-width:760px){
- main {overflow-x:auto}
- main section {overflow-x:auto}
+ main {overflow-x:clip}
+ main section:not(:has(.pager)) {overflow-x:auto}
 }
 
+/* 桌面整体缩放：rem 随根字号缩小到 81%，px 尺寸乘 --z */
+:root{--z:1}
 @media(min-width:1024px){
- html{font-size:90%}
- .topbar{display:grid;grid-template-columns:1fr minmax(310px, min(48%, 590px)) 1fr}
- .topbar>form{width:100%;max-width:none}
- .topbar>div:last-child{justify-self:end}
+ :root{--z:.9}
+ html{font-size:81%}
 }
 main#main{max-width:none;width:100%;min-width:0}
 #sidebar nav a{white-space:nowrap}
@@ -58,21 +59,56 @@ dialog{max-height:88dvh;overflow:auto}
  .topbar kbd{display:none}
 }
 
-.control{border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;padding:.4rem .75rem;max-width:100%;font-size:.875rem;line-height:1.25rem}
+/* Semi 风格输入、表格、标签、分页 */
+.control{height:2rem;border:1px solid transparent;border-radius:6px;background:rgba(46,50,56,.05);padding:0 .75rem;max-width:100%;font-size:.875rem;line-height:1.25rem;color:#1c1f23}
+.control:hover{background:rgba(46,50,56,.09)}
+.control:focus{background:#fff;border-color:#5D5FEF;outline:none}
+.search-box{display:inline-flex;align-items:center;gap:.5rem;height:2rem;width:14rem;max-width:100%;padding:0 .75rem;border:1px solid transparent;border-radius:6px;background:rgba(46,50,56,.05);color:#9aa0a6;font-size:.75rem}
+.search-box:hover{background:rgba(46,50,56,.09)}
+.search-box:focus-within{background:#fff;border-color:#5D5FEF}
+.search-box input{flex:1;min-width:0;background:transparent;outline:none;font-size:.875rem;color:#1c1f23}
 .ledger{min-width:0}
-.ledger th,.ledger td{padding:.55rem .75rem;text-align:left;border-bottom:1px solid #edf0f5;overflow-wrap:anywhere;max-width:30rem}
-.ledger th{font-weight:500;font-size:.8125rem;color:#55627b;background:#f7f8fc;white-space:nowrap}
-.ledger tbody tr:hover{background:#f6f6ff}
-.ledger td:last-child{width:1%;white-space:nowrap}
-.ledger td button:hover{text-decoration:underline}
-.pill{display:inline-block;background:#edeeff;color:#494ac6;border-radius:6px;padding:.1rem .5rem;font-size:.8125rem;line-height:1.25rem}
+.semi-table{width:100%;font-size:.875rem;text-align:left;color:#1c1f23}
+.semi-table th,.semi-table td{padding:.8rem 1rem;border-bottom:1px solid rgba(28,31,35,.08);vertical-align:middle}
+.semi-table th{background:#f8f9fa;color:rgba(28,31,35,.62);font-weight:600;white-space:nowrap}
+.semi-table tbody tr{transition:background .15s}
+.semi-table tbody tr:hover{background:rgba(46,50,56,.05)}
+.semi-table td:last-child{width:1%;white-space:nowrap}
+.semi-table .sort{display:inline-flex;align-items:center;gap:.35rem;font-weight:inherit;color:inherit}
+.semi-table .sort i{font-size:.7rem;color:#c6cad1}
+.semi-table th[aria-sort] .sort i{color:#5D5FEF}
+.cell-link{font-weight:600;color:#1c1f23;text-align:left;max-width:22rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.cell-link:hover{color:#4C4EDB}
+.cell-text{display:inline-block;max-width:24rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.op{color:#4C4EDB}
+.op:hover{color:#3D3FBF}
+.op-danger{color:#e11d48}
+.op-muted{color:#64748b}
+.op-icon{display:inline-grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:6px;color:#64748b}
+.op-icon:hover,.op-icon[aria-expanded="true"]{background:rgba(46,50,56,.09);color:#1c1f23}
+.pill{display:inline-flex;align-items:center;height:1.5rem;background:#EFEFFE;color:#3D3FBF;border-radius:4px;padding:0 .5rem;font-size:.75rem;white-space:nowrap}
+:where(main) :where(thead th){background:#f8f9fa}
+:where(main) :where(tbody tr:hover){background:rgba(46,50,56,.04)}
+/* 分页：在含分页的面板底部，并吸附在视口底部 */
+.pager{position:sticky;bottom:0;z-index:5;margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.25rem;padding:.75rem 0 0;background:#fff;font-size:.875rem}
+.pager-btn{min-width:2rem;height:2rem;padding:0 .4rem;border-radius:6px;color:#4b5563}
+.pager-btn:hover:not(:disabled){background:rgba(46,50,56,.05)}
+.pager-btn.active{background:#EFEFFE;color:#4C4EDB;font-weight:600}
+button.pager-btn:disabled{opacity:.35}
+.pager.pager-card{padding:.5rem 1rem;border-radius:.75rem;box-shadow:0 1px 2px rgba(0,0,0,.05),0 0 0 1px rgba(15,23,42,.05)}
+main#main{display:flex;flex-direction:column;min-height:calc(100dvh - 5rem)}
+main#main>:last-child:has(.pager){flex-grow:1}
+main#main{padding-bottom:.75rem}
+/* 左侧面板贴底：桌面端吸附在顶栏下方，高度由 v-fill 计算到视口底部，内部滚动 */
+@media(min-width:1024px){.fill-panel{position:sticky;top:4.25rem;overflow-y:auto;scrollbar-width:thin}}
 button:disabled{opacity:.45}
 @media(max-width:850px){
 .ledger table,.ledger tr,.ledger tbody{display:block}
 .ledger thead{display:none}
-.ledger tr{border-top:1px solid #ddd;padding:.8rem 0}
-.ledger td,.ledger td:last-child{border:0;display:flex;gap:.8rem;width:100%;max-width:none;padding:.38rem 0;white-space:normal}
+.ledger tr{border-top:1px solid rgba(28,31,35,.08);padding:.8rem 0}
+.ledger td,.ledger td:last-child{border:0;display:flex;align-items:center;gap:.8rem;width:100%;max-width:none;padding:.38rem 0;white-space:normal}
 .ledger td:before{content:attr(data-label);color:#64748b;min-width:5em}
+.ledger .search-box{flex:1 1 12rem}
 .ledger .control{flex:auto}
 }
 

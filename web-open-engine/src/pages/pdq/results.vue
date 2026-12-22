@@ -16,7 +16,7 @@ const visible=computed(()=>rows.filter(r=>!store.value||store.value===r[0]).sort
       <div class="page-head flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 class="text-xl font-semibold text-slate-900">结果分析 · 门店支付人数趋势</h1>
-          <div class="mt-2 flex flex-wrap gap-2 text-[11px]">
+          <div class="mt-2 flex flex-wrap gap-2 text-11">
             <span class="px-2.5 py-1 rounded-full bg-white text-slate-600">1,284 行</span>
             <span class="px-2.5 py-1 rounded-full bg-white text-slate-600">数据截至 06-17</span>
             <span class="px-2.5 py-1 rounded-full bg-white text-slate-600">耗时 1.6s</span>
@@ -39,8 +39,8 @@ const visible=computed(()=>rows.filter(r=>!store.value||store.value===r[0]).sort
           <section class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] overflow-hidden">
             <div class="overflow-x-auto">
               <table class="w-full text-sm min-w-[600px]">
-                <thead><tr class="text-left text-xs text-slate-500 bg-slate-50 border-b border-slate-100 whitespace-nowrap"><th class="font-medium px-5 py-3">门店 <i aria-hidden="true" class="fa-solid fa-filter text-[9px] text-brand-500 ml-1"></i></th><th class="font-medium px-3 py-3">支付日期 <i aria-hidden="true" class="fa-solid fa-arrow-up text-[9px] text-brand-500 ml-1"></i></th><th class="font-medium px-3 py-3">店长手机号</th><th class="font-medium px-5 py-3 text-right">支付人数 <i aria-hidden="true" class="fa-solid fa-sort text-[9px] text-slate-300 ml-1"></i></th></tr></thead>
-                <tbody class="divide-y divide-slate-100 text-[13px]">
+                <thead><tr class="text-left text-xs text-slate-500 bg-slate-50 border-b border-slate-100 whitespace-nowrap"><th class="font-medium px-5 py-3">门店 <i aria-hidden="true" class="fa-solid fa-filter text-9 text-brand-500 ml-1"></i></th><th class="font-medium px-3 py-3">支付日期 <i aria-hidden="true" class="fa-solid fa-arrow-up text-9 text-brand-500 ml-1"></i></th><th class="font-medium px-3 py-3">店长手机号</th><th class="font-medium px-5 py-3 text-right">支付人数 <i aria-hidden="true" class="fa-solid fa-sort text-9 text-slate-300 ml-1"></i></th></tr></thead>
+                <tbody class="divide-y divide-slate-100 text-13">
 <tr v-for="row in visible" :key="row.join()"><td v-for="v in row" :key="v" class="px-5 py-3">{{v}}</td></tr>
 
                 </tbody>
@@ -53,11 +53,11 @@ const visible=computed(()=>rows.filter(r=>!store.value||store.value===r[0]).sort
           <ul class="mt-3 space-y-2 text-sm">
             <li class="flex items-center justify-between p-2.5 rounded-xl bg-canvas/50"><span>门店</span><i aria-hidden="true" class="fa-solid fa-eye text-brand-500 text-xs"></i></li>
             <li class="flex items-center justify-between p-2.5 rounded-xl bg-canvas/50"><span>支付日期</span><i aria-hidden="true" class="fa-solid fa-eye text-brand-500 text-xs"></i></li>
-            <li class="flex items-center justify-between p-2.5 rounded-xl bg-violet-50"><span>店长手机号</span><span class="text-[10px] text-violet-700">脱敏</span></li>
+            <li class="flex items-center justify-between p-2.5 rounded-xl bg-violet-50"><span>店长手机号</span><span class="text-10 text-violet-700">脱敏</span></li>
             <li class="flex items-center justify-between p-2.5 rounded-xl bg-canvas/50"><span>支付人数</span><i aria-hidden="true" class="fa-solid fa-eye text-brand-500 text-xs"></i></li>
             <li class="flex items-center justify-between p-2.5 rounded-xl text-slate-400"><span>城市</span><i aria-hidden="true" class="fa-solid fa-eye-slash text-xs"></i></li>
           </ul>
-          <p class="mt-4 text-[11px] text-slate-500 leading-relaxed">脱敏字段需在 PDS 单独申请明文权限；导出时同样保持脱敏。</p>
+          <p class="mt-4 text-11 text-slate-500 leading-relaxed">脱敏字段需在 PDS 单独申请明文权限；导出时同样保持脱敏。</p>
         </aside>
       </div>
     </main>

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 工作区申请、审核结果与导出字段快照。。
-[OUTPUT]: 筛选申请，确认审批，下载已批准的样例。。
+[OUTPUT]: 以 Semi 风格表格筛选申请、确认审批、下载已批准的样例，分页贴底。
 [POS]: 审批中心、导出页与我的记录共享同一状态。。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,15 +10,15 @@ import {ui,go} from '../../store/workspace'
 import {download} from '../../store/ledger'
 const props=defineProps({scope:String})
 const emit=defineEmits(['edit','resume'])
-const term=ref(''),status=ref(props.scope==='review'?'审批中':props.scope==='revoke'?'已通过':''),page=ref(1)
+const term=ref(''),status=ref(props.scope==='review'?'审批中':props.scope==='revoke'?'已通过':''),page=ref(1),size=ref(10)
+const wide=computed(()=>!!props.scope)
 const dialog=ref(),current=ref(),action=ref(''),comment=ref('')
 const rows=computed(()=>ui.records.filter(r=>
  (!props.scope||(props.scope==='export'?r.kind==='导出申请':r.kind.endsWith('申请')))&&
  (!status.value||r.status===status.value)&&
  [r.name,r.kind,r.detail].join(' ').toLowerCase().includes(term.value.trim().toLowerCase())))
 watch([term,status],()=>page.value=1)
-const last=computed(()=>Math.max(1,Math.ceil(rows.value.length/5)))
-watch(last,n=>page.value=Math.min(page.value,n))
+const visible=computed(()=>rows.value.slice((page.value-1)*size.value,page.value*size.value))
 function confirm(r,a){
  current.value=r
  action.value=a
@@ -52,39 +52,44 @@ function file(r){
 }
 </script>
 <template>
-<section class="space-y-3" @click.stop>
- <div class="flex gap-2 flex-wrap items-center">
-  <input class="control" type="search" v-model="term" placeholder="搜索名称、用途或类型">
+<section class="ledger flex flex-col" @click.stop>
+ <div class="flex gap-2 flex-wrap items-center mb-3">
+  <h2 v-if="wide" class="font-semibold text-base mr-auto">申请记录 <small class="text-slate-400 font-normal">{{rows.length}}</small></h2>
+  <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input type="search" v-model="term" aria-label="搜索记录" placeholder="搜索名称、用途或类型"></label>
   <select class="control" aria-label="记录状态" v-model="status"><option value="">全部状态</option><option v-for="s in ['审批中','已通过','已驳回','已撤回','已撤销','已发布','草稿','成功']" :key="s">{{s}}</option></select>
-  <span class="text-sm text-slate-500">共 {{rows.length}} 条</span>
  </div>
- <p v-if="!rows.length" class="text-slate-500 py-6">暂无匹配记录。<a href="#/apply" class="text-brand-600">发起权限申请</a></p>
- <article v-for="r in rows.slice((page-1)*5,page*5)" :key="r.id" class="border rounded-2xl p-4 text-sm">
-  <span class="float-right pill">{{r.status}}</span><b>{{r.name}}</b>
-  <p class="text-xs text-slate-500 my-2">{{r.kind}} · {{r.time}} {{r.method}} {{r.path}}</p>
-  <p class="whitespace-pre-wrap break-words">{{r.detail}}</p><p v-if="r.comment">处理意见 · {{r.comment}}</p>
-  <div class="flex gap-2 flex-wrap mt-3">
-   <template v-if="r.status==='审批中'">
-    <button class="primary" @click="confirm(r,'已通过')">模拟通过</button>
-    <button class="minor" @click="confirm(r,'已驳回')">模拟驳回</button>
-    <button class="minor" @click="confirm(r,'已撤回')">撤回</button>
-   </template>
-   <template v-if="r.status==='已通过'">
-    <button v-if="r.fields?.length" class="primary" @click="file(r)">下载</button>
-    <button class="minor" @click="confirm(r,'已撤销')">撤销授权</button>
-   </template>
-   <template v-if="r.status==='草稿'&&!scope">
-    <button class="minor" @click="emit('edit',r.kind,r)">编辑草稿</button>
-    <button v-if="r.kind==='API'" class="primary" @click="confirm(r,'已发布')">模拟发布</button>
-   </template>
-   <button class="minor" @click="resume(r)">{{r.status==='已驳回'?'修改重提':'返回来源'}}</button>
-   <button v-if="['已撤回','已驳回','已撤销'].includes(r.status)" class="text-rose-600" @click="confirm(r,'删除')">删除</button>
-  </div>
- </article>
- <div class="flex gap-3 items-center justify-end">
-  <button class="minor" :disabled="page===1" @click="page--">上一页</button>{{page}} / {{last}}
-  <button class="minor" :disabled="page===last" @click="page++">下一页</button>
+ <div class="overflow-x-auto">
+  <table class="semi-table">
+   <thead><tr><th>名称</th><th v-if="wide">类型</th><th v-if="wide">申请内容</th><th v-if="wide">提交时间</th><th>状态</th><th v-if="wide">处理意见</th><th>操作</th></tr></thead>
+   <tbody><tr v-for="r in visible" :key="r.id">
+    <td data-label="名称"><span class="cell-link !font-semibold" :title="r.name">{{r.name}}</span><small v-if="!wide" class="block text-xs text-slate-500">{{r.kind}} · {{r.time}}</small></td>
+    <td v-if="wide" data-label="类型"><span class="pill">{{r.kind}}</span></td>
+    <td v-if="wide" data-label="申请内容"><span class="cell-text" :title="[r.detail,r.method,r.path].filter(Boolean).join(' ')">{{r.detail}} {{r.method}} {{r.path}}</span></td>
+    <td v-if="wide" data-label="提交时间" class="whitespace-nowrap text-slate-500">{{r.time}}</td>
+    <td data-label="状态"><StatusTag :text="r.status"/></td>
+    <td v-if="wide" data-label="处理意见"><span class="cell-text text-slate-500" :title="r.comment">{{r.comment||'—'}}</span></td>
+    <td data-label="操作"><div class="flex items-center gap-3">
+     <template v-if="r.status==='审批中'">
+      <button class="op" @click="confirm(r,'已通过')">模拟通过</button>
+      <button class="op" @click="confirm(r,'已驳回')">模拟驳回</button>
+      <button class="op op-muted" @click="confirm(r,'已撤回')">撤回</button>
+     </template>
+     <template v-if="r.status==='已通过'">
+      <button v-if="r.fields?.length" class="op" @click="file(r)">下载</button>
+      <button class="op" @click="confirm(r,'已撤销')">撤销授权</button>
+     </template>
+     <template v-if="r.status==='草稿'&&!scope">
+      <button class="op" @click="emit('edit',r.kind,r)">编辑草稿</button>
+      <button v-if="r.kind==='API'" class="op" @click="confirm(r,'已发布')">模拟发布</button>
+     </template>
+     <button class="op op-muted" @click="resume(r)">{{r.status==='已驳回'?'修改重提':'返回来源'}}</button>
+     <button v-if="['已撤回','已驳回','已撤销'].includes(r.status)" class="op op-danger" @click="confirm(r,'删除')">删除</button>
+    </div></td>
+   </tr></tbody>
+  </table>
+  <EmptyState v-if="!rows.length" text="暂无匹配记录"><a href="#/apply" class="minor">发起权限申请</a></EmptyState>
  </div>
+ <Pager v-model:page="page" v-model:size="size" :total="rows.length" :sizes="[5,10,20]"/>
  <dialog ref="dialog" class="rounded-3xl p-6 w-[440px] max-w-[90vw]">
   <form @submit.prevent="decide"><h2 class="font-semibold">确认{{action==='删除'?'删除记录':'将状态变更为「'+action+'」'}}？</h2>
    <p class="my-3">{{current?.name}}</p>

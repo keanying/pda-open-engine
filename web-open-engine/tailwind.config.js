@@ -1,12 +1,14 @@
 /**
  * [INPUT]: Vue 模板和设计稿色板。
- * [OUTPUT]: 全局样式令牌，收紧圆角层级。
+ * [OUTPUT]: 全局样式令牌，收紧圆角层级，px 字号随 --z 缩放。
  * [POS]: 统一工作台与各模块的视觉规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export default {
  content:['./index.html','./src/**/*.{vue,js}'],
  theme:{extend:{
+ // 设计稿 px 字号，桌面端随 --z 同比缩小，最小 9px
+ fontSize:Object.fromEntries([9,10,11,12,13,15].map(n=>[n,`max(9px,calc(${n}px * var(--z,1)))`])),
  borderRadius:{xl:'0.5rem','2xl':'0.625rem','3xl':'0.75rem',card:'0.75rem'},
  fontFamily:{sans:['Inter Variable','Microsoft YaHei','sans-serif'],mono:['JetBrains Mono','monospace']},
  colors:{

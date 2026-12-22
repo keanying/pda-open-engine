@@ -19,11 +19,11 @@ import SearchResults from "../../components/business/SearchResults.vue"
           <button class="px-4 py-2 rounded-xl text-sm" :class="ui.type==='模型'?'bg-white text-brand-600':'text-white'" @click.stop="ui.type='模型'">模型</button>
           <button class="px-4 py-2 rounded-xl text-sm" :class="ui.type==='字段'?'bg-white text-brand-600':'text-white'" @click.stop="ui.type='字段'">字段</button>
           <button class="px-4 py-2 rounded-xl text-sm" :class="ui.type==='API'?'bg-white text-brand-600':'text-white'" @click.stop="ui.type='API'">API</button>
-          <span class="h-9 px-4 rounded-xl border border-white/20 text-white/50 flex items-center cursor-not-allowed">知识 <span class="ml-2 text-[10px]">PDK 启用后</span></span>
+          <span class="h-9 px-4 rounded-xl border border-white/20 text-white/50 flex items-center cursor-not-allowed">知识 <span class="ml-2 text-10">PDK 启用后</span></span>
         </div>
       </section>
       <div id="layout" class="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-4">
-        <aside id="filters" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start space-y-4 text-sm">
+        <aside id="filters" v-fill class="fill-panel bg-white rounded-card shadow-sm ring-1 ring-slate-900/5 p-5 self-start space-y-4 text-sm">
           <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">筛选</h2><button class="text-xs text-brand-600">重置</button></div>
           <div>
             <div class="text-xs font-medium text-slate-500 mb-2.5">所属域</div>
@@ -51,7 +51,7 @@ import SearchResults from "../../components/business/SearchResults.vue"
             <div class="text-xs font-medium text-slate-500 mb-2.5">负责人</div>
             <input v-model="ui.owner" class="field" placeholder="输入姓名">
           </div>
-          <div class="p-3 rounded-2xl bg-canvas/50 text-[11px] text-slate-500 leading-relaxed"><i aria-hidden="true" class="fa-solid fa-shield-halved mr-1 text-rose-400"></i>无发现权限的受限资产不会出现在结果中。</div>
+          <div class="p-3 rounded-2xl bg-canvas/50 text-11 text-slate-500 leading-relaxed"><i aria-hidden="true" class="fa-solid fa-shield-halved mr-1 text-rose-400"></i>无发现权限的受限资产不会出现在结果中。</div>
         </aside>
         <SearchResults />
       </div>

@@ -40,7 +40,7 @@ function save(){
             <div>
               <div class="text-xs text-slate-400">按发布版本自动生成</div>
               <h1 class="text-2xl font-semibold text-slate-900 mt-1">{{api[0]}}</h1>
-              <div class="mt-3 flex flex-wrap gap-2 text-[11px]">
+              <div class="mt-3 flex flex-wrap gap-2 text-11">
                 <span class="px-2 py-1 rounded-lg bg-coral-500 text-white font-mono font-bold">{{api[2]}}</span>
                 <span class="px-2 py-1 rounded-lg bg-canvas font-mono text-slate-700">{{api[1]}}</span>
                 <span class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700">内网服务</span>
@@ -70,9 +70,9 @@ function save(){
               <table class="w-full text-sm min-w-[600px]">
                 <thead><tr class="text-left text-xs text-slate-500 bg-slate-50"><th class="font-medium px-4 py-2.5">参数</th><th class="font-medium px-3 py-2.5">类型</th><th class="font-medium px-3 py-2.5">必填</th><th class="font-medium px-4 py-2.5">说明</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
-                  <tr><td class="px-4 py-3 font-mono text-[13px]">storeIds</td><td class="px-3 py-3 font-mono text-xs text-violet-700">string[]</td><td class="px-3 py-3 text-xs">是</td><td class="px-4 py-3 text-xs text-slate-600">门店编号，1~200 个</td></tr>
-                  <tr><td class="px-4 py-3 font-mono text-[13px]">dateRange.start / end</td><td class="px-3 py-3 font-mono text-xs text-violet-700">date</td><td class="px-3 py-3 text-xs">是</td><td class="px-4 py-3 text-xs text-slate-600">支付日期区间，跨度 ≤ 92 天</td></tr>
-                  <tr><td class="px-4 py-3 font-mono text-[13px]">pageNo / pageSize</td><td class="px-3 py-3 font-mono text-xs text-violet-700">int</td><td class="px-3 py-3 text-xs">否</td><td class="px-4 py-3 text-xs text-slate-600">默认 1 / 100，pageSize ≤ 500</td></tr>
+                  <tr><td class="px-4 py-3 font-mono text-13">storeIds</td><td class="px-3 py-3 font-mono text-xs text-violet-700">string[]</td><td class="px-3 py-3 text-xs">是</td><td class="px-4 py-3 text-xs text-slate-600">门店编号，1~200 个</td></tr>
+                  <tr><td class="px-4 py-3 font-mono text-13">dateRange.start / end</td><td class="px-3 py-3 font-mono text-xs text-violet-700">date</td><td class="px-3 py-3 text-xs">是</td><td class="px-4 py-3 text-xs text-slate-600">支付日期区间，跨度 ≤ 92 天</td></tr>
+                  <tr><td class="px-4 py-3 font-mono text-13">pageNo / pageSize</td><td class="px-3 py-3 font-mono text-xs text-violet-700">int</td><td class="px-3 py-3 text-xs">否</td><td class="px-4 py-3 text-xs text-slate-600">默认 1 / 100，pageSize ≤ 500</td></tr>
                 </tbody>
               </table>
             </div>
@@ -80,14 +80,14 @@ function save(){
           <section class="grid grid-cols-1 2xl:grid-cols-2 gap-4">
             <div>
               <h2 style="scroll-margin-top:6rem" id="chapter-1" class="text-lg font-semibold text-slate-900">请求示例</h2>
-<pre class="mt-3 text-[12px] leading-relaxed font-mono bg-slate-900 text-slate-100 rounded-2xl p-4 overflow-x-auto">curl -X {{api[2]}} https://dataapi.intra.corp{{api[1]}} \
+<pre class="mt-3 text-12 leading-relaxed font-mono bg-slate-900 text-slate-100 rounded-2xl p-4 overflow-x-auto">curl -X {{api[2]}} https://dataapi.intra.corp{{api[1]}} \
   -H "Authorization: Bearer $APP_TOKEN" \
   -d '{"storeIds":["SH001"],
        "dateRange":{"start":"2025-06-01","end":"2025-06-17"}}'</pre>
             </div>
             <div>
               <h2 style="scroll-margin-top:6rem" id="chapter-4" class="text-lg font-semibold text-slate-900">返回示例</h2>
-<pre class="mt-3 text-[12px] leading-relaxed font-mono bg-canvas/60 text-slate-700 rounded-2xl p-4 overflow-x-auto">{ "requestId": "req-7f3a91c2", "total": 17,
+<pre class="mt-3 text-12 leading-relaxed font-mono bg-canvas/60 text-slate-700 rounded-2xl p-4 overflow-x-auto">{ "requestId": "req-7f3a91c2", "total": 17,
   "data": [{ "storeId": "SH001", "payDate": "2025-06-17",
              "payAmount": 231840.10<span v-if="version==='v2'">, "payUsers": 2416</span> }] }</pre>
             </div>
@@ -105,8 +105,8 @@ function save(){
           <section>
             <h2 style="scroll-margin-top:6rem" id="chapter-6" class="text-lg font-semibold text-slate-900">版本差异 · v1 → v2</h2>
             <ul class="mt-3 space-y-2 text-sm">
-              <li class="flex gap-3 p-3 rounded-2xl border border-slate-100"><span class="text-[10px] px-1.5 py-0.5 h-fit rounded bg-emerald-50 text-emerald-700">新增</span>返回字段 payUsers（支付人数 v2）</li>
-              <li class="flex gap-3 p-3 rounded-2xl border border-slate-100"><span class="text-[10px] px-1.5 py-0.5 h-fit rounded bg-amber-50 text-amber-700">变更</span>payAmount 口径升级为支付金额合计 v3（剔除退款冲减）</li>
+              <li class="flex gap-3 p-3 rounded-2xl border border-slate-100"><span class="text-10 px-1.5 py-0.5 h-fit rounded bg-emerald-50 text-emerald-700">新增</span>返回字段 payUsers（支付人数 v2）</li>
+              <li class="flex gap-3 p-3 rounded-2xl border border-slate-100"><span class="text-10 px-1.5 py-0.5 h-fit rounded bg-amber-50 text-amber-700">变更</span>payAmount 口径升级为支付金额合计 v3（剔除退款冲减）</li>
             </ul>
           </section>
         </article>

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 列定义、样例数据、业务动作与本地列表接口。
-[OUTPUT]: 提供检索、筛选、排序、翻页、操作收纳和记录弹窗。
+[OUTPUT]: Semi 风格列表：检索、筛选、排序、状态标签、头像、空状态、贴底分页、操作收纳和记录弹窗。
 [POS]: 按资源标识共享列表，日志只读。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -90,6 +90,7 @@ function use(r,action){
 }
 const once=['重试','重跑','立即运行','采集','测试连接','续期','轮换凭证']
 const stateIndex=computed(()=>props.columns.findIndex(x=>/状态|连接|结果/.test(x)))
+const people=computed(()=>props.columns.map((c,i)=>i>0&&/负责人|用户|申请人|所有者|操作人|成员/.test(c)))
 function ops(r){
  const done=a=>!once.includes(a)&&status[a]&&r.values[stateIndex.value]===status[a]
  const all=[...(props.actions||[]).filter(a=>!done(a)),...(props.readonly?['详情']:['编辑'])]
@@ -126,47 +127,44 @@ onUnmounted(()=>{
 defineExpose({show})
 </script>
 <template>
-<section class="panel ledger" :data-source="source">
+<section class="panel ledger flex flex-col" :data-source="source">
  <div v-if="['models','definition'].includes(source)" class="grid gap-3 sm:grid-cols-3 xl:grid-cols-5 mb-4">
   <button v-for="(type,i) in variants('类型')" :key="type" class="text-left bg-slate-50 hover:bg-brand-50 rounded-lg px-3 py-2.5 text-sm" @click.stop="createAs(type)">
    <i class="fa-solid mr-2 text-brand-500" :class="['fa-table','fa-code','fa-link','fa-filter','fa-tags'][i]"></i>
    新建{{type}}{{source==='definition'?'标签':''}}
   </button>
  </div>
- <div class="flex flex-wrap items-center gap-2 mb-4">
+ <div class="flex flex-wrap items-center gap-2 mb-3">
+  <h2 class="font-semibold text-base mr-auto">{{title}} <small class="text-slate-400 font-normal">{{rows.length}}</small></h2>
   <button v-if="source==='messages'" class="minor" @click.stop="readAll">全部标为已读</button>
-  <h2 class="font-semibold text-base mr-auto">{{title}} <small class="text-slate-400">{{rows.length}}</small></h2>
-  <input v-model="keyword" type="search" :aria-label="'查询'+title" class="control" placeholder="输入关键词查询">
+  <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" :aria-label="'查询'+title" placeholder="输入关键词查询"></label>
   <select v-if="index>=0" v-model="filter" class="control" :aria-label="columns[index]"><option value="">全部{{columns[index]}}</option><option v-for="o in options" :key="o">{{o}}</option></select>
   <button class="minor" @click.stop="reset">重置</button>
-  <button v-if="!readonly" class="primary" @click.stop="show('新增')">＋ 新增{{title}}</button>
+  <button v-if="!readonly" class="primary" @click.stop="show('新增')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>新增{{title}}</button>
  </div>
  <div class="overflow-x-auto">
-  <table class="w-full text-sm text-left">
-   <thead><tr><th v-for="(c,i) in columns" :key="i"><button @click.stop="order(i)">{{c}} {{sort===i?(direction===1?'↑':'↓'):'↕'}}</button></th><th>操作</th></tr></thead>
+  <table class="semi-table">
+   <thead><tr><th v-for="(c,i) in columns" :key="i" :aria-sort="sort===i?(direction===1?'ascending':'descending'):undefined"><button class="sort" @click.stop="order(i)">{{c}}<i aria-hidden="true" class="fa-solid" :class="sort!==i?'fa-sort':direction===1?'fa-sort-up':'fa-sort-down'"></i></button></th><th>操作</th></tr></thead>
    <tbody><tr v-for="r in visible" :key="r.id">
     <td v-for="(v,i) in r.values" :key="i" :data-label="columns[i]">
-     <button v-if="i===0" @click.stop="show('详情',r)" class="font-semibold text-left text-brand-600">{{v}}</button>
-     <span v-else :class="{'pill':i===index}">{{v||'—'}}</span>
-     <small v-if="!i&&r.flag" class="pill">{{r.flag}}</small>
+     <template v-if="i===0"><button @click.stop="show('详情',r)" class="cell-link" :title="v">{{v}}</button><small v-if="r.flag" class="pill ml-2">{{r.flag}}</small></template>
+     <StatusTag v-else-if="i===stateIndex" :text="v"/>
+     <span v-else-if="i===index&&v" class="pill">{{v}}</span>
+     <UserCell v-else-if="people[i]&&v" :name="v"/>
+     <span v-else class="cell-text" :title="v">{{v||'—'}}</span>
     </td>
     <td data-label="操作"><div class="flex items-center gap-3">
-     <button v-for="a in ops(r).inline" :key="a" :class="a==='删除'?'text-rose-600':a==='详情'?'text-slate-600':'text-brand-600'" @click.stop="run(r,a)">{{a}}</button>
-     <button v-if="ops(r).more.length" data-menu class="text-slate-500 hover:text-brand-600" aria-haspopup="menu" :aria-expanded="menu?.id===r.id" @click.stop="toggle(r,$event)">更多<i aria-hidden="true" class="fa-solid fa-chevron-down ml-1 text-[10px]"></i></button>
+     <button v-for="a in ops(r).inline" :key="a" class="op" :class="{'op-danger':a==='删除','op-muted':a==='详情'}" @click.stop="run(r,a)">{{a}}</button>
+     <button v-if="ops(r).more.length" data-menu class="op-icon" aria-label="更多" title="更多" aria-haspopup="menu" :aria-expanded="menu?.id===r.id" @click.stop="toggle(r,$event)"><i aria-hidden="true" class="fa-solid fa-ellipsis"></i></button>
     </div></td>
    </tr></tbody>
   </table>
-  <p v-if="!visible.length" class="p-8 text-center text-slate-500">暂无匹配记录</p>
+  <EmptyState v-if="!visible.length"/>
  </div>
  <div v-if="menu" data-menu role="menu" class="fixed z-50 min-w-[7.5rem] rounded-lg bg-white p-1 text-sm shadow-lg ring-1 ring-slate-200" :style="menu.style">
-  <button v-for="a in ops(menu.row).more" :key="a" role="menuitem" class="block w-full rounded-md px-3 py-1.5 text-left hover:bg-slate-100 hover:!no-underline" :class="a==='删除'?'text-rose-600':'text-slate-700'" @click.stop="run(menu.row,a)">{{a}}</button>
+  <button v-for="a in ops(menu.row).more" :key="a" role="menuitem" class="block w-full rounded-md px-3 py-1.5 text-left hover:bg-slate-100" :class="a==='删除'?'text-rose-600':'text-slate-700'" @click.stop="run(menu.row,a)">{{a}}</button>
  </div>
- <div class="flex items-center justify-end gap-2 mt-3 text-sm flex-wrap">
-  <span class="mr-auto">共 {{filtered.length}} 条</span>
-  <select v-model.number="size" aria-label="每页条数" class="control"><option v-for="n in [3,5,10,20]" :value="n" :key="n">{{n}} 条/页</option></select>
-  <button class="minor" :disabled="page===1" @click.stop="page--">上一页</button>{{page}} / {{last}}
-  <button class="minor" :disabled="page===last" @click.stop="page++">下一页</button>
- </div>
+ <Pager v-model:page="page" v-model:size="size" :total="filtered.length" :sizes="[3,5,10,20]"/>
  <dialog ref="dialog" class="p-6 rounded-3xl w-[560px] max-w-[94vw]" @click.stop :aria-label="mode+title">
   <form @submit.prevent="save">
    <h2 class="text-lg font-semibold mb-4">{{mode}} · {{title}}</h2>

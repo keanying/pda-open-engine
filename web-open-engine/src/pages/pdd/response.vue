@@ -14,7 +14,7 @@ import {ui} from "../../store/workspace"
 <section id="page-head" class="page-head">
         <div class="flex flex-col md:flex-row md:items-center gap-3 md:justify-between">
           <div>
-            <div class="flex flex-wrap items-center gap-2"><h1 class="text-xl font-semibold text-slate-900">门店销售汇总接口</h1><span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">草稿 · v0.3</span></div>
+            <div class="flex flex-wrap items-center gap-2"><h1 class="text-xl font-semibold text-slate-900">门店销售汇总接口</h1><span class="text-11 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">草稿 · v0.3</span></div>
           </div>
           <div class="flex gap-2"><button class="h-10 px-4 rounded-2xl bg-white shadow-sm text-sm text-slate-700">保存草稿</button><a href="#/debug" class="h-10 px-4 rounded-2xl bg-brand-500 text-white text-sm font-medium flex items-center shadow-sm shadow-brand-500/30">下一步：接口调试<i aria-hidden="true" class="fa-solid fa-arrow-right ml-2"></i></a></div>
         </div>

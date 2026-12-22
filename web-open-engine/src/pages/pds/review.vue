@@ -8,8 +8,8 @@
 import Records from '../../components/business/Records.vue'
 </script>
 <template>
-<main id="main" class="px-6 pb-8">
+<main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
 <PageHeader title="权限审核"><a href="#/apply" class="minor">发起权限申请</a><a href="#/export" class="minor">申请导出</a></PageHeader>
-<section class="panel"><Records scope="review"/></section>
+<Records scope="review" class="panel"/>
 </main>
 </template>

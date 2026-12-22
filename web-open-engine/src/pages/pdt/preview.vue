@@ -39,7 +39,7 @@ const dim=computed({get:()=>ui.previewDim||'城市',set:v=>ui.previewDim=v})
         <div class="overflow-x-auto">
           <table class="w-full text-sm min-w-[640px]">
             <thead><tr class="text-left text-xs text-slate-500 bg-slate-50 border-y border-slate-100"><th class="font-medium px-5 py-2.5">城市</th><th class="font-medium px-3 py-2.5">支付日期</th><th class="font-medium px-3 py-2.5 text-right">v3</th><th class="font-medium px-3 py-2.5 text-right">v4 草稿</th><th class="font-medium px-5 py-2.5 text-right">差异</th></tr></thead>
-            <tbody class="divide-y divide-slate-100 font-mono text-[13px]">
+            <tbody class="divide-y divide-slate-100 font-mono text-13">
               <tr><td class="px-5 py-3 font-sans">上海</td><td class="px-3 py-3 text-slate-500">06-17</td><td class="px-3 py-3 text-right">2,318,402.10</td><td class="px-3 py-3 text-right">2,254,880.60</td><td class="px-5 py-3 text-right text-coral-500">−2.7%</td></tr>
               <tr><td class="px-5 py-3 font-sans">杭州</td><td class="px-3 py-3 text-slate-500">06-17</td><td class="px-3 py-3 text-right">1,402,115.30</td><td class="px-3 py-3 text-right">1,371,902.00</td><td class="px-5 py-3 text-right text-coral-500">−2.2%</td></tr>
               <tr><td class="px-5 py-3 font-sans">南京</td><td class="px-3 py-3 text-slate-500">06-17</td><td class="px-3 py-3 text-right">986,240.80</td><td class="px-3 py-3 text-right">962,118.40</td><td class="px-5 py-3 text-right text-coral-500">−2.4%</td></tr>

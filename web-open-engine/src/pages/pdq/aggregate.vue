@@ -27,7 +27,7 @@ const fields=['order_id','coupon_amt','pay_amount']
           <span class="text-xs text-slate-500 mr-1">分组</span>
           <span class="h-9 px-3 rounded-xl bg-aqua-50 text-sm flex items-center">城市</span>
           <span class="h-9 px-3 rounded-xl border border-dashed border-slate-300 text-xs text-slate-400 flex items-center">+ 维度</span>
-          <span class="ml-auto text-[11px] px-2.5 py-1 rounded-full bg-amber-50 text-amber-700"><i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i>对「支付人数」求和会导致跨城市重复计数，已自动禁用</span>
+          <span class="ml-auto text-11 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700"><i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i>对「支付人数」求和会导致跨城市重复计数，已自动禁用</span>
         </div>
       </section>
       <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_420px] gap-4">
@@ -39,7 +39,7 @@ const fields=['order_id','coupon_amt','pay_amount']
           <div class="px-5 pt-5 pb-4"><h2 class="font-semibold text-slate-900">结果</h2></div>
           <table class="w-full text-sm">
             <thead><tr class="text-left text-xs text-slate-500 bg-slate-50 border-y border-slate-100"><th class="font-medium px-5 py-2.5">城市</th><th class="font-medium px-3 py-2.5 text-right">订单量</th><th class="font-medium px-3 py-2.5 text-right">券抵扣额</th><th class="font-medium px-5 py-2.5 text-right">支付人数</th></tr></thead>
-            <tbody class="divide-y divide-slate-100 font-mono text-[13px]">
+            <tbody class="divide-y divide-slate-100 font-mono text-13">
               <tr><td class="px-5 py-2.5 font-sans">上海</td><td class="px-3 py-2.5 text-right">186,420</td><td class="px-3 py-2.5 text-right">1.28M</td><td class="px-5 py-2.5 text-right">121,904</td></tr>
               <tr><td class="px-5 py-2.5 font-sans">杭州</td><td class="px-3 py-2.5 text-right">114,233</td><td class="px-3 py-2.5 text-right">0.81M</td><td class="px-5 py-2.5 text-right">76,018</td></tr>
               <tr><td class="px-5 py-2.5 font-sans">南京</td><td class="px-3 py-2.5 text-right">80,914</td><td class="px-3 py-2.5 text-right">0.57M</td><td class="px-5 py-2.5 text-right">55,320</td></tr>

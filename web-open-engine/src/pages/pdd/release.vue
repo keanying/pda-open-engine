@@ -23,12 +23,12 @@ function publish(){
       <section id="page-head" class="page-head">
         <div class="flex flex-col lg:flex-row lg:items-center gap-4 lg:justify-between">
           <div>
-            <div class="flex flex-wrap items-center gap-2"><h1 class="text-xl font-semibold text-slate-900">会员标签画像</h1><span class="text-[10px] font-bold font-mono px-1.5 py-0.5 rounded bg-coral-500 text-white">POST</span><span class="font-mono text-xs text-slate-500">/member/profile-tags</span></div>
+            <div class="flex flex-wrap items-center gap-2"><h1 class="text-xl font-semibold text-slate-900">会员标签画像</h1><span class="text-10 font-bold font-mono px-1.5 py-0.5 rounded bg-coral-500 text-white">POST</span><span class="font-mono text-xs text-slate-500">/member/profile-tags</span></div>
           </div>
           <div class="flex items-center gap-2 text-xs">
-            <span class="px-3 py-2 rounded-xl bg-white shadow-sm text-slate-500">草稿</span><i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] text-slate-300"></i>
-            <span class="px-3 py-2 rounded-xl bg-sky-50 text-sky-700 ring-2 ring-sky-300">测试中 · v4</span><i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] text-slate-300"></i>
-            <span class="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700">已发布 · v3</span><i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] text-slate-300"></i>
+            <span class="px-3 py-2 rounded-xl bg-white shadow-sm text-slate-500">草稿</span><i aria-hidden="true" class="fa-solid fa-chevron-right text-9 text-slate-300"></i>
+            <span class="px-3 py-2 rounded-xl bg-sky-50 text-sky-700 ring-2 ring-sky-300">测试中 · v4</span><i aria-hidden="true" class="fa-solid fa-chevron-right text-9 text-slate-300"></i>
+            <span class="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700">已发布 · v3</span><i aria-hidden="true" class="fa-solid fa-chevron-right text-9 text-slate-300"></i>
             <span class="px-3 py-2 rounded-xl bg-white shadow-sm text-slate-500">已下线</span>
           </div>
         </div>
@@ -37,15 +37,15 @@ function publish(){
         <section id="versions" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start">
           <h2 class="font-semibold text-slate-900">版本记录</h2>
           <ol class="mt-4 space-y-3">
-            <li class="p-4 rounded-2xl bg-sky-50 ring-1 ring-sky-200"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v4</span><span class="text-[11px] px-2 py-0.5 rounded-full bg-white text-sky-700">测试中</span></div><div class="text-xs text-slate-600 mt-1">新增 tagCodes 参数；引用会员活跃天数 v2</div><div class="text-[11px] text-slate-400 mt-1">周雨桐 · 06-17</div></li>
-            <li class="p-4 rounded-2xl bg-emerald-50"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v3</span><span class="text-[11px] px-2 py-0.5 rounded-full bg-white text-emerald-700">历史发布</span></div><div class="text-xs text-slate-600 mt-1">返回字段增加 level</div><div class="text-[11px] text-slate-400 mt-1">周雨桐 · 05-20</div></li>
-            <li class="p-4 rounded-2xl border border-slate-100"><div class="flex items-center justify-between"><span class="font-mono font-semibold text-slate-600">v2</span><span class="text-[11px] text-slate-400">已归档</span></div><div class="text-xs text-slate-500 mt-1">分页上限 200 → 500</div><div class="mt-2 flex gap-3 text-xs"><button class="text-brand-600">对比</button><button @click.stop="select('v2')" class="text-coral-500">回滚到此版本</button></div></li>
-            <li class="p-4 rounded-2xl border border-slate-100 text-slate-400"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v1</span><span class="text-[11px]">已下线</span></div><div class="text-xs mt-1">首个版本</div></li>
+            <li class="p-4 rounded-2xl bg-sky-50 ring-1 ring-sky-200"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v4</span><span class="text-11 px-2 py-0.5 rounded-full bg-white text-sky-700">测试中</span></div><div class="text-xs text-slate-600 mt-1">新增 tagCodes 参数；引用会员活跃天数 v2</div><div class="text-11 text-slate-400 mt-1">周雨桐 · 06-17</div></li>
+            <li class="p-4 rounded-2xl bg-emerald-50"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v3</span><span class="text-11 px-2 py-0.5 rounded-full bg-white text-emerald-700">历史发布</span></div><div class="text-xs text-slate-600 mt-1">返回字段增加 level</div><div class="text-11 text-slate-400 mt-1">周雨桐 · 05-20</div></li>
+            <li class="p-4 rounded-2xl border border-slate-100"><div class="flex items-center justify-between"><span class="font-mono font-semibold text-slate-600">v2</span><span class="text-11 text-slate-400">已归档</span></div><div class="text-xs text-slate-500 mt-1">分页上限 200 → 500</div><div class="mt-2 flex gap-3 text-xs"><button class="text-brand-600">对比</button><button @click.stop="select('v2')" class="text-coral-500">回滚到此版本</button></div></li>
+            <li class="p-4 rounded-2xl border border-slate-100 text-slate-400"><div class="flex items-center justify-between"><span class="font-mono font-semibold">v1</span><span class="text-11">已下线</span></div><div class="text-xs mt-1">首个版本</div></li>
           </ol>
         </section>
         <section id="diff" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6 self-start">
           <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">变更对比 · v3 → v4</h2><span class="text-xs text-slate-400">3 处变更</span></div>
-          <div class="mt-4 rounded-2xl bg-slate-900 text-[12px] font-mono overflow-x-auto">
+          <div class="mt-4 rounded-2xl bg-slate-900 text-12 font-mono overflow-x-auto">
             <div class="px-4 py-2 text-slate-400 border-b border-white/10">request.body</div>
             <div class="px-4 py-1.5 text-emerald-300 bg-emerald-500/10">+ "tagCodes": array&lt;string&gt;   // 选填，≤ 20 个</div>
             <div class="px-4 py-1.5 text-slate-300">  "memberIds": array&lt;string&gt;</div>

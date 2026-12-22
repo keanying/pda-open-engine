@@ -18,11 +18,11 @@ import { ui } from "../../store/workspace.js"
           </div>
           <div><div class="text-xs text-slate-500 mb-1.5">申请资产</div>
             <div class="flex flex-wrap gap-2"><span class="h-11 px-4 rounded-2xl bg-brand-50 ring-1 ring-brand-200 flex items-center gap-2 text-sm"><i aria-hidden="true" class="fa-solid fa-tag text-brand-500 text-xs"></i>{{ui.asset||"支付金额合计 v3"}}</span><button @click.stop="ui.keyword='';ui.type='全部';ui.search()" class="h-11 px-4 rounded-2xl border border-dashed border-slate-300 text-xs text-slate-500">选择资产</button></div>
-            <div class="mt-2 text-[11px] text-slate-400">来源：PDQ 查询方案「门店支付金额 · 近 30 日」，获批后将从通知返回原方案</div>
+            <div class="mt-2 text-11 text-slate-400">来源：PDQ 查询方案「门店支付金额 · 近 30 日」，获批后将从通知返回原方案</div>
           </div>
           <div><div class="text-xs text-slate-500 mb-2">申请操作</div>
             <div class="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm">
-              <label class="flex items-center gap-3 p-3 rounded-2xl bg-emerald-50 text-emerald-800"><i aria-hidden="true" class="fa-solid fa-circle-check"></i>查看 <span class="ml-auto text-[10px]">已有</span></label>
+              <label class="flex items-center gap-3 p-3 rounded-2xl bg-emerald-50 text-emerald-800"><i aria-hidden="true" class="fa-solid fa-circle-check"></i>查看 <span class="ml-auto text-10">已有</span></label>
               <label class="flex gap-2 p-3 rounded-2xl border cursor-pointer has-[:checked]:bg-brand-50"><input type="checkbox" v-model="ui.operations" value="查询">查询</label>
               <label class="flex gap-2 p-3 rounded-2xl border cursor-pointer has-[:checked]:bg-brand-50"><input type="checkbox" v-model="ui.operations" value="明文">明文</label>
               <label class="flex gap-2 p-3 rounded-2xl border cursor-pointer has-[:checked]:bg-brand-50"><input type="checkbox" v-model="ui.operations" value="导出">导出</label>

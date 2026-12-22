@@ -15,7 +15,7 @@ import { ui } from "../../store/workspace.js"
         <section id="apply" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6 space-y-4">
           <div class="flex flex-wrap items-center gap-3">
             <h2 class="font-semibold text-slate-900">新建导出申请</h2>
-            <span class="text-[11px] px-2 py-0.5 rounded-full bg-brand-50 text-brand-600">来源：{{ui.asset||"门店支付人数趋势"}}</span>
+            <span class="text-11 px-2 py-0.5 rounded-full bg-brand-50 text-brand-600">来源：{{ui.asset||"门店支付人数趋势"}}</span>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
             <div><div class="text-xs text-slate-500 mb-1.5">文件格式</div><div class="flex p-1 rounded-2xl bg-canvas/70"><button v-for="fmt in ['Excel','CSV']" :key="fmt" @click.stop="ui.format=fmt" class="flex-1 h-9 rounded-xl" :class="{'bg-white text-brand-600':ui.format===fmt}">{{fmt}}</button></div></div>
@@ -25,10 +25,10 @@ import { ui } from "../../store/workspace.js"
           <div>
             <div class="text-xs text-slate-500 mb-2">输出字段</div>
             <p v-if="ui.asset==='平台运营报表'" class="pill">指标、数值、环比</p><div v-else class="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
-              <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="门店">门店<span class="ml-auto text-[10px] font-semibold px-1.5 rounded bg-emerald-100 text-emerald-700">F1</span></label>
-              <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="支付日期">支付日期<span class="ml-auto text-[10px] font-semibold px-1.5 rounded bg-emerald-100 text-emerald-700">F1</span></label>
-              <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="支付人数">支付人数<span class="ml-auto text-[10px] font-semibold px-1.5 rounded bg-sky-100 text-sky-700">F2</span></label>
-              <label class="flex items-center gap-3 p-3 rounded-2xl bg-violet-50"><input type="checkbox" v-model="ui.fields" value="店长手机号">店长手机号<span class="ml-auto text-[10px] text-violet-700">保持脱敏 · F3</span></label>
+              <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="门店">门店<span class="ml-auto text-10 font-semibold px-1.5 rounded bg-emerald-100 text-emerald-700">F1</span></label>
+              <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="支付日期">支付日期<span class="ml-auto text-10 font-semibold px-1.5 rounded bg-emerald-100 text-emerald-700">F1</span></label>
+              <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="支付人数">支付人数<span class="ml-auto text-10 font-semibold px-1.5 rounded bg-sky-100 text-sky-700">F2</span></label>
+              <label class="flex items-center gap-3 p-3 rounded-2xl bg-violet-50"><input type="checkbox" v-model="ui.fields" value="店长手机号">店长手机号<span class="ml-auto text-10 text-violet-700">保持脱敏 · F3</span></label>
             </div>
           </div>
           <div>
@@ -50,6 +50,6 @@ import { ui } from "../../store/workspace.js"
           </ol>
         </aside>
       </div>
-      <section class="panel"><div class="flex items-center gap-4 flex-wrap mb-5"><h1 class="font-semibold text-xl mr-auto">导出记录</h1><a href="#/apply" class="minor">发起权限申请</a><a href="#/export" class="minor">申请导出</a></div><Records scope="export"/></section>
+      <section class="panel flex flex-col"><div class="flex items-center gap-4 flex-wrap mb-5"><h1 class="font-semibold text-xl mr-auto">导出记录</h1><a href="#/apply" class="minor">发起权限申请</a><a href="#/export" class="minor">申请导出</a></div><Records scope="export" class="flex-1"/></section>
 </main>
 </template>
