@@ -6,6 +6,7 @@ Pager.vue 分页条：总数、页码、上下页和每页条数，吸附视口�
 StatusTag.vue 按语义着色、带图标的圆角状态标签。
 UserCell.vue 首字头像加名称。
 EmptyState.vue 空状态插画和说明。
+VanishingInput.vue 消散式搜索框：占位文字轮换，提交时文字化为粒子散开。
 
 ## layout/ 页面骨架，main.js 全局注册
 PageHeader.vue 提供无卡片的统一页头：标题、提示图标中的说明和右侧操作。
@@ -15,7 +16,7 @@ InfoTip.vue 提供标题旁的提示图标，悬停或聚焦时显示页面说�
 
 ## business/ 业务组件，页面按需导入
 DataList.vue 按列定义渲染 Semi 风格列表：状态标签、头像、空状态、贴底分页、操作收纳和确认。
-SearchResults.vue 资产瀑布流卡片：悬停弹出详情、移开关闭，点击打开详情侧栏，共享收藏和贴底分页。
+SearchResults.vue 资产瀑布流卡片：悬停弹出详情、移开关闭，点击打开详情侧栏，共享收藏和贴底分页；全局搜索时显示可清除的关键词。
 Conditions.vue 共享模型、标签和可视化查询的条件组。
 Records.vue 以表格展示申请状态、处理意见和批准后的下载，分页贴底。
 

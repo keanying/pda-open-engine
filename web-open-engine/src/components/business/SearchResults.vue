@@ -76,7 +76,9 @@ onUnmounted(()=>{observer?.disconnect();clearTimeout(openTimer);clearTimeout(clo
 </script>
 <template>
 <section id="results" class="flex flex-col min-w-0" @click.stop>
- <p class="text-sm text-slate-500 mb-3">找到 {{results.length}} 个演示资产 {{props.tab?"":ui.level}}</p>
+ <p class="flex flex-wrap items-center gap-2 text-sm text-slate-500 mb-3">找到 {{results.length}} 个演示资产 {{props.tab?"":ui.level}}
+  <span v-if="!props.tab&&ui.keyword" class="pill gap-1">关键词：{{ui.keyword}}<button class="ml-0.5 text-brand-500 hover:text-brand-700" aria-label="清除关键词" @click.stop="ui.keyword=''"><i aria-hidden="true" class="fa-solid fa-xmark text-10"></i></button></span>
+ </p>
  <div ref="wrap" class="flex items-start gap-4">
   <div v-for="(col,c) in columns" :key="c" class="flex-1 min-w-0 space-y-4">
   <article v-for="item in col.items" :key="item.type+item.name" tabindex="0" role="button" :aria-label="'查看'+item.name+'详情'"

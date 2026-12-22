@@ -1,6 +1,6 @@
 <!--
 [INPUT]: pages/<模块>/ 页面目录、共享导航和工作区状态。
-[OUTPUT]: 浅色圆角悬浮、可收起的侧栏和独立导航，顶栏按模块代码切换全部模块，提供全局搜索和记录入口。
+[OUTPUT]: 浅色圆角悬浮、可收起的侧栏和独立导航，顶栏按模块代码切换全部模块，提供消散式全局搜索和记录入口。
 [POS]: 统一图表清理、快捷键和演示数据入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,6 +13,7 @@ import {list} from './store/ledger'
 import {resources} from './mock/resources'
 import Actions from './components/shell/Actions.vue'
 import ModuleSwitch from './components/shell/ModuleSwitch.vue'
+import VanishingInput from './components/base/VanishingInput.vue'
 
 const unread=computed(()=>list('messages',resources.messages.seed).filter(r=>r.values[2]==='未读').length)
 const pages=import.meta.glob('./pages/*/*.vue')
@@ -29,8 +30,9 @@ const nav=computed(()=>group.value==='PDA'?menus.PDA.filter(m=>!isModule(m)&&m.s
 const moduleName=computed(()=>menus.PDA.find(m=>m.badge===group.value)?.label||'数据平台引擎')
 const pageName=computed(()=>menus[group.value].find(m=>m.page===route.value.page)?.label||route.value.title)
 const pending=computed(()=>ui.records.filter(r=>r.kind.endsWith('申请')&&r.status==='审批中').length)
-function globalSearch(){
- Object.assign(ui,{type:'全部',level:'',owner:'',domains:[],access:'全部'})
+const hints=['搜索模型、字段、标签、API','试试：支付金额合计','试试：订单明细模型','试试：buyer_mobile','试试：门店支付金额日汇总接口']
+function globalSearch(keyword){
+ Object.assign(ui,{keyword,type:'全部',level:'',owner:'',domains:[],access:'全部'})
  ui.search()
 }
 const description={PDA:'平台入口',PDK:'首版预留',PDT:'数据资产管理',PDD:'数据服务化',PDQ:'数据自助消费',PDS:'数据安全治理'}
@@ -122,11 +124,7 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
   <header class="topbar h-14 mt-3 bg-canvas/90 backdrop-blur flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-20">
    <button class="lg:hidden w-9 h-9 rounded-lg hover:bg-white" aria-label="导航" @click="drawer=true"><i aria-hidden="true" class="fa-solid fa-bars"></i></button>
    <ModuleSwitch class="hidden lg:flex" :group="group" :modules="modules" :description="description"/>
-   <form class="min-w-0 flex-1 lg:flex-none lg:w-[22rem] lg:ml-auto bg-white shadow-sm ring-1 ring-slate-900/5 flex items-center px-3 h-9 rounded-lg gap-2 focus-within:ring-2 focus-within:ring-brand-200" role="search" @submit.prevent="globalSearch">
-    <button aria-label="搜索"><i aria-hidden="true" class="fa-solid fa-magnifying-glass text-slate-400"></i></button>
-    <input ref="search" aria-label="全局搜索" type="search" v-model="ui.keyword" class="min-w-0 flex-1 bg-transparent outline-none text-sm" placeholder="搜索模型、字段、标签、API">
-    <kbd class="hidden md:block rounded border border-slate-200 bg-white px-1.5 text-11 text-slate-400">Ctrl K</kbd>
-   </form>
+   <VanishingInput ref="search" class="min-w-0 flex-1 lg:flex-none lg:w-[24rem] lg:ml-auto" label="全局搜索" :placeholders="hints" @submit="globalSearch"/>
    <div class="flex items-center gap-1.5">
     <button class="hidden xl:grid place-items-center rounded-lg w-9 h-9 text-slate-500 hover:bg-white" title="服务状态" aria-label="服务状态" @click="actions.status()"><i aria-hidden="true" class="fa-solid fa-heart-pulse"></i></button>
     <a href="#/messages" aria-label="消息中心" class="relative w-9 h-9 rounded-lg grid place-items-center text-slate-500 hover:bg-white"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute top-0.5 right-0.5 bg-coral-500 text-10 leading-4 rounded-full text-white px-1" v-if="unread">{{unread}}</span></a>

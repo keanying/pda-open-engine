@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 工具类。
- * [OUTPUT]: 全局外观、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏椭圆胶囊模块切换、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
+ * [OUTPUT]: 全局外观、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏椭圆胶囊模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
  * [POS]: 补充设计稿中的公共样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -135,3 +135,20 @@ button:disabled{opacity:.45}
 .ms-item.off{color:#cbd5e1;cursor:not-allowed}
 .ms-pill{position:absolute;left:0;top:50%;height:1.875rem;margin-top:-.9375rem;border-radius:9999px;background:#1f1f21;box-shadow:inset 0 0 0 2px #1f1f21,inset 0 0 0 3px rgba(255,255,255,.18),0 2px 6px rgba(15,23,42,.18);transition:transform .32s cubic-bezier(.2,.8,.2,1),width .32s cubic-bezier(.2,.8,.2,1),opacity .2s}
 @media(prefers-reduced-motion:reduce){.ms-pill{transition:none}}
+
+/* 消散式全局搜索：圆角白底，占位文字上滑轮换，提交按钮有内容时变为深色 */
+.vanish-input{position:relative;display:flex;align-items:center;height:2.25rem;border-radius:9999px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.05),0 0 0 1px rgba(15,23,42,.05);transition:box-shadow .2s}
+.vanish-input:focus-within{box-shadow:0 1px 2px rgba(15,23,42,.05),0 0 0 2px #C4C6FB}
+.vi-icon{position:absolute;left:.9rem;font-size:.8rem;color:#94a3b8;pointer-events:none}
+.vi-field{position:relative;z-index:1;width:100%;height:100%;padding:0 6.2rem 0 2.3rem;background:transparent;border-radius:9999px;font-size:.875rem;color:#0f172a;outline:none}
+.vi-field::-webkit-search-cancel-button{display:none}
+.vi-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;opacity:0}
+.vi-canvas.on{opacity:1}
+.vi-placeholder{position:absolute;left:2.3rem;right:6.2rem;top:50%;transform:translateY(-50%);font-size:.875rem;color:#94a3b8;pointer-events:none;overflow:hidden}
+.vi-ph-enter-active,.vi-ph-leave-active{transition:transform .3s ease,opacity .3s ease}
+.vi-ph-enter-from{transform:translateY(.6rem);opacity:0}
+.vi-ph-leave-to{transform:translateY(-.6rem);opacity:0}
+.vi-kbd{position:absolute;right:2.75rem;z-index:1;padding:0 .35rem;border:1px solid #e2e8f0;border-radius:4px;font-size:.6875rem;color:#94a3b8;pointer-events:none}
+.vi-submit{position:absolute;right:.25rem;z-index:3;display:grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:9999px;background:#f1f5f9;color:#94a3b8;font-size:.75rem;transition:background .2s,color .2s}
+.vi-submit.ready{background:#1f1f21;color:#fff}
+@media(max-width:767px){.vi-kbd{display:none}.vi-field{padding-right:2.6rem}.vi-placeholder{right:2.6rem}}
