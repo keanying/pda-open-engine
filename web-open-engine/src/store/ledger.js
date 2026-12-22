@@ -6,8 +6,8 @@
 */
 import {reactive} from 'vue'
 const cache=reactive({})
-// v4：脱敏字段等级调整（身份证号、银行卡号为 F4），旧版本地记录不再沿用
-const prefix='pda.tables.v4.'
+// v5：数据域增加表名匹配、模型增加划分状态（预划分），旧版本地记录不再沿用
+const prefix='pda.tables.v5.'
 export function list(key,seed=[]){
  if(!cache[key])cache[key]=JSON.parse(localStorage.getItem(prefix+key)||'null')??seed.map((values,i)=>({id:i+1,values}))
  return cache[key]

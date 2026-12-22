@@ -10,8 +10,8 @@ import {resources} from '../../mock/resources'
 import {list,commit} from '../../store/ledger'
 import {ui,go,startFlow} from '../../store/workspace'
 // onOpen / onCreate：父组件接管名称点击和新增（如 API 目录打开详情抽屉、新增进入创建流程）；scope：父组件限定可见行（如按目录）
-// onAction(动作,行) 返回 true 表示父组件已处理；options 覆盖弹窗下拉选项；display(值数组,列号) 覆盖单元格展示（含等级标签）；active 高亮行名称；creatable=false 隐藏新增按钮（模型只来自数据源采集）
-const props=defineProps({source:String,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function,scope:Function,createText:String,onAction:Function,options:Object,display:Function,active:String,creatable:{type:Boolean,default:true}})
+// onAction(动作,行) 返回 true 表示父组件已处理；options 覆盖弹窗下拉选项；display(值数组,列号) 覆盖单元格展示（含等级标签）；active 高亮行名称；creatable=false 隐藏新增按钮（模型只来自数据源采集）；actionsFor(值数组) 按行给出操作（模型管理：待确认行多「确认划分」）
+const props=defineProps({source:String,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function,scope:Function,createText:String,onAction:Function,options:Object,display:Function,active:String,creatable:{type:Boolean,default:true},actionsFor:Function})
 const rows=list(props.source,props.seed)
 const keyword=ref(''),page=ref(1),size=ref(5),sort=ref(-1),direction=ref(1)
 const dialog=ref(),mode=ref(''),draft=ref({}),error=ref(''),filter=ref('')
@@ -105,7 +105,7 @@ const stateIndex=computed(()=>props.columns.findIndex(x=>/状态|连接|结果/.
 const people=computed(()=>props.columns.map((c,i)=>i>0&&/负责人|用户|申请人|所有者|操作人|成员/.test(c)))
 function ops(r){
  const done=a=>!once.includes(a)&&target(a)&&r.values[stateIndex.value]===target(a)
- const all=[...(props.actions||[]).filter(a=>!done(a)),...(props.readonly?['详情']:['编辑'])]
+ const all=[...(props.actionsFor?.(r.values)||props.actions||[]).filter(a=>!done(a)),...(props.readonly?['详情']:['编辑'])]
  const tail=props.readonly?[]:['删除']
  if(all.length+tail.length<=3)return {inline:[...all,...tail],more:[]}
  return {inline:all.slice(0,2),more:[...all.slice(2),...tail]}

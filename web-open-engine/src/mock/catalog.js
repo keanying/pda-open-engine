@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 本地列表（业务域、数据域、数据源、模型、标签）与演示样例。
  * [OUTPUT]: 业务域→数据域树、数据源的表与被引用关系、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和是否明文生成审批链）与节点和消息正文。
- * [POS]: 授权期限：addPeriod / expiryState / grant（N 年最长 3 年，通过时起算，续期顺延）。PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
+ * [POS]: 模型预划分：matchDomain / syncTables（规则配在数据域上，命中为待确认，确认后进目录）。授权期限：addPeriod / expiryState / grant（N 年最长 3 年，通过时起算，续期顺延）。PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {resources} from './resources.js'
-import {list} from '../store/ledger.js'
+import {list,commit} from '../store/ledger.js'
 
 export const UNASSIGNED='未划分'
 const rows=key=>list(key,resources[key].seed)
@@ -14,16 +14,41 @@ const rows=key=>list(key,resources[key].seed)
 export function domainTree(){
  const domains=rows('domains')
  return rows('business').map(b=>({id:b.id,name:b.values[0],code:b.values[1],owner:b.values[2],note:b.values[3]||'',
-  children:domains.filter(d=>d.values[2]===b.values[0]).map(d=>({id:d.id,name:d.values[0],code:d.values[1],business:d.values[2],owner:d.values[3],note:d.values[4]||''}))}))
+  children:domains.filter(d=>d.values[2]===b.values[0]).map(d=>({id:d.id,name:d.values[0],code:d.values[1],business:d.values[2],owner:d.values[3],note:d.values[4]||'',rule:d.values[5]||''}))}))
 }
 export const businessOf=domain=>rows('domains').find(d=>d.values[0]===domain)?.values[2]||''
 
 // ---------- 模型：列顺序见 resources.models.columns ----------
 // 模型、表名、数据源、业务域、数据域、等级、字段数（模型只有物理表模型，每张表一个）
-export const M={name:0,table:1,source:2,business:3,domain:4,level:5,count:6}
+export const M={name:0,table:1,source:2,business:3,domain:4,level:5,count:6,assign:7}
 export const models=()=>rows('models')
 export const modelRow=name=>models().find(m=>m.values[0]===name||m.values[1]===name)
-export const modelsIn=domain=>models().filter(m=>m.values[M.domain]===domain)
+// 目录只收已确认划分的模型；待确认的只在模型管理中出现
+export const confirmed=m=>!!m.values[M.domain]&&m.values[M.assign]!=='待确认'
+export const modelsIn=domain=>models().filter(m=>m.values[M.domain]===domain&&confirmed(m))
+// ---------- 模型预划分 ----------
+// 规则配在数据域上（表名匹配，* 为通配，多条用逗号分隔）；一张表命中多个数据域时取匹配文字最长的一条。
+// 命中的表标为「待确认」并带上建议的业务域 / 数据域，人工确认后才进入目录；未命中的为「未划分」。
+const glob=p=>new RegExp('^'+p.trim().replace(/[.+?^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*')+'$','i')
+export function matchDomain(table){
+ let best=null
+ for(const b of domainTree())for(const d of b.children)for(const p of (d.rule||'').split(/[,，\s]+/).filter(Boolean)){
+  const len=p.replace(/\*/g,'').length
+  if(glob(p).test(table)&&(!best||len>best.len))best={business:b.name,domain:d.name,pattern:p,len}
+ }
+ return best
+}
+// 同步数据源表：把还没有登记为模型的表加入模型管理，并按规则预划分
+export function syncTables(){
+ const out={added:[],pending:0,free:0}
+ for(const [source,tables] of Object.entries(tablesBySource))for(const [table,cn,,level,count] of tables){
+  if(modelRow(table))continue
+  const hit=matchDomain(table)
+  commit('models',{id:Date.now()+out.added.length,values:[cn,table,source,hit?.business||'',hit?.domain||'',level||'F2',String(count||5),hit?'待确认':'未划分']})
+  out.added.push(table);hit?out.pending++:out.free++
+ }
+ return out
+}
 export const tags=()=>rows('definition')
 // 标签列：标签、编码、类型、模型、等级、口径、状态
 export const tagsOf=model=>tags().filter(t=>t.values[3]===model)
@@ -110,15 +135,15 @@ function fieldTag(model,field){return fieldTags(model,field).find(t=>t.values[2]
 // ---------- 数据源：表与被引用 ----------
 // 数据源列：数据源、类型、地址、库名、连接、引用数、创建人、创建时间
 const tablesBySource={
- 订单源库:[['dwd_order_detail','订单明细','1,284,330'],['ods_order_refund','订单退款','86,214']],
+ 订单源库:[['dwd_order_detail','订单明细','1,284,330'],['ods_order_refund','订单退款','86,214'],['dwd_order_coupon','订单优惠券','412,087','F2','6']],
  交易集群:[['dwd_pay_flow','支付流水','2,031,775']],
  门店分析库:[['dim_store','门店档案','312'],['ods_store_stock','门店库存','48,902'],['ads_store_daily','门店日汇总','95,140']],
  会员主库:[['dim_member','会员档案','628,401']],
- 会员数仓:[['dwd_member_event','会员行为日志','12,860,224']],
- 商品库:[['dim_goods','商品明细','8,812']]
+ 会员数仓:[['dwd_member_event','会员行为日志','12,860,224'],['tmp_points_import','积分导入临时表','3,120']],
+ 商品库:[['dim_goods','商品明细','8,812'],['ods_sku_price','商品价格','52,604','F1','4']]
 }
 export function sourceTables(source){
- return (tablesBySource[source]||[]).map(([table,cn,count])=>{const m=modelRow(table);return {table,cn,count,model:m?.values[0]||'',domain:m?.values[M.domain]||''}})
+ return (tablesBySource[source]||[]).map(([table,cn,count])=>{const m=modelRow(table);return {table,cn,count,model:m?.values[0]||'',domain:m&&confirmed(m)?m.values[M.domain]:'',pending:m?.values[M.assign]==='待确认'?m.values[M.domain]:''}})
 }
 const extraRefs={订单源库:[['API','门店支付金额日汇总接口'],['API','会员首单支付金额'],['查询方案','门店支付金额 · 近 30 日'],['查询方案','复购校验.sql']],交易集群:[['查询方案','支付渠道对账']],门店分析库:[['API','门店日报接口']]}
 export function sourceRefs(source){

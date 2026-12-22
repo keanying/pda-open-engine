@@ -1,6 +1,6 @@
 /**
 [INPUT]: Node 测试框架、列表接口与本地查询。。
-[OUTPUT]: 回归验证样例数据、搜索、筛选、权限、审批规则和授权期限。
+[OUTPUT]: 回归验证样例数据、搜索、筛选、权限、审批规则、授权期限和模型预划分。
 [POS]: 使用进程内存储，测试不修改用户数据。。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 */
@@ -10,7 +10,7 @@ import {preview} from '../src/mock/queries.js'
 import {list,commit} from '../src/store/ledger.js'
 import {resources} from '../src/mock/resources.js'
 import {mock} from '../src/mock/mock.js'
-import {approvalChain,approvalNodes,plainAllowed,hasPlain,addPeriod,expiryState,grant} from '../src/mock/catalog.js'
+import {approvalChain,approvalNodes,plainAllowed,hasPlain,addPeriod,expiryState,grant,matchDomain,modelsIn,syncTables,models,M} from '../src/mock/catalog.js'
 
 const store=new Map()
 Object.defineProperty(globalThis,'localStorage',{value:{
@@ -33,7 +33,7 @@ test('新增、编辑、删除同步到统一搜索与本地存储',()=>{
  assert.equal(mock.search('验收指标','标签','').length,0)
  assert.equal(mock.search('新名称','标签','').length,1)
  commit('definition',row,true)
- assert.equal(JSON.parse(store.get('pda.tables.v4.definition')).length,initial)
+ assert.equal(JSON.parse(store.get('pda.tables.v5.definition')).length,initial)
  assert.equal(mock.search('新名称','标签','').length,0)
 })
 test('审批记录按编号更新，查询权限改变指标输出',()=>{
@@ -95,4 +95,16 @@ test('授权期限：从通过时起算，续期从原到期日顺延',()=>{
  assert.equal(expiryState({period:'30 日',expiresAt:'2026-12-06T00:00:00Z'},t).state,'soon')
  assert.equal(expiryState({period:'7 日',expiresAt:'2026-12-03T00:00:00Z'},t).state,'ok')
  assert.equal(expiryState({period:'7 日',expiresAt:'2026-11-30T00:00:00Z'},t).state,'expired')
+})
+
+test('模型预划分：按数据域表名匹配，命中为待确认，确认前不进目录',()=>{
+ assert.equal(matchDomain('ods_order_refund').domain,'订单数据域')
+ assert.equal(matchDomain('dwd_member_event').domain,'会员行为域')
+ assert.equal(matchDomain('tmp_points_import'),null)
+ assert.ok(!modelsIn('订单数据域').some(m=>m.values[0]==='订单退款'))
+ const r=syncTables()
+ assert.deepEqual([r.added.sort(),r.pending,r.free],[['dwd_order_coupon','ods_sku_price'],1,1])
+ const coupon=models().find(m=>m.values[M.table]==='dwd_order_coupon')
+ assert.deepEqual([coupon.values[M.domain],coupon.values[M.assign]],['订单数据域','待确认'])
+ assert.equal(syncTables().added.length,0)
 })
