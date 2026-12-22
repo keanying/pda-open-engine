@@ -30,7 +30,7 @@ Vue 3 工作区包含 PDA 8 页、PDT 10 页、PDQ 10 页、PDD 11 页、PDS 15 
 
 ```powershell
 .\build.ps1
-.\bin\pdk-open-engine-app.exe
+.\bin\pda-open-engine-app.exe
 ```
 
 打开 http://127.0.0.1:8089 。启动后无需 Node 或独立服务进程。
@@ -53,7 +53,7 @@ Vue 3 工作区包含 PDA 8 页、PDT 10 页、PDQ 10 页、PDD 11 页、PDS 15 
 | 知识服务 | `go run ./pdk-open-engine/cmd` | 8084 | /api/pdk/health |
 
 也可直接运行 bin 下对应的 exe。GoLand 打开仓库根目录，运行配置的工作目录选仓库根目录。
-首次运行 `go run ./pdk-open-engine-app` 前先构建 Vue。
+首次运行 `go run ./pda-open-engine-app` 前先构建 Vue。
 
 ## 前端开发
 
@@ -91,7 +91,7 @@ npm run dev
 password_env 填环境变量名。未设置变量时客户端使用空密码。启动程序前在本机设置密码，勿提交密码。
 程序不会创建库、用户或 Kafka 主题。Kafka 的主题和消费组由具体业务确定。
 
-构建后运行 `.\bin\pdk-open-engine-app.exe -check-data` 逐项检查连接。任一失败时退出码非零。
+构建后运行 `.\bin\pda-open-engine-app.exe -check-data` 逐项检查连接。任一失败时退出码非零。
 普通启动按需连接。模块的 /health 只表示 HTTP 服务可用。
 data.timeout 控制连接和单项检查超时。业务查询使用请求上下文设置截止时间。
 

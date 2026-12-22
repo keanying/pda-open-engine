@@ -13,7 +13,7 @@ try {
         if ($LASTEXITCODE) { throw 'Vite build failed' }
     } finally { Pop-Location }
     New-Item -ItemType Directory -Force bin | Out-Null
-    go build -o bin/pdk-open-engine-app.exe ./pdk-open-engine-app
+    go build -o bin/pda-open-engine-app.exe ./pda-open-engine-app
     if ($LASTEXITCODE) { throw 'App build failed' }
     foreach ($id in 'pdd','pdt','pdq','pdk') {
         go build -o "bin/$id-open-engine.exe" "./$id-open-engine/cmd"
