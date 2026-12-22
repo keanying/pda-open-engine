@@ -166,3 +166,7 @@ button:disabled{opacity:.45}
 @container (max-width:640px){.asset-table .c-domain,.asset-table .c-level{display:none}}
 @container (max-width:560px){.asset-table .c-owner{display:none}.asset-table .c-name{min-width:9rem}.asset-table .c-ops{white-space:normal}.asset-table .c-ops>div{flex-wrap:wrap;justify-content:flex-end;row-gap:.25rem}}
 @container (max-width:460px){.asset-table .c-type,.asset-table .c-access{display:none}.asset-table .c-name{min-width:8rem}}
+
+/* 深色底（如统一搜索横幅）上的提示图标 */
+.info-tip-light button{color:rgba(255,255,255,.7)}
+.info-tip-light button:hover,.info-tip-light button:focus-visible{color:#fff}

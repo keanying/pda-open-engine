@@ -1,6 +1,6 @@
 <!--
 [INPUT]: UX Pilot 的统一搜索设计和工作区交互。
-[OUTPUT]: 沿用顶部搜索词，在结果页筛选类型和数据域。
+[OUTPUT]: 沿用顶部搜索词，在结果页筛选类型和数据域；横幅说明收进提示图标。
 [POS]: PDA 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,16 +10,16 @@ import SearchResults from "../../components/business/SearchResults.vue"
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
-      <section id="search-hero" class="relative overflow-hidden rounded-card bg-brand-500 px-6 sm:px-8 pt-7 pb-5 text-white">
-        <div class="pointer-events-none absolute -right-12 -bottom-28 w-72 h-72 rounded-full border-[30px] border-white/10"></div>
-        <div class="relative text-xs text-white/70">统一搜索 · 按名称、编码和说明搜索模型、字段、标签与 API</div>
-        <div id="type-tabs" class="relative mt-5 flex flex-wrap gap-2 text-sm">
+      <section id="search-hero" class="relative rounded-card bg-brand-500 px-6 sm:px-8 py-5 text-white">
+        <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden rounded-card"><div class="absolute -right-12 -bottom-28 w-72 h-72 rounded-full border-[30px] border-white/10"></div></div>
+        <div id="type-tabs" class="relative flex flex-wrap items-center gap-2 text-sm">
           <button class="px-4 py-2 rounded-xl text-sm" :class="ui.type==='全部'?'bg-white text-brand-600':'text-white'" @click.stop="ui.type='全部'">全部</button>
           <button class="px-4 py-2 rounded-xl text-sm" :class="ui.type==='标签'?'bg-white text-brand-600':'text-white'" @click.stop="ui.type='标签'">标签</button>
           <button class="px-4 py-2 rounded-xl text-sm" :class="ui.type==='模型'?'bg-white text-brand-600':'text-white'" @click.stop="ui.type='模型'">模型</button>
           <button class="px-4 py-2 rounded-xl text-sm" :class="ui.type==='字段'?'bg-white text-brand-600':'text-white'" @click.stop="ui.type='字段'">字段</button>
           <button class="px-4 py-2 rounded-xl text-sm" :class="ui.type==='API'?'bg-white text-brand-600':'text-white'" @click.stop="ui.type='API'">API</button>
           <span class="h-9 px-4 rounded-xl border border-white/20 text-white/50 flex items-center cursor-not-allowed">知识 <span class="ml-2 text-10">PDK 启用后</span></span>
+          <InfoTip class="info-tip-light ml-1" text="统一搜索 · 按名称、编码和说明搜索模型、字段、标签与 API"/>
         </div>
       </section>
       <div id="layout" class="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-4">
