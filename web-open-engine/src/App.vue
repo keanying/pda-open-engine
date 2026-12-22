@@ -1,6 +1,6 @@
 <!--
 [INPUT]: pages/<模块>/ 页面目录、共享导航和工作区状态。
-[OUTPUT]: 浅色圆角悬浮、可收起的侧栏和独立导航，顶栏以模块代码切换全部模块，提供全局搜索和记录入口。
+[OUTPUT]: 浅色圆角悬浮、可收起的侧栏和独立导航，顶栏用深色液态胶囊按模块代码切换全部模块，提供全局搜索和记录入口。
 [POS]: 统一图表清理、快捷键和演示数据入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -12,6 +12,7 @@ import {charts} from './mock/charts'
 import {list} from './store/ledger'
 import {resources} from './mock/resources'
 import Actions from './components/shell/Actions.vue'
+import ModuleSwitch from './components/shell/ModuleSwitch.vue'
 
 const unread=computed(()=>list('messages',resources.messages.seed).filter(r=>r.values[2]==='未读').length)
 const pages=import.meta.glob('./pages/*/*.vue')
@@ -120,13 +121,7 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
  <div class="flex flex-col min-w-0 flex-1">
   <header class="topbar h-14 mt-3 bg-canvas/90 backdrop-blur flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-20">
    <button class="lg:hidden w-9 h-9 rounded-lg hover:bg-white" aria-label="导航" @click="drawer=true"><i aria-hidden="true" class="fa-solid fa-bars"></i></button>
-   <nav class="hidden lg:flex shrink-0 items-center gap-0.5 rounded-xl bg-white p-1 shadow-sm ring-1 ring-slate-900/5" aria-label="模块切换">
-    <component :is="m.page?'a':'span'" v-for="m in modules" :key="m.badge" :href="m.page?'#/'+m.page:undefined" :aria-current="group===m.badge?'page':undefined"
-     :title="(m.badge==='PDA'?'平台入口':m.label)+' · '+description[m.badge]" :aria-label="m.badge==='PDA'?'平台入口':m.label" :aria-disabled="!m.page||undefined"
-     class="flex items-center h-8 px-3 rounded-lg whitespace-nowrap" :class="group===m.badge?'bg-brand-50 text-brand-700 font-medium':m.page?'text-slate-600 hover:bg-slate-100 hover:text-slate-900':'text-slate-300 cursor-not-allowed'">
-     <span class="font-mono text-xs tracking-wide">{{m.badge}}</span>
-    </component>
-   </nav>
+   <ModuleSwitch class="hidden lg:flex" :group="group" :modules="modules" :description="description"/>
    <form class="min-w-0 flex-1 lg:flex-none lg:w-[22rem] lg:ml-auto bg-white shadow-sm ring-1 ring-slate-900/5 flex items-center px-3 h-9 rounded-lg gap-2 focus-within:ring-2 focus-within:ring-brand-200" role="search" @submit.prevent="globalSearch">
     <button aria-label="搜索"><i aria-hidden="true" class="fa-solid fa-magnifying-glass text-slate-400"></i></button>
     <input ref="search" aria-label="全局搜索" type="search" v-model="ui.keyword" class="min-w-0 flex-1 bg-transparent outline-none text-sm" placeholder="搜索模型、字段、标签、API">

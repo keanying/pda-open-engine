@@ -20,6 +20,7 @@ Conditions.vue 共享模型、标签和可视化查询的条件组。
 Records.vue 以表格展示申请状态、处理意见和批准后的下载，分页贴底。
 
 ## shell/ 应用外壳，仅 App.vue 使用
+ModuleSwitch.vue 顶栏深色液态胶囊模块切换，按模块代码切换，高亮块滑动到当前模块。
 Actions.vue 处理跨模块跳转、查询预览、草稿和头像记录弹窗。
 Status.vue 查询实际 Go 模块的健康状态。
 
