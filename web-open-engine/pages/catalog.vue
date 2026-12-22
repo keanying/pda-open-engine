@@ -15,8 +15,8 @@ const groups=computed(()=>domains.value.filter(x=>!business.value||(x.includes('
 </script>
 <template>
 <main id="main" class="px-6 pb-8 space-y-4">
+ <PageHeader title="数据资产"><a class="minor" href="#/tags">在标签中心管理</a></PageHeader>
  <section class="panel space-y-4" @click.stop>
-  <div class="flex flex-wrap gap-3 items-center"><span class="bg-brand-500 text-white p-3 rounded-2xl fa-solid fa-folder-tree"></span><h1 class="mr-auto text-xl font-semibold">数据资产目录</h1><a class="minor" href="#/tags">在标签中心管理</a></div>
   <div class="flex flex-wrap gap-3">
    <select class="control" aria-label="业务域" v-model="business" @change="domain=''"><option value="">全部业务域</option><option>销售业务域</option><option>会员业务域</option></select>
    <select class="control" v-model="domain" aria-label="数据域"><option value="">全部数据域</option><option v-for="d in groups" :key="d">{{d}}</option></select>

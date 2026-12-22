@@ -9,6 +9,7 @@ import Records from '../Records.vue'
 </script>
 <template>
 <main id="main" class="px-6 pb-8">
-<section class="panel"><div class="flex items-center gap-4 flex-wrap mb-5"><h1 class="font-semibold text-xl mr-auto">审批中心</h1><a href="#/apply" class="minor">发起权限申请</a><a href="#/export" class="minor">申请导出</a></div><Records scope="approvals"/></section>
+<PageHeader title="审批中心"><a href="#/apply" class="minor">发起权限申请</a><a href="#/export" class="minor">申请导出</a></PageHeader>
+<section class="panel"><Records scope="approvals"/></section>
 </main>
 </template>

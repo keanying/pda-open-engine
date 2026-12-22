@@ -8,12 +8,8 @@
 import { ui } from "../workspace.js"
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
-      <div class="px-1">
-        <div class="text-xs text-slate-400">PDS 安全中心 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 授权流程</div>
-        <h1 class="text-2xl font-semibold text-slate-900 mt-1">权限申请</h1>
-        <p class="text-sm text-slate-500 mt-1">填写用途，选择用户或应用、资产、操作、数据范围及有效期。F1 公共查看免申请，F2 及以上须申请并获批。</p>
-      </div>
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <PageHeader title="权限申请" desc="填写用途，选择用户或应用、资产、操作、数据范围及有效期。F1 公共查看免申请，F2 及以上须申请并获批。"/>
       <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-4">
         <section id="form" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6 space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">

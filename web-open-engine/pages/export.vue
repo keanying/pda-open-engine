@@ -9,12 +9,8 @@ import Records from '../Records.vue'
 import { ui } from "../workspace.js"
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
-      <div class="px-1">
-        <div class="text-xs text-slate-400">PDQ 即席分析 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 管理</div>
-        <h1 class="text-2xl font-semibold text-slate-900 mt-1">数据导出</h1>
-        <p class="text-sm text-slate-500 mt-1">确认字段和数据范围后提交审批；获批后生成文件并记录下载。F1 至 F4 均须审批。</p>
-      </div>
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <PageHeader title="数据导出" desc="确认字段和数据范围后提交审批；获批后生成文件并记录下载。F1 至 F4 均须审批。"/>
       <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4">
         <section id="apply" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6 space-y-4">
           <div class="flex flex-wrap items-center gap-3">

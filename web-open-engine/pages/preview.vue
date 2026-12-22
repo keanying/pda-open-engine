@@ -10,12 +10,8 @@ import {computed} from 'vue'
 const dim=computed({get:()=>ui.previewDim||'城市',set:v=>ui.previewDim=v})
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
-      <div class="px-1">
-        <div class="text-xs text-slate-400">PDT 标签中心 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 标签（指标）</div>
-        <h1 class="text-2xl font-semibold text-slate-900 mt-1">标签预览</h1>
-        <p class="text-sm text-slate-500 mt-1">选取时间范围和维度试算，对比样例、分布和历史趋势。试算结果按你的权限脱敏。</p>
-      </div>
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <PageHeader title="标签预览" desc="选取时间范围和维度试算，对比样例、分布和历史趋势。试算结果按你的权限脱敏。"/>
       <section id="controls" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
         <div class="h-11 px-4 rounded-2xl bg-brand-50 flex items-center gap-2 text-sm"><i aria-hidden="true" class="fa-solid fa-tag text-brand-500"></i><span class="font-semibold text-slate-900">支付金额合计</span><span class="text-xs font-mono text-slate-500">v3</span><span class="text-slate-300">vs</span><span class="text-xs font-mono text-coral-500">v4 草稿</span></div>
         <div class="h-11 px-4 rounded-2xl bg-canvas/70 flex items-center gap-2 text-sm font-mono"><i aria-hidden="true" class="fa-regular fa-calendar text-slate-400"></i>05-19 ~ 06-17</div>

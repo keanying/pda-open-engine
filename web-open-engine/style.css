@@ -77,3 +77,6 @@ button:disabled{opacity:.45}
 #sidebar nav small{white-space:nowrap}
 @media(max-width:1279px){#toc{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}#toc>div{display:none}}
 @media(max-width:640px){#doc{padding:1rem}#toc{font-size:.8rem}#toc button{padding:.35rem .5rem}}
+
+/* 统一页头：标题固定在顶部对齐，操作按钮与标题同行 */
+.page-head,.page-head>div:has(h1){align-items:flex-start}

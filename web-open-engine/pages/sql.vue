@@ -10,11 +10,10 @@ const tab=ref('结果')
 import { ui } from "../workspace.js"
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
-      <div class="flex flex-wrap items-end justify-between gap-3 px-1">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <div class="page-head flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div class="text-xs text-slate-400">PDQ 即席分析 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> SQL 模式 · 面向数据开发人员</div>
-          <h1 class="text-2xl font-semibold text-slate-900 mt-1">SQL 工作台</h1>
+          <h1 class="text-xl font-semibold text-slate-900">SQL 工作台</h1>
         </div>
         <span class="text-xs px-3 py-1.5 rounded-full bg-white text-slate-600"><i aria-hidden="true" class="fa-solid fa-lock text-[10px] mr-1 text-brand-500"></i>只读查询 · 遵循 PDS 权限与脱敏规则</span>
       </div>

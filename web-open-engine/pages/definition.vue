@@ -11,8 +11,7 @@ import {ui} from "../workspace"
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <div class="panel flex flex-wrap gap-3 items-center"><i aria-hidden="true" class="fa-solid fa-layer-group rounded-2xl p-4 bg-brand-50 text-brand-600"></i><div class="mr-auto"><p class="text-xs text-slate-500">标签 · 本地演示</p><h1 class="text-2xl font-semibold">新建标签（指标）</h1><p class="text-sm text-slate-500 mt-1">标签就是指标。定义一次口径，PDQ 与 PDD 复用同一版本。</p></div></div>
-
+ <PageHeader title="新建标签（指标）" desc="标签就是指标。定义一次口径，PDQ 与 PDD 复用同一版本。"/>
  <DataList v-bind="resources.definition"/>
 </main>
 </template>

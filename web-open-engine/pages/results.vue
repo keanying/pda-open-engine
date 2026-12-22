@@ -12,11 +12,10 @@ const rows=[['南京西路旗舰店','06-15','139****2218','2,402'],['湖滨银�
 const visible=computed(()=>rows.filter(r=>!store.value||store.value===r[0]).sort((a,b)=>a[1].localeCompare(b[1])*(reverse.value?-1:1)))
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
-      <div class="flex flex-wrap items-end justify-between gap-3 px-1">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <div class="page-head flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div class="text-xs text-slate-400">PDQ 即席分析 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 分析</div>
-          <h1 class="text-2xl font-semibold text-slate-900 mt-1">结果分析 · 门店支付人数趋势</h1>
+          <h1 class="text-xl font-semibold text-slate-900">结果分析 · 门店支付人数趋势</h1>
           <div class="mt-2 flex flex-wrap gap-2 text-[11px]">
             <span class="px-2.5 py-1 rounded-full bg-white text-slate-600">1,284 行</span>
             <span class="px-2.5 py-1 rounded-full bg-white text-slate-600">数据截至 06-17</span>

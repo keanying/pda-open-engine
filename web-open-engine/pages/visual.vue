@@ -11,11 +11,10 @@ import Conditions from '../Conditions.vue'
 const choices=['支付人数','订单数','支付金额合计']
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
-      <div class="flex flex-wrap items-end justify-between gap-3 px-1">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <div class="page-head flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div class="text-xs text-slate-400">PDQ 即席分析 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 查询</div>
-          <h1 class="text-2xl font-semibold text-slate-900 mt-1">可视化查询</h1>
+          <h1 class="text-xl font-semibold text-slate-900">可视化查询</h1>
           <p class="text-sm text-slate-500 mt-1">勾选字段组合查询，嵌套「且 / 或」条件组。</p>
         </div>
         <div class="flex gap-2"><button class="h-10 px-4 rounded-2xl bg-white text-sm text-slate-700"><i aria-hidden="true" class="fa-solid fa-code mr-2 text-brand-500"></i>查看 SQL</button><button class="h-10 px-5 rounded-2xl bg-brand-500 text-white text-sm font-semibold shadow-sm shadow-brand-500/30 flex items-center"><i aria-hidden="true" class="fa-solid fa-play mr-2"></i>运行</button></div>

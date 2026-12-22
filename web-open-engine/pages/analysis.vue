@@ -16,13 +16,11 @@ const keyword=ref('')
 const choices=computed(()=>list('definition',resources.definition.seed).filter(r=>r.values[6]==='已发布'&&r.values[0].includes(keyword.value)).map(r=>r.values[0]))
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
-      <section id="page-head" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] px-6 py-5 flex flex-col xl:flex-row xl:items-center gap-4 xl:justify-between">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <section id="page-head" class="page-head flex flex-col xl:flex-row xl:items-center gap-4 xl:justify-between">
         <div class="flex items-center gap-4 min-w-0">
-          <span class="w-12 h-12 rounded-2xl bg-aqua-400 text-white flex items-center justify-center shadow-md shadow-aqua-400/30 shrink-0"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart text-lg"></i></span>
           <div class="min-w-0">
-            <div class="text-xs text-slate-400">PDQ 即席分析 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 查询方案</div>
-            <div class="flex items-center gap-2 mt-0.5">
+            <div class="flex items-center gap-2">
               <h1 class="text-xl font-semibold text-slate-900 truncate">门店支付金额 · 近 30 日</h1>
               <i aria-hidden="true" class="fa-regular fa-pen-to-square text-slate-400 text-sm"></i>
             </div>
@@ -30,7 +28,7 @@ const choices=computed(()=>list('definition',resources.definition.seed).filter(r
           </div>
         </div>
         <div class="flex flex-wrap xl:flex-nowrap items-center gap-2 shrink-0">
-          <div id="mode-switch" class="flex p-1 rounded-2xl bg-canvas/70 text-sm">
+          <div id="mode-switch" class="flex p-1 rounded-2xl bg-white shadow-sm text-sm">
             <button class="mode px-3 h-9 rounded-xl text-slate-500"><i aria-hidden="true" class="fa-solid fa-terminal mr-1.5 text-xs"></i>SQL 模式</button>
             <button class="mode px-3 h-9 rounded-xl text-slate-500"><i aria-hidden="true" class="fa-solid fa-table-cells mr-1.5 text-xs"></i>模型模式</button>
 <span class="primary">标签模式</span>

@@ -5,12 +5,8 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
-      <div class="px-1">
-        <div class="text-xs text-slate-400">PDQ 即席分析 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 管理</div>
-        <h1 class="text-2xl font-semibold text-slate-900 mt-1">成果复用</h1>
-        <p class="text-sm text-slate-500 mt-1">把查询方案转为 API 草稿，或提交为模型、标签草稿，交由目标模块审核发布。</p>
-      </div>
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <PageHeader title="成果复用" desc="把查询方案转为 API 草稿，或提交为模型、标签草稿，交由目标模块审核发布。"/>
       <section id="source" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 flex flex-wrap items-center gap-4">
         <span class="w-12 h-12 rounded-2xl bg-aqua-400 text-white flex items-center justify-center"><i aria-hidden="true" class="fa-regular fa-bookmark"></i></span>
         <div class="min-w-0"><div class="text-xs text-slate-500">来源查询方案</div><div class="font-semibold text-slate-900">门店支付金额 · 近 30 日</div><div class="text-[11px] text-slate-500">标签模式 · 支付金额合计 v3、支付人数 v2 · 维度 门店 × 支付日期</div></div>

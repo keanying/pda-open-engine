@@ -17,12 +17,8 @@ function decide(v){
 }
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
-      <div class="px-1">
-        <div class="text-xs text-slate-400">PDT 标签中心 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 治理</div>
-        <h1 class="text-2xl font-semibold text-slate-900 mt-1">生命周期</h1>
-        <p class="text-sm text-slate-500 mt-1">提交审核、发布、变更、停用和归档。资产发布审核与 PDS 数据访问审批分开记录。</p>
-      </div>
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <PageHeader title="生命周期" desc="提交审核、发布、变更、停用和归档。资产发布审核与 PDS 数据访问审批分开记录。"/>
       <section id="kanban" class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-4">
         <div class="rounded-card bg-white/60 p-3">
           <div class="flex items-center justify-between px-2 py-1"><span class="text-sm font-semibold text-slate-700"><span class="inline-block w-2 h-2 rounded-full bg-slate-400 mr-2"></span>草稿</span><span class="text-xs text-slate-400">3</span></div>

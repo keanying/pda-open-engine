@@ -11,8 +11,7 @@ import {ui} from "../workspace"
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <div class="panel flex flex-wrap gap-3 items-center"><i aria-hidden="true" class="fa-solid fa-shield-halved rounded-2xl p-4 bg-brand-50 text-brand-600"></i><div class="mr-auto"><p class="text-xs text-slate-500">行级规则 · 本地演示</p><h1 class="text-2xl font-semibold">行级权限</h1><p class="text-sm text-slate-500 mt-1">按组织、区域或用户限定可访问记录。查询、导出、API 调用统一执行。</p></div></div>
-
+ <PageHeader title="行级权限" desc="按组织、区域或用户限定可访问记录。查询、导出、API 调用统一执行。"/>
  <DataList v-bind="resources.rowAccess"/>
 </main>
 </template>

@@ -1,6 +1,6 @@
 <!--
-[INPUT]: UX Pilot 的发布与版本设计和工作区交互。
-[OUTPUT]: 发布与版本页面。
+[INPUT]: UX Pilot 的版本管理设计和工作区交互。
+[OUTPUT]: 版本管理页面。
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -19,18 +19,17 @@ function publish(){
 }
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
-      <section id="page-head" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] px-6 py-5">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <section id="page-head" class="page-head">
         <div class="flex flex-col lg:flex-row lg:items-center gap-4 lg:justify-between">
           <div>
-            <div class="text-xs text-slate-400">PDD 数据服务 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 发布与版本</div>
-            <div class="flex flex-wrap items-center gap-2 mt-0.5"><h1 class="text-xl font-semibold text-slate-900">会员标签画像</h1><span class="text-[10px] font-bold font-mono px-1.5 py-0.5 rounded bg-coral-500 text-white">POST</span><span class="font-mono text-xs text-slate-500">/member/profile-tags</span></div>
+            <div class="flex flex-wrap items-center gap-2"><h1 class="text-xl font-semibold text-slate-900">会员标签画像</h1><span class="text-[10px] font-bold font-mono px-1.5 py-0.5 rounded bg-coral-500 text-white">POST</span><span class="font-mono text-xs text-slate-500">/member/profile-tags</span></div>
           </div>
           <div class="flex items-center gap-2 text-xs">
-            <span class="px-3 py-2 rounded-xl bg-canvas/70 text-slate-500">草稿</span><i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] text-slate-300"></i>
+            <span class="px-3 py-2 rounded-xl bg-white shadow-sm text-slate-500">草稿</span><i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] text-slate-300"></i>
             <span class="px-3 py-2 rounded-xl bg-sky-50 text-sky-700 ring-2 ring-sky-300">测试中 · v4</span><i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] text-slate-300"></i>
             <span class="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700">已发布 · v3</span><i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] text-slate-300"></i>
-            <span class="px-3 py-2 rounded-xl bg-canvas/70 text-slate-500">已下线</span>
+            <span class="px-3 py-2 rounded-xl bg-white shadow-sm text-slate-500">已下线</span>
           </div>
         </div>
       </section>

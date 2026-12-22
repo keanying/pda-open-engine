@@ -11,7 +11,7 @@ import {ui} from "../workspace"
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <div class="panel flex flex-wrap gap-3 items-center"><i aria-hidden="true" class="fa-solid fa-plug rounded-2xl p-4 bg-brand-50 text-brand-600"></i><div class="mr-auto"><p class="text-xs text-slate-500">请求头 · 本地演示</p><h1 class="text-2xl font-semibold">门店销售汇总接口</h1></div></div>
+ <PageHeader title="门店销售汇总接口"/>
 <section id="method" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">
             <h2 class="font-semibold text-slate-900">请求方法与路径</h2>
             <div class="mt-4 grid grid-cols-2 gap-3">

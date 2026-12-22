@@ -37,7 +37,7 @@ export const routes = [
   },
   {
     "page": "catalog",
-    "title": "数据资产目录",
+    "title": "数据资产",
     "group": "PDA"
   },
   {
@@ -67,7 +67,7 @@ export const routes = [
   },
   {
     "page": "domains",
-    "title": "业务域与数据域",
+    "title": "数据领域",
     "group": "PDT"
   },
   {
@@ -172,12 +172,12 @@ export const routes = [
   },
   {
     "page": "release",
-    "title": "发布与版本",
+    "title": "版本管理",
     "group": "PDD"
   },
   {
     "page": "subscriptions",
-    "title": "应用与订阅",
+    "title": "订阅管理",
     "group": "PDD"
   },
   {
@@ -207,12 +207,12 @@ export const routes = [
   },
   {
     "page": "users",
-    "title": "组织与用户",
+    "title": "组织管理",
     "group": "PDS"
   },
   {
     "page": "roles",
-    "title": "角色与功能权限",
+    "title": "功能授权",
     "group": "PDS"
   },
   {
@@ -292,7 +292,7 @@ export const menus = {
       "page": "search"
     },
     {
-      "label": "数据资产目录",
+      "label": "数据资产",
       "icon": "fa-solid fa-folder-tree w-4",
       "page": "catalog"
     },
@@ -356,7 +356,7 @@ export const menus = {
       "section": "资产组织"
     },
     {
-      "label": "业务域与数据域",
+      "label": "数据领域",
       "icon": "fa-solid fa-sitemap w-4",
       "page": "domains"
     },
@@ -514,12 +514,12 @@ export const menus = {
       "section": "运行与治理"
     },
     {
-      "label": "发布与版本",
+      "label": "版本管理",
       "icon": "fa-solid fa-code-branch w-4",
       "page": "release"
     },
     {
-      "label": "应用与订阅",
+      "label": "订阅管理",
       "icon": "fa-solid fa-cubes w-4",
       "page": "subscriptions"
     },
@@ -549,12 +549,12 @@ export const menus = {
       "page": "auth"
     },
     {
-      "label": "组织与用户",
+      "label": "组织管理",
       "icon": "fa-solid fa-users w-4",
       "page": "users"
     },
     {
-      "label": "角色与功能权限",
+      "label": "功能授权",
       "icon": "fa-solid fa-user-tag w-4",
       "page": "roles"
     },

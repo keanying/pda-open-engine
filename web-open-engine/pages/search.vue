@@ -9,7 +9,7 @@ import { ui } from "../workspace.js"
 import SearchResults from "../SearchResults.vue"
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
       <section id="search-hero" class="relative overflow-hidden rounded-card bg-brand-500 px-6 sm:px-8 pt-7 pb-5 text-white">
         <div class="pointer-events-none absolute -right-12 -bottom-28 w-72 h-72 rounded-full border-[30px] border-white/10"></div>
         <div class="relative text-xs text-white/70">统一搜索 · 按名称、编码和说明搜索模型、字段、标签与 API</div>

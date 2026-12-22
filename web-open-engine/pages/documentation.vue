@@ -29,7 +29,7 @@ function save(){
 }
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
       <div class="grid grid-cols-1 xl:grid-cols-[220px_minmax(0,1fr)] gap-4">
         <aside id="toc" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 self-start xl:sticky xl:top-24 text-sm space-y-1">
           <div class="px-3 pb-2 text-xs text-slate-400">目录</div>
@@ -38,7 +38,7 @@ function save(){
         <article id="doc" class="min-w-0 bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-8 space-y-8">
           <header class="flex flex-col lg:flex-row lg:items-start gap-4 lg:justify-between">
             <div>
-              <div class="text-xs text-slate-400">PDD 数据服务 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 接口文档 · 按发布版本自动生成</div>
+              <div class="text-xs text-slate-400">按发布版本自动生成</div>
               <h1 class="text-2xl font-semibold text-slate-900 mt-1">{{api[0]}}</h1>
               <div class="mt-3 flex flex-wrap gap-2 text-[11px]">
                 <span class="px-2 py-1 rounded-lg bg-coral-500 text-white font-mono font-bold">{{api[2]}}</span>

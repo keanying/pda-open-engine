@@ -10,12 +10,8 @@ import {ui} from '../workspace'
 const direction=ref('全部'),zoom=ref(1)
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
-      <div class="px-1">
-        <div class="text-xs text-slate-400">PDT 标签中心 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 治理</div>
-        <h1 class="text-2xl font-semibold text-slate-900 mt-1">资产血缘</h1>
-        <p class="text-sm text-slate-500 mt-1">向上追溯来源，向下查看影响。变更前通知下游负责人。</p>
-      </div>
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <PageHeader title="资产血缘" desc="向上追溯来源，向下查看影响。变更前通知下游负责人。"/>
       <section id="focus-bar" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
         <div class="h-11 px-4 rounded-2xl bg-canvas/70 flex items-center gap-2 text-sm min-w-[240px]"><i aria-hidden="true" class="fa-solid fa-crosshairs text-brand-500"></i>中心资产：<span class="font-semibold">支付金额合计 v3</span></div>
 <div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['上游','下游','全部']" :key="opt" :class="direction===opt?'primary':'minor'" @click="direction=opt">{{opt}}</button></div>

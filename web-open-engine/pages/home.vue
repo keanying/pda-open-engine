@@ -11,7 +11,7 @@ const tasks=list('tasks',resources.tasks.seed)
 import { ui } from "../workspace.js"
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-4">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
       <section id="greeting" class="relative overflow-hidden rounded-card bg-brand-500 text-white px-6 sm:px-8 py-7 flex flex-col xl:flex-row xl:items-center gap-4 xl:justify-between">
         <div class="pointer-events-none absolute -right-10 -bottom-24 w-64 h-64 rounded-full border-[28px] border-white/10"></div>
         <div class="pointer-events-none absolute right-40 -top-16 w-40 h-40 rounded-full bg-white/5"></div>

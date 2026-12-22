@@ -14,7 +14,7 @@ import {ui} from "../workspace"
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <div class="panel flex flex-wrap gap-3 items-center"><i aria-hidden="true" class="fa-solid fa-shield-halved rounded-2xl p-4 bg-brand-50 text-brand-600"></i><div class="mr-auto"><p class="text-xs text-slate-500">在线会话 · 本地演示</p><h1 class="text-2xl font-semibold">统一认证</h1><p class="text-sm text-slate-500 mt-1">账号登录、单点登录、查看和结束会话。</p></div></div>
+ <PageHeader title="统一认证" desc="账号登录、单点登录、查看和结束会话。"/>
 <section id="methods" class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div class="relative overflow-hidden rounded-card bg-brand-500 text-white p-5 shadow-lg shadow-brand-500/25">
           <div class="pointer-events-none absolute -right-8 -bottom-10 w-32 h-32 rounded-full border-[18px] border-white/10"></div>

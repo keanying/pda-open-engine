@@ -20,14 +20,12 @@ const current=computed(()=>tags.value.find(t=>t.id===selected.value))
 function use(page){if(page==='analysis')ui.metrics=[current.value.name];if(page==='definition')ui.editTag=selected.value;ui.asset=current.value.name;ui.jump(page)}
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-2 space-y-4">
-      <section id="page-head" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] px-6 py-5">
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
+      <section id="page-head" class="page-head">
         <div class="flex flex-col md:flex-row md:items-center gap-4 md:justify-between">
           <div class="flex items-center gap-4">
-            <span class="w-12 h-12 rounded-2xl bg-brand-500 text-white flex items-center justify-center shadow-md shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-tags text-lg"></i></span>
             <div>
-              <div class="text-xs text-slate-400">PDT 标签中心 <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] mx-1"></i> 标签目录</div>
-              <h1 class="text-xl font-semibold text-slate-900 mt-0.5">标签目录</h1>
+              <h1 class="text-xl font-semibold text-slate-900">标签目录</h1>
             </div>
           </div>
           <div class="flex gap-2">
