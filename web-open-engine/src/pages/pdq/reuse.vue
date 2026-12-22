@@ -25,7 +25,7 @@ import {startFlow} from '../../store/workspace'
             <li><i aria-hidden="true" class="fa-solid fa-check mr-1.5"></i>门店、日期可设为可变参数</li>
             <li><i aria-hidden="true" class="fa-solid fa-xmark mr-1.5"></i>不复制结果与个人权限</li>
           </ul>
-          <button type="button" @click.stop="startFlow('new',{source:'PDQ 查询方案',name:'门店支付金额 · 近 30 日 接口'})" class="relative mt-5 inline-flex h-10 px-4 rounded-2xl bg-white text-brand-600 text-sm font-semibold items-center">生成 API 草稿 <i aria-hidden="true" class="fa-solid fa-arrow-right ml-2 text-xs"></i></button>
+          <button type="button" @click.stop="startFlow('new',{source:'PDQ 查询方案',name:'门店支付金额 · 近 30 日 接口',asset:'门店支付金额 · 近 30 日'})" class="relative mt-5 inline-flex h-10 px-4 rounded-2xl bg-white text-brand-600 text-sm font-semibold items-center">生成 API 草稿 <i aria-hidden="true" class="fa-solid fa-arrow-right ml-2 text-xs"></i></button>
         </article>
         <article class="rounded-card bg-white p-6 shadow-sm">
           <span class="text-10 font-mono font-bold px-2 py-1 rounded-lg bg-brand-50 text-brand-600">→ PDT</span>

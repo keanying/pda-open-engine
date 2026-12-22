@@ -28,7 +28,9 @@ export const steps=[['source','选择来源'],['request','请求配置'],['api',
 export const flowPages=[...steps.map(([k])=>k),'nested']
 export const flow=reactive({mode:'edit',reach:steps.length-1,source:'标签',name:'门店销售汇总接口',...JSON.parse(localStorage.getItem('pda.apiflow')||'{}')})
 watch(flow,v=>localStorage.setItem('pda.apiflow',JSON.stringify(v)),{deep:true})
-export function startFlow(mode,{source='',name='',step}={}){
+// asset：新建时引用的来源资产（从资产、标签或查询方案发起），不传则清空
+export function startFlow(mode,{source='',name='',step,asset=''}={}){
  Object.assign(flow,{mode,reach:mode==='new'?0:steps.length-1,source,name})
+ if(mode==='new')ui.asset=asset
  go(step||(mode==='new'?'source':'request'))
 }

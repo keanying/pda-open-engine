@@ -1,13 +1,13 @@
 <!--
 [INPUT]: API 创建流程状态（来源、接口名称）。
-[OUTPUT]: 创建流程第 1 步：选择数据来源并填写接口名称与说明；编辑已有 API 时来源只读。
+[OUTPUT]: 创建流程第 1 步：选择数据来源并填写接口名称与说明，显示从资产发起时引用的资产；编辑已有 API 时来源只读。
 [POS]: PDD 路由内容，由「新建 API」或 API 目录的来源卡片进入。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed} from 'vue'
 import ApiSteps from "../../components/business/ApiSteps.vue"
-import {flow} from "../../store/workspace"
+import {flow,ui} from "../../store/workspace"
 const sources=[
  ['标签','fa-tags','bg-brand-500','选择口径兼容的指标、维度与筛选，保留标签版本'],
  ['数据模型','fa-table-cells','bg-aqua-400','选择输出字段、过滤条件和排序，明细或汇总'],
@@ -23,6 +23,7 @@ const ready=computed(()=>!!flow.source&&!!flow.name.trim())
   <div>
    <h2 class="font-semibold text-slate-900">数据来源<span class="ml-1 text-coral-500">*</span></h2>
    <p v-if="flow.mode==='edit'" class="mt-1 text-xs text-slate-400">已有 API 的来源不可更改；如需更换来源，请新建 API。</p>
+   <p v-else-if="ui.asset" class="mt-2 inline-flex items-center gap-2 text-xs text-slate-500">引用资产<span class="pill">{{ui.asset}}</span><button class="text-brand-600 hover:text-brand-700" @click.stop="ui.asset=''">不引用</button></p>
    <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3" role="radiogroup" aria-label="数据来源">
     <button v-for="[label,icon,bg,desc] in sources" :key="label" role="radio" :aria-checked="flow.source===label" :disabled="flow.mode==='edit'&&flow.source!==label"
      class="relative text-left rounded-xl p-4 ring-1 transition disabled:opacity-40 disabled:cursor-not-allowed" :class="flow.source===label?'ring-2 ring-brand-500 bg-brand-50/60':'ring-slate-200 hover:ring-brand-200'" @click.stop="flow.mode==='new'&&(flow.source=label)">

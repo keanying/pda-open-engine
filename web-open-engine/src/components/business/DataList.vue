@@ -81,10 +81,10 @@ function save(){
 function use(r,action){
  const route={分析:'analysis',查询:'modelQuery',调试:'debug',文档:'documentation',配置:'request',授权:'modelAccess',申请:'apply',打开:'sql',血缘:'lineage','创建 API':'api'}
  if(props.source==='endpoints'&&['配置','调试'].includes(action)){
-  ui.endpoint=r.values;ui.path=r.values[1];ui.method=r.values[2];ui.asset=r.values[0]
+  ui.endpoint=r.values;ui.path=r.values[1];ui.method=r.values[2]
   return startFlow('edit',{name:r.values[0],source:'标签',step:action==='配置'?'request':'debug'})
  }
- if(action==='创建 API')return startFlow('new',{name:r.values[0]+' 接口'})
+ if(action==='创建 API')return startFlow('new',{name:r.values[0]+' 接口',asset:r.values[0]})
  if(route[action]){
   ui.asset=r.values[0]
   if(action==='分析')ui.metrics=[r.values[0]]

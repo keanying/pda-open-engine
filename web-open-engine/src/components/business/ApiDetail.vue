@@ -11,7 +11,7 @@ import {ui,go,startFlow} from '../../store/workspace'
 const props=defineProps({row:Array})
 const emit=defineEmits(['close'])
 const spec=computed(()=>apiSpec(props.row[1]))
-function select(){ui.endpoint=props.row;ui.path=props.row[1];ui.method=props.row[2];ui.asset=props.row[0]}
+function select(){ui.endpoint=props.row;ui.path=props.row[1];ui.method=props.row[2]}
 function edit(step){select();startFlow('edit',{name:props.row[0],source:'标签',step})}
 function docs(){select();go('documentation')}
 const esc=e=>{if(e.key==='Escape')emit('close')}

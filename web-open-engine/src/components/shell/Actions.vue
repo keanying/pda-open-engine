@@ -35,7 +35,7 @@ function jump(id){close();go(id)}
 function createApi(){
  close()
  const source=props.route.group==='PDQ'?(page.value==='sql'?'自定义 SQL':page.value==='modelQuery'?'数据模型':'PDQ 查询方案'):['models'].includes(page.value)?'数据模型':'标签'
- startFlow('new',{source,name:ui.asset?ui.asset+' 接口':''})
+ startFlow('new',{source,name:ui.asset?ui.asset+' 接口':'',asset:ui.asset})
 }
 watch(page,()=>{close();notice.value=''})
 function edit(kind,record){
@@ -153,7 +153,7 @@ defineExpose({records,query,handle,status:()=>open('服务状态')})
 </script>
 
 <template>
- <div v-if="ui.asset && ['api','analysis','apply','modelQuery','export'].includes(page)" class="mx-6 mb-2 p-3 rounded-xl bg-brand-50 text-brand-700 text-sm">
+ <div v-if="ui.asset && ['analysis','apply','modelQuery','export'].includes(page)" class="mx-6 mb-2 p-3 rounded-xl bg-brand-50 text-brand-700 text-sm">
   来源资产 · {{ui.asset}} <button class="ml-3" @click="ui.asset=''">清除</button>
  </div>
  <dialog ref="dialog" class="rounded-3xl p-6 w-[570px] max-w-[94vw] text-slate-800 shadow-xl" @click.self="close">
