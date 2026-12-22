@@ -140,7 +140,7 @@ export function taskLog(name,kind,status){
   ['读取上游 订单明细模型 分区 dt=2025-06-17','按口径计算：SUM(pay_amt) WHERE pay_status = SUCCESS','增量合并：新增 12,404 行，更新 318 行','写入结果表 tag_result_daily']
  for(const x of steps)lines.push([s+=Math.ceil(2+x.length%5),'INFO',x])
  if(status==='失败'){
-  lines.push([s+=3,'WARN','上游分区 dt=2025-06-17 数据量较前日下降 62%，继续执行'])
+  lines.push([s+=3,'WARN','连接 订单源库 响应缓慢（12s），继续等待'])
   lines.push([s+=2,'ERROR','执行失败：读取 ods_order_refund 超时（30s），连接 订单源库 127.0.0.1:3306 无响应'])
   lines.push([s+=1,'ERROR','已重试 3 次仍失败，任务终止。处理建议：检查数据源连接后点「重试」'])
  }else if(/运行|排队|进行/.test(status||'')){
