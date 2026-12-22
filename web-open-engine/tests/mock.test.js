@@ -10,7 +10,7 @@ import {preview} from '../src/mock/queries.js'
 import {list,commit} from '../src/store/ledger.js'
 import {resources} from '../src/mock/resources.js'
 import {mock} from '../src/mock/mock.js'
-import {approvalChain,approvalNodes} from '../src/mock/catalog.js'
+import {approvalChain,approvalNodes,plainAllowed,hasPlain} from '../src/mock/catalog.js'
 
 const store=new Map()
 Object.defineProperty(globalThis,'localStorage',{value:{
@@ -33,7 +33,7 @@ test('新增、编辑、删除同步到统一搜索与本地存储',()=>{
  assert.equal(mock.search('验收指标','标签','').length,0)
  assert.equal(mock.search('新名称','标签','').length,1)
  commit('definition',row,true)
- assert.equal(JSON.parse(store.get('pda.tables.v3.definition')).length,initial)
+ assert.equal(JSON.parse(store.get('pda.tables.v4.definition')).length,initial)
  assert.equal(mock.search('新名称','标签','').length,0)
 })
 test('审批记录按编号更新，查询权限改变指标输出',()=>{
@@ -69,4 +69,15 @@ test('驳回在当前节点结束，后续节点不执行',()=>{
  const nodes=approvalNodes({name:'x',kind:'权限申请',level:'F4',status:'已驳回',step:1,rejectedAt:1,comment:'范围过大'})
  assert.deepEqual(nodes.map(n=>n.state),['done','done','rejected','skip','skip'])
  assert.equal(nodes[2].note,'范围过大')
+})
+
+test('明文：F2、F3 可申请，至少两级；明文导出加超级管理员',()=>{
+ assert.deepEqual(['F1','F2','F3','F4'].map(plainAllowed),[false,true,true,false])
+ assert.deepEqual(approvalChain('权限申请','F2',true),['数据负责人','权限管理员'])
+ assert.deepEqual(approvalChain('权限申请','F3',true),['数据负责人','权限管理员'])
+ assert.deepEqual(approvalChain('导出申请','F2',true),['数据负责人','权限管理员','超级管理员'])
+ assert.deepEqual(approvalChain('导出申请','F3',true),['数据负责人','权限管理员','超级管理员'])
+ const recs=[{kind:'权限申请',status:'已通过',plain:['手机号']},{kind:'权限申请',status:'审批中',plain:['姓名']}]
+ assert.equal(hasPlain(recs,'手机号'),true)
+ assert.equal(hasPlain(recs,'姓名'),false)
 })

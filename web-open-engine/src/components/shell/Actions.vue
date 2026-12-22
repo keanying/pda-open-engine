@@ -9,7 +9,7 @@ import {ref,watch,computed} from 'vue'
 import {ui,go,startFlow} from '../../store/workspace'
 import Records from '../business/Records.vue'
 import Status from './Status.vue'
-import {approvalChain,assetLevel} from '../../mock/catalog'
+import {approvalChain,assetLevel,maxLevel,fieldLevel,plainAllowed,hasPlain,PLAIN_PERIODS} from '../../mock/catalog'
 import {preview} from '../../mock/queries'
 import {commit,list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
@@ -60,12 +60,19 @@ function apply(){
  if(!reason.trim())return tip('请填写使用用途')
  if(permission && !ui.operations.length)return tip('请选择申请操作')
  if(permission && ui.period==='N 年' && (!Number.isInteger(ui.years)||ui.years<1))return tip('请填写有效的授权年数')
+ const plainAsk=permission&&ui.operations.includes('明文')
+ const plainFields=permission?(plainAsk?[...ui.plainFields]:[]):(ui.asset==='平台运营报表'?[]:ui.exportPlain.filter(f=>fields.includes(f)))
+ if(plainAsk&&!plainFields.length)return tip('请选择要申请明文的字段')
+ if(plainFields.some(f=>!plainAllowed(fieldLevel(f))))return tip('F4 字段不可申请明文')
+ if(plainAsk&&!PLAIN_PERIODS.includes(ui.period))return tip('明文授权期限只能选 7 日或 30 日')
+ const missing=permission?[]:plainFields.filter(f=>!hasPlain(ui.records,f))
+ if(missing.length)return tip('明文导出须先获得「'+missing.join('、')+'」的明文查看权限')
  const period=ui.period==='N 年'?ui.years+' 年':ui.period
  // 按资产等级生成审批链：F1 访问免审批直接生效，其余从第一级开始
- const kind=permission?'权限申请':'导出申请',level=assetLevel(ui.asset||(permission?'支付金额合计':'门店支付人数趋势'))
- ui.save({kind,level,step:0,page:page.value,status:approvalChain(kind,level).length?'审批中':'已通过',reason,report:!permission&&ui.asset==='平台运营报表'?ui.report:null,fields:permission?null:[...fields],format:ui.format,
+ const kind=permission?'权限申请':'导出申请',level=maxLevel(assetLevel(ui.asset||(permission?'支付金额合计':'门店支付人数趋势')),...plainFields.map(fieldLevel))
+ ui.save({kind,level,plain:plainFields,step:0,page:page.value,status:approvalChain(kind,level,plainFields.length>0).length?'审批中':'已通过',reason,report:!permission&&ui.asset==='平台运营报表'?ui.report:null,fields:permission?null:[...fields],format:ui.format,
  name:ui.asset|| (permission?'支付金额合计':'门店支付人数趋势'),
- detail:(permission?[ui.applicant,ui.operations.join('、'),ui.scope,period].join(' · '):[ui.format,fields.join('、')].join(' · '))+' · '+reason})
+ detail:(permission?[ui.applicant,ui.operations.join('、')+(plainFields.length?'（明文：'+plainFields.join('、')+'）':''),ui.scope,period].join(' · '):[ui.format,fields.join('、')+(plainFields.length?'（明文：'+plainFields.join('、')+'）':'')].join(' · '))+' · '+reason})
  if(permission)ui.reason='';else ui.exportReason=''
  records()
 }
@@ -113,7 +120,7 @@ function handle(event){
  if(label==='试算'||label==='计算')return query()
  if(label==='查看 SQL'||label==='查看生成 SQL')ui.sql=ui.statement
  if(label==='查询')return go('modelQuery')
- if(label==='申请明文'){ui.operations=['明文'];return go('apply')}
+ if(label==='申请明文'){ui.operations=['明文'];ui.plainFields=[];return go('apply')}
  if(label==='导出报表'){ui.asset='平台运营报表';ui.report=[...document.querySelectorAll('#kpis>div')].map(el=>el.innerText.split('\n'));return go('export')}
  if(['重试','取消'].includes(label)&&page.value==='home'){
   const key=el.closest('tr')?.id

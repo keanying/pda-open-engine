@@ -57,7 +57,8 @@ function file(r){
  if(r.status!=='已通过'||!r.fields?.length)return
  const samples=[{'门店':'南京西路旗舰店','支付日期':'06-15','支付人数':'2048','店长手机号':'139****2218'},{'门店':'湖滨银泰店','支付日期':'06-16','支付人数':'1754','店长手机号':'138****2246'}]
  const filename=r.report?'运营报表':'门店样例'
- const data=r.report||[r.fields,...samples.map(s=>r.fields.map(f=>s[f]))]
+ const plainPhone={'南京西路旗舰店':'13912342218','湖滨银泰店':'13856782246'}
+ const data=r.report||[r.fields,...samples.map(s=>r.fields.map(f=>f==='店长手机号'&&r.plain?.includes(f)?plainPhone[s['门店']]:s[f]))]
  if(r.format==='Excel'){
   const xml=data.map(row=>'<Row>'+row.map(v=>'<Cell><Data ss:Type="String">'+String(v).replaceAll('&','&amp;').replaceAll('<','&lt;')+'</Data></Cell>').join('')+'</Row>').join('')
   download(filename+'.xml','<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="样例"><Table>'+xml+'</Table></Worksheet></Workbook>','application/xml')

@@ -14,8 +14,9 @@ const level=computed(()=>recordLevel(props.record))
 const chain=computed(()=>recordChain(props.record))
 const rule=computed(()=>{
  const exp=props.record.kind==='导出申请'
+ const plain=props.record.plain?.length?'（明文：'+props.record.plain.join('、')+'）':''
  if(!chain.value.length)return level.value+' 数据访问免审批，提交即生效'
- return level.value+(exp?' 数据导出':' 数据访问')+'：'+chain.value.join(' → ')+'，共 '+chain.value.length+' 级'+(exp&&level.value!=='F1'?'（导出比访问多一级权限管理员）':'')+'；任一级驳回即结束，重新提交从第一级审批'
+ return level.value+(exp?' 数据导出':' 数据访问')+plain+'：'+chain.value.join(' → ')+'，共 '+chain.value.length+' 级'+(plain?(exp?'；明文导出加签超级管理员':'；明文至少两级，期限 7 日或 30 日'):exp&&level.value!=='F1'?'（导出比访问多一级权限管理员）':'')+'；任一级驳回即结束，重新提交从第一级审批'
 })
 const look={done:['fa-check','bg-emerald-500 text-white','已完成'],current:['fa-hourglass-half','bg-sky-500 text-white ring-4 ring-sky-100','处理中'],rejected:['fa-xmark','bg-rose-500 text-white','已驳回'],withdrawn:['fa-rotate-left','bg-slate-400 text-white','已撤回'],wait:['fa-circle','bg-slate-100 text-slate-300','待处理'],skip:['fa-minus','bg-slate-100 text-slate-300','未执行']}
 </script>

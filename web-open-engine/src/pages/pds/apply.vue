@@ -1,12 +1,20 @@
 <!--
 [INPUT]: UX Pilot 的权限申请设计和工作区交互。
-[OUTPUT]: 权限申请页面；侧栏按资产等级显示本次审批链与 F1～F4 规则。
+[OUTPUT]: 权限申请页面；勾选明文时选择明文字段（F4 不可选）并限制期限为 7 日或 30 日；侧栏按等级和是否明文显示本次审批链。
 [POS]: PDS 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { ui } from "../../store/workspace.js"
 import ApprovalRule from "../../components/business/ApprovalRule.vue"
+import {computed,watch} from "vue"
+import {maskedFields,assetLevel,maxLevel,PLAIN_PERIODS} from "../../mock/catalog"
+const plain=computed(()=>ui.operations.includes('明文'))
+const masked=computed(()=>maskedFields())
+const level=computed(()=>maxLevel(assetLevel(ui.asset||'支付金额合计'),...(plain.value?ui.plainFields.map(f=>masked.value.find(m=>m.field===f)?.level):[])))
+// 明文期限只能 7 日或 30 日
+watch(plain,v=>{if(v&&!PLAIN_PERIODS.includes(ui.period))ui.period='30 日'})
+function togglePlain(f){ui.plainFields=ui.plainFields.includes(f)?ui.plainFields.filter(x=>x!==f):[...ui.plainFields,f]}
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
@@ -31,10 +39,16 @@ import ApprovalRule from "../../components/business/ApprovalRule.vue"
               <label class="flex gap-2 p-3 rounded-2xl border cursor-pointer has-[:checked]:bg-brand-50"><input type="checkbox" v-model="ui.operations" value="API 调用">API 调用</label>
             </div>
           </div>
+          <div v-if="plain" id="plain-fields" class="rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+            <div class="flex items-center gap-2 text-xs"><b class="text-amber-800">明文字段</b><span class="text-amber-700">仅 F2、F3 脱敏字段可申请；至少两级审批，期限 7 日或 30 日</span></div>
+            <div class="mt-2 flex flex-wrap gap-2 text-sm">
+              <button v-for="m in masked" :key="m.field" type="button" :disabled="!m.allowed" @click.stop="togglePlain(m.field)" class="chip-btn" :class="{'is-on':ui.plainFields.includes(m.field),'opacity-50 cursor-not-allowed':!m.allowed}" :title="m.allowed?'':'F4 字段不可申请明文'">{{m.field}}<span class="ml-1 text-10 text-slate-400">{{m.level}}{{m.allowed?'':' · 不可申请'}}</span></button>
+            </div>
+          </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <div><div class="text-xs text-slate-500 mb-1.5">数据范围</div><input class="field" aria-label="数据范围" v-model="ui.scope"></div>
             <div><div class="text-xs text-slate-500 mb-1.5">有效期</div>
-              <div class="flex flex-wrap gap-2"><button class="h-11 px-4 rounded-2xl" :class="ui.period==='7 日'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='7 日'">7 日</button><button class="h-11 px-4 rounded-2xl" :class="ui.period==='30 日'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='30 日'">30 日</button><button class="h-11 px-4 rounded-2xl" :class="ui.period==='90 日'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='90 日'">90 日</button><button class="h-11 px-4 rounded-2xl" :class="ui.period==='N 年'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='N 年'">N 年</button><input v-if="ui.period==='N 年'" type="number" min="1" class="w-20 rounded-xl border px-2" v-model.number="ui.years" aria-label="年数"></div>
+              <div class="flex flex-wrap gap-2"><button class="h-11 px-4 rounded-2xl" :class="ui.period==='7 日'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='7 日'">7 日</button><button class="h-11 px-4 rounded-2xl" :class="ui.period==='30 日'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='30 日'">30 日</button><button class="h-11 px-4 rounded-2xl disabled:opacity-40 disabled:cursor-not-allowed" :disabled="plain" :title="plain?'明文授权期限只能选 7 日或 30 日':''" :class="ui.period==='90 日'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='90 日'">90 日</button><button class="h-11 px-4 rounded-2xl disabled:opacity-40 disabled:cursor-not-allowed" :disabled="plain" :title="plain?'明文授权期限只能选 7 日或 30 日':''" :class="ui.period==='N 年'?'bg-brand-500 text-white':'bg-canvas/70'" @click.stop="ui.period='N 年'">N 年</button><input v-if="ui.period==='N 年'" type="number" min="1" class="w-20 rounded-xl border px-2" v-model.number="ui.years" aria-label="年数"></div>
             </div>
           </div>
           <div><div class="text-xs text-slate-500 mb-1.5">使用用途 <span class="text-coral-500">*</span></div><textarea aria-label="用途" class="w-full min-h-[80px] p-4 rounded-2xl bg-canvas/60 text-sm" placeholder="请输入用途" v-model="ui.reason"></textarea></div>
@@ -44,7 +58,7 @@ import ApprovalRule from "../../components/business/ApprovalRule.vue"
           </div>
         </section>
         <aside class="space-y-4 self-start">
-          <ApprovalRule kind="权限申请" :asset="ui.asset||'支付金额合计'"/>
+          <ApprovalRule kind="权限申请" :asset="ui.asset||'支付金额合计'" :level="level" :plain="plain&&ui.plainFields.length>0"/>
           <section class="panel">
             <h2 class="font-semibold text-slate-900">最近申请</h2>
             <ul class="mt-3 space-y-2 text-xs">

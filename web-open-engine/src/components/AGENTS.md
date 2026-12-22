@@ -28,7 +28,7 @@ TagDetail.vue 标签详情抽屉：口径、计算规则、来源模型、血缘
 TaskList.vue 任务列表 + 右侧 TaskLog，任务中心、标签计算、历史与任务共用。
 TaskLog.vue 深色执行日志面板：时间、级别、内容逐行，WARN / ERROR 着色，运行中持续追加。
 ApprovalFlow.vue 审批流程抽屉：申请信息、数据等级与审批规则、纵向节点（已完成、处理中、驳回、撤回、未执行）。
-ApprovalRule.vue 权限申请页、导出页侧栏：按资产等级显示本次审批链与 F1～F4 规则对照。
+ApprovalRule.vue 权限申请页、导出页侧栏：按等级和是否明文显示本次审批链与 F1～F4 规则对照。
 Conditions.vue 共享模型、标签和可视化查询的条件组。
 Records.vue 以表格展示申请状态、处理意见和批准后的下载，分页贴底；点击申请名称打开 ApprovalFlow；按审批链逐级通过，状态下显示当前节点，任一级驳回即结束。记录存于 pda.mock.v2。
 

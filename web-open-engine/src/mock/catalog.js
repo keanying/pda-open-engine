@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地列表（业务域、数据域、数据源、模型、标签）与演示样例。
- * [OUTPUT]: 业务域→数据域树、数据源的表与被引用关系、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型和数据等级生成审批链）与节点和消息正文。
+ * [OUTPUT]: 业务域→数据域树、数据源的表与被引用关系、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和是否明文生成审批链）与节点和消息正文。
  * [POS]: PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -158,20 +158,38 @@ export function taskLog(name,kind,status){
 // 导出申请（F1～F4 都要审批）：F1 由数据负责人审批；F2 及以上在同等级访问流程上补上权限管理员（已含则不重复）。
 // 任一节点驳回即结束；修改后重新提交，从第一级重新审批。
 export const APPROVERS={数据负责人:'王振宇',权限管理员:'周敏',超级管理员:'陈立'}
+// 明文：只有 F2、F3 的脱敏字段可申请（F1 不脱敏，F4 不可申请）。
+// 明文查看 / 查询至少「数据负责人 → 权限管理员」两级，期限只能选 7 日或 30 日；
+// 明文导出在导出审批链后再加超级管理员，且申请人须已有该字段有效的明文查看权限。
 const ACCESS={F1:[],F2:['数据负责人'],F3:['数据负责人','权限管理员'],F4:['数据负责人','权限管理员','超级管理员']}
-export function approvalChain(kind,level='F2'){
+const ORDER=['数据负责人','权限管理员','超级管理员']
+const merge=(...lists)=>ORDER.filter(r=>lists.some(l=>l.includes(r)))
+export const PLAIN_PERIODS=['7 日','30 日']
+export const plainAllowed=level=>level==='F2'||level==='F3'
+export function approvalChain(kind,level='F2',plain=false){
  const access=ACCESS[level]||ACCESS.F2
- if(kind!=='导出申请')return [...access]
- if(level==='F1')return ['数据负责人']
- return access.includes('权限管理员')?[...access]:[...access,'权限管理员']
+ if(kind!=='导出申请')return plain?merge(access,['数据负责人','权限管理员']):[...access]
+ const exp=level==='F1'?['数据负责人']:merge(access,['权限管理员'])
+ return plain?merge(exp,['超级管理员']):exp
 }
+const RANK={F1:1,F2:2,F3:3,F4:4}
+export const maxLevel=(...ls)=>ls.filter(Boolean).reduce((a,b)=>RANK[b]>RANK[a]?b:a,'F1')
+// 脱敏字段与等级：来自 PDS 字段脱敏，再补导出页用到的字段
+export function maskedFields(){
+ const seen=new Map(list('masking',resources.masking.seed).map(r=>[r.values[0],r.values[1]]))
+ if(!seen.has('店长手机号'))seen.set('店长手机号','F3')
+ return [...seen].map(([field,level])=>({field,level,allowed:plainAllowed(level)}))
+}
+export const fieldLevel=f=>maskedFields().find(x=>x.field===f)?.level||'F2'
+// 申请人是否已有该字段有效的明文查看权限（已通过、含该字段的明文申请）
+export const hasPlain=(records,field)=>records.some(r=>r.kind==='权限申请'&&r.status==='已通过'&&r.plain?.includes(field))
 // 资产等级：标签、模型、字段按名称查找；导出报表等未登记的按 F2
 const fieldLevels={实付金额:'F2',手机号:'F3',会员手机号:'F3',门店支付人数趋势:'F2',平台运营报表:'F1'}
 export function assetLevel(name){
  return tags().find(t=>t.values[0]===name)?.values[4]||modelRow(name)?.values[M.level]||fieldLevels[name]||'F2'
 }
 export const recordLevel=r=>r.level||assetLevel(r.name)
-export const recordChain=r=>approvalChain(r.kind,recordLevel(r))
+export const recordChain=r=>approvalChain(r.kind,recordLevel(r),!!r.plain?.length)
 export function approvalNodes(r){
  const export_=r.kind==='导出申请'
  const chain=recordChain(r),step=r.step||0,trail=r.trail||[]
