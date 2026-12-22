@@ -35,7 +35,7 @@ export function preview(page,ui){
   if(!ui.columns.length)throw Error('请选择模型字段')
   return rows.map(row=>Object.fromEntries(ui.columns.map(k=>[k,row[k]])))
  }
- const dims=page==='preview'?[ui.previewDim||'城市']:page==='visual'?ui.dimensions:['门店','支付日期']
+ const dims=page==='visual'?ui.dimensions:['门店','支付日期']
  const approved=ui.records.some(r=>r.name==='支付金额合计'&&r.kind==='权限申请'&&r.status==='已通过'&&r.detail.includes('查询'))
  const metrics=ui.metrics.filter(m=>approved||!['支付金额合计','客单价'].includes(m))
  if(ui.metrics.length&&!metrics.length)throw Error('当前指标需要查询授权，请先申请')

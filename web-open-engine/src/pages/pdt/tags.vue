@@ -1,215 +1,93 @@
 <!--
-[INPUT]: UX Pilot 的标签中心设计和工作区交互。
-[OUTPUT]: 标签中心页面：贴底的数据目录、Semi 风格标签列表和贴底分页。
-[POS]: PDT 路由内容，导航和顶部搜索由 App 提供。
+[INPUT]: 本地业务域 / 数据域、模型和标签；ModelView 的数据阅览、字段、标签与血缘。
+[OUTPUT]: 标签目录：左侧业务域 → 数据域树（按标签数计数）；选数据域后列出域内模型，选模型后阅览数据（列就是指标，列头悬停看字段描述和关联标签），可切到字段、标签、血缘；不符合需要时从字段或右上角新建标签。选业务域时列出其数据域。
+[POS]: PDT 路由内容，导航和顶部搜索由 App 提供；新建的标签在「标签定义」中维护。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { ui, startFlow } from "../../store/workspace.js"
-const term=ref(''), level=ref(''), state=ref(''), selected=ref(1)
-import {list} from '../../store/ledger'
-import {resources} from '../../mock/resources'
-const tags=computed(()=>list('definition',resources.definition.seed).map(({id,values:[name,code,type,model,level,description,status]})=>({
- id,name,code,type,level,description,status,model,version:id===1?'v3':'v1',owner:id===1?'王振宇':'林晓',date:'本地'
-})))
-const page=ref(1),size=ref(5)
-const filtered=computed(()=>tags.value.filter(t=>(ui.tag==='全部'||t.type===ui.tag)&&(!level.value||level.value===t.level)&&(!state.value||state.value===t.status)&&[t.name,t.code,t.owner].join(' ').toLowerCase().includes(term.value.trim().toLowerCase())))
-watch(filtered,list=>{page.value=1;selected.value=list[0]?.id},{immediate:true})
-watch([page,size],()=>{const first=filtered.value[(page.value-1)*size.value];if(first)selected.value=first.id})
-const current=computed(()=>tags.value.find(t=>t.id===selected.value))
-function use(page){if(page==='analysis')ui.metrics=[current.value.name];if(page==='definition')ui.editTag=selected.value;ui.asset=current.value.name;ui.jump(page)}
+import {ref,computed,watch} from 'vue'
+import DomainTree from '../../components/business/DomainTree.vue'
+import ModelView from '../../components/business/ModelView.vue'
+import TagDetail from '../../components/business/TagDetail.vue'
+import {domainTree,modelsIn,tagsOf,modelRow,M} from '../../mock/catalog'
+import {ui,go} from '../../store/workspace'
+const first=domainTree()[0]
+const node=ref(first?.children[0]?'d:'+first.children[0].name:'')
+const kind=computed(()=>node.value.slice(0,1)),name=computed(()=>node.value.slice(2))
+const business=computed(()=>domainTree().find(b=>kind.value==='b'?b.name===name.value:b.children.some(c=>c.name===name.value)))
+const term=ref('')
+const list=computed(()=>kind.value==='d'?modelsIn(name.value).filter(m=>[m.values[0],m.values[M.table]].join(' ').toLowerCase().includes(term.value.trim().toLowerCase())):[])
+const model=ref('')
+watch(list,l=>{if(!l.some(m=>m.values[0]===model.value))model.value=l[0]?.values[0]||''},{immediate:true})
+const row=computed(()=>modelRow(model.value)?.values||[])
+const tagCount=d=>modelsIn(d).reduce((n,m)=>n+tagsOf(m.values[0]).length,0)
+const count=(k,n)=>k==='b'?n.children.reduce((s,c)=>s+tagCount(c.name),0):tagCount(n.name)
+const stats=computed(()=>kind.value==='d'?{models:modelsIn(name.value).length,tags:tagCount(name.value),owner:business.value?.children.find(c=>c.name===name.value)?.owner}:null)
+const tag=ref('')
+function newTag(){ui.newTag={model:model.value,field:'',name:''};go('definition')}
+function query(){ui.asset=model.value;go('modelQuery')}
 </script>
 <template>
-<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
-      <section id="page-head" class="page-head">
-        <div class="flex flex-col md:flex-row md:items-center gap-4 md:justify-between">
-          <div class="flex items-center gap-4">
-            <div>
-              <h1 class="text-xl font-semibold text-slate-900">标签目录</h1>
-            </div>
-          </div>
-          <div class="flex gap-2">
-            <a href="#/models" class="minor"><i aria-hidden="true" class="fa-solid fa-table-cells"></i>新建模型</a>
-            <a href="#/definition" class="primary"><i aria-hidden="true" class="fa-solid fa-plus"></i>新建标签</a>
-          </div>
-        </div>
-      </section>
-      <div id="layout" class="grid grid-cols-1 lg:grid-cols-[232px_minmax(0,1fr)] gap-4">
-        <aside id="domain-tree" v-fill class="panel fill-panel self-start">
-          <div class="flex items-center justify-between px-2 mb-3">
-            <h2 class="font-semibold text-slate-900">数据目录</h2>
-            <button aria-label="添加" @click.stop="ui.jump('domains')" class="w-7 h-7 rounded-xl bg-brand-50 text-brand-600 text-xs"><i aria-hidden="true" class="fa-solid fa-plus"></i></button>
-          </div>
-          <div class="text-sm space-y-0.5">
-            <div class="flex items-center gap-2 px-2 py-2 rounded-xl text-slate-800 font-medium"><i aria-hidden="true" class="fa-solid fa-chevron-down text-10 text-slate-400 w-3"></i><i aria-hidden="true" class="fa-solid fa-briefcase text-brand-500 text-xs"></i>销售业务域</div>
-            <div class="ml-5 border-l border-slate-200 pl-2 space-y-0.5">
-              <div class="flex items-center gap-2 px-2 py-2 rounded-xl bg-brand-500 text-white font-medium"><i aria-hidden="true" class="fa-regular fa-folder-open text-xs"></i>订单数据域<span class="ml-auto text-10 px-1.5 rounded-full bg-white/20">{{tags.length}}</span></div>
-              <div class="flex items-center gap-2 px-2 py-2 rounded-xl text-slate-600 hover:bg-slate-50"><i aria-hidden="true" class="fa-regular fa-folder text-xs text-slate-400"></i>支付数据域<span class="ml-auto text-10 text-slate-400">42</span></div>
-              <div class="flex items-center gap-2 px-2 py-2 rounded-xl text-slate-600 hover:bg-slate-50"><i aria-hidden="true" class="fa-regular fa-folder text-xs text-slate-400"></i>门店数据域<span class="ml-auto text-10 text-slate-400">31</span></div>
-            </div>
-            <div class="flex items-center gap-2 px-2 py-2 rounded-xl text-slate-800 font-medium mt-1"><i aria-hidden="true" class="fa-solid fa-chevron-down text-10 text-slate-400 w-3"></i><i aria-hidden="true" class="fa-solid fa-user-group text-aqua-500 text-xs"></i>会员业务域</div>
-            <div class="ml-5 border-l border-slate-200 pl-2 space-y-0.5">
-              <div class="flex items-center gap-2 px-2 py-2 rounded-xl text-slate-600 hover:bg-slate-50"><i aria-hidden="true" class="fa-regular fa-folder text-xs text-slate-400"></i>会员档案域<span class="ml-auto text-10 text-slate-400">58</span></div>
-              <div class="flex items-center gap-2 px-2 py-2 rounded-xl text-slate-600 hover:bg-slate-50"><i aria-hidden="true" class="fa-regular fa-folder text-xs text-slate-400"></i>会员行为域<span class="ml-auto text-10 text-slate-400">64</span></div>
-            </div>
-            <div class="flex items-center gap-2 px-2 py-2 rounded-xl text-slate-800 font-medium mt-1"><i aria-hidden="true" class="fa-solid fa-chevron-right text-10 text-slate-400 w-3"></i><i aria-hidden="true" class="fa-solid fa-box text-coral-500 text-xs"></i>商品业务域</div>
-            <div class="flex items-center gap-2 px-2 py-2 rounded-xl text-slate-800 font-medium"><i aria-hidden="true" class="fa-solid fa-chevron-right text-10 text-slate-400 w-3"></i><i aria-hidden="true" class="fa-solid fa-truck text-sky-500 text-xs"></i>供应链业务域</div>
-          </div>
-          <div class="mt-4 p-3 rounded-2xl bg-canvas/60">
-            <div class="text-11 text-slate-500">订单数据域</div>
-            <div class="mt-1 flex justify-between text-xs"><span class="text-slate-600">模型</span><span class="font-semibold text-slate-800">12</span></div>
-            <div class="mt-1 flex justify-between text-xs"><span class="text-slate-600">标签</span><span class="font-semibold text-slate-800">{{tags.length}}</span></div>
-            <div class="mt-1 flex justify-between text-xs"><span class="text-slate-600">数据负责人</span><span class="font-semibold text-slate-800">王振宇</span></div>
-          </div>
-        </aside>
-        <div id="content" class="min-w-0 space-y-4">
-          <section id="tag-list" class="bg-white rounded-card shadow-sm ring-1 ring-slate-900/5">
-            <div class="flex flex-wrap items-center gap-3 px-5 pt-5 pb-4">
-              <div class="flex flex-wrap gap-1.5" id="type-chips">
-                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='全部'" :class="ui.tag==='全部'?'bg-brand-500 text-white':'bg-slate-100'">全部 {{tags.length}}</button>
-                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='基础'" :class="ui.tag==='基础'?'bg-brand-500 text-white':'bg-slate-100'">基础 {{tags.filter(t=>t.type==='基础').length}}</button>
-                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='规则'" :class="ui.tag==='规则'?'bg-brand-500 text-white':'bg-slate-100'">规则 {{tags.filter(t=>t.type==='规则').length}}</button>
-                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='统计'" :class="ui.tag==='统计'?'bg-brand-500 text-white':'bg-slate-100'">统计 {{tags.filter(t=>t.type==='统计').length}}</button>
-                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='组合'" :class="ui.tag==='组合'?'bg-brand-500 text-white':'bg-slate-100'">组合 {{tags.filter(t=>t.type==='组合').length}}</button>
-                <button class="text-xs px-3 py-2 rounded-xl" @click.stop="ui.tag='SQL'" :class="ui.tag==='SQL'?'bg-brand-500 text-white':'bg-slate-100'">SQL {{tags.filter(t=>t.type==='SQL').length}}</button>
-              </div>
-              <div class="ml-auto flex flex-wrap gap-2">
-                <select v-model="level" class="text-xs rounded-xl px-3 bg-canvas/70 h-9" aria-label="等级"><option value="">等级：全部</option><option v-for="n in 4" :key="n">F{{n}}</option></select>
-                <select v-model="state" class="text-xs rounded-xl px-3 bg-canvas/70 h-9" aria-label="状态"><option value="">状态：全部</option><option v-for="x in ['草稿','审核中','已发布','已停用']" :key="x">{{x}}</option></select>
-                <div class="h-9 px-3 rounded-xl bg-canvas/70 flex items-center gap-2 w-44"><i aria-hidden="true" class="fa-solid fa-magnifying-glass text-11 text-slate-400"></i><input v-model="term" class="bg-transparent outline-none text-xs w-full placeholder:text-slate-400" placeholder="名称、编码或负责人"></div>
-              </div>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="semi-table min-w-[760px]">
-                <thead>
-                  <tr>
-                    <th class="font-medium px-5 py-2.5">标签</th>
-                    <th class="font-medium px-3 py-2.5">类型</th>
-                    <th class="font-medium px-3 py-2.5">等级</th>
-                    <th class="font-medium px-3 py-2.5">版本</th>
-                    <th class="font-medium px-3 py-2.5">状态</th>
-                    <th class="font-medium px-3 py-2.5">负责人</th>
-                    <th class="font-medium px-5 py-2.5 text-right">更新时间</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
- <tr v-if="!filtered.length" class="empty-row"><td colspan="8"><EmptyState text="没有找到匹配的标签" hint="换个关键词，或调整类型、等级和状态筛选"><button class="minor" @click.stop="term='';level='';state='';ui.tag='全部'">清空筛选</button></EmptyState></td></tr>
- <tr v-for="t in filtered.slice((page-1)*size,page*size)" :key="t.id" :id="'tag-row-'+t.id" tabindex="0" class="cursor-pointer hover:bg-brand-50" :class="{'bg-brand-50':selected===t.id}" @click="selected=t.id" @keydown.enter="selected=t.id">
-  <td class="px-5 py-3 border-l-4" :class="selected===t.id?'border-brand-500':'border-transparent'"><b>{{t.name}}</b><div class="text-11 font-mono text-slate-400">{{t.code}}</div></td>
-  <td class="px-3 text-brand-600">{{t.type}}标签</td><td class="px-3"><span class="bg-sky-100 rounded px-2 text-xs">{{t.level}}</span></td><td class="px-3">{{t.version}}</td>
-  <td class="px-3" ><StatusTag :text="t.status"/></td><td class="px-3"><UserCell :name="t.owner"/></td><td class="px-3">{{t.date}}</td>
- </tr>
-</tbody>
-              </table>
-            </div>
-            <div class="px-5 pb-3"><Pager v-model:page="page" v-model:size="size" :total="filtered.length" :sizes="[5,10,20]" unit="个标签"/></div>
-          </section>
-          <section v-if="current && current.id!==1" class="panel">
- <h2 class="font-semibold text-xl">{{current.name}} · {{current.level}}</h2>
- <p class="my-3 text-sm">{{current.description}}</p>
- <button v-if="current.status==='已发布'" @click.stop="use('analysis')" class="primary">用标签分析</button>
- <button v-if="current.status==='已发布'" @click.stop="startFlow('new',{source:'标签',name:current.name+' 接口',asset:current.name})" class="minor ml-2">创建 API</button>
- <button @click.stop="use('definition')" class="minor ml-2">查看定义</button>
-</section>
-<section v-if="current?.id===1" id="tag-detail" class="panel">
-            <div class="flex flex-col xl:flex-row xl:items-start gap-4 xl:justify-between">
-              <div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <h2 class="text-xl font-semibold text-slate-900">{{current.name}}</h2>
-                  <span class="text-11 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700">{{current.type}}标签</span>
-                  <span class="text-11 font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">{{current.level}}</span>
-                  <span class="text-11 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"><i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i>{{current.version}} {{current.status}}</span>
-                </div>
-                <div class="text-xs text-slate-500 mt-1.5 font-mono">{{current.code}} · 来源：{{current.model}} · {{current.description}}</div>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <button @click.stop="use('definition')" class="minor"><i aria-hidden="true" class="fa-solid fa-code-branch text-slate-400"></i>编辑新版本</button>
-                <button @click.stop="use('analysis')" class="minor"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart"></i>用标签分析</button>
-                <button class="primary"><i aria-hidden="true" class="fa-solid fa-plug"></i>创建 API</button>
-              </div>
-            </div>
-            <div class="mt-6 grid grid-cols-1 xl:grid-cols-2 gap-4">
-              <div id="definition" class="space-y-4">
-                <div>
-                  <div class="text-xs font-medium text-slate-500 mb-2">业务口径</div>
-                  <p class="text-sm text-slate-700 leading-relaxed">统计周期内<span class="font-semibold text-slate-900">支付成功订单</span>的实付金额合计，不含退款冲减。支付成功为固定口径，PDQ 查询与 PDD 接口均不可通过参数修改。</p>
-                </div>
-                <div>
-                  <div class="text-xs font-medium text-slate-500 mb-2">计算规则</div>
-                  <pre class="text-12 leading-relaxed font-mono bg-slate-900 text-slate-100 rounded-2xl p-4 overflow-x-auto"><span class="text-brand-200">SUM</span>(o.pay_amt)
-<span class="text-aqua-400">FROM</span>  dwd_order_detail o
-<span class="text-aqua-400">WHERE</span> o.pay_status = <span class="text-amber-300">'SUCCESS'</span></pre>
-                </div>
-                <div class="grid grid-cols-2 gap-3">
-                  <div class="p-3 rounded-2xl bg-canvas/50"><div class="text-11 text-slate-500">单位 / 取值类型</div><div class="text-sm font-medium text-slate-800 mt-0.5">元 · DECIMAL(18,2)</div></div>
-                  <div class="p-3 rounded-2xl bg-canvas/50"><div class="text-11 text-slate-500">时间口径</div><div class="text-sm font-medium text-slate-800 mt-0.5">支付时间 pay_time</div></div>
-                  <div class="p-3 rounded-2xl bg-canvas/50"><div class="text-11 text-slate-500">更新周期</div><div class="text-sm font-medium text-slate-800 mt-0.5">每日 06:00 · 增量</div></div>
-                  <div class="p-3 rounded-2xl bg-canvas/50"><div class="text-11 text-slate-500">最近成功 / 数据截至</div><div class="text-sm font-medium text-slate-800 mt-0.5">06-18 06:04 · 06-17</div></div>
-                </div>
-                <div>
-                  <div class="text-xs font-medium text-slate-500 mb-2">可用维度</div>
-                  <div class="flex flex-wrap gap-1.5">
-                    <span class="text-xs px-2.5 py-1 rounded-full bg-brand-50 text-brand-600">门店</span>
-                    <span class="text-xs px-2.5 py-1 rounded-full bg-brand-50 text-brand-600">城市</span>
-                    <span class="text-xs px-2.5 py-1 rounded-full bg-brand-50 text-brand-600">区域</span>
-                    <span class="text-xs px-2.5 py-1 rounded-full bg-brand-50 text-brand-600">渠道</span>
-                    <span class="text-xs px-2.5 py-1 rounded-full bg-brand-50 text-brand-600">支付日期</span>
-                    <span class="text-xs px-2.5 py-1 rounded-full bg-brand-50 text-brand-600">品类</span>
-                  </div>
-                </div>
-              </div>
-              <div class="space-y-4">
-                <div id="lineage">
-                  <div class="flex items-center justify-between mb-2">
-                    <div class="text-xs font-medium text-slate-500">资产血缘</div>
-                    <a href="#/lineage" class="text-xs text-brand-600 hover:underline">完整血缘图</a>
-                  </div>
-                  <div class="rounded-2xl border border-slate-100 p-4 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2">
-                    <div class="space-y-1.5">
-                      <div class="text-10 text-slate-400">来源字段</div>
-                      <div class="text-11 font-mono px-2 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 truncate">pay_amt</div>
-                      <div class="text-11 font-mono px-2 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 truncate">pay_status</div>
-                      <div class="text-11 font-mono px-2 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 truncate">pay_time</div>
-                    </div>
-                    <i aria-hidden="true" class="fa-solid fa-arrow-right text-slate-300 text-xs"></i>
-                    <div class="text-center">
-                      <div class="mx-auto w-full rounded-2xl bg-brand-500 text-white px-2 py-3 shadow-md shadow-brand-500/30">
-                        <i aria-hidden="true" class="fa-solid fa-tag text-xs"></i>
-                        <div class="text-xs font-semibold mt-1">支付金额合计</div>
-                        <div class="text-10 text-white/70">v3</div>
-                      </div>
-                    </div>
-                    <i aria-hidden="true" class="fa-solid fa-arrow-right text-slate-300 text-xs"></i>
-                    <div class="space-y-1.5">
-                      <div class="text-10 text-slate-400">下游引用</div>
-                      <div class="text-11 px-2 py-1.5 rounded-lg bg-aqua-50 text-aqua-500 truncate"><i aria-hidden="true" class="fa-solid fa-tag mr-1"></i>客单价</div>
-                      <div class="text-11 px-2 py-1.5 rounded-lg bg-sky-50 text-sky-700 truncate"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart mr-1"></i>查询方案 ×14</div>
-                      <div class="text-11 px-2 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 truncate"><i aria-hidden="true" class="fa-solid fa-plug mr-1"></i>API ×2</div>
-                    </div>
-                  </div>
-                  <div class="mt-2 text-11 text-amber-700 bg-amber-50 rounded-xl px-3 py-2"><i aria-hidden="true" class="fa-solid fa-circle-info mr-1"></i>变更此标签前将通知 2 个 API 负责人与 14 个查询方案所有者</div>
-                </div>
-                <div id="quality">
-                  <div class="text-xs font-medium text-slate-500 mb-2">质量管理 · 近 7 日</div>
-                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div class="p-3 rounded-2xl bg-canvas/50"><div class="text-11 text-slate-500">空值率</div><div class="text-base font-semibold text-slate-900 mt-0.5">0.00%</div><div class="text-10 text-emerald-600 mt-0.5">正常</div></div>
-                    <div class="p-3 rounded-2xl bg-canvas/50"><div class="text-11 text-slate-500">重复率</div><div class="text-base font-semibold text-slate-900 mt-0.5">0.02%</div><div class="text-10 text-emerald-600 mt-0.5">正常</div></div>
-                    <div class="p-3 rounded-2xl bg-coral-50"><div class="text-11 text-slate-500">日环比波动</div><div class="text-base font-semibold text-coral-500 mt-0.5">+18.4%</div><div class="text-10 text-coral-500 mt-0.5">超阈值 15%</div></div>
-                    <div class="p-3 rounded-2xl bg-canvas/50"><div class="text-11 text-slate-500">新鲜度</div><div class="text-base font-semibold text-slate-900 mt-0.5">T+1</div><div class="text-10 text-emerald-600 mt-0.5">按时产出</div></div>
-                  </div>
-                </div>
-                <div id="versions">
-                  <div class="text-xs font-medium text-slate-500 mb-2">版本记录</div>
-                  <ul class="space-y-2 text-xs">
-                    <li class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span class="font-mono text-slate-700">v3</span><span class="text-slate-500 truncate">剔除退款冲减订单 · 王振宇</span><span class="ml-auto text-slate-400 shrink-0">06-12 已发布</span></li>
-                    <li class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-slate-300"></span><span class="font-mono text-slate-700">v2</span><span class="text-slate-500 truncate">时间口径改为支付时间</span><span class="ml-auto text-slate-400 shrink-0">04-02 已归档</span></li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-      </div>
-    </main>
+<main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-1">
+ <div id="layout" class="grid grid-cols-1 lg:grid-cols-[232px_minmax(0,1fr)] gap-4">
+  <aside id="domain-tree" v-fill class="panel fill-panel self-start flex flex-col">
+   <div class="flex items-center justify-between mb-3">
+    <h2 class="font-semibold">数据目录</h2>
+    <button class="op-icon" title="在「数据领域」中管理业务域和数据域" aria-label="管理数据领域" @click.stop="go('domains')"><i aria-hidden="true" class="fa-solid fa-gear text-xs"></i></button>
+   </div>
+   <DomainTree v-model="node" :count="count"/>
+   <div v-if="stats" class="mt-auto pt-4"><div class="p-3 rounded-lg bg-slate-50 text-xs space-y-1">
+    <div class="text-11 text-slate-500">{{name}}</div>
+    <div class="flex justify-between"><span class="text-slate-600">模型</span><b>{{stats.models}}</b></div>
+    <div class="flex justify-between"><span class="text-slate-600">标签</span><b>{{stats.tags}}</b></div>
+    <div class="flex justify-between"><span class="text-slate-600">数据负责人</span><b>{{stats.owner}}</b></div>
+   </div></div>
+  </aside>
+
+  <div id="content" class="min-w-0 space-y-4">
+   <!-- 选中业务域：先选数据域 -->
+   <section v-if="kind!=='d'" class="panel">
+    <h2 class="font-semibold mb-1">{{business?.name||'数据目录'}}</h2>
+    <p class="text-xs text-slate-500 mb-4">选择数据域，查看域内模型和标签</p>
+    <div v-if="business?.children.length" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+     <button v-for="d in business.children" :key="d.id" class="text-left rounded-lg border border-slate-100 p-4 hover:border-brand-300 hover:bg-brand-50/40" @click="node='d:'+d.name">
+      <div class="flex items-center gap-2"><i aria-hidden="true" class="fa-regular fa-folder text-sky-500"></i><b>{{d.name}}</b></div>
+      <p class="mt-1 text-xs text-slate-500">{{d.note||'暂无说明'}}</p>
+      <p class="mt-3 text-xs text-slate-400">模型 {{modelsIn(d.name).length}} · 标签 {{tagCount(d.name)}}</p>
+     </button>
+    </div>
+    <EmptyState v-else text="还没有数据域" hint="在「数据领域」中为业务域新建数据域"><button class="minor" @click.stop="go('domains')">去数据领域</button></EmptyState>
+   </section>
+
+   <template v-else>
+    <!-- 域内模型 -->
+    <section id="model-list" class="panel">
+     <div class="flex flex-wrap items-center gap-2 mb-3">
+      <h2 class="font-semibold mr-auto"><span class="text-slate-400 font-normal">{{business?.name}} ›</span> {{name}} <small class="text-xs text-slate-400 font-normal">模型 {{list.length}}</small></h2>
+      <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="term" type="search" placeholder="搜索模型或表名" aria-label="搜索模型"></label>
+      <button class="primary" :disabled="!model" @click.stop="newTag"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>新建标签</button>
+     </div>
+     <div v-if="list.length" class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <button v-for="m in list" :key="m.id" class="text-left rounded-lg border px-3 py-2.5 transition" :class="model===m.values[0]?'border-brand-400 bg-brand-50 ring-1 ring-brand-200':'border-slate-100 hover:border-slate-300'" :aria-pressed="model===m.values[0]" @click="model=m.values[0]">
+       <div class="flex items-center gap-2"><i aria-hidden="true" class="fa-solid fa-table text-sky-500 text-xs"></i><b class="truncate">{{m.values[0]}}</b><span class="ml-auto pill !bg-slate-100 !text-slate-600">{{m.values[M.level]}}</span></div>
+       <code class="block mt-0.5 text-11 text-slate-400 truncate">{{m.values[M.table]}}</code>
+       <p class="mt-1.5 text-11 text-slate-500">字段 {{m.values[M.count]}} · 标签 {{tagsOf(m.values[0]).length}} · {{m.values[M.type]}}</p>
+      </button>
+     </div>
+     <EmptyState v-else :text="term?'没有找到匹配的模型':'这个数据域还没有模型'" :hint="term?'换个关键词':'在「模型管理」中把数据源的表划分到这个数据域'"><button v-if="!term" class="minor" @click.stop="go('models')">去模型管理</button></EmptyState>
+    </section>
+
+    <!-- 选中模型：数据阅览 / 字段 / 标签 / 血缘 -->
+    <section v-if="model" id="model-view" class="panel">
+     <div class="flex flex-wrap items-start gap-3 mb-4">
+      <div class="min-w-0 flex-1"><h2 class="!text-base font-semibold">{{model}}</h2><p class="text-xs text-slate-500 mt-0.5"><code>{{row[M.source]}} · {{row[M.table]}}</code> · {{row[M.type]}} · {{row[M.level]}}</p></div>
+      <button class="minor" @click.stop="query"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart text-xs"></i>模型查询</button>
+     </div>
+     <ModelView :model="model" @open-tag="tag=$event"/>
+    </section>
+   </template>
+  </div>
+ </div>
+ <TagDetail v-if="tag" :name="tag" @close="tag=''" @open-model="model=$event;tag=''"/>
+</main>
 </template>

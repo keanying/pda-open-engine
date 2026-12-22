@@ -96,21 +96,6 @@ export const routes = [
     "group": "PDT"
   },
   {
-    "page": "preview",
-    "title": "标签预览",
-    "group": "PDT"
-  },
-  {
-    "page": "lineage",
-    "title": "资产血缘",
-    "group": "PDT"
-  },
-  {
-    "page": "lifecycle",
-    "title": "生命周期",
-    "group": "PDT"
-  },
-  {
     "page": "sql",
     "title": "SQL工作台",
     "group": "PDQ"
@@ -274,11 +259,6 @@ export const routes = [
     "page": "alerts",
     "title": "安全告警",
     "group": "PDS"
-  },
-  {
-    "page": "quality",
-    "title": "质量管理",
-    "group": "PDT"
   }
 ]
 export const menus = {
@@ -392,29 +372,6 @@ export const menus = {
       "label": "标签计算",
       "icon": "fa-solid fa-gears w-4",
       "page": "calculation"
-    },
-    {
-      "label": "标签预览",
-      "icon": "fa-solid fa-eye w-4",
-      "page": "preview"
-    },
-    {
-      "section": "治理"
-    },
-    {
-      "label": "资产血缘",
-      "icon": "fa-solid fa-diagram-project w-4",
-      "page": "lineage"
-    },
-    {
-      "label": "质量管理",
-      "icon": "fa-solid fa-shield-heart w-4",
-      "page": "quality"
-    },
-    {
-      "label": "生命周期",
-      "icon": "fa-solid fa-arrows-spin w-4",
-      "page": "lifecycle"
     }
   ],
   "PDQ": [

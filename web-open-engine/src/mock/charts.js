@@ -54,23 +54,6 @@ overview(plot){
       }, config);
 
   },
-preview(plot){
-  var font = { family: 'Inter, "Noto Sans SC", sans-serif', size: 11, color: '#64748B' };
-  var cfg = { responsive: true, displayModeBar: false, displaylogo: false };
-  var d = []; for (var i = 19; i <= 31; i++) d.push('05-' + i); for (var j = 1; j <= 17; j++) d.push('06-' + (j < 10 ? '0' + j : j));
-  var v3 = [580,602,596,420,410,612,628,634,620,618,446,432,640,652,660,650,646,470,458,668,676,684,678,672,486,470,690,702,712,706];
-  var v4 = v3.map(function (x) { return Math.round(x * 0.974); });
-
-    plot('chart-trend', [
-      { type: 'scatter', mode: 'lines', x: d, y: v3, line: { color: '#5D5FEF', width: 3, shape: 'spline' }, fill: 'tozeroy', fillcolor: 'rgba(93,95,239,0.07)', name: 'v3', hovertemplate: '%{x} v3 %{y} 万<extra></extra>' },
-      { type: 'scatter', mode: 'lines', x: d, y: v4, line: { color: '#EF4F7E', width: 2, dash: 'dot', shape: 'spline' }, name: 'v4', hovertemplate: '%{x} v4 %{y} 万<extra></extra>' }
-    ], { margin: { t: 10, r: 10, b: 30, l: 40 }, paper_bgcolor: '#fff', plot_bgcolor: '#fff', font: font, showlegend: false, xaxis: { type: 'category', nticks: 8, showgrid: false, linecolor: '#E2E8F0' }, yaxis: { gridcolor: '#F1F5F9', zeroline: false } }, cfg);
-
-
-    plot('chart-dist', [{ type: 'bar', orientation: 'h', y: ['合肥', '苏州', '南京', '杭州', '上海'], x: [1820, 2610, 2950, 4210, 6880], marker: { color: ['#C4C6FB', '#C4C6FB', '#5BD3E0', '#5A8DF0', '#5D5FEF'] }, hovertemplate: '%{y} %{x} 万<extra></extra>' }],
-      { margin: { t: 10, r: 10, b: 30, l: 40 }, paper_bgcolor: '#fff', plot_bgcolor: '#fff', font: font, bargap: 0.4, xaxis: { gridcolor: '#F1F5F9', zeroline: false }, yaxis: { showgrid: false } }, cfg);
-
-},
 aggregate(plot){
 
     var c = ['上海', '杭州', '南京', '苏州', '合肥'];
@@ -125,19 +108,6 @@ alerts(plot){
       Object.assign({}, base, { name: '大批量导出', y: [1, 0, 1, 2, 0, 1, 1], marker: { color: '#EF4F7E' } }),
       Object.assign({}, base, { name: '高频调用', y: [3, 2, 1, 2, 4, 1, 2], marker: { color: '#5BD3E0' } })
     ], { barmode: 'stack', bargap: 0.5, margin: { t: 10, r: 10, b: 30, l: 30 }, paper_bgcolor: '#fff', plot_bgcolor: '#fff', font: { family: 'Inter, "Noto Sans SC"', size: 11, color: '#64748B' }, showlegend: false, xaxis: { type: 'category', showgrid: false, linecolor: '#E2E8F0' }, yaxis: { gridcolor: '#F1F5F9', zeroline: false, dtick: 2 } }, { responsive: true, displayModeBar: false, displaylogo: false });
-
-},
-quality(plot){
-
-    var d = []; for (var i = 19; i <= 31; i++) d.push('05-' + i); for (var j = 1; j <= 17; j++) d.push('06-' + (j < 10 ? '0' + j : j));
-    var y = [2.1,3.8,-1.0,-29.5,-2.4,49.3,2.6,1.0,-2.2,-0.3,-27.8,-3.1,48.1,1.9,1.2,-1.5,-0.6,-27.3,-2.6,45.9,1.2,1.2,-0.9,-0.9,-27.7,-3.3,46.8,1.7,1.4,18.4];
-    var wk = y.map(function (v, k) { return k; });
-    var norm = [2.1,3.8,-1.0,1.4,-2.4,2.3,2.6,1.0,-2.2,-0.3,0.8,-3.1,2.1,1.9,1.2,-1.5,-0.6,1.3,-2.6,2.9,1.2,1.2,-0.9,-0.9,1.7,-3.3,2.8,1.7,1.4,18.4];
-    plot('chart-fluct', [
-      { type: 'scatter', mode: 'lines', x: d, y: d.map(function () { return 15; }), line: { color: 'rgba(239,79,126,0)', width: 0 }, hoverinfo: 'skip', showlegend: false },
-      { type: 'scatter', mode: 'lines', x: d, y: d.map(function () { return -15; }), fill: 'tonexty', fillcolor: 'rgba(91,211,224,0.12)', line: { color: 'rgba(0,0,0,0)', width: 0 }, hoverinfo: 'skip', showlegend: false },
-      { type: 'scatter', mode: 'lines+markers', x: d, y: norm, line: { color: '#5D5FEF', width: 2.5, shape: 'spline' }, marker: { size: norm.map(function (v) { return Math.abs(v) > 15 ? 11 : 5; }), color: norm.map(function (v) { return Math.abs(v) > 15 ? '#EF4F7E' : '#5D5FEF'; }) }, hovertemplate: '%{x} 环比 %{y}%<extra></extra>' }
-    ], { margin: { t: 10, r: 10, b: 30, l: 40 }, paper_bgcolor: '#fff', plot_bgcolor: '#fff', font: { family: 'Inter, "Noto Sans SC"', size: 11, color: '#64748B' }, showlegend: false, xaxis: { type: 'category', nticks: 8, showgrid: false, linecolor: '#E2E8F0' }, yaxis: { gridcolor: '#F1F5F9', zeroline: true, zerolinecolor: '#E2E8F0', ticksuffix: '%', range: [-22, 24] } }, { responsive: true, displayModeBar: false, displaylogo: false });
 
 }
 }

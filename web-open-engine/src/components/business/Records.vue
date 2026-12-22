@@ -1,18 +1,19 @@
 <!--
-[INPUT]: 工作区申请、审核结果与导出字段快照。。
-[OUTPUT]: 以 Semi 风格表格筛选申请、确认审批、下载已批准的样例，分页贴底。
-[POS]: 审批中心、导出页与我的记录共享同一状态。。
+[INPUT]: 工作区申请、审核结果与导出字段快照。
+[OUTPUT]: 以 Semi 风格表格筛选申请、确认审批、下载已批准的样例，分页贴底；点击申请名称打开审批流程抽屉查看各节点。
+[POS]: 审批中心、权限审核、权限回收与导出页共享同一状态。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,ref,watch} from 'vue'
 import {ui,go} from '../../store/workspace'
 import {download} from '../../store/ledger'
+import ApprovalFlow from './ApprovalFlow.vue'
 const props=defineProps({scope:String})
 const emit=defineEmits(['edit','resume'])
 const term=ref(''),status=ref(props.scope==='review'?'审批中':props.scope==='revoke'?'已通过':''),page=ref(1),size=ref(10)
 const wide=computed(()=>!!props.scope)
-const dialog=ref(),current=ref(),action=ref(''),comment=ref('')
+const dialog=ref(),current=ref(),action=ref(''),comment=ref(''),flow=ref(null)
 const rows=computed(()=>ui.records.filter(r=>
  (!props.scope||(props.scope==='export'?r.kind==='导出申请':r.kind.endsWith('申请')))&&
  (!status.value||r.status===status.value)&&
@@ -62,7 +63,7 @@ function file(r){
   <table class="semi-table">
    <thead><tr><th>名称</th><th v-if="wide">类型</th><th v-if="wide">申请内容</th><th v-if="wide">提交时间</th><th>状态</th><th v-if="wide">处理意见</th><th>操作</th></tr></thead>
    <tbody><tr v-for="r in visible" :key="r.id">
-    <td data-label="名称"><span class="cell-link !font-semibold" :title="r.name">{{r.name}}</span><small v-if="!wide" class="block text-xs text-slate-500">{{r.kind}} · {{r.time}}</small></td>
+    <td data-label="名称"><button class="cell-link !font-semibold text-left" :title="'查看「'+r.name+'」审批流程'" @click.stop="flow=r">{{r.name}}</button><small v-if="!wide" class="block text-xs text-slate-500">{{r.kind}} · {{r.time}}</small></td>
     <td v-if="wide" data-label="类型"><span class="pill">{{r.kind}}</span></td>
     <td v-if="wide" data-label="申请内容"><span class="cell-text" :title="[r.detail,r.method,r.path].filter(Boolean).join(' ')">{{r.detail}} {{r.method}} {{r.path}}</span></td>
     <td v-if="wide" data-label="提交时间" class="whitespace-nowrap text-slate-500">{{r.time}}</td>
@@ -97,5 +98,6 @@ function file(r){
    <button class="minor mr-2" type="button" @click="dialog.close()">取消</button><button class="primary">确认</button>
   </form>
  </dialog>
+ <ApprovalFlow v-if="flow" :record="flow" @close="flow=null"/>
 </section>
 </template>

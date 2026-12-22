@@ -110,7 +110,6 @@ function handle(event){
  if(label==='试算'||label==='计算')return query()
  if(label==='查看 SQL'||label==='查看生成 SQL')ui.sql=ui.statement
  if(label==='查询')return go('modelQuery')
- if(label==='血缘')return go('lineage')
  if(label==='申请明文'){ui.operations=['明文'];return go('apply')}
  if(label==='导出报表'){ui.asset='平台运营报表';ui.report=[...document.querySelectorAll('#kpis>div')].map(el=>el.innerText.split('\n'));return go('export')}
  if(['重试','取消'].includes(label)&&page.value==='home'){

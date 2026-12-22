@@ -209,3 +209,14 @@ button.dir-caret:hover{color:#334155;background:#e2e8f0}
 
 /* 左侧面板收起后的竖排标题：中文逐字直立，英文按词旋转 90°，按一个词阅读 */
 @media(min-width:1024px){.side-vtitle{display:flex;flex-direction:column;align-items:center;gap:.15em;line-height:1.15}.side-vword{writing-mode:vertical-rl;white-space:nowrap;padding:.1em 0}}
+/* 详情抽屉小标题、可切换小标签、血缘节点（ModelView / TagDetail / ApprovalFlow） */
+@layer components {
+ .drawer-h { @apply mb-2 text-xs font-medium text-slate-400 }
+ .chip-btn { @apply px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 }
+ .chip-btn.is-on { @apply bg-brand-500 text-white hover:bg-brand-500 }
+ .lineage-col { @apply space-y-2 min-w-0 }
+ .lineage-h { @apply text-11 text-slate-400 }
+ .lineage-node { @apply flex w-full items-start gap-2 rounded-lg px-3 py-2 text-xs }
+}
+/* 列表中当前打开（日志、详情）的行 */
+.semi-table tbody tr.is-active,.semi-table tbody tr.is-active:hover{background:rgba(93,95,239,.07)}

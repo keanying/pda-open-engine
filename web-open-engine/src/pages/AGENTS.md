@@ -5,25 +5,22 @@
 
 ## pda/ PDA 平台入口，8 页
 home.vue 渲染 PDA 的工作台。
-search.vue 在全局搜索结果中筛选资产类型和数据域，横幅说明收进提示图标，筛选面板贴底，结果为表格。
-catalog.vue 用 SearchResults 表格展示 PDA 的数据资产。
+search.vue 统一搜索：横幅内搜索框和类型页签，左侧按「业务域 › 数据域」、等级、权限状态和负责人（带搜索的下拉）筛选，结果为表格，点击行打开对应详情。
+catalog.vue 用 SearchResults 表格展示 PDA 的数据资产，点击模型看字段与数据阅览。
 assets.vue 用 SearchResults 表格展示 PDA 的我的资产。
-tasks.vue 用 DataList 展示 PDA 的任务中心。
-messages.vue 用 DataList 展示 PDA 的消息中心。
-approvals.vue 用 Records 展示 PDA 的审批中心。
+tasks.vue 用 TaskList 展示 PDA 的任务中心，点击任务在右侧看执行日志。
+messages.vue 消息中心：点击消息弹窗看正文并标为已读，按消息类型给出操作。
+approvals.vue 用 Records 展示 PDA 的审批中心，点击申请看审批流程节点。
 overview.vue 渲染 PDA 的平台运营。
 
-## pdt/ PDT 标签中心，10 页
-tags.vue 渲染 PDT 的标签目录：贴底的数据目录、Semi 风格标签列表和贴底分页。
-domains.vue 用 DataList 展示 PDT 的数据领域。
-sources.vue 用 DataList 展示 PDT 的数据源管理。
-models.vue 用 DataList 展示 PDT 的模型管理。
-definition.vue 用 DataList 展示 PDT 的标签定义。
-calculation.vue 用 DataList 展示 PDT 的标签计算。
-preview.vue 渲染 PDT 的标签预览。
-lineage.vue 渲染 PDT 的资产血缘。
-lifecycle.vue 渲染 PDT 的生命周期。
-quality.vue 用 DataList 展示 PDT 的质量管理。
+## pdt/ PDT 标签中心，6 页
+domains.vue 数据领域：DomainTree 两级树（新建业务域、在业务域下新建数据域、删除），右侧列出业务域的数据域或数据域内的模型和标签，可把未划分模型归入数据域。
+sources.vue 数据源管理：引用数按实际引用计算，点击数据源打开抽屉看已采集的表和被引用清单。
+models.vue 模型管理：展示数据源采集到的全部表，按数据域 / 未划分筛选，「划分域」指定业务域和数据域，点击模型打开 ModelDetail；无发布状态。
+tags.vue 标签目录：无页头；左侧 DomainTree，选数据域列出模型，选模型用 ModelView 阅览数据（列头悬停看字段说明），可新建标签。
+definition.vue 标签定义：DataList 列表，点击标签打开 TagDetail；提交审核、发布、停用在这里完成（原生命周期）。
+calculation.vue 用 TaskList 展示 PDT 的标签计算，点击任务看执行日志。
+标签预览、质量管理、生命周期、资产血缘不再单设页面：血缘在 ModelView 和 TagDetail 中查看。
 
 ## pdq/ PDQ 即席分析，10 页
 analysis.vue 用 Conditions、SideLayout 和 ResultDock 展示 PDQ 的即席分析。
@@ -33,7 +30,7 @@ visual.vue 用 Conditions、SideLayout 和 ResultDock 展示 PDQ 的可视化查
 aggregate.vue 渲染 PDQ 的聚合分析。
 results.vue 渲染 PDQ 的结果分析。
 plans.vue 用 DataList 展示 PDQ 的查询方案。
-history.vue 用 DataList 展示 PDQ 的历史与任务。
+history.vue 用 TaskList 展示 PDQ 的历史与任务，点击查询看执行日志。
 export.vue 用 Records 展示 PDQ 的数据导出。
 reuse.vue 渲染 PDQ 的成果复用。
 
