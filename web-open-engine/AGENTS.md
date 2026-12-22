@@ -5,10 +5,11 @@ package.json 声明 Vue、Vite、本地样式和图表依赖及 npm 脚本。
 package-lock.json 固定依赖版本。
 vite.config.js 从根配置生成代理和运行时配置。
 index.html 提供挂载节点。
-main.js 加载本地字体和图标，注册统一页头，挂载 Vue。
+main.js 加载本地字体和图标，注册统一页头和底部结果窗口，挂载 Vue。
 App.vue 管理浅色圆角悬浮可收起侧栏、模块切换器、独立导航、全局搜索、异步页面和图表生命周期。
 Actions.vue 处理跨模块跳转、查询预览、草稿和头像记录弹窗。
 PageHeader.vue 提供无卡片的统一页头：标题、说明和右侧操作。
+ResultDock.vue 提供查询页共用的底部固定结果窗口，可拖动、收起和最大化。
 SearchResults.vue 在搜索、目录和我的资产间共享收藏和分页。
 DataList.vue 按列定义渲染紧凑列表、表单、操作收纳和确认。
 Conditions.vue 共享模型、标签和可视化查询的条件组。

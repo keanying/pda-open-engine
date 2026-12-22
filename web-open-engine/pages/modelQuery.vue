@@ -1,6 +1,6 @@
 <!--
 [INPUT]: Vue 响应式状态与模型查询设计和工作区交互。
-[OUTPUT]: 模型查询页面。
+[OUTPUT]: 模型查询页面，结果预览固定在底部窗口。
 [POS]: PDQ 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -43,10 +43,10 @@ import Conditions from '../Conditions.vue'
 <h2 class="font-semibold">筛选条件</h2><Conditions/>
 
           </section>
-          <section id="preview" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] overflow-hidden">
-            <div class="flex flex-wrap items-center gap-3 px-5 pt-5 pb-4"><h2 class="font-semibold text-slate-900">结果预览</h2><span class="text-xs text-slate-500">前 100 行 · 共 482,106 行</span><a href="#/results" class="ml-auto text-xs text-brand-600 font-medium">在结果分析中打开 →</a></div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm min-w-[640px]">
+          <ResultDock title="结果预览">
+            <template #meta><span>前 100 行 · 共 482,106 行</span></template>
+            <template #actions><a href="#/results" class="minor !py-1.5 !text-xs"><i aria-hidden="true" class="fa-solid fa-chart-column"></i><span class="hidden sm:inline">在结果分析中打开</span></a></template>
+            <table class="w-full text-sm min-w-[640px]">
                 <thead><tr class="text-left text-xs text-slate-500 bg-slate-50 border-y border-slate-100 whitespace-nowrap"><th class="font-medium px-5 py-2.5">订单编号</th><th class="font-medium px-3 py-2.5">门店名称</th><th class="font-medium px-3 py-2.5">支付时间</th><th class="font-medium px-5 py-2.5 text-right">实付金额</th></tr></thead>
                 <tbody class="divide-y divide-slate-100 font-mono text-[13px]">
                   <tr><td class="px-5 py-2.5">O2506170001842</td><td class="px-3 py-2.5 font-sans">南京西路旗舰店</td><td class="px-3 py-2.5 text-slate-500">06-17 20:41</td><td class="px-5 py-2.5 text-right">12,860.00</td></tr>
@@ -54,8 +54,7 @@ import Conditions from '../Conditions.vue'
                   <tr><td class="px-5 py-2.5">O2506150004410</td><td class="px-3 py-2.5 font-sans">新街口店</td><td class="px-3 py-2.5 text-slate-500">06-15 11:28</td><td class="px-5 py-2.5 text-right">8,115.00</td></tr>
                 </tbody>
               </table>
-            </div>
-          </section>
+          </ResultDock>
         </div>
       </div>
     </main>

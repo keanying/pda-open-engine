@@ -3,7 +3,7 @@
 
 home.vue 渲染 PDA 的工作台。
 tags.vue 渲染 PDT 的标签中心。
-analysis.vue 用 Conditions 展示 PDQ 的即席分析，指标面板可收起，查询结果固定在底部窗口。
+analysis.vue 用 Conditions 和 ResultDock 展示 PDQ 的即席分析，指标面板可收起。
 api.vue 用 DataList 展示 PDD 的数据服务。
 review.vue 用 Records 展示 PDS 的安全中心。
 search.vue 在全局搜索结果中筛选资产类型和数据域。
@@ -21,9 +21,9 @@ calculation.vue 用 DataList 展示 PDT 的标签计算。
 preview.vue 渲染 PDT 的标签预览。
 lineage.vue 渲染 PDT 的资产血缘。
 lifecycle.vue 渲染 PDT 的生命周期。
-sql.vue 渲染 PDQ 的SQL工作台。
-modelQuery.vue 用 Conditions 展示 PDQ 的模型查询。
-visual.vue 用 Conditions 展示 PDQ 的可视化查询。
+sql.vue 用 ResultDock 渲染 PDQ 的SQL工作台。
+modelQuery.vue 用 Conditions 和 ResultDock 展示 PDQ 的模型查询。
+visual.vue 用 Conditions 和 ResultDock 展示 PDQ 的可视化查询，结果实时预览。
 aggregate.vue 渲染 PDQ 的聚合分析。
 results.vue 渲染 PDQ 的结果分析。
 plans.vue 用 DataList 展示 PDQ 的查询方案。
