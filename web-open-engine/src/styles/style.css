@@ -136,7 +136,11 @@ button:disabled{opacity:.45}
 .ms-btn.on,.ms-btn.on:hover{padding-right:.85rem;background:#5D5FEF;color:#fff}
 .ms-btn.on .ms-icon{background:rgba(255,255,255,.2)}
 .ms-btn.on .ms-code{max-width:3.5rem;opacity:1;margin-left:.45rem}
-@media(prefers-reduced-motion:reduce){.ms-btn,.ms-code{transition:none}}
+.ms-btn{position:relative}
+/* 悬停气泡：深色圆角标签显示在按钮正下方 */
+.ms-tip{position:absolute;left:50%;top:calc(100% + .55rem);z-index:30;padding:.3rem .6rem;border-radius:.5rem;background:#1f2937;color:#fff;font-size:.75rem;font-weight:500;white-space:nowrap;box-shadow:0 4px 12px rgba(15,23,42,.18);opacity:0;visibility:hidden;transform:translate(-50%,-.25rem);transition:opacity .18s,transform .18s,visibility .18s;pointer-events:none}
+.ms-btn:hover .ms-tip,.ms-btn:focus-visible .ms-tip{opacity:1;visibility:visible;transform:translate(-50%,0);transition-delay:.12s}
+@media(prefers-reduced-motion:reduce){.ms-btn,.ms-code,.ms-tip{transition:none}}
 
 /* 消散式全局搜索：圆角白底，占位文字上滑轮换，提交按钮有内容时变为深色 */
 .vanish-input{position:relative;display:flex;align-items:center;height:2.25rem;border-radius:9999px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.05),0 0 0 1px rgba(15,23,42,.05);transition:box-shadow .2s}

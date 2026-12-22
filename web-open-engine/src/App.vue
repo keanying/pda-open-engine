@@ -1,6 +1,6 @@
 <!--
 [INPUT]: pages/<模块>/ 页面目录、共享导航和工作区状态。
-[OUTPUT]: 浅色圆角悬浮、可收起的侧栏和独立导航，顶栏用浅色图标条切换已启用模块，提供消散式全局搜索和记录入口。
+[OUTPUT]: 浅色圆角悬浮、可收起的侧栏和独立导航，侧栏标题随模块切换，顶栏用浅色图标条切换已启用模块（悬停显示模块名），提供消散式全局搜索和记录入口。
 [POS]: 统一图表清理、快捷键和演示数据入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -74,9 +74,9 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
  <div class="shrink-0 fixed top-0 left-0 z-40 h-[100dvh] py-3 pl-3 lg:sticky lg:self-start transition-[width] duration-200"
   :class="[drawer?'block':'hidden lg:block',mini?'w-[calc(76px*var(--z))]':'w-[244px] lg:w-[calc(228px*var(--z))]']">
   <aside id="sidebar" class="flex flex-col h-full rounded-[16px] bg-white shadow-sm ring-1 ring-slate-900/5" :class="{mini}">
-   <a href="#/home" class="flex items-center gap-2.5 h-14 shrink-0 border-b border-slate-100 rounded-t-[16px]" :class="mini?'justify-center':'px-4'" title="数据平台引擎">
+   <a href="#/home" class="flex items-center gap-2.5 h-14 shrink-0 border-b border-slate-100 rounded-t-[16px]" :class="mini?'justify-center':'px-4'" :title="moduleName">
     <span class="grid place-items-center w-8 h-8 shrink-0 rounded-lg bg-brand-500 text-white"><i aria-hidden="true" class="fa-solid fa-cubes-stacked text-sm"></i></span>
-    <span v-if="!mini" class="min-w-0 leading-tight"><b class="block text-15 text-slate-900">数据平台引擎</b><small class="text-11 text-slate-400 font-mono">PDA · V1.0</small></span>
+    <b v-if="!mini" class="min-w-0 truncate text-15 text-slate-900">{{moduleName}}</b>
    </a>
    <div class="relative shrink-0 pt-3 pb-1 lg:hidden" :class="mini?'px-2':'px-3'">
     <button type="button" class="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 text-left hover:bg-slate-50" :class="mini?'justify-center p-1.5':'px-2.5 py-2'"
