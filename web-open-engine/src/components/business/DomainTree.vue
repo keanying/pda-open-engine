@@ -1,6 +1,6 @@
 <!--
 [INPUT]: v-model 当前节点（"b:业务域" 或 "d:数据域"）、是否可编辑、节点计数函数；本地业务域 / 数据域列表。
-[OUTPUT]: 业务域 → 数据域两级树：折叠、选中、计数；可编辑时支持新建业务域、在业务域下新建数据域（行内输入，回车确认，Esc 取消）和删除（业务域须先清空数据域；删除数据域后其模型回到「未划分」）。
+[OUTPUT]: 业务域 → 数据域两级树：折叠（点三角或点业务域文字）、选中、计数；可编辑时支持新建业务域、在业务域下新建数据域（行内输入，回车确认，Esc 取消）和删除（业务域须先清空数据域；删除数据域后其模型回到「未划分」）。
 [POS]: 数据领域页管理目录（标签目录的浏览树见 CatalogTree）；add() 由父组件标题栏的「+」调用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -15,6 +15,13 @@ const tree=computed(()=>domainTree())
 const folded=ref([]),adding=ref(null),draft=ref(''),error=ref(''),input=ref()
 const pick=k=>emit('update:modelValue',k)
 const toggle=n=>folded.value=folded.value.includes(n)?folded.value.filter(x=>x!==n):[...folded.value,n]
+// 点业务域文字：折叠时展开并选中；已展开且选中的是它或它的数据域时收起；否则只选中
+function pickBiz(b){
+ if(folded.value.includes(b)){toggle(b);return pick('b:'+b)}
+ const k=props.modelValue||''
+ if(k==='b:'+b||tree.value.find(x=>x.name===b)?.children.some(d=>k==='d:'+d.name))return toggle(b)
+ pick('b:'+b)
+}
 async function add(business=''){
  adding.value={business};draft.value='';error.value=''
  if(business)folded.value=folded.value.filter(x=>x!==business)
@@ -49,7 +56,7 @@ defineExpose({add})
  <template v-for="b in tree" :key="b.id">
   <div class="dir-row group" :class="{on:modelValue==='b:'+b.name}" style="--d:0">
    <button class="dir-caret" :aria-label="(folded.includes(b.name)?'展开':'折叠')+' '+b.name" :aria-expanded="!folded.includes(b.name)" @click="toggle(b.name)"><i aria-hidden="true" class="fa-solid fa-caret-right transition-transform" :class="{'rotate-90':!folded.includes(b.name)}"></i></button>
-   <button class="dir-name font-medium" @click="pick('b:'+b.name)"><i aria-hidden="true" class="fa-solid fa-briefcase text-brand-500"></i><span class="truncate">{{b.name}}</span></button>
+   <button class="dir-name font-medium" @click="pickBiz(b.name)"><i aria-hidden="true" class="fa-solid fa-briefcase text-brand-500"></i><span class="truncate">{{b.name}}</span></button>
    <small :class="{'group-hover:hidden group-focus-within:hidden':editable}">{{count?count('b',b):b.children.length}}</small>
    <span v-if="editable" class="dir-ops">
     <button class="op-icon" :title="'在「'+b.name+'」下新建数据域'" :aria-label="'新建数据域 '+b.name" @click="add(b.name)"><i aria-hidden="true" class="fa-solid fa-plus"></i></button>

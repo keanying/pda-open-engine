@@ -1,6 +1,6 @@
 <!--
 [INPUT]: v-model 当前节点（"b:业务域"、"d:数据域" 或 "m:模型"）、模型筛选词；本地业务域 / 数据域 / 已确认模型与标签。
-[OUTPUT]: 标签目录用的浏览树：业务域为分组标题（可折叠，右侧模型总数），数据域为可展开的文件夹（右侧模型数），模型为叶子（标签数大于 0 时显示标签徽标，来源异常标红）。点数据域展开并选中第一个模型；筛选时只显示命中的模型并自动展开（仍可单独收起）；业务域和数据域的折叠三角、数据域名称都可收起。不出现横向滚动。
+[OUTPUT]: 标签目录用的浏览树：业务域为分组标题（可折叠，右侧模型总数），数据域为可展开的文件夹（右侧模型数），模型为叶子（标签数大于 0 时显示标签徽标，来源异常标红）。点数据域展开并选中第一个模型；筛选时只显示命中的模型并自动展开（仍可单独收起）；点业务域或数据域的文字也可展开 / 收起（折叠时展开并选中，已展开且选中在其中时收起）。不出现横向滚动。
 [POS]: 标签目录左侧面板；管理业务域 / 数据域用 DomainTree。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -25,6 +25,13 @@ const isOpen=d=>q.value?!shut.value.includes(d):opened.value.includes(d)
 // 模板里 ref 会被自动解包，所以折叠 / 展开只能通过这两个函数改，不能把 ref 传进模板调用
 const toggle=(list,x)=>list.value=list.value.includes(x)?list.value.filter(y=>y!==x):[...list.value,x]
 const foldBiz=b=>toggle(folded,b)
+// 点业务域文字：折叠时展开并选中；已展开且当前选中在这一支里时收起；否则只选中
+const bizOf=k=>k?.startsWith('b:')?k.slice(2):domainTree().find(b=>b.children.some(c=>c.name===domainOf(k)))?.name
+function pickBiz(b){
+ if(folded.value.includes(b)){foldBiz(b);return pick('b:'+b)}
+ if(props.modelValue==='b:'+b||bizOf(props.modelValue)===b)return foldBiz(b)
+ pick('b:'+b)
+}
 const flip=d=>toggle(q.value?shut:opened,d)
 function pickDomain(d){
  if(isOpen(d)&&domainOf(props.modelValue)===d)return flip(d)
@@ -39,7 +46,7 @@ const bad=m=>SRC_BAD.includes(m.values[M.src])?m.values[M.src]:''
  <section v-for="b in groups" :key="b.id" class="cat-group">
   <div class="cat-head" :class="{on:modelValue==='b:'+b.name}">
    <button class="cat-fold" :aria-label="(folded.includes(b.name)?'展开':'折叠')+' '+b.name" :aria-expanded="!folded.includes(b.name)" @click="foldBiz(b.name)"><i aria-hidden="true" class="fa-solid fa-chevron-right" :class="{'rotate-90':!folded.includes(b.name)}"></i></button>
-   <button class="cat-head-name" :title="'查看「'+b.name+'」的数据域'" @click="pick('b:'+b.name)">{{b.name}}</button>
+   <button class="cat-head-name" :title="'展开 / 收起「'+b.name+'」'" @click="pickBiz(b.name)">{{b.name}}</button>
    <span class="cat-num" :title="'模型 '+total(b)">{{total(b)}}</span>
   </div>
   <template v-if="!folded.includes(b.name)">

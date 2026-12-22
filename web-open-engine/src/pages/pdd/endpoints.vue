@@ -1,6 +1,6 @@
 <!--
 [INPUT]: resources 提供 API 列与样例，workspace 提供 API 目录树，mock/apis 提供请求与返回规格。
-[OUTPUT]: API 目录：左侧目录树（全部 / 多级目录 / 未分组；标题「+」新建目录，目录悬停「+」新建子目录、删除，可折叠），
+[OUTPUT]: API 目录：左侧目录树（全部 / 多级目录 / 未分组；标题「+」新建目录，目录悬停「+」新建子目录、删除，点三角或目录文字可展开 / 收起），
          右侧按目录（含子目录）筛选的 API 列表；新建 API 带上当前目录进入创建流程，点击接口名称查看请求参数与返回字段。
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -24,6 +24,13 @@ const count=dir=>rows.filter(r=>!dir||(dir===UNGROUPED?dirOf(r.values[0])===UNGR
 const scope=computed(()=>{const dir=current.value;if(!dir)return null;return dir===UNGROUPED?v=>dirOf(v[0])===UNGROUPED:v=>within(dir,dirOf(v[0]))})
 const title=computed(()=>current.value===UNGROUPED?'未分组':current.value?dirName(current.value):'全部 API')
 const toggle=path=>folded.value=folded.value.includes(path)?folded.value.filter(p=>p!==path):[...folded.value,path]
+// 点有子目录的目录文字：折叠时展开并选中；已展开且选中在其中时收起；否则只选中
+function pickDir(d){
+ if(!d.kids)return current.value=d.path
+ if(folded.value.includes(d.path)){toggle(d.path);return current.value=d.path}
+ if(current.value===d.path||current.value.startsWith(d.path+'/'))return toggle(d.path)
+ current.value=d.path
+}
 // 新建目录 / 子目录：在父目录下方出现行内输入，回车确认，Esc 或清空后失焦取消
 const adding=ref(null),draft=ref(''),error=ref(''),input=ref()
 async function add(parent=''){
@@ -67,7 +74,7 @@ const create=()=>startFlow('new',{dir:current.value===UNGROUPED?'':current.value
     <template v-for="d in tree" :key="d.path">
      <div class="dir-row group" :class="{on:current===d.path}" :style="{'--d':d.depth}">
       <button v-if="d.kids" class="dir-caret" :aria-label="(folded.includes(d.path)?'展开':'折叠')+' '+d.name" :aria-expanded="!folded.includes(d.path)" @click="toggle(d.path)"><i aria-hidden="true" class="fa-solid fa-caret-right transition-transform" :class="{'rotate-90':!folded.includes(d.path)}"></i></button><span v-else class="dir-caret"></span>
-      <button class="dir-name" :title="d.path" @click="current=d.path"><i aria-hidden="true" :class="current===d.path?'fa-solid fa-folder-open':'fa-regular fa-folder'"></i><span class="truncate">{{d.name}}</span></button>
+      <button class="dir-name" :title="d.path" @click="pickDir(d)"><i aria-hidden="true" :class="current===d.path?'fa-solid fa-folder-open':'fa-regular fa-folder'"></i><span class="truncate">{{d.name}}</span></button>
       <small class="group-hover:hidden group-focus-within:hidden">{{count(d.path)}}</small>
       <span class="dir-ops">
        <button v-if="d.depth<MAX_DEPTH-1" class="op-icon" :title="'在「'+d.name+'」下新建子目录'" :aria-label="'新建子目录 '+d.name" @click="add(d.path)"><i aria-hidden="true" class="fa-solid fa-plus"></i></button>
