@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 工具类。
- * [OUTPUT]: 全局外观、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏液态胶囊模块切换、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
+ * [OUTPUT]: 全局外观、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏椭圆胶囊模块切换、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
  * [POS]: 补充设计稿中的公共样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -127,18 +127,11 @@ button:disabled{opacity:.45}
 .dock thead{position:sticky;top:0;z-index:1}
 @media(min-width:1024px){.side-layout{grid-template-columns:var(--side-w) minmax(0,1fr)}}
 
-/* 顶栏模块切换：深色液态胶囊，形状之间由 goo 滤镜连出颈部，高亮块滑动到当前模块 */
-.module-switch{position:relative;align-items:center;gap:.3rem;flex-shrink:0;filter:url(#module-goo)}
-.ms-dot,.ms-cap{height:2.75rem;background:#1f1f21;border-radius:9999px}
-.ms-dot{display:grid;place-items:center;width:2.75rem;color:#f5f5f4;font-size:1.05rem}
-.ms-dot:hover{color:#fff;background:#2a2a2d}
-.ms-cap{padding:.25rem}
-.ms-inner{position:relative;display:flex;align-items:center;height:100%;padding:0 .3rem;border:1px solid rgba(255,255,255,.16);border-radius:9999px}
-.ms-item{position:relative;z-index:1;display:inline-flex;align-items:center;height:1.75rem;padding:0 .85rem;border-radius:9999px;font-family:'JetBrains Mono',monospace;font-size:.75rem;letter-spacing:.06em;color:rgba(255,255,255,.72);white-space:nowrap;transition:color .2s}
-.ms-item:hover{color:#fff}
-.ms-item.on{color:#fff;font-weight:600}
-.ms-item.off{color:rgba(255,255,255,.32);cursor:not-allowed}
-.ms-sep{width:1px;height:1rem;background:rgba(255,255,255,.22);transition:opacity .2s}
-.ms-sep.hide{opacity:0}
-.ms-pill{position:absolute;left:0;top:50%;height:1.75rem;margin-top:-.875rem;border-radius:9999px;background:#5D5FEF;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2);transition:transform .38s cubic-bezier(.2,.8,.2,1),width .38s cubic-bezier(.2,.8,.2,1),opacity .2s}
+/* 顶栏模块切换：白底与页面一致，当前模块为深色椭圆胶囊（内描边），切换时胶囊拉伸后收拢 */
+.module-switch{position:relative;align-items:center;gap:.125rem;flex-shrink:0;height:2.25rem;padding:0 .1875rem;border-radius:9999px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.05),0 0 0 1px rgba(15,23,42,.05)}
+.ms-item{position:relative;z-index:1;display:inline-flex;align-items:center;height:1.875rem;padding:0 .9rem;border-radius:9999px;font-family:'JetBrains Mono',monospace;font-size:.75rem;letter-spacing:.06em;color:#64748b;white-space:nowrap;transition:color .25s}
+.ms-item:hover{color:#0f172a}
+.ms-item.on,.ms-item.on:hover{color:#fff;font-weight:600}
+.ms-item.off{color:#cbd5e1;cursor:not-allowed}
+.ms-pill{position:absolute;left:0;top:50%;height:1.875rem;margin-top:-.9375rem;border-radius:9999px;background:#1f1f21;box-shadow:inset 0 0 0 2px #1f1f21,inset 0 0 0 3px rgba(255,255,255,.18),0 2px 6px rgba(15,23,42,.18);transition:transform .32s cubic-bezier(.2,.8,.2,1),width .32s cubic-bezier(.2,.8,.2,1),opacity .2s}
 @media(prefers-reduced-motion:reduce){.ms-pill{transition:none}}
