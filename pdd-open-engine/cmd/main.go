@@ -7,8 +7,8 @@
 package main
 
 import (
-	pdd "github.com/keanying/pda-open-engine/pdd-open-engine"
-	"github.com/keanying/pda-open-engine/pdk-open-engine-app/server"
+	"github.com/keanying/pda-open-engine/pda-open-engine-app/server"
+	
 )
 
 func main() {

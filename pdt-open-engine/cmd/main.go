@@ -7,7 +7,7 @@
 package main
 
 import (
-	"github.com/keanying/pda-open-engine/pdk-open-engine-app/server"
+	"github.com/keanying/pda-open-engine/pda-open-engine-app/server"
 	pdt "github.com/keanying/pda-open-engine/pdt-open-engine"
 )
 

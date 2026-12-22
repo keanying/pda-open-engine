@@ -6,7 +6,7 @@
  */
 package pdk
 
-import "github.com/keanying/pda-open-engine/pdk-open-engine-app/server"
+import "github.com/keanying/pda-open-engine/pda-open-engine-app/server"
 
 func Service() server.Service {
 	return server.Service{ID: "pdk", Name: "知识服务"}
