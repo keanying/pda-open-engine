@@ -9,6 +9,7 @@ import {ref,watch,computed} from 'vue'
 import {ui,go,startFlow} from '../../store/workspace'
 import Records from '../business/Records.vue'
 import Status from './Status.vue'
+import {approvalChain,assetLevel} from '../../mock/catalog'
 import {preview} from '../../mock/queries'
 import {commit,list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
@@ -60,7 +61,9 @@ function apply(){
  if(permission && !ui.operations.length)return tip('请选择申请操作')
  if(permission && ui.period==='N 年' && (!Number.isInteger(ui.years)||ui.years<1))return tip('请填写有效的授权年数')
  const period=ui.period==='N 年'?ui.years+' 年':ui.period
- ui.save({kind:permission?'权限申请':'导出申请',page:page.value,status:'审批中',reason,report:!permission&&ui.asset==='平台运营报表'?ui.report:null,fields:permission?null:[...fields],format:ui.format,
+ // 按资产等级生成审批链：F1 访问免审批直接生效，其余从第一级开始
+ const kind=permission?'权限申请':'导出申请',level=assetLevel(ui.asset||(permission?'支付金额合计':'门店支付人数趋势'))
+ ui.save({kind,level,step:0,page:page.value,status:approvalChain(kind,level).length?'审批中':'已通过',reason,report:!permission&&ui.asset==='平台运营报表'?ui.report:null,fields:permission?null:[...fields],format:ui.format,
  name:ui.asset|| (permission?'支付金额合计':'门店支付人数趋势'),
  detail:(permission?[ui.applicant,ui.operations.join('、'),ui.scope,period].join(' · '):[ui.format,fields.join('、')].join(' · '))+' · '+reason})
  if(permission)ui.reason='';else ui.exportReason=''

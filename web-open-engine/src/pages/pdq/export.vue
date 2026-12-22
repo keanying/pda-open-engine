@@ -1,11 +1,12 @@
 <!--
 [INPUT]: Records 提供共享审批数据和数据导出设计和工作区交互。
-[OUTPUT]: 数据导出页面。
+[OUTPUT]: 数据导出页面；侧栏按资产等级显示导出审批链（比访问多一级权限管理员）。
 [POS]: PDQ 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import Records from '../../components/business/Records.vue'
+import ApprovalRule from '../../components/business/ApprovalRule.vue'
 import { ui } from "../../store/workspace.js"
 </script>
 <template>
@@ -40,14 +41,9 @@ import { ui } from "../../store/workspace.js"
             <div class="flex gap-2"><button class="minor">保存草稿</button><button class="primary danger">提交审批</button></div>
           </div>
         </section>
-        <aside class="panel self-start">
-          <h2 class="font-semibold text-slate-900">审批与生成</h2>
-          <ol class="mt-4 space-y-4 text-xs">
-            <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-brand-500 text-white flex items-center justify-center shrink-0">1</span><div><div class="font-medium text-slate-800">提交申请</div><div class="text-slate-500">PDQ 传递用途、范围与字段</div></div></li>
-            <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center shrink-0">2</span><div><div class="font-medium text-slate-800">PDS 审批</div><div class="text-slate-500">含 F3 字段：数据负责人 + 安全负责人</div></div></li>
-            <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center shrink-0">3</span><div><div class="font-medium text-slate-800">PDQ 生成文件</div><div class="text-slate-500">按批准范围生成，进度见任务中心</div></div></li>
-            <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center shrink-0">4</span><div><div class="font-medium text-slate-800">下载并审计</div><div class="text-slate-500">下载记录写入 PDS 访问审计</div></div></li>
-          </ol>
+        <aside class="self-start space-y-4">
+          <ApprovalRule kind="导出申请" :asset="ui.asset||'门店支付人数趋势'"/>
+          <section class="panel text-xs text-slate-500"><h2 class="font-semibold text-slate-900 text-sm">获批之后</h2><p class="mt-2">PDQ 按批准范围生成文件，进度见任务中心；下载记录写入 PDS 访问审计。批准导出不自动解除字段脱敏。</p></section>
         </aside>
       </div>
       <section class="panel flex flex-col"><div class="flex items-center gap-4 flex-wrap mb-5"><h1 class="font-semibold text-xl mr-auto">导出记录</h1><a href="#/apply" class="minor">发起权限申请</a><a href="#/export" class="minor">申请导出</a></div><Records scope="export" class="flex-1"/></section>

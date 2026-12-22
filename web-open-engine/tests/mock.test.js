@@ -1,6 +1,6 @@
 /**
 [INPUT]: Node 测试框架、列表接口与本地查询。。
-[OUTPUT]: 回归验证样例数据、搜索、筛选和权限。。
+[OUTPUT]: 回归验证样例数据、搜索、筛选、权限和审批规则。
 [POS]: 使用进程内存储，测试不修改用户数据。。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 */
@@ -10,6 +10,7 @@ import {preview} from '../src/mock/queries.js'
 import {list,commit} from '../src/store/ledger.js'
 import {resources} from '../src/mock/resources.js'
 import {mock} from '../src/mock/mock.js'
+import {approvalChain,approvalNodes} from '../src/mock/catalog.js'
 
 const store=new Map()
 Object.defineProperty(globalThis,'localStorage',{value:{
@@ -53,4 +54,19 @@ test('模型过滤支持逻辑组、空结果和字段投影',()=>{
 })
 test('模拟 SQL 拒绝写操作',async()=>{
  await assert.rejects(mock.query('delete from sample'),/只读/)
+})
+
+test('审批链按申请类型和数据等级生成',()=>{
+ assert.deepEqual(approvalChain('权限申请','F1'),[])
+ assert.deepEqual(approvalChain('权限申请','F2'),['数据负责人'])
+ assert.deepEqual(approvalChain('权限申请','F3'),['数据负责人','权限管理员'])
+ assert.deepEqual(approvalChain('权限申请','F4'),['数据负责人','权限管理员','超级管理员'])
+ assert.deepEqual(approvalChain('导出申请','F1'),['数据负责人'])
+ assert.deepEqual(approvalChain('导出申请','F2'),['数据负责人','权限管理员'])
+ assert.deepEqual(approvalChain('导出申请','F4'),['数据负责人','权限管理员','超级管理员'])
+})
+test('驳回在当前节点结束，后续节点不执行',()=>{
+ const nodes=approvalNodes({name:'x',kind:'权限申请',level:'F4',status:'已驳回',step:1,rejectedAt:1,comment:'范围过大'})
+ assert.deepEqual(nodes.map(n=>n.state),['done','done','rejected','skip','skip'])
+ assert.equal(nodes[2].note,'范围过大')
 })

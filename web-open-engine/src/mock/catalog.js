@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地列表（业务域、数据域、数据源、模型、标签）与演示样例。
- * [OUTPUT]: 业务域→数据域树、数据源的表与被引用关系、模型字段与样例数据、标签引用的字段、任务日志、审批节点和消息正文。
+ * [OUTPUT]: 业务域→数据域树、数据源的表与被引用关系、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型和数据等级生成审批链）与节点和消息正文。
  * [POS]: PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -153,27 +153,44 @@ export function taskLog(name,kind,status){
  return lines.map(([sec,level,text])=>({time:t(sec),level,text}))
 }
 
-// ---------- 审批节点 ----------
+// ---------- 审批规则与节点 ----------
+// 访问申请按数据等级递增：F1 免审批，F2 数据负责人，F3 再加权限管理员，F4 再加超级管理员。
+// 导出申请（F1～F4 都要审批）：F1 由数据负责人审批；F2 及以上在同等级访问流程上补上权限管理员（已含则不重复）。
+// 任一节点驳回即结束；修改后重新提交，从第一级重新审批。
+export const APPROVERS={数据负责人:'王振宇',权限管理员:'周敏',超级管理员:'陈立'}
+const ACCESS={F1:[],F2:['数据负责人'],F3:['数据负责人','权限管理员'],F4:['数据负责人','权限管理员','超级管理员']}
+export function approvalChain(kind,level='F2'){
+ const access=ACCESS[level]||ACCESS.F2
+ if(kind!=='导出申请')return [...access]
+ if(level==='F1')return ['数据负责人']
+ return access.includes('权限管理员')?[...access]:[...access,'权限管理员']
+}
+// 资产等级：标签、模型、字段按名称查找；导出报表等未登记的按 F2
+const fieldLevels={实付金额:'F2',手机号:'F3',会员手机号:'F3',门店支付人数趋势:'F2',平台运营报表:'F1'}
+export function assetLevel(name){
+ return tags().find(t=>t.values[0]===name)?.values[4]||modelRow(name)?.values[M.level]||fieldLevels[name]||'F2'
+}
+export const recordLevel=r=>r.level||assetLevel(r.name)
+export const recordChain=r=>approvalChain(r.kind,recordLevel(r))
 export function approvalNodes(r){
  const export_=r.kind==='导出申请'
- const nodes=[
-  {name:'提交申请',who:'林晓',role:'申请人',note:r.reason?'用途：'+r.reason:''},
-  {name:'数据负责人审批',who:'王振宇',role:'数据负责人',note:''},
-  {name:'权限管理员审批',who:'周敏',role:'权限管理员',note:''},
-  {name:export_?'生成文件':'授权生效',who:'系统',role:'自动',note:''}
- ]
+ const chain=recordChain(r),step=r.step||0,trail=r.trail||[]
  const st=r.status
- const done=st==='已通过'||/已撤销|已续期|可下载|生成中/.test(st)?4:st==='审批中'?1:st==='已驳回'?1:st==='已撤回'?1:0
- return nodes.map((n,i)=>{
-  let state=i<done?'done':i===done?'current':'wait'
-  if(i===0){state='done';n.time=r.time}
-  if(st==='已驳回'&&i===1){state='rejected';n.note=r.comment||'用途说明不充分，请补充数据范围'}
-  if(st==='已撤回'&&i===1){state='withdrawn';n.note='申请人已撤回'}
-  if((st==='已驳回'||st==='已撤回')&&i>1)state='skip'
-  if(state==='done'&&i>0){n.time=r.time;n.note=n.note||(i===3?(export_?'已按批准范围生成文件':'授权已生效，'+(r.detail?.match(/\d+\s*日|N 年/)?.[0]||'30 日')+'后到期'):'同意'+(r.comment&&i===2?'：'+r.comment:''))}
-  if(state==='current')n.note='等待 '+n.who+' 处理'
-  return {...n,state}
+ const finished=/已通过|已撤销|已续期|可下载|生成中/.test(st)
+ const nodes=[{name:'提交申请',who:'林晓',role:'申请人',note:r.reason?'用途：'+r.reason:'',time:r.time,state:'done'}]
+ chain.forEach((role,i)=>{
+  const n={name:role+'审批',who:APPROVERS[role],role,note:'',time:''}
+  if(finished||i<step){n.state='done';n.time=trail[i]?.time||r.time;n.note='同意'+(trail[i]?.comment?'：'+trail[i].comment:'')}
+  else if(i===step&&st==='审批中'){n.state='current';n.note='等待 '+n.who+' 处理'}
+  else if(i===(r.rejectedAt??step)&&st==='已驳回'){n.state='rejected';n.time=r.decidedAt||'';n.note=r.comment||'请补充用途和数据范围'}
+  else if(i===step&&st==='已撤回'){n.state='withdrawn';n.note='申请人已撤回'}
+  else n.state=/已驳回|已撤回/.test(st)?'skip':'wait'
+  nodes.push(n)
  })
+ const last={name:export_?'生成文件':'授权生效',who:'系统',role:'自动',time:'',state:finished?'done':/已驳回|已撤回/.test(st)?'skip':'wait'}
+ if(finished)last.note=export_?'已按批准范围生成文件':chain.length?'授权已生效，'+(r.detail?.match(/\d+\s*日|\d+\s*年/)?.[0]||'30 日')+'后到期':'F1 数据免审批，提交即生效'
+ nodes.push(last)
+ return nodes
 }
 
 // ---------- 消息正文与按类型的操作 ----------

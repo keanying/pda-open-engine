@@ -1,15 +1,22 @@
 <!--
 [INPUT]: 申请记录（名称、类型、申请内容、用途、状态、处理意见、时间）。
-[OUTPUT]: 审批详情抽屉：申请信息与纵向流程节点（提交 → 数据负责人 → 权限管理员 → 授权生效 / 生成文件），已完成、当前、驳回、撤回、跳过分别着色并显示处理人、时间和意见。
+[OUTPUT]: 审批详情抽屉：申请信息、数据等级与审批规则说明、纵向流程节点（提交 → 按等级生成的审批链 → 授权生效 / 生成文件），已完成、当前、驳回、撤回、跳过分别着色并显示处理人、时间和意见。
 [POS]: 审批中心、权限审核、权限回收点击申请名称时打开。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed} from 'vue'
-import {approvalNodes} from '../../mock/catalog'
+import {approvalNodes,recordChain,recordLevel} from '../../mock/catalog'
 const props=defineProps({record:Object})
 const emit=defineEmits(['close'])
 const nodes=computed(()=>approvalNodes(props.record))
+const level=computed(()=>recordLevel(props.record))
+const chain=computed(()=>recordChain(props.record))
+const rule=computed(()=>{
+ const exp=props.record.kind==='导出申请'
+ if(!chain.value.length)return level.value+' 数据访问免审批，提交即生效'
+ return level.value+(exp?' 数据导出':' 数据访问')+'：'+chain.value.join(' → ')+'，共 '+chain.value.length+' 级'+(exp&&level.value!=='F1'?'（导出比访问多一级权限管理员）':'')+'；任一级驳回即结束，重新提交从第一级审批'
+})
 const look={done:['fa-check','bg-emerald-500 text-white','已完成'],current:['fa-hourglass-half','bg-sky-500 text-white ring-4 ring-sky-100','处理中'],rejected:['fa-xmark','bg-rose-500 text-white','已驳回'],withdrawn:['fa-rotate-left','bg-slate-400 text-white','已撤回'],wait:['fa-circle','bg-slate-100 text-slate-300','待处理'],skip:['fa-minus','bg-slate-100 text-slate-300','未执行']}
 </script>
 <template>
@@ -20,6 +27,8 @@ const look={done:['fa-check','bg-emerald-500 text-white','已完成'],current:['
   <dt class="text-slate-500">申请内容</dt><dd class="text-slate-800 break-words">{{record.detail}} {{record.method}} {{record.path}}</dd>
   <dt class="text-slate-500">用途</dt><dd class="text-slate-800">{{record.reason||'—'}}</dd>
   <dt class="text-slate-500">申请人</dt><dd><UserCell name="林晓"/></dd>
+  <dt class="text-slate-500">数据等级</dt><dd><span class="pill">{{level}}</span></dd>
+  <dt class="text-slate-500">审批规则</dt><dd class="text-slate-600 text-xs leading-5 pt-0.5">{{rule}}</dd>
  </dl></section>
  <h3 class="drawer-h mt-6">审批流程</h3>
  <ol class="relative">

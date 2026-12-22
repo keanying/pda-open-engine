@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 工作区申请、审核结果与导出字段快照。
-[OUTPUT]: 以 Semi 风格表格筛选申请、确认审批、下载已批准的样例，分页贴底；点击申请名称打开审批流程抽屉查看各节点。
+[OUTPUT]: 以 Semi 风格表格筛选申请、确认审批、下载已批准的样例，分页贴底；点击申请名称打开审批流程抽屉查看各节点；按审批链逐级通过（状态下显示当前节点），任一级驳回即结束。
 [POS]: 审批中心、权限审核、权限回收与导出页共享同一状态。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,6 +9,7 @@ import {computed,ref,watch} from 'vue'
 import {ui,go} from '../../store/workspace'
 import {download} from '../../store/ledger'
 import ApprovalFlow from './ApprovalFlow.vue'
+import {recordChain,recordLevel,APPROVERS} from '../../mock/catalog'
 const props=defineProps({scope:String})
 const emit=defineEmits(['edit','resume'])
 const term=ref(''),status=ref(props.scope==='review'?'审批中':props.scope==='revoke'?'已通过':''),page=ref(1),size=ref(10)
@@ -30,9 +31,20 @@ function decide(){
  const r=current.value
  if(action.value==='删除'){
   ui.records=ui.records.filter(entry=>entry.id!==r.id)
-  localStorage.setItem('pda.mock.v1',JSON.stringify(ui.records))
- }else ui.save({...r,status:action.value,comment:comment.value})
+  localStorage.setItem('pda.mock.v2',JSON.stringify(ui.records))
+ }else if(action.value==='已通过'&&r.status==='审批中'){
+  // 逐级审批：未到最后一级时进入下一节点，仍为审批中
+  const chain=recordChain(r),step=r.step||0,now=new Date().toLocaleString('zh-CN',{hour12:false})
+  const trail=[...(r.trail||[]),{time:now,comment:comment.value}]
+  ui.save(step+1<chain.length?{...r,step:step+1,trail,comment:comment.value}:{...r,step:chain.length,trail,status:'已通过',comment:comment.value})
+ }else if(action.value==='已驳回')ui.save({...r,status:'已驳回',rejectedAt:r.step||0,decidedAt:new Date().toLocaleString('zh-CN',{hour12:false}),comment:comment.value})
+ else ui.save({...r,status:action.value,comment:comment.value})
  dialog.value.close()
+}
+// 当前节点说明：第 n/m 级 · 角色 处理人
+function node(r){
+ const chain=recordChain(r),step=r.step||0
+ return chain[step]?`第 ${step+1}/${chain.length} 级 · ${chain[step]} ${APPROVERS[chain[step]]}`:''
 }
 function resume(r){
  if(!props.scope)return emit('resume',r)
@@ -67,7 +79,7 @@ function file(r){
     <td v-if="wide" data-label="类型"><span class="pill">{{r.kind}}</span></td>
     <td v-if="wide" data-label="申请内容"><span class="cell-text" :title="[r.detail,r.method,r.path].filter(Boolean).join(' ')">{{r.detail}} {{r.method}} {{r.path}}</span></td>
     <td v-if="wide" data-label="提交时间" class="whitespace-nowrap text-slate-500">{{r.time}}</td>
-    <td data-label="状态"><StatusTag :text="r.status"/></td>
+    <td data-label="状态"><StatusTag :text="r.status"/><small v-if="r.status==='审批中'&&node(r)" class="block mt-1 text-11 text-slate-500 whitespace-nowrap">{{node(r)}}</small><small v-else-if="r.status==='已驳回'&&recordChain(r)[r.rejectedAt??0]" class="block mt-1 text-11 text-rose-500 whitespace-nowrap">驳回于 {{recordChain(r)[r.rejectedAt??0]}}</small></td>
     <td v-if="wide" data-label="处理意见"><span class="cell-text text-slate-500" :title="r.comment">{{r.comment||'—'}}</span></td>
     <td data-label="操作"><div class="flex items-center gap-3">
      <template v-if="r.status==='审批中'">
@@ -92,8 +104,10 @@ function file(r){
  </div>
  <Pager v-model:page="page" v-model:size="size" :total="rows.length" :sizes="[5,10,20]"/>
  <dialog ref="dialog" class="rounded-3xl p-6 w-[440px] max-w-[90vw]">
-  <form @submit.prevent="decide"><h2 class="font-semibold">确认{{action==='删除'?'删除记录':'将状态变更为「'+action+'」'}}？</h2>
-   <p class="my-3">{{current?.name}}</p>
+  <form @submit.prevent="decide"><h2 class="font-semibold">{{action==='删除'?'确认删除记录？':current?.status==='审批中'&&['已通过','已驳回'].includes(action)?(action==='已通过'?'同意':'驳回')+'：'+node(current):'确认将状态变更为「'+action+'」？'}}</h2>
+   <p class="my-3">{{current?.name}} <span v-if="current" class="pill ml-1">{{recordLevel(current)}} · {{current.kind}}</span></p>
+   <p v-if="action==='已通过'&&current?.status==='审批中'&&(current.step||0)+1<recordChain(current).length" class="mb-3 text-xs text-slate-500">通过后流转到第 {{(current.step||0)+2}} 级：{{recordChain(current)[(current.step||0)+1]}} {{APPROVERS[recordChain(current)[(current.step||0)+1]]}}</p>
+   <p v-if="action==='已驳回'" class="mb-3 text-xs text-rose-500">驳回后流程结束，申请人修改后重新提交，从第一级重新审批。</p>
    <textarea v-if="action!=='删除'" class="field" placeholder="处理意见" v-model.trim="comment" :required="action==='已驳回'"></textarea>
    <button class="minor mr-2" type="button" @click="dialog.close()">取消</button><button class="primary">确认</button>
   </form>

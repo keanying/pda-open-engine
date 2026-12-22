@@ -31,7 +31,7 @@ aggregate.vue 渲染 PDQ 的聚合分析。
 results.vue 渲染 PDQ 的结果分析。
 plans.vue 用 DataList 展示 PDQ 的查询方案。
 history.vue 用 TaskList 展示 PDQ 的历史与任务，点击查询看执行日志。
-export.vue 用 Records 展示 PDQ 的数据导出。
+export.vue 用 Records 展示 PDQ 的数据导出，侧栏 ApprovalRule 显示导出审批链。
 reuse.vue 渲染 PDQ 的成果复用：转为 API 草稿或提交为标签草稿（模型只来自数据源采集）。
 
 ## pdd/ PDD 数据服务，12 页
@@ -60,7 +60,7 @@ modelAccess.vue 用 DataList 展示 PDS 的模型权限。
 fieldAccess.vue 用 DataList 展示 PDS 的字段权限。
 rowAccess.vue 用 DataList 展示 PDS 的行级权限。
 tagAccess.vue 用 DataList 展示 PDS 的标签权限。
-apply.vue 渲染 PDS 的权限申请。
+apply.vue 渲染 PDS 的权限申请，侧栏 ApprovalRule 按资产等级显示审批链。
 revoke.vue 用 Records 展示 PDS 的权限回收。
 masking.vue 用 DataList 展示 PDS 的字段脱敏。
 credentials.vue 用 DataList 展示 PDS 的应用认证。

@@ -1,11 +1,12 @@
 <!--
 [INPUT]: UX Pilot 的权限申请设计和工作区交互。
-[OUTPUT]: 权限申请页面。
+[OUTPUT]: 权限申请页面；侧栏按资产等级显示本次审批链与 F1～F4 规则。
 [POS]: PDS 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { ui } from "../../store/workspace.js"
+import ApprovalRule from "../../components/business/ApprovalRule.vue"
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
@@ -43,13 +44,7 @@ import { ui } from "../../store/workspace.js"
           </div>
         </section>
         <aside class="space-y-4 self-start">
-          <section class="panel">
-            <h2 class="font-semibold text-slate-900">审批链示例</h2>
-            <ol class="mt-4 space-y-3 text-xs">
-              <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-brand-500 text-white flex items-center justify-center shrink-0">1</span><div><div class="font-medium text-slate-800">数据负责人 · 王振宇</div><div class="text-slate-500">F2 查询权限</div></div></li>
-              <li class="flex gap-3 text-slate-400"><span class="w-6 h-6 rounded-full border border-slate-300 flex items-center justify-center shrink-0">2</span><div><div class="font-medium">安全负责人</div><div>若勾选明文 / 导出 / F3+ 时加签</div></div></li>
-            </ol>
-          </section>
+          <ApprovalRule kind="权限申请" :asset="ui.asset||'支付金额合计'"/>
           <section class="panel">
             <h2 class="font-semibold text-slate-900">最近申请</h2>
             <ul class="mt-3 space-y-2 text-xs">
