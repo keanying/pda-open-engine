@@ -1,12 +1,13 @@
 <!--
 [INPUT]: Vue 响应式状态与接口调试设计和工作区交互。
-[OUTPUT]: 接口调试页面。
+[OUTPUT]: 创建流程第 5 步「接口调试」：调用身份、请求与响应、耗时、权限脱敏对比和校验历史。
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {ref,computed} from 'vue'
 import {ui} from '../../store/workspace'
+import ApiSteps from '../../components/business/ApiSteps.vue'
 const identity=ref('开发者'),tab=ref('响应体'),response=ref(null),error=ref('')
 const input=ref(JSON.stringify({storeIds:['SH001','HZ014'],pageSize:100},null,2))
 function send(){
@@ -23,22 +24,7 @@ function send(){
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
-      <section id="page-head" class="page-head">
-        <div class="flex flex-col md:flex-row md:items-center gap-3 md:justify-between">
-          <div>
-            <div class="flex flex-wrap items-center gap-2"><h1 class="text-xl font-semibold text-slate-900">门店销售汇总接口 · 接口调试</h1><span class="text-11 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">草稿 · v0.3</span></div>
-          </div>
-          <div class="flex gap-2"><button class="h-10 px-4 rounded-2xl bg-white shadow-sm text-sm text-slate-700">保存草稿</button><a href="#/release" class="h-10 px-4 rounded-2xl bg-brand-500 text-white text-sm font-medium flex items-center shadow-sm shadow-brand-500/30">提交测试<i aria-hidden="true" class="fa-solid fa-arrow-right ml-2"></i></a></div>
-        </div>
-        <ol class="panel mt-4 grid grid-cols-3 md:grid-cols-6 gap-2">
-          <li class="flex items-center gap-2 p-2.5 rounded-2xl bg-emerald-50"><span class="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs shrink-0"><i aria-hidden="true" class="fa-solid fa-check"></i></span><span class="text-xs font-medium text-emerald-800 truncate">选择来源</span></li>
-          <a href="#/request" class="flex items-center gap-2 p-2.5 rounded-2xl bg-emerald-50"><span class="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs shrink-0"><i aria-hidden="true" class="fa-solid fa-check"></i></span><span class="text-xs font-medium text-emerald-800 truncate">请求配置</span></a>
-          <a href="#/api" class="flex items-center gap-2 p-2.5 rounded-2xl bg-emerald-50"><span class="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs shrink-0"><i aria-hidden="true" class="fa-solid fa-check"></i></span><span class="text-xs font-medium text-emerald-800 truncate">参数编排</span></a>
-          <a href="#/response" class="flex items-center gap-2 p-2.5 rounded-2xl bg-emerald-50"><span class="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs shrink-0"><i aria-hidden="true" class="fa-solid fa-check"></i></span><span class="text-xs font-medium text-emerald-800 truncate">返回配置</span></a>
-          <li class="flex items-center gap-2 p-2.5 rounded-2xl bg-brand-500 shadow-md shadow-brand-500/25"><span class="w-7 h-7 rounded-full bg-white text-brand-600 flex items-center justify-center text-xs font-bold shrink-0">5</span><span class="text-xs font-semibold text-white truncate">接口调试</span></li>
-          <a href="#/release" class="flex items-center gap-2 p-2.5 rounded-2xl bg-canvas/60"><span class="w-7 h-7 rounded-full bg-white text-slate-500 flex items-center justify-center text-xs font-semibold shrink-0">6</span><span class="text-xs text-slate-500 truncate">发布</span></a>
-        </ol>
-      </section>
+      <ApiSteps current="debug" desc="以开发者或模拟应用身份发送请求，对比权限与脱敏效果。"/>
       <section id="identity" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-4 flex flex-wrap items-center gap-3">
         <span class="text-xs text-slate-500 pl-2">调用身份</span>
 <div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['开发者','模拟：运营看板应用']" :key="opt" :class="identity===opt?'primary':'minor'" @click="identity=opt">{{opt}}</button></div>

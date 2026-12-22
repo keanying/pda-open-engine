@@ -37,18 +37,21 @@ history.vue 用 DataList 展示 PDQ 的历史与任务。
 export.vue 用 Records 展示 PDQ 的数据导出。
 reuse.vue 渲染 PDQ 的成果复用。
 
-## pdd/ PDD 数据服务，11 页
-api.vue 用 DataList 展示 PDD 的数据服务。
-endpoints.vue 用 DataList 展示 PDD 的API目录。
-request.vue 用 DataList 展示 PDD 的请求配置。
-nested.vue 用 DataList 展示 PDD 的复杂参数。
-response.vue 用 DataList 展示 PDD 的返回配置。
-release.vue 渲染 PDD 的版本管理。
+## pdd/ PDD 数据服务，12 页
+创建 API 的六个步骤不进侧栏，由 ApiSteps 串成一个流程：source → request → api（含 nested）→ response → debug → release。
+新建时逐步推进、已到达步骤可回溯修改；从 API 目录编辑已有 API 时可自由跳转任意步骤。
+endpoints.vue API 目录：按来源新建 API，点击接口名称打开 ApiDetail 查看请求参数与返回字段。
+source.vue 流程第 1 步：选择数据来源、填写接口名称（编辑时来源只读）。
+request.vue 流程第 2 步：请求方法、接口路径、服务范围、示例和请求头。
+api.vue 流程第 3 步「参数编排 · 基础参数」。
+nested.vue 流程第 3 步「参数编排 · 复杂参数」。
+response.vue 流程第 4 步：返回配置。
+release.vue 流程第 6 步：版本对比、发布、回滚和下线。
 subscriptions.vue 用 DataList 展示 PDD 的订阅管理。
 governance.vue 用 DataList 展示 PDD 的服务治理。
 monitoring.vue 用 DataList 展示 PDD 的调用监控。
 documentation.vue 渲染 PDD 的接口文档。
-debug.vue 渲染 PDD 的接口调试。
+debug.vue 流程第 5 步：接口调试。
 
 ## pds/ PDS 安全中心，15 页
 review.vue 用 Records 展示 PDS 的安全中心。

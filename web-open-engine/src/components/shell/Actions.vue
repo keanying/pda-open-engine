@@ -6,7 +6,7 @@
 -->
 <script setup>
 import {ref,watch,computed} from 'vue'
-import {ui,go} from '../../store/workspace'
+import {ui,go,startFlow} from '../../store/workspace'
 import Records from '../business/Records.vue'
 import Status from './Status.vue'
 import {preview} from '../../mock/queries'
@@ -31,6 +31,12 @@ function open(name){
 function records(){open('我的记录')}
 function close(){dialog.value.close()}
 function jump(id){close();go(id)}
+// 「创建 API / 转为 API」统一进入新建流程，并按当前页面预选数据来源
+function createApi(){
+ close()
+ const source=props.route.group==='PDQ'?(page.value==='sql'?'自定义 SQL':page.value==='modelQuery'?'数据模型':'PDQ 查询方案'):['models'].includes(page.value)?'数据模型':'标签'
+ startFlow('new',{source,name:ui.asset?ui.asset+' 接口':''})
+}
 watch(page,()=>{close();notice.value=''})
 function edit(kind,record){
  form.value=record ? {...record} : {
@@ -133,6 +139,7 @@ function handle(event){
  }
  if(label==='保存草稿'||label==='保存')return edit(props.route.group==='PDD'?'API':props.route.title)
  if(label==='格式化'){ui.sql=ui.sql.replace(/\s+(FROM|WHERE|JOIN|GROUP BY|ORDER BY)\b/gi,'\n$1');return}
+ if(['创建 API','新建 API','转为 API 草稿','转为 API'].includes(label))return createApi()
  if(links[label]&&links[label]!==page.value){
   if(page.value==='home')ui.asset=''
   if(page.value==='tags')ui.asset=el.closest('#tag-detail')?.querySelector('h2')?.textContent||ui.asset
@@ -169,7 +176,7 @@ defineExpose({records,query,handle,status:()=>open('服务状态')})
    <p v-if="!rows.length" class="my-5">没有符合条件的记录，请调整筛选条件。</p><table v-else class="w-full text-sm my-4 text-left"><thead><tr><th v-for="key in Object.keys(rows[0])" :key="key">{{key}}</th></tr></thead>
     <tbody><tr v-for="(r,i) in rows" :key="i"><td v-for="(v,k) in r" :key="k" class="py-3 border-b">{{v}}</td></tr></tbody>
    </table>
-   <div class="flex flex-wrap gap-2"><button class="primary" @click="jump('export')">申请导出</button><button class="minor" @click="jump('api')">转为 API 草稿</button><button class="minor" @click="edit('查询方案')">保存方案</button></div>
+   <div class="flex flex-wrap gap-2"><button class="primary" @click="jump('export')">申请导出</button><button class="minor" @click.stop="createApi">转为 API 草稿</button><button class="minor" @click="edit('查询方案')">保存方案</button></div>
   </div>
   <pre v-else class="p-4 bg-slate-900 text-teal-200 rounded-xl overflow-auto">{{JSON.stringify({code:200,data:[{storeId:'SH001',amount:38620}]},null,2)}}</pre>
   <p v-if="notice" role="status" class="mt-2 text-brand-600">{{notice}}</p>

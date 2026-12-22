@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 设计稿目录和导航分组。
- * [OUTPUT]: routes 和 menus 定义可达页面。
+ * [OUTPUT]: routes 和 menus 定义可达页面；PDD 的创建步骤不进菜单，由 API 创建流程串联。
  * [POS]: 导航、搜索和页面加载共用路由标识。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,7 +22,12 @@ export const routes = [
   },
   {
     "page": "api",
-    "title": "数据服务",
+    "title": "参数编排",
+    "group": "PDD"
+  },
+  {
+    "page": "source",
+    "title": "选择来源",
     "group": "PDD"
   },
   {
@@ -483,40 +488,12 @@ export const menus = {
       "page": "endpoints"
     },
     {
-      "section": "创建 API"
-    },
-    {
-      "label": "请求配置",
-      "icon": "fa-solid fa-paper-plane w-4",
-      "page": "request"
-    },
-    {
-      "label": "参数编排",
-      "icon": "fa-solid fa-sliders w-4",
-      "page": "api"
-    },
-    {
-      "label": "复杂参数",
-      "icon": "fa-solid fa-sitemap w-4",
-      "page": "nested"
-    },
-    {
-      "label": "返回配置",
-      "icon": "fa-solid fa-reply w-4",
-      "page": "response"
-    },
-    {
-      "label": "接口调试",
-      "icon": "fa-solid fa-bug w-4",
-      "page": "debug"
+      "label": "新建 API",
+      "icon": "fa-solid fa-plus w-4",
+      "page": "source"
     },
     {
       "section": "运行与治理"
-    },
-    {
-      "label": "版本管理",
-      "icon": "fa-solid fa-code-branch w-4",
-      "page": "release"
     },
     {
       "label": "订阅管理",

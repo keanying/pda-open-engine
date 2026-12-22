@@ -1,10 +1,10 @@
 /**
  * [INPUT]: Mock 接口和 SQL 示例。
- * [OUTPUT]: 提供 ui 工作状态和路由跳转。
+ * [OUTPUT]: 提供 ui 工作状态、路由跳转和 API 创建流程状态（新建逐步推进、编辑自由跳转）。
  * [POS]: 在搜索、查询和申请之间保留用户输入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import {reactive} from 'vue'
+import {reactive,watch} from 'vue'
 import {mock} from '../mock/mock'
 import sql from '../mock/sample.sql.txt?raw'
 export function go(page){location.hash='/'+page}
@@ -22,3 +22,13 @@ export const ui=reactive({
  search(){go('search')},
  save(data){this.records=mock.save(data)}
 })
+
+// API 创建/编辑流程：新建时按步骤推进，已到达的步骤可回溯修改；编辑已有 API 时可自由跳转任意步骤
+export const steps=[['source','选择来源'],['request','请求配置'],['api','参数编排'],['response','返回配置'],['debug','接口调试'],['release','发布']]
+export const flowPages=[...steps.map(([k])=>k),'nested']
+export const flow=reactive({mode:'edit',reach:steps.length-1,source:'标签',name:'门店销售汇总接口',...JSON.parse(localStorage.getItem('pda.apiflow')||'{}')})
+watch(flow,v=>localStorage.setItem('pda.apiflow',JSON.stringify(v)),{deep:true})
+export function startFlow(mode,{source='',name='',step}={}){
+ Object.assign(flow,{mode,reach:mode==='new'?0:steps.length-1,source,name})
+ go(step||(mode==='new'?'source':'request'))
+}

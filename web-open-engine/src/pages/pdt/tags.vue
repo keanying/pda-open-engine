@@ -6,7 +6,7 @@
 -->
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { ui } from "../../store/workspace.js"
+import { ui, startFlow } from "../../store/workspace.js"
 const term=ref(''), level=ref(''), state=ref(''), selected=ref(1)
 import {list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
@@ -108,7 +108,7 @@ function use(page){if(page==='analysis')ui.metrics=[current.value.name];if(page=
  <h2 class="font-semibold text-xl">{{current.name}} · {{current.level}}</h2>
  <p class="my-3 text-sm">{{current.description}}</p>
  <button v-if="current.status==='已发布'" @click.stop="use('analysis')" class="primary">用标签分析</button>
- <button v-if="current.status==='已发布'" @click.stop="use('api')" class="minor ml-2">创建 API</button>
+ <button v-if="current.status==='已发布'" @click.stop="startFlow('new',{source:'标签',name:current.name+' 接口'})" class="minor ml-2">创建 API</button>
  <button @click.stop="use('definition')" class="minor ml-2">查看定义</button>
 </section>
 <section v-if="current?.id===1" id="tag-detail" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-6">

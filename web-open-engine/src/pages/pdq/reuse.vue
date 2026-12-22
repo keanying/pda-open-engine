@@ -1,9 +1,12 @@
 <!--
 [INPUT]: UX Pilot 的成果复用设计和工作区交互。
-[OUTPUT]: 成果复用页面。
+[OUTPUT]: 成果复用页面；生成 API 草稿进入 PDD 新建流程并预选 PDQ 查询方案。
 [POS]: PDQ 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
+<script setup>
+import {startFlow} from '../../store/workspace'
+</script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
       <PageHeader title="成果复用" desc="把查询方案转为 API 草稿，或提交为模型、标签草稿，交由目标模块审核发布。"/>
@@ -22,7 +25,7 @@
             <li><i aria-hidden="true" class="fa-solid fa-check mr-1.5"></i>门店、日期可设为可变参数</li>
             <li><i aria-hidden="true" class="fa-solid fa-xmark mr-1.5"></i>不复制结果与个人权限</li>
           </ul>
-          <a href="#/api" class="relative mt-5 inline-flex h-10 px-4 rounded-2xl bg-white text-brand-600 text-sm font-semibold items-center">生成 API 草稿 <i aria-hidden="true" class="fa-solid fa-arrow-right ml-2 text-xs"></i></a>
+          <button type="button" @click.stop="startFlow('new',{source:'PDQ 查询方案',name:'门店支付金额 · 近 30 日 接口'})" class="relative mt-5 inline-flex h-10 px-4 rounded-2xl bg-white text-brand-600 text-sm font-semibold items-center">生成 API 草稿 <i aria-hidden="true" class="fa-solid fa-arrow-right ml-2 text-xs"></i></button>
         </article>
         <article class="rounded-card bg-white p-6 shadow-sm">
           <span class="text-10 font-mono font-bold px-2 py-1 rounded-lg bg-brand-50 text-brand-600">→ PDT</span>

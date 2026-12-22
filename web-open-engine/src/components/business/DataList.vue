@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 列定义、样例数据、业务动作与本地列表接口。
-[OUTPUT]: Semi 风格列表：检索、筛选、排序、状态标签、头像、空状态、贴底分页、操作收纳和记录弹窗。
+[OUTPUT]: Semi 风格列表：检索、筛选、排序、状态标签、头像、空状态、贴底分页、操作收纳和记录弹窗；名称点击和新增可由父组件接管。
 [POS]: 按资源标识共享列表，日志只读。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,8 +8,9 @@
 import {ref,computed,watch,onMounted,onUnmounted} from 'vue'
 import {resources} from '../../mock/resources'
 import {list,commit} from '../../store/ledger'
-import {ui,go} from '../../store/workspace'
-const props=defineProps({source:String,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean})
+import {ui,go,startFlow} from '../../store/workspace'
+// onOpen / onCreate：父组件接管名称点击和新增（如 API 目录打开详情抽屉、新增进入创建流程）
+const props=defineProps({source:String,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function})
 const rows=list(props.source,props.seed)
 const keyword=ref(''),page=ref(1),size=ref(5),sort=ref(-1),direction=ref(1)
 const dialog=ref(),mode=ref(''),draft=ref({}),error=ref(''),filter=ref('')
@@ -79,6 +80,11 @@ function save(){
 }
 function use(r,action){
  const route={分析:'analysis',查询:'modelQuery',调试:'debug',文档:'documentation',配置:'request',授权:'modelAccess',申请:'apply',打开:'sql',血缘:'lineage','创建 API':'api'}
+ if(props.source==='endpoints'&&['配置','调试'].includes(action)){
+  ui.endpoint=r.values;ui.path=r.values[1];ui.method=r.values[2];ui.asset=r.values[0]
+  return startFlow('edit',{name:r.values[0],source:'标签',step:action==='配置'?'request':'debug'})
+ }
+ if(action==='创建 API')return startFlow('new',{name:r.values[0]+' 接口'})
  if(route[action]){
   ui.asset=r.values[0]
   if(action==='分析')ui.metrics=[r.values[0]]
@@ -140,14 +146,14 @@ defineExpose({show})
   <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" :aria-label="'查询'+title" placeholder="输入关键词查询"></label>
   <select v-if="index>=0" v-model="filter" class="control" :aria-label="columns[index]"><option value="">全部{{columns[index]}}</option><option v-for="o in options" :key="o">{{o}}</option></select>
   <button class="minor" @click.stop="reset">重置</button>
-  <button v-if="!readonly" class="primary" @click.stop="show('新增')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>新增{{title}}</button>
+  <button v-if="!readonly" class="primary" @click.stop="onCreate?onCreate():show('新增')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>新增{{title}}</button>
  </div>
  <div class="overflow-x-auto">
   <table class="semi-table">
    <thead><tr><th v-for="(c,i) in columns" :key="i" :aria-sort="sort===i?(direction===1?'ascending':'descending'):undefined"><button class="sort" @click.stop="order(i)">{{c}}<i aria-hidden="true" class="fa-solid" :class="sort!==i?'fa-sort':direction===1?'fa-sort-up':'fa-sort-down'"></i></button></th><th>操作</th></tr></thead>
    <tbody><tr v-for="r in visible" :key="r.id">
     <td v-for="(v,i) in r.values" :key="i" :data-label="columns[i]">
-     <template v-if="i===0"><button @click.stop="show('详情',r)" class="cell-link" :title="v">{{v}}</button><small v-if="r.flag" class="pill ml-2">{{r.flag}}</small></template>
+     <template v-if="i===0"><button @click.stop="onOpen?onOpen(r.values):show('详情',r)" class="cell-link" :title="v">{{v}}</button><small v-if="r.flag" class="pill ml-2">{{r.flag}}</small></template>
      <StatusTag v-else-if="i===stateIndex" :text="v"/>
      <span v-else-if="i===index&&v" class="pill">{{v}}</span>
      <UserCell v-else-if="people[i]&&v" :name="v"/>

@@ -1,12 +1,13 @@
 <!--
 [INPUT]: UX Pilot 的版本管理设计和工作区交互。
-[OUTPUT]: 版本管理页面。
+[OUTPUT]: 创建流程第 6 步「发布」：版本记录、变更对比、订阅影响和发布 / 回滚 / 下线。
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {ref} from 'vue'
-import {ui} from '../../store/workspace'
+import {ui,flow} from '../../store/workspace'
+import ApiSteps from '../../components/business/ApiSteps.vue'
 const notify=ref(true)
 const version=ref(localStorage.getItem('pda.version')||'v3')
 const dialog=ref(),target=ref('')
@@ -14,25 +15,13 @@ function select(v){target.value=v;dialog.value.showModal()}
 function publish(){
  version.value=target.value
  localStorage.setItem('pda.version',version.value)
- ui.save({name:'会员标签画像',kind:'版本变更',page:'release',detail:version.value+(notify.value?' · 已模拟通知订阅应用':''),status:version.value==='已下线'?'已下线':'已发布'})
+ ui.save({name:flow.name||'会员标签画像',kind:'版本变更',page:'release',detail:version.value+(notify.value?' · 已模拟通知订阅应用':''),status:version.value==='已下线'?'已下线':'已发布'})
  dialog.value.close()
 }
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
-      <section id="page-head" class="page-head">
-        <div class="flex flex-col lg:flex-row lg:items-center gap-4 lg:justify-between">
-          <div>
-            <div class="flex flex-wrap items-center gap-2"><h1 class="text-xl font-semibold text-slate-900">会员标签画像</h1><span class="text-10 font-bold font-mono px-1.5 py-0.5 rounded bg-coral-500 text-white">POST</span><span class="font-mono text-xs text-slate-500">/member/profile-tags</span></div>
-          </div>
-          <div class="flex items-center gap-2 text-xs">
-            <span class="px-3 py-2 rounded-xl bg-white shadow-sm text-slate-500">草稿</span><i aria-hidden="true" class="fa-solid fa-chevron-right text-9 text-slate-300"></i>
-            <span class="px-3 py-2 rounded-xl bg-sky-50 text-sky-700 ring-2 ring-sky-300">测试中 · v4</span><i aria-hidden="true" class="fa-solid fa-chevron-right text-9 text-slate-300"></i>
-            <span class="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700">已发布 · v3</span><i aria-hidden="true" class="fa-solid fa-chevron-right text-9 text-slate-300"></i>
-            <span class="px-3 py-2 rounded-xl bg-white shadow-sm text-slate-500">已下线</span>
-          </div>
-        </div>
-      </section>
+      <ApiSteps current="release" desc="对比版本变更、评估订阅应用影响后发布、回滚或下线。"/>
       <div class="grid grid-cols-1 xl:grid-cols-[320px_minmax(0,1fr)_300px] gap-4">
         <section id="versions" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5 self-start">
           <h2 class="font-semibold text-slate-900">版本记录</h2>
@@ -82,5 +71,5 @@ function publish(){
           <button @click.stop="select('已下线')" class="w-full h-10 rounded-2xl bg-coral-50 text-sm text-coral-500 font-medium"><i aria-hidden="true" class="fa-solid fa-power-off mr-2"></i>下线接口</button>
         </aside>
       </div>
-    <dialog ref="dialog" class="panel" @click.stop><p class="mb-5">确认将会员标签画像切换为 {{target}}？</p><button class="minor" @click="dialog.close()">取消</button> <button class="primary" @click="publish">确认变更</button></dialog></main>
+    <dialog ref="dialog" class="panel" @click.stop><p class="mb-5">确认将{{flow.name||'会员标签画像'}}切换为 {{target}}？</p><button class="minor" @click="dialog.close()">取消</button> <button class="primary" @click="publish">确认变更</button></dialog></main>
 </template>

@@ -8,7 +8,7 @@
 import {computed,ref,watch,nextTick,onMounted,onUnmounted} from 'vue'
 import {mock} from '../../mock/mock'
 import {resources} from '../../mock/resources'
-import {ui,go} from '../../store/workspace'
+import {ui,go,startFlow} from '../../store/workspace'
 const props=defineProps({groups:Array,tab:String,domain:String,kind:String,query:String})
 const page=ref(1),size=ref(10)
 const favorites=ref(JSON.parse(localStorage.getItem('pda.favorites')||'[]'))
@@ -120,7 +120,7 @@ onUnmounted(()=>{clearTimeout(openTimer);removeEventListener('scroll',hide,true)
     </div>
     <footer class="flex flex-wrap gap-2 p-4 border-t border-slate-100">
      <button class="primary" @click="open(detail,primary(detail)[1])">{{primary(detail)[0]}}</button>
-     <button v-if="detail.type!=='API'" class="minor" @click="open(detail,'api')">创建 API</button>
+     <button v-if="detail.type!=='API'" class="minor" @click="startFlow('new',{source:detail.type==='标签'?'标签':'数据模型',name:detail.name+' 接口'})">创建 API</button>
      <button class="minor" @click="open(detail,'apply')">申请权限</button>
      <button v-if="detail.type==='标签'" class="minor" @click="open(detail,'lineage')">查看血缘</button>
      <button class="minor ml-auto" @click="favorite(detail)">{{favorites.includes(detail.name)?'取消收藏':'收藏'}}</button>

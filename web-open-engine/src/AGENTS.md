@@ -12,7 +12,7 @@ style.css 定义桌面整体缩放（根字号 81%、--z=0.9）、Semi 风格表
 routes.js 定义模块分组、导航和路由标识。
 
 ## store/ 跨页面状态
-workspace.js 保存跨页面选择，调用 mock.js 读写演示记录。
+workspace.js 保存跨页面选择，调用 mock.js 读写演示记录；保存 PDD 创建 API 流程状态（新建 / 编辑、已到达步骤），startFlow 进入流程。
 ledger.js 同步响应式列表和浏览器存储，生成下载文件。
 
 ## directives/ 指令
@@ -21,6 +21,7 @@ fill.js v-fill 让桌面端左侧面板从当前位置延伸到视口底部。
 ## mock/ 演示数据
 mock.js 提供浏览器端检索、固定查询结果和本地记录接口。
 resources.js 定义 31 个列表的字段、动作和初始样例。
+apis.js 按接口路径提供请求参数、请求头和返回字段（含来源指标）。
 queries.js 按字段和条件筛选订单样例，计算分组结果。
 charts.js 按页面提供 Plotly 演示数据和布局。
 sample.sql.txt 提供 SQL 工作台初始示例。

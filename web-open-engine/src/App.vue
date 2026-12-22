@@ -1,13 +1,13 @@
 <!--
 [INPUT]: pages/<模块>/ 页面目录、共享导航和工作区状态。
-[OUTPUT]: 浅色圆角悬浮、可收起的侧栏和独立导航，侧栏标题随模块切换，顶栏用浅色图标条切换已启用模块（悬停显示模块名），提供消散式全局搜索和记录入口。
+[OUTPUT]: 浅色圆角悬浮、可收起的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤按流程模式高亮菜单，顶栏用浅色图标条切换已启用模块（悬停显示模块名），提供消散式全局搜索和记录入口。
 [POS]: 统一图表清理、快捷键和演示数据入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,defineAsyncComponent,ref,onMounted,onUnmounted,watch} from 'vue'
 import {routes,menus} from './router/routes'
-import {ui,go} from './store/workspace'
+import {ui,go,flow,flowPages,startFlow} from './store/workspace'
 import {charts} from './mock/charts'
 import {list} from './store/ledger'
 import {resources} from './mock/resources'
@@ -27,6 +27,9 @@ watch(collapsed,v=>localStorage.setItem('pda.sidebar',v?'mini':'full'))
 const isModule=m=>m.badge&&!m.icon
 const modules=[{badge:'PDA',label:'数据平台引擎',page:'home'},...menus.PDA.filter(isModule)]
 const nav=computed(()=>group.value==='PDA'?menus.PDA.filter(m=>!isModule(m)&&m.section!=='业务模块'):menus[group.value])
+// 创建流程各步骤不在菜单中：编辑已有 API 时高亮「API 目录」，新建时高亮「新建 API」
+const active=computed(()=>flowPages.includes(route.value.page)?(flow.mode==='edit'?'endpoints':'source'):route.value.page)
+function pick(m,e){drawer.value=false;if(m.page==='source'){e.preventDefault();startFlow('new')}}
 const moduleName=computed(()=>menus.PDA.find(m=>m.badge===group.value)?.label||'数据平台引擎')
 const pageName=computed(()=>menus[group.value].find(m=>m.page===route.value.page)?.label||route.value.title)
 const pending=computed(()=>ui.records.filter(r=>r.kind.endsWith('申请')&&r.status==='审批中').length)
@@ -99,16 +102,16 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
     <template v-for="m in nav" :key="m.section||m.label">
      <div v-if="m.section&&mini" class="mx-2 my-2.5 border-t border-slate-100"></div>
      <div v-else-if="m.section" class="px-2.5 mt-4 mb-1 text-11 font-medium text-slate-400 first:mt-1">{{m.section}}</div>
-     <a v-else :href="m.page?'#/'+m.page:undefined" @click="drawer=false" :title="mini?m.label:undefined" :aria-current="route.page===m.page?'page':undefined"
-      class="group relative flex items-center gap-2.5 h-9 rounded-lg" :class="[mini?'justify-center':'px-2.5',route.page===m.page?'bg-brand-50 text-brand-700 font-medium':'text-slate-600 hover:bg-slate-100 hover:text-slate-900',!m.page?'opacity-50 cursor-not-allowed':'']">
-      <span v-if="route.page===m.page" class="absolute top-2 bottom-2 w-[3px] rounded-r bg-brand-500" :class="mini?'-left-2':'-left-3'"></span>
-      <i v-if="m.icon" aria-hidden="true" :class="[m.icon,'text-center',route.page===m.page?'text-brand-500':'text-slate-400 group-hover:text-slate-500']"></i>
+     <a v-else :href="m.page?'#/'+m.page:undefined" @click="pick(m,$event)" :title="mini?m.label:undefined" :aria-current="active===m.page?'page':undefined"
+      class="group relative flex items-center gap-2.5 h-9 rounded-lg" :class="[mini?'justify-center':'px-2.5',active===m.page?'bg-brand-50 text-brand-700 font-medium':'text-slate-600 hover:bg-slate-100 hover:text-slate-900',!m.page?'opacity-50 cursor-not-allowed':'']">
+      <span v-if="active===m.page" class="absolute top-2 bottom-2 w-[3px] rounded-r bg-brand-500" :class="mini?'-left-2':'-left-3'"></span>
+      <i v-if="m.icon" aria-hidden="true" :class="[m.icon,'text-center',active===m.page?'text-brand-500':'text-slate-400 group-hover:text-slate-500']"></i>
       <span v-else class="px-1 py-0.5 rounded text-10 bg-slate-100 font-mono">{{m.badge}}</span>
       <span v-if="!mini" class="truncate">{{m.label}}</span>
       <small v-if="!m.page&&!mini" class="ml-auto text-slate-400">首版预留</small>
       <template v-else-if="m.icon&&m.badge">
        <span v-if="mini" class="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full bg-coral-500"></span>
-       <small v-else class="ml-auto min-w-[1.25rem] px-1.5 rounded-full text-center text-11 leading-5" :class="route.page===m.page?'bg-brand-100 text-brand-700':'bg-slate-100 text-slate-500'">{{m.page==='review'?pending:m.badge}}</small>
+       <small v-else class="ml-auto min-w-[1.25rem] px-1.5 rounded-full text-center text-11 leading-5" :class="active===m.page?'bg-brand-100 text-brand-700':'bg-slate-100 text-slate-500'">{{m.page==='review'?pending:m.badge}}</small>
       </template>
      </a>
     </template>
