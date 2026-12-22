@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 工具类。
- * [OUTPUT]: 全局外观、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏深色液态胶囊模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
+ * [OUTPUT]: 全局外观、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏液态胶囊模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
  * [POS]: 补充设计稿中的公共样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -127,26 +127,21 @@ button:disabled{opacity:.45}
 .dock thead{position:sticky;top:0;z-index:1}
 @media(min-width:1024px){.side-layout{grid-template-columns:var(--side-w) minmax(0,1fr)}}
 
-/* 顶栏模块切换：深色液态胶囊。未选中模块拼成分组胶囊（细分隔线），选中模块左右让出间距
-   分离成独立椭圆，goo 滤镜在间隙处连出液态颈部；间距和圆角过渡形成分合动画 */
-.module-switch{position:relative;align-items:center;flex-shrink:0;filter:url(#module-goo)}
-.ms-dot{display:grid;place-items:center;width:2.75rem;height:2.75rem;margin-right:.3rem;border-radius:9999px;background:#1f1f21;color:#f5f5f4;font-size:1.05rem}
-.ms-dot:hover{color:#fff;background:#2a2a2d}
-.ms-seg{--ease:cubic-bezier(.2,.8,.2,1);position:relative;display:flex;align-items:center;height:2.75rem;padding:0 .25rem;background:#1f1f21;border-radius:0;transition:margin .38s var(--ease),border-radius .38s var(--ease),padding .38s var(--ease)}
-.ms-seg>span{position:relative;z-index:1;display:inline-flex;align-items:center;height:1.75rem;padding:0 .8rem;font-family:'JetBrains Mono',monospace;font-size:.75rem;letter-spacing:.06em;color:rgba(255,255,255,.7);white-space:nowrap;transition:color .2s}
-.ms-seg:hover>span{color:#fff}
-/* 内描边：每段画上下边，收口一侧再画左右边，相邻段拼成一圈连续描边 */
-.ms-seg::before{content:'';position:absolute;top:.25rem;bottom:.25rem;left:0;right:0;border:1px solid rgba(255,255,255,.16);border-left:0;border-right:0;border-radius:inherit;pointer-events:none;transition:border-color .2s}
-.ms-seg.l{border-top-left-radius:9999px;border-bottom-left-radius:9999px;padding-left:.45rem}
-.ms-seg.r{border-top-right-radius:9999px;border-bottom-right-radius:9999px;padding-right:.45rem}
-.ms-seg.l::before{left:.25rem;border-left:1px solid rgba(255,255,255,.16)}
-.ms-seg.r::before{right:.25rem;border-right:1px solid rgba(255,255,255,.16)}
+/* 顶栏模块切换：液态胶囊。白底分组与页面一致（灰字、细分隔线），选中模块左右让出间距分离成靛蓝椭圆，
+   goo 滤镜在间隙处连出液态颈部；阴影放在外层，避免被滤镜截断；间距和圆角过渡形成分合动画 */
+.module-switch{position:relative;align-items:center;flex-shrink:0;filter:drop-shadow(0 0 .5px rgba(15,23,42,.18)) drop-shadow(0 1px 2px rgba(15,23,42,.06))}
+.ms-goo{display:flex;align-items:center;filter:url(#module-goo)}
+.ms-seg{--ease:cubic-bezier(.2,.8,.2,1);position:relative;display:flex;align-items:center;height:2.25rem;padding:0 .2rem;background:#fff;border-radius:0;transition:margin .38s var(--ease),border-radius .38s var(--ease),padding .38s var(--ease),background-color .25s}
+.ms-seg>span{position:relative;z-index:1;display:inline-flex;align-items:center;height:1.75rem;padding:0 .8rem;font-family:'JetBrains Mono',monospace;font-size:.75rem;letter-spacing:.06em;color:#64748b;white-space:nowrap;transition:color .2s}
+.ms-seg:hover>span{color:#0f172a}
+.ms-seg.l{border-top-left-radius:9999px;border-bottom-left-radius:9999px;padding-left:.35rem}
+.ms-seg.r{border-top-right-radius:9999px;border-bottom-right-radius:9999px;padding-right:.35rem}
 /* 分组内的细分隔线 */
-.ms-seg:not(.l)::after{content:'';position:absolute;left:0;top:50%;width:1px;height:1rem;margin-top:-.5rem;background:rgba(255,255,255,.22)}
-.ms-seg.on{margin:0 .5rem}
-.ms-seg.on>span{color:#fff;font-weight:600}
-.ms-seg.on::before{border-color:rgba(255,255,255,.34)}
-.ms-seg.off>span,.ms-seg.off:hover>span{color:rgba(255,255,255,.32);cursor:not-allowed}
+.ms-seg:not(.l)::after{content:'';position:absolute;left:0;top:50%;width:1px;height:.875rem;margin-top:-.4375rem;background:#e2e8f0}
+.ms-seg.on{margin:0 .45rem;background:#5D5FEF}
+.ms-seg.on>span,.ms-seg.on:hover>span{color:#fff;font-weight:600}
+/* 选中椭圆内的浅色内圈 */
+.ms-seg.on::before{content:'';position:absolute;inset:.2rem;border:1px solid rgba(255,255,255,.35);border-radius:9999px;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.ms-seg{transition:none}}
 
 /* 消散式全局搜索：圆角白底，占位文字上滑轮换，提交按钮有内容时变为深色 */
