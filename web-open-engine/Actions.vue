@@ -1,0 +1,173 @@
+<!--
+[INPUT]: 路由、共享工作区和本地 Mock 接口。
+[OUTPUT]: 查询预览、草稿编辑和审批记录。
+[POS]: 集中处理跨模块动作，演示审批仅改变本地记录。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<script setup>
+import {ref,watch,computed} from 'vue'
+import {ui,go} from './workspace'
+import Status from './Status.vue'
+import {mock} from './mock'
+
+
+const props=defineProps({route:Object})
+const dialog=ref(),mode=ref(''),form=ref({}),rows=ref([]),notice=ref('')
+const page=computed(()=>props.route.page)
+let timer
+function tip(text){
+ notice.value=text
+ clearTimeout(timer)
+ timer=setTimeout(()=>notice.value='',3200)
+}
+function open(name){
+ mode.value=name
+ if(!dialog.value.open)dialog.value.showModal()
+}
+function records(){open('我的记录')}
+function close(){dialog.value.close()}
+function jump(id){close();go(id)}
+watch(page,()=>{close();notice.value=''})
+function edit(kind,record){
+ form.value=record ? {...record} : {
+  kind,page:page.value,name:ui.asset|| (kind==='API'?'门店销售汇总接口':props.route.title),
+  status:'草稿',detail:page.value==='sql'?ui.sql:'',method:ui.method,path:'/api/v1/sales/store-summary'
+ }
+ open('编辑'+kind)
+}
+function save(){
+ if(!form.value.name.trim())return tip('请填写名称')
+ ui.save({...form.value,status:'草稿',time:new Date().toLocaleString()})
+ records()
+}
+function apply(){
+ const permission=page.value==='apply'
+ const reason=permission?ui.reason:ui.exportReason
+ if(!permission&&!ui.fields.length)return tip('请至少选择一个字段')
+ if(permission&&!ui.scope.trim())return tip('请填写数据范围')
+ if(!reason.trim())return tip('请填写使用用途')
+ if(permission && !ui.operations.length)return tip('请选择申请操作')
+ if(permission && ui.period==='N 年' && (!Number.isInteger(ui.years)||ui.years<1))return tip('请填写有效的授权年数')
+ const period=ui.period==='N 年'?ui.years+' 年':ui.period
+ ui.save({kind:permission?'权限申请':'导出申请',page:page.value,status:'审批中',
+ name:ui.asset|| (permission?'支付金额合计':'门店支付人数趋势'),
+ detail:(permission?[ui.applicant,ui.operations.join('、'),ui.scope,period].join(' · '):[ui.format,ui.fields.join('、')].join(' · '))+' · '+reason})
+ if(permission)ui.reason='';else ui.exportReason=''
+ records()
+}
+function update(row,status){
+ ui.save({...row,status})
+}
+async function query(){
+ const sql=page.value==='sql'?ui.sql:''
+ if(page.value==='sql'&&!sql.trim())return tip('请填写 SQL')
+ const source=page.value
+ try{
+  rows.value=await mock.query(sql)
+  if(source!==page.value)return
+  ui.save({kind:'查询',status:'成功',name:ui.asset||props.route.title,page:source,detail:sql||'按门店汇总'})
+  open('模拟查询结果')
+ }catch(error){tip(error.message)}
+}
+function resume(row){
+ ui.asset=row.name
+ if(row.page==='apply')ui.reason=row.detail
+ if(row.page==='export')ui.exportReason=row.detail
+ if(row.page==='sql')ui.sql=row.detail
+ jump(row.page)
+}
+const links={
+ '用标签分析':'analysis','新建 SQL 查询':'sql','创建 API':'api','新建 API':'api',
+ '申请权限':'apply','续期':'apply','修改范围后重新提交':'apply','重新申请':'apply',
+ 'SQL 模式':'sql','模型模式':'modelQuery','标签模式':'analysis','成果复用':'reuse',
+ '转为 API 草稿':'api','转为 API':'api','下一步：返回配置':'response','查看申请':'approvals',
+ '申请导出 Excel / CSV':'export','图表':'results','去 PDQ 处理':'history',
+ '编辑新版本':'definition','添加指标':'tags','查看生成 SQL':'sql','查看 SQL':'sql',
+ '更换方案':'plans','查看详情':'catalog','接口调试':'debug'
+}
+function handle(event){
+ const el=event.target.closest('button')
+ if(!el||el.disabled)return
+ const label=el.textContent.trim().replace(/\s+/g,' ')
+ const recent=el.closest('[id^=recent-]')?.id
+ if(/^recent-\d/.test(recent))return go(['','analysis','api','tags','sql','models'][recent.slice(-1)])
+ if(el.closest('#filters')){
+  if(/^F[1-4]$/.test(label)){ui.level=ui.level===label?'':label;return}
+  if(label==='重置'){ui.type='全部';ui.keyword='';ui.level='';ui.domains=[];ui.owner='';ui.access='全部';return}
+ }
+ if(page.value==='definition' && /^(基础|统计|组合|规则|SQL)\s*标签/.test(label))return edit(label.match(/^(基础|统计|组合|规则|SQL)/)[0]+'标签')
+ if(label==='搜索')return ui.search()
+ if(label==='提交申请'||label==='提交审批')return apply()
+
+ if(/^运行(查询| |$)/.test(label))return query()
+ if(label==='发送测试请求'||label==='发送'||label==='生成示例')return open('模拟响应')
+ if(label==='保存方案'||label==='保存为方案')return edit('查询方案')
+ if(label==='保存草稿'&&['apply','export'].includes(page.value)){
+  ui.save({kind:'申请',status:'草稿',page:page.value,name:ui.asset||props.route.title,detail:page.value==='apply'?ui.reason:ui.exportReason})
+  return records()
+ }
+ if(label==='保存草稿'||label==='保存')return edit(props.route.group==='PDD'?'API':props.route.title)
+ if(label==='格式化'){ui.sql=ui.sql.replace(/\s+(FROM|WHERE|JOIN|GROUP BY|ORDER BY)\b/gi,'\n$1');return}
+ if(links[label]&&links[label]!==page.value){
+  if(page.value==='home')ui.asset=''
+  if(page.value==='tags')ui.asset='支付金额合计'
+  return go(links[label])
+ }
+ if(/^(新建|添加|登记|订阅|调整额度)/.test(label))return edit(label.split('选择')[0].slice(0,14))
+ if(['通过','驳回','撤回','调整范围后通过','下载'].includes(label))return records()
+ tip('此处为设计预览，暂未接入该操作')
+}
+defineExpose({records,query,handle,status:()=>open('服务状态')})
+</script>
+
+<template>
+ <div v-if="ui.asset && ['api','analysis','apply','modelQuery','export'].includes(page)" class="mx-6 mb-2 p-3 rounded-xl bg-brand-50 text-brand-700 text-sm">
+  来源资产 · {{ui.asset}} <button class="ml-3" @click="ui.asset=''">清除</button>
+ </div>
+ <button v-if="ui.records.length && ['review','approvals','assets','plans','history','export','endpoints'].includes(page)" class="minor mx-6 mb-3" @click="records">我的演示记录（{{ui.records.length}}）</button>
+ <dialog ref="dialog" class="rounded-3xl p-6 w-[570px] max-w-[94vw] text-slate-800 shadow-xl" @click.self="close">
+  <div class="flex justify-between items-center mb-4"><h2 class="font-semibold text-lg">{{mode}}</h2><button class="minor" @click="close">关闭</button></div>
+  <Status v-if="mode==='服务状态'"/>
+  <template v-else>
+  <p class="mb-4 text-xs text-slate-500">本地演示 · 不发送真实请求，不授予真实权限。</p>
+  <div v-if="mode==='我的记录'" class="space-y-3">
+   <div v-if="!ui.records.length">还没有本地记录。可先运行查询或提交申请。</div>
+   <article v-for="r in ui.records" :key="r.id" class="border rounded-2xl p-4 text-sm">
+    <span class="float-right text-brand-600">{{r.status}}</span>
+    <b>{{r.name}}</b><p class="text-xs text-slate-500 mt-1">{{r.kind}} · {{r.time}}</p>
+    <p class="my-2 whitespace-pre-wrap break-words">{{r.detail}}</p>
+    <p v-if="r.kind==='API'" class="font-mono">{{r.method}} {{r.path}}</p>
+    <div class="flex gap-2 flex-wrap mt-2">
+     <button v-if="r.status==='草稿'" class="minor" @click="edit(r.kind,r)">编辑草稿</button>
+     <button v-if="r.status==='草稿'&&r.kind==='API'" class="minor" @click="update(r,'已发布')">模拟发布</button>
+     <template v-if="r.status==='审批中'">
+      <button class="primary" @click="update(r,'已通过')">模拟通过</button>
+      <button class="minor" @click="update(r,'已驳回')">模拟驳回</button>
+      <button class="minor" @click="update(r,'已撤回')">撤回</button>
+     </template>
+     <button class="minor" @click="resume(r)">返回来源</button>
+    </div>
+   </article>
+  </div>
+  <form v-else-if="mode.startsWith('编辑')" @submit.prevent="save">
+   <label>名称<input required v-model="form.name" class="field"></label>
+   <template v-if="form.kind==='API'">
+    <label>请求方法<select v-model="form.method" class="field"><option>POST</option><option>GET</option></select></label>
+    <label>接口路径<input required pattern="/.*" v-model="form.path" class="field"></label>
+   </template>
+   <label>说明或查询定义<textarea v-model="form.detail" rows="4" class="field"></textarea></label>
+   <button class="primary">确认保存</button>
+  </form>
+  <div v-else-if="mode==='模拟查询结果'">
+   <p class="text-xs text-slate-500">示例数据，未执行真实 SQL</p>
+   <table class="w-full text-sm my-4 text-left"><thead><tr><th v-for="key in Object.keys(rows[0])" :key="key">{{key}}</th></tr></thead>
+    <tbody><tr v-for="(r,i) in rows" :key="i"><td v-for="(v,k) in r" :key="k" class="py-3 border-b">{{v}}</td></tr></tbody>
+   </table>
+   <div class="flex flex-wrap gap-2"><button class="primary" @click="jump('export')">申请导出</button><button class="minor" @click="jump('api')">转为 API 草稿</button><button class="minor" @click="edit('查询方案')">保存方案</button></div>
+  </div>
+  <pre v-else class="p-4 bg-slate-900 text-teal-200 rounded-xl overflow-auto">{{JSON.stringify({code:200,data:[{storeId:'SH001',amount:38620}]},null,2)}}</pre>
+  <p v-if="notice" role="status" class="mt-2 text-brand-600">{{notice}}</p>
+  </template>
+ </dialog>
+ <div v-if="notice" role="status" class="fixed bottom-6 left-1/2 -translate-x-1/2 px-5 py-3 bg-slate-900 text-white rounded-2xl z-50">{{notice}}</div>
+</template>
