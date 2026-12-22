@@ -6,7 +6,7 @@ package-lock.json 固定依赖版本。
 vite.config.js 从根配置生成代理和运行时配置。
 index.html 提供挂载节点。
 main.js 加载本地字体和图标，注册统一页头，挂载 Vue。
-App.vue 管理浅色可收起侧栏、模块切换器、独立导航、全局搜索、异步页面和图表生命周期。
+App.vue 管理浅色圆角悬浮可收起侧栏、模块切换器、独立导航、全局搜索、异步页面和图表生命周期。
 Actions.vue 处理跨模块跳转、查询预览、草稿和头像记录弹窗。
 PageHeader.vue 提供无卡片的统一页头：标题、说明和右侧操作。
 SearchResults.vue 在搜索、目录和我的资产间共享收藏和分页。
@@ -23,7 +23,7 @@ workspace.js 保存跨页面选择，调用 mock.js 读写演示记录。
 mock.js 提供浏览器端检索、固定查询结果和本地记录接口。
 sample.sql.txt 提供 SQL 工作台初始示例。
 charts.js 按页面提供 Plotly 演示数据和布局。
-style.css 定义桌面密度、侧栏滚动条、页头对齐和窄屏卡片布局。
+style.css 定义桌面密度、侧栏滚动条、页头对齐、底部固定窗口和窄屏卡片布局。
 tailwind.config.js 定义页面扫描范围、圆角、颜色和字体。
 postcss.config.js 编译 Tailwind 工具类并补齐浏览器前缀。
 pages/ 按路由拆分 UX Pilot 设计稿，首版不启用 PDK。

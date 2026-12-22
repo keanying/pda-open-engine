@@ -1,6 +1,6 @@
 <!--
 [INPUT]: UX Pilot 的工作台设计和工作区交互。
-[OUTPUT]: 工作台页面。
+[OUTPUT]: 工作台页面：问候页头、模块概览、最近工作与待办。
 [POS]: PDA 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -12,84 +12,41 @@ import { ui } from "../workspace.js"
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
-      <section id="greeting" class="relative overflow-hidden rounded-card bg-brand-500 text-white px-6 sm:px-8 py-7 flex flex-col xl:flex-row xl:items-center gap-4 xl:justify-between">
-        <div class="pointer-events-none absolute -right-10 -bottom-24 w-64 h-64 rounded-full border-[28px] border-white/10"></div>
-        <div class="pointer-events-none absolute right-40 -top-16 w-40 h-40 rounded-full bg-white/5"></div>
-        <div class="relative">
-          <div class="text-xs text-white/70 flex items-center gap-2"><i aria-hidden="true" class="fa-regular fa-calendar"></i>2025 年 6 月 18 日 星期三 · 数据截至 06:00</div>
-          <h1 class="mt-2 text-[26px] font-semibold">早上好，<span class="font-bold">林晓</span></h1>
-          <p class="text-sm text-white/80 mt-1.5">你有 <span class="font-semibold text-white">2 项申请审批中</span>、<span class="font-semibold text-white">1 个任务失败</span>、<span class="font-semibold text-white">1 项权限 3 日内到期</span>。</p>
+      <PageHeader>
+        <template #title>早上好，林晓</template>
+        <template #desc><i aria-hidden="true" class="fa-regular fa-calendar mr-1.5 text-slate-400"></i>6 月 18 日 星期三 · 数据截至 06:00 · 你有 <a href="#/approvals" class="font-medium text-slate-800 hover:text-brand-600">2 项申请审批中</a>、<a href="#/tasks" class="font-medium text-coral-500 hover:underline">1 个任务失败</a>、<a href="#/apply" class="font-medium text-slate-800 hover:text-brand-600">1 项权限 3 日内到期</a></template>
+        <div id="quick-actions" class="contents">
+          <button class="minor"><i aria-hidden="true" class="fa-solid fa-tags"></i>用标签分析</button>
+          <button class="minor"><i aria-hidden="true" class="fa-solid fa-terminal"></i>新建 SQL 查询</button>
+          <button class="minor"><i aria-hidden="true" class="fa-solid fa-key"></i>申请权限</button>
+          <button class="primary"><i aria-hidden="true" class="fa-solid fa-plus"></i>创建 API</button>
         </div>
-        <div id="quick-actions" class="relative grid grid-cols-2 sm:flex gap-2">
-          <button class="flex items-center justify-center gap-2 h-11 px-4 rounded-2xl bg-white/15 hover:bg-white/25 text-sm text-white"><i aria-hidden="true" class="fa-solid fa-tags text-aqua-400"></i>用标签分析</button>
-          <button class="flex items-center justify-center gap-2 h-11 px-4 rounded-2xl bg-white/15 hover:bg-white/25 text-sm text-white"><i aria-hidden="true" class="fa-solid fa-terminal text-aqua-400"></i>新建 SQL 查询</button>
-          <button class="flex items-center justify-center gap-2 h-11 px-4 rounded-2xl bg-white/15 hover:bg-white/25 text-sm text-white"><i aria-hidden="true" class="fa-solid fa-key text-coral-400"></i>申请权限</button>
-          <button class="flex items-center justify-center gap-2 h-11 px-5 rounded-2xl bg-white hover:bg-brand-50 text-sm text-brand-600 font-semibold shadow-sm"><i aria-hidden="true" class="fa-solid fa-plus"></i>创建 API</button>
-        </div>
-      </section>
-      <section id="module-entries" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
-        <a href="#/tags" class="group rounded-card bg-white p-5 shadow-sm shadow-slate-900/[0.04] hover:ring-2 hover:ring-brand-200 transition">
-          <div class="flex items-center justify-between"><span class="w-12 h-12 rounded-2xl bg-brand-500 text-white flex items-center justify-center font-mono font-bold text-xs shadow-md shadow-brand-500/30">PDT</span><i aria-hidden="true" class="fa-solid fa-arrow-right text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-4 font-semibold text-slate-900">标签中心</div>
-          <div class="text-xs text-slate-500 mt-1">业务域、模型、标签定义与计算、血缘、质量</div>
-          <div class="mt-3 text-[11px] text-brand-600">10 项功能 · 审核中 8</div>
+      </PageHeader>
+      <section id="module-entries" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,.7fr)] gap-4">
+        <a href="#/tags" class="group rounded-card bg-white p-4 shadow-sm ring-1 ring-slate-900/5 hover:ring-brand-200 transition">
+          <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-brand-500 text-white grid place-items-center font-mono font-bold text-[10px]">PDT</span><span class="font-semibold text-slate-900">标签中心</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
+          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">1,284</span><span class="text-xs text-slate-500">已发布标签</span></div>
+          <div class="mt-1 text-xs text-slate-500 truncate">本周 <span class="text-emerald-600 font-medium">+23</span> · 审核中 8</div>
         </a>
-        <a href="#/analysis" class="group rounded-card bg-white p-5 shadow-sm shadow-slate-900/[0.04] hover:ring-2 hover:ring-brand-200 transition">
-          <div class="flex items-center justify-between"><span class="w-12 h-12 rounded-2xl bg-aqua-400 text-white flex items-center justify-center font-mono font-bold text-xs shadow-md shadow-aqua-400/30">PDQ</span><i aria-hidden="true" class="fa-solid fa-arrow-right text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-4 font-semibold text-slate-900">即席分析</div>
-          <div class="text-xs text-slate-500 mt-1">SQL / 模型 / 标签三种模式取数、分析与导出</div>
-          <div class="mt-3 text-[11px] text-brand-600">10 项功能 · 运行中 2</div>
+        <a href="#/analysis" class="group rounded-card bg-white p-4 shadow-sm ring-1 ring-slate-900/5 hover:ring-brand-200 transition">
+          <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-aqua-400 text-white grid place-items-center font-mono font-bold text-[10px]">PDQ</span><span class="font-semibold text-slate-900">即席分析</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
+          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">326</span><span class="text-xs text-slate-500">可查询模型</span></div>
+          <div class="mt-1 text-xs text-slate-500 truncate">物理表 214 · SQL 71 · 关联 41 · 运行中 2</div>
         </a>
-        <a href="#/endpoints" class="group rounded-card bg-white p-5 shadow-sm shadow-slate-900/[0.04] hover:ring-2 hover:ring-brand-200 transition">
-          <div class="flex items-center justify-between"><span class="w-12 h-12 rounded-2xl bg-[#5A8DF0] text-white flex items-center justify-center font-mono font-bold text-xs shadow-md shadow-blue-400/30">PDD</span><i aria-hidden="true" class="fa-solid fa-arrow-right text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-4 font-semibold text-slate-900">数据服务</div>
-          <div class="text-xs text-slate-500 mt-1">创建、调试、发布 API，订阅、治理与监控</div>
-          <div class="mt-3 text-[11px] text-brand-600">11 项功能 · 草稿 1</div>
+        <a href="#/endpoints" class="group rounded-card bg-white p-4 shadow-sm ring-1 ring-slate-900/5 hover:ring-brand-200 transition">
+          <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-[#5A8DF0] text-white grid place-items-center font-mono font-bold text-[10px]">PDD</span><span class="font-semibold text-slate-900">数据服务</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
+          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">158</span><span class="text-xs text-slate-500">已发布 API</span></div>
+          <div class="mt-1 text-xs text-slate-500 truncate">今日调用 <span class="text-slate-700 font-medium">2.41M</span> · 成功率 99.86%</div>
         </a>
-        <a href="#/review" class="group rounded-card bg-white p-5 shadow-sm shadow-slate-900/[0.04] hover:ring-2 hover:ring-brand-200 transition">
-          <div class="flex items-center justify-between"><span class="w-12 h-12 rounded-2xl bg-coral-500 text-white flex items-center justify-center font-mono font-bold text-xs shadow-md shadow-coral-500/30">PDS</span><i aria-hidden="true" class="fa-solid fa-arrow-right text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-4 font-semibold text-slate-900">安全中心</div>
-          <div class="text-xs text-slate-500 mt-1">认证、分级、授权审批、脱敏、审计与告警</div>
-          <div class="mt-3 text-[11px] text-brand-600">15 项功能 · 我的申请 2</div>
+        <a href="#/review" class="group rounded-card bg-white p-4 shadow-sm ring-1 ring-slate-900/5 hover:ring-brand-200 transition">
+          <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-coral-500 text-white grid place-items-center font-mono font-bold text-[10px]">PDS</span><span class="font-semibold text-slate-900">安全中心</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
+          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">7</span><span class="text-xs text-slate-500">我的待办</span></div>
+          <div class="mt-1 text-xs text-slate-500 truncate">待我处理 3 · 我的申请 2 · 到期 2</div>
         </a>
-        <div class="rounded-card bg-white/50 border-2 border-dashed border-slate-300 p-5 text-slate-400">
-          <div class="flex items-center justify-between"><span class="w-12 h-12 rounded-2xl bg-slate-200 text-slate-500 flex items-center justify-center font-mono font-bold text-xs">PDK</span><span class="text-[10px] px-2 py-0.5 rounded-full border border-slate-300">首版预留</span></div>
-          <div class="mt-4 font-semibold text-slate-500">知识服务</div>
-          <div class="text-xs mt-1">业务术语、知识库、分析案例，后续启用</div>
-        </div>
-      </section>
-      <section id="kpis" class="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <div id="kpi-tags" role="link" tabindex="0" @keydown.enter="$event.target.click()" @click="ui.jump('tags')" class="cursor-pointer bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
-          <div class="flex items-center justify-between">
-            <span class="text-sm text-slate-500">已发布标签</span>
-            <span class="w-11 h-11 rounded-2xl bg-brand-500 text-white flex items-center justify-center shadow-md shadow-brand-500/30"><i aria-hidden="true" class="fa-solid fa-tags"></i></span>
-          </div>
-          <div class="mt-3 text-[28px] font-semibold text-slate-900 tracking-tight">1,284</div>
-          <div class="mt-1 text-xs text-slate-500">本周新发布 <span class="text-emerald-600 font-medium">+23</span> · 审核中 8</div>
-        </div>
-        <div id="kpi-models" role="link" tabindex="0" @keydown.enter="$event.target.click()" @click="ui.jump('models')" class="cursor-pointer bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
-          <div class="flex items-center justify-between">
-            <span class="text-sm text-slate-500">数据模型</span>
-            <span class="w-11 h-11 rounded-2xl bg-aqua-400 text-white flex items-center justify-center shadow-md shadow-aqua-400/30"><i aria-hidden="true" class="fa-solid fa-table-cells"></i></span>
-          </div>
-          <div class="mt-3 text-[28px] font-semibold text-slate-900 tracking-tight">326</div>
-          <div class="mt-1 text-xs text-slate-500">物理表 214 · SQL 71 · 关联 41</div>
-        </div>
-        <div id="kpi-apis" role="link" tabindex="0" @keydown.enter="$event.target.click()" @click="ui.jump('endpoints')" class="cursor-pointer bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
-          <div class="flex items-center justify-between">
-            <span class="text-sm text-slate-500">已发布 API</span>
-            <span class="w-11 h-11 rounded-2xl bg-[#5A8DF0] text-white flex items-center justify-center shadow-md shadow-blue-400/30"><i aria-hidden="true" class="fa-solid fa-plug"></i></span>
-          </div>
-          <div class="mt-3 text-[28px] font-semibold text-slate-900 tracking-tight">158</div>
-          <div class="mt-1 text-xs text-slate-500">今日调用 <span class="text-slate-700 font-medium">2.41M</span> · 成功率 99.86%</div>
-        </div>
-        <div id="kpi-todo" role="link" tabindex="0" @keydown.enter="$event.target.click()" @click="ui.jump('approvals')" class="cursor-pointer bg-white rounded-card shadow-sm shadow-slate-900/[0.04] p-5">
-          <div class="flex items-center justify-between">
-            <span class="text-sm text-slate-500">我的待办</span>
-            <span class="w-11 h-11 rounded-2xl bg-coral-500 text-white flex items-center justify-center shadow-md shadow-coral-500/30"><i aria-hidden="true" class="fa-solid fa-inbox"></i></span>
-          </div>
-          <div class="mt-3 text-[28px] font-semibold text-slate-900 tracking-tight">7</div>
-          <div class="mt-1 text-xs text-slate-500">待我处理 3 · 我的申请 2 · 到期提醒 2</div>
+        <div class="rounded-card border border-dashed border-slate-300 p-4 text-slate-400">
+          <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-slate-200 text-slate-500 grid place-items-center font-mono font-bold text-[10px]">PDK</span><span class="font-semibold text-slate-500">知识服务</span></div>
+          <div class="mt-3 text-xs leading-5">业务术语、知识库、分析案例</div>
+          <div class="mt-1 text-xs">首版预留，后续启用</div>
         </div>
       </section>
       <section id="row-work" class="grid grid-cols-1 xl:grid-cols-3 gap-4">

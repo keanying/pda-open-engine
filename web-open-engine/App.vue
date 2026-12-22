@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 页面目录、共享导航和工作区状态。
-[OUTPUT]: 浅色可收起侧栏、模块切换器和独立导航，提供全局搜索和记录入口。
+[OUTPUT]: 浅色圆角悬浮、可收起的侧栏、模块切换器和独立导航，提供全局搜索和记录入口。
 [POS]: 统一图表清理、快捷键和演示数据入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -65,13 +65,13 @@ onMounted(()=>{window.addEventListener('hashchange',change);window.addEventListe
 onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);window.removeEventListener('keydown',hotkey)})
 </script>
 <template>
-<div class="flex min-h-screen">
+<div class="flex min-h-screen" :style="{'--side':mini?'76px':'228px'}">
  <button v-if="drawer" aria-label="关闭菜单" class="fixed inset-0 z-30 bg-slate-900/30 lg:hidden" @click="drawer=false"></button>
  <button v-if="picker" aria-label="关闭模块切换" tabindex="-1" class="fixed inset-0 z-40 cursor-default" @click="picker=false"></button>
- <div class="shrink-0 fixed top-0 left-0 z-40 h-[100dvh] lg:sticky lg:self-start transition-[width] duration-200"
-  :class="[drawer?'block':'hidden lg:block',mini?'w-16':'w-[232px] lg:w-[216px]']">
-  <aside id="sidebar" class="flex flex-col h-full bg-white border-r border-slate-200" :class="{mini}">
-   <a href="#/home" class="flex items-center gap-2.5 h-14 shrink-0 border-b border-slate-100" :class="mini?'justify-center':'px-4'" title="数据平台引擎">
+ <div class="shrink-0 fixed top-0 left-0 z-40 h-[100dvh] py-3 pl-3 lg:sticky lg:self-start transition-[width] duration-200"
+  :class="[drawer?'block':'hidden lg:block',mini?'w-[76px]':'w-[244px] lg:w-[228px]']">
+  <aside id="sidebar" class="flex flex-col h-full rounded-[16px] bg-white shadow-sm ring-1 ring-slate-900/5" :class="{mini}">
+   <a href="#/home" class="flex items-center gap-2.5 h-14 shrink-0 border-b border-slate-100 rounded-t-[16px]" :class="mini?'justify-center':'px-4'" title="数据平台引擎">
     <span class="grid place-items-center w-8 h-8 shrink-0 rounded-lg bg-brand-500 text-white"><i aria-hidden="true" class="fa-solid fa-cubes-stacked text-sm"></i></span>
     <span v-if="!mini" class="min-w-0 leading-tight"><b class="block text-[15px] text-slate-900">数据平台引擎</b><small class="text-[11px] text-slate-400 font-mono">PDA · V1.0</small></span>
    </a>
@@ -111,36 +111,36 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
     </template>
    </nav>
    <div v-if="group==='PDA'&&!mini" class="mx-3 mb-2 shrink-0 rounded-xl bg-slate-50 p-3 text-[11px] leading-5 text-slate-500"><b class="text-slate-700">API 服务范围 · 首版仅内网</b><p>外网连通后，外部应用凭有效调用凭证访问已授权接口。</p></div>
-   <button type="button" class="hidden lg:flex items-center gap-2.5 h-11 shrink-0 border-t border-slate-100 text-xs text-slate-500 hover:text-slate-800 hover:bg-slate-50" :class="mini?'justify-center':'px-5'"
+   <button type="button" class="hidden lg:flex items-center gap-2.5 h-11 shrink-0 rounded-b-[16px] border-t border-slate-100 text-xs text-slate-500 hover:text-slate-800 hover:bg-slate-50" :class="mini?'justify-center':'px-5'"
     :title="mini?'展开侧栏':'收起侧栏'" :aria-label="mini?'展开侧栏':'收起侧栏'" @click="collapsed=!collapsed">
     <i aria-hidden="true" class="fa-solid" :class="mini?'fa-angles-right':'fa-angles-left'"></i><span v-if="!mini">收起侧栏</span>
    </button>
   </aside>
  </div>
  <div class="flex flex-col min-w-0 flex-1">
-  <header class="topbar h-14 bg-white/90 backdrop-blur border-b border-slate-200 flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-20">
-   <button class="lg:hidden w-9 h-9 rounded-lg hover:bg-slate-100" aria-label="导航" @click="drawer=true"><i aria-hidden="true" class="fa-solid fa-bars"></i></button>
+  <header class="topbar h-14 mt-3 bg-canvas/90 backdrop-blur flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-20">
+   <button class="lg:hidden w-9 h-9 rounded-lg hover:bg-white" aria-label="导航" @click="drawer=true"><i aria-hidden="true" class="fa-solid fa-bars"></i></button>
    <div class="hidden lg:flex min-w-0 items-center gap-2 text-sm text-slate-500">
     <span class="shrink-0">{{moduleName}}</span>
     <i aria-hidden="true" class="fa-solid fa-chevron-right text-[9px] text-slate-400"></i>
     <span class="truncate font-medium text-slate-800">{{pageName}}</span>
    </div>
-   <form class="min-w-0 flex-1 max-w-xl bg-slate-100 flex items-center px-3 h-9 rounded-lg gap-2 focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-200" role="search" @submit.prevent="globalSearch">
+   <form class="min-w-0 flex-1 max-w-xl bg-white shadow-sm ring-1 ring-slate-900/5 flex items-center px-3 h-9 rounded-lg gap-2 focus-within:ring-2 focus-within:ring-brand-200" role="search" @submit.prevent="globalSearch">
     <button aria-label="搜索"><i aria-hidden="true" class="fa-solid fa-magnifying-glass text-slate-400"></i></button>
     <input ref="search" aria-label="全局搜索" type="search" v-model="ui.keyword" class="min-w-0 flex-1 bg-transparent outline-none text-sm" placeholder="搜索模型、字段、标签、API">
     <kbd class="hidden md:block rounded border border-slate-200 bg-white px-1.5 text-[11px] text-slate-400">Ctrl K</kbd>
    </form>
    <div class="flex items-center gap-1.5">
-    <button class="hidden xl:grid place-items-center rounded-lg w-9 h-9 text-slate-500 hover:bg-slate-100" title="服务状态" aria-label="服务状态" @click="actions.status()"><i aria-hidden="true" class="fa-solid fa-heart-pulse"></i></button>
-    <a href="#/messages" aria-label="消息中心" class="relative w-9 h-9 rounded-lg grid place-items-center text-slate-500 hover:bg-slate-100"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute top-0.5 right-0.5 bg-coral-500 text-[10px] leading-4 rounded-full text-white px-1" v-if="unread">{{unread}}</span></a>
-    <button @click="actions.records()" class="ml-1 flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-slate-100" title="我的记录" aria-label="我的记录">
+    <button class="hidden xl:grid place-items-center rounded-lg w-9 h-9 text-slate-500 hover:bg-white" title="服务状态" aria-label="服务状态" @click="actions.status()"><i aria-hidden="true" class="fa-solid fa-heart-pulse"></i></button>
+    <a href="#/messages" aria-label="消息中心" class="relative w-9 h-9 rounded-lg grid place-items-center text-slate-500 hover:bg-white"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute top-0.5 right-0.5 bg-coral-500 text-[10px] leading-4 rounded-full text-white px-1" v-if="unread">{{unread}}</span></a>
+    <button @click="actions.records()" class="ml-1 flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-white" title="我的记录" aria-label="我的记录">
      <span class="grid place-items-center w-8 h-8 rounded-full bg-brand-100 text-brand-700 text-sm"><i aria-hidden="true" class="fa-solid fa-user"></i></span>
      <span class="hidden md:block text-sm leading-tight">林晓<small class="block text-[11px] text-slate-500">开发 · 销售数据组</small></span>
     </button>
    </div>
   </header>
   <Actions ref="actions" :route="route"/>
-  <div class="pt-4" @click="actions.handle($event)" @submit.prevent>
+  <div class="pt-3" @click="actions.handle($event)" @submit.prevent>
    <component :is="views[route.page]" :key="route.page" @vue:mounted="renderCharts"/>
   </div>
  </div>
