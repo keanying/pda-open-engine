@@ -10,7 +10,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>3.0 实时数仓：方案与原型</title>
-<meta name="claude:search" content="3.0 实时数仓汇报页，分方案和原型两部分。方案说明首期财务做什么、为什么做、首次购买云资源的费用、数据增长后的费用，以及阿里云 Flink、Java、自建 Flink 三步对比。原型演示实时管理页面，数据为模拟。">
+<meta name="claude:search" content="3.0 实时数仓汇报页，分方案和原型两部分。方案说明首期财务做什么、为什么做、按用量计费的云资源费用、数据增长后的费用，以及阿里云 Flink、Java、自建 Flink 三步对比。原型演示实时管理页面，数据为模拟。">
 <style>
 body{margin:0;background:#F3F4F8}
 a{color:#4649D1}a:hover{color:#3336A8}
@@ -66,10 +66,10 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
 <div class="kpi">
 <div><b>5 张</b>首期财务报表</div>
 <div><b>1 分钟内</b>数据延迟目标</div>
-<div><b>约 1.5 万元</b>首次购买，用 3 个月</div>
-<div><b>约 3,250 元</b>之后每月</div>
+<div><b>约 2,200 元</b>首期每月，按用量付</div>
+<div><b>约 1.1 万元</b>前 3 个月合计</div>
 </div>
-<p class="sub">金额按公开价估算，只算实时计算的机器和云服务，不含人力。StarRocks 如果没有现成的，要另外买，见“要花多少钱”。</p>
+<p class="sub">金额按公开价估算，只算实时计算的机器和云服务，不含人力。StarRocks 如果没有现成的，要另外开通，见“要花多少钱”。</p>
 
 <h2>为什么做</h2>
 <ul>
@@ -98,39 +98,42 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
 <ul>
 <li><b>最快：</b>现有方案就是按它设计的，财务的两段 SQL 已经写好。</li>
 <li><b>省心：</b>集群、升级和故障恢复由阿里云负责。</li>
-<li><b>灵活：</b>数据涨了直接加资源，春节高峰可以临时加。</li>
-<li><b>代价：</b>现在每月比 Java 多花约 1,030 元机器费，换来不用重写、赶上 1 月。</li>
+<li><b>灵活：</b>用多少付多少，不用先买一批。数据涨了、春节高峰，都能随时加。</li>
+<li><b>代价：</b>首期机器费和 Java 差不多。3.0 全部上线后，每月比 Java 多约 2,720 元；转包月后多约 1,030 元。</li>
 </ul>
 
 <h2>要花多少钱</h2>
-<section class="card"><h3>首次购买</h3>
-<div class="wide"><table class="t cmp" style="min-width:640px"><thead><tr><th scope="col" style="width:22%">买什么</th><th scope="col" style="width:42%">规格</th><th scope="col" class="num" style="width:17%">每月</th><th scope="col" class="num" style="width:19%">首次（3 个月）</th></tr></thead><tbody>
-<tr class=""><th scope="row">阿里云 Flink</th><td>16 CU，另加 2 CU 平台固定占用</td><td class="num">3,240 元</td><td class="num">9,720 元</td></tr>
+<p>按用量计费，先用后付，不用一次性买。</p>
+<section class="card"><h3>首次开通：前 3 个月</h3>
+<div class="wide"><table class="t cmp" style="min-width:640px"><thead><tr><th scope="col" style="width:22%">项目</th><th scope="col" style="width:44%">用量</th><th scope="col" class="num" style="width:16%">每月</th><th scope="col" class="num" style="width:18%">前 3 个月</th></tr></thead><tbody>
+<tr class=""><th scope="row">Flink：财务</th><td>1 – 2 月，约 6 CU</td><td class="num">2,189 元</td><td class="num">4,378 元</td></tr>
+<tr class=""><th scope="row">Flink：3.0 全部</th><td>3 月，约 16 CU</td><td class="num">4,925 元</td><td class="num">4,925 元</td></tr>
+<tr class=""><th scope="row">春节高峰</th><td>9 天，按平时 5 倍准备</td><td class="num">—</td><td class="num">最多 1,970 元</td></tr>
 <tr class=""><th scope="row">OSS 存储</th><td>100 GB，保存作业进度</td><td class="num">12 元</td><td class="num">36 元</td></tr>
-<tr class=""><th scope="row">春节临时扩容</th><td>9 天，按平时 5 倍准备</td><td class="num">—</td><td class="num">最多 5,253 元</td></tr>
-<tr class="sum"><th scope="row">实时计算合计</th><td></td><td class="num">3,252 元</td><td class="num">15,009 元</td></tr>
-<tr class=""><th scope="row">StarRocks</th><td>没有现成的才买。3 FE + 3 BE，各 16 核 64G，存储 1.8 TB</td><td class="num">16,872 元</td><td class="num">50,616 元</td></tr>
-<tr class="sum"><th scope="row">连 StarRocks 一起</th><td></td><td class="num">20,124 元</td><td class="num">65,625 元</td></tr>
+<tr class="sum"><th scope="row">实时计算合计</th><td></td><td class="num"></td><td class="num">11,308 元</td></tr>
+<tr class=""><th scope="row">StarRocks</th><td>没有现成的才开。3 FE + 3 BE，各 16 核 64G，存储 1.8 TB</td><td class="num">25,338 元</td><td class="num">76,013 元</td></tr>
+<tr class="sum"><th scope="row">连 StarRocks 一起</th><td></td><td class="num"></td><td class="num">87,321 元</td></tr>
 </tbody></table></div>
-<p class="sub" style="margin:12px 0 0">先买 3 个月，到 3 月一期验收。之后按实际用量续一年。</p></section>
-<section class="card" style="margin-top:14px"><h3>数据涨了，费用怎么变</h3>
-<div class="wide"><table class="t cmp" style="min-width:640px"><thead><tr><th scope="col" style="width:16%">数据量</th><th scope="col" class="num" style="width:18%">Flink 规格</th><th scope="col" class="num" style="width:20%">Flink 每月</th><th scope="col" class="num" style="width:20%">Flink 每年</th><th scope="col" class="num" style="width:26%">StarRocks 每月（如新买）</th></tr></thead><tbody><tr class=""><th scope="row">现在</th><td class="num">16 CU</td><td class="num">3,240 元</td><td class="num">3.9 万</td><td class="num">16,870 元</td></tr>
-<tr class=""><th scope="row">2 倍</th><td class="num">32 CU</td><td class="num">6,120 元</td><td class="num">7.3 万</td><td class="num">26,210 元</td></tr>
-<tr class=""><th scope="row">3 倍</th><td class="num">48 CU</td><td class="num">9,000 元</td><td class="num">10.8 万</td><td class="num">35,540 元</td></tr>
-<tr class=""><th scope="row">5 倍</th><td class="num">80 CU</td><td class="num">14,760 元</td><td class="num">17.7 万</td><td class="num">54,220 元</td></tr>
+<p class="sub" style="margin:12px 0 0">StarRocks 要一直开着，按量不划算。新开的话建议直接包月，约 16,872 元/月。</p></section>
+<section class="card" style="margin-top:14px"><h3>数据涨了，Flink 费用怎么变</h3>
+<div class="wide"><table class="t cmp" style="min-width:520px"><thead><tr><th scope="col" style="width:31%">阶段</th><th scope="col" class="num" style="width:21%">用量</th><th scope="col" class="num" style="width:24%">按用量（每月）</th><th scope="col" class="num" style="width:24%">换成包月（每月）</th></tr></thead><tbody><tr class=""><th scope="row">首期：财务</th><td class="num">6 CU</td><td class="num">2,190 元</td><td class="num">1,440 元</td></tr>
+<tr class=""><th scope="row">3 月起：3.0 全部</th><td class="num">16 CU</td><td class="num">4,920 元</td><td class="num">3,240 元</td></tr>
+<tr class=""><th scope="row">数据 2 倍</th><td class="num">32 CU</td><td class="num">9,300 元</td><td class="num">6,120 元</td></tr>
+<tr class=""><th scope="row">数据 3 倍</th><td class="num">48 CU</td><td class="num">13,680 元</td><td class="num">9,000 元</td></tr>
+<tr class=""><th scope="row">数据 5 倍</th><td class="num">80 CU</td><td class="num">22,440 元</td><td class="num">14,760 元</td></tr>
 </tbody></table></div>
 <ul style="margin-top:12px">
-<li><b>前期（1 – 2 月）够用：</b>16 CU 是给全部 7 个作业配的，首期只跑 2 个。</li>
-<li><b>中期（3 月起）按需加：</b>用量连续一周超过 70% 就扩容，不提前囤。</li>
-<li><b>首年预算：</b>按下半年数据翻倍准备，实时计算约 6.2 万元；连 StarRocks 一起约 32.0 万元。</li>
+<li><b>前期（1 – 3 月）按用量：</b>还不清楚实际要用多少，先不锁定规格。设好费用提醒。</li>
+<li><b>中期（4 月起）转包月：</b>用量稳定后，同样的规格能省约三分之一。高峰部分仍按用量付。</li>
+<li><b>首年预算：</b>按下半年数据翻倍准备，全年按用量约 8.2 万元，4 月起转包月约 5.8 万元。如果新开 StarRocks，合计约 31.6 万元。</li>
 </ul></section>
 <details><summary>价格依据</summary><div><ul>
 <li>单价是 2026 年 12 月查到的公开目录价，没有在购买页核对，也没算折扣。下单前以购买页为准。</li>
-<li><a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/subscription">Flink 包月</a> 180 元/CU；<a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/hybrid-pricing">临时扩容</a> 0.38 元/CU/小时，按 64 CU 全天开满 9 天算。</li>
-<li><a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/subscription">StarRocks 包月</a> 157 元/CU，存储 1 元/GB；<a href="https://help.aliyun.com/zh/oss/storage-fees">OSS</a> 0.12 元/GB/月。</li>
-<li>规格来自现有 3.0 方案的起步建议，1 月压测后复核。StarRocks 的 1.8 TB 和 OSS 的 100 GB 是估算。</li>
-<li>增长按“数据翻倍，资源也翻倍”估算，StarRocks 的 3 个 FE 不变。</li>
-<li>Java 和自建 Flink 按 8 核 32G 服务器算，每台约 <a href="https://developer.aliyun.com/article/1803169">1,005 元/月</a>，另加 100 元云盘。Java 用现有的采集和 Kafka，不计新增费用。</li>
+<li>Flink <a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/pay-as-you-go">按用量</a> 0.38 元/CU/小时，<a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/subscription">包月</a> 180 元/CU。作业全天运行，每月按 30 天算；平台固定占用 2 CU，已算进费用。</li>
+<li>StarRocks <a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/pay-as-you-go">按量</a> 0.3272 元/CU/小时，存储 0.0021 元/GB/小时；<a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/subscription">包月</a> 157 元/CU，存储 1 元/GB。<a href="https://help.aliyun.com/zh/oss/storage-fees">OSS</a> 0.12 元/GB/月。</li>
+<li>16 CU 和 StarRocks 规格来自现有 3.0 方案的起步建议。首期 6 CU、StarRocks 1.8 TB、OSS 100 GB 是估算，1 月压测后复核。</li>
+<li>增长按“数据翻倍，资源也翻倍”估算，StarRocks 的 3 个 FE 不变。首年合计里 StarRocks 按包月算。</li>
+<li>Java 和自建 Flink 的服务器要一直开着，按包月算。8 核 32G 每台约 <a href="https://developer.aliyun.com/article/1803169">1,005 元/月</a>，另加 100 元云盘。Java 用现有的采集和 Kafka，不计新增费用。</li>
 </ul></div></details>
 
 <h2>时间安排</h2>
@@ -140,23 +143,23 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
 
 <h2>需要您决定</h2>
 <ol>
-<li>批准首次购买：实时计算约 1.5 万元。</li>
-<li>StarRocks 用现有的，还是新买？新买的话，首次再加约 5.1 万元。</li>
+<li>批准按用量开通 Flink，前 3 个月约 1.1 万元。</li>
+<li>StarRocks 用现有的，还是新开？新开包月约 1.7 万元/月。</li>
 <li>12 月底前开通 Flink。晚了会影响 1 月上线。</li>
 </ol>
 
 <h2>以后怎么走：三步对比</h2>
 <p>先用阿里云跑起来。以后只有费用或管理要求变了，才考虑换。</p>
 <div class="card wide"><table class="t cmp" style="min-width:760px"><thead><tr><th scope="col" style="width:16%"><br></th><th scope="col" style="width:28%">第一步 阿里云 Flink</th><th scope="col" style="width:28%">第二步 Java</th><th scope="col" style="width:28%">第三步 自建 Flink</th></tr></thead><tbody>
-<tr class=""><th scope="row">每月费用：现在</th><td>3,240 元</td><td>2,210 元</td><td>4,420 元</td></tr>
-<tr class=""><th scope="row">数据 2 倍</th><td>6,120 元</td><td>3,310 元</td><td>6,630 元</td></tr>
-<tr class=""><th scope="row">数据 3 倍</th><td>9,000 元</td><td>5,520 元</td><td>8,840 元</td></tr>
-<tr class=""><th scope="row">数据 5 倍</th><td>14,760 元</td><td>8,840 元</td><td>13,260 元</td></tr>
+<tr class=""><th scope="row">每月费用：3.0 全部上线</th><td>4,920 元（包月 3,240）</td><td>2,210 元</td><td>4,420 元</td></tr>
+<tr class=""><th scope="row">数据 2 倍</th><td>9,300 元（包月 6,120）</td><td>3,310 元</td><td>6,630 元</td></tr>
+<tr class=""><th scope="row">数据 3 倍</th><td>13,680 元（包月 9,000）</td><td>5,520 元</td><td>8,840 元</td></tr>
+<tr class=""><th scope="row">数据 5 倍</th><td>22,440 元（包月 14,760）</td><td>8,840 元</td><td>13,260 元</td></tr>
 <tr class=""><th scope="row">延迟目标</th><td>1 分钟内</td><td>1 分钟内</td><td>1 分钟内</td></tr>
 <tr class=""><th scope="row">扩容</th><td>页面上调整，高峰可临时加</td><td>加实例，受 Kafka 分区数限制</td><td>加机器，高峰要提前备好</td></tr>
 <tr class=""><th scope="row">出故障</th><td>平台自动恢复</td><td>自己处理</td><td>自己处理，还要管集群</td></tr>
 <tr class=""><th scope="row">现有 SQL</th><td>直接用</td><td>要用 Java 重写</td><td>基本能用，少量要改</td></tr>
-<tr class=""><th scope="row">什么时候换</th><td>现在就用</td><td>最早 4 月，一期验收后。团队更想用 Java，或想降机器费</td><td>超过约 100 CU，或不能再用云服务。100 CU 时每月约省 2,900 元</td></tr>
+<tr class=""><th scope="row">什么时候换</th><td>现在就用</td><td>最早 4 月，一期验收后。团队更想用 Java，或想降机器费</td><td>转包月后仍超过约 100 CU，或不能再用云服务。100 CU 时每月约省 2,900 元</td></tr>
 <tr class=""><th scope="row">怎么换</th><td>—</td><td>逐张表重写，对账一致后切换</td><td>逐个作业搬过去，对账一致后切换</td></tr>
 </tbody></table></div>
 <section class="card" style="margin-top:14px;border-color:#4649D1"><h3>能不能从阿里云直接换到自建 Flink？能，不用先经过 Java</h3>
