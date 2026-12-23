@@ -49,7 +49,7 @@ tr.on>*:first-child{padding-left:16px}
 .br{margin:0 4px;min-height:46px;display:grid;place-items:center;text-align:center}
 .gantt .fin,.leg .fin{background:#FF7A1A;border-color:#FF7A1A;font-weight:600}.gantt .p,.leg .p{background:#4FB3E8;border-color:#4FB3E8;font-weight:600}.gantt .key{background:#10223A;border-color:#10223A;color:#fff}
 .leg{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px;color:#4A5A70;margin-top:8px}.leg i{display:inline-block;width:18px;height:12px;border:1px solid #8496AA;border-radius:3px;margin-right:6px}.leg .p1{background:#EEF7FD;border-color:#D5DEE8}
-.mile tbody th{font-size:17px}.total>*{font-weight:700;border-bottom:0;border-top:2px solid #10223A}
+.mile tbody th{font-size:17px}.grp th{padding-top:14px;font-size:16px}.total>*{font-weight:700;border-bottom:0;border-top:2px solid #10223A}
 .bar{display:grid;grid-template-columns:1fr 200px;gap:4px;margin:16px 0 6px}.bar div{padding:14px 18px;background:#4FB3E8;border-radius:8px 0 0 8px}.bar div+div{background:#FF7A1A;border-radius:0 8px 8px 0}.bar b{display:block;font-size:19px}
 details{border-bottom:1px solid #D5DEE8;margin-top:20px}summary{cursor:pointer;padding:12px 0;font-weight:600;color:#0A5A88}details>div{padding:0 0 20px}
 :focus-visible{outline:3px solid #FF7A1A;outline-offset:2px}
@@ -142,6 +142,7 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <tr><th scope="row">云Flink 单价</th><td><a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/pay-as-you-go">按用量</a> 0.38 元/CU/小时，<a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/subscription">包月</a> 180 元/CU。</td></tr>
 <tr><th scope="row">StarRocks 单价</th><td><a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/pay-as-you-go">按用量</a> 0.3272 元/CU/小时，存储 0.0021 元/GB/小时；<a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/subscription">包月</a> 157 元/CU，存储 1 元/GB。按 96 CU、1.8 TB 算，存储量是估算。</td></tr>
 <tr><th scope="row">服务器单价</th><td>8 核 32G <a href="https://developer.aliyun.com/article/1803169">服务器</a>约 1,005 元/月，另加 100 元云盘。</td></tr>
+<tr><th scope="row">三种引擎每月</th><td>都按 3.0 全部上线的 16 CU 算。云Flink：18 CU × 0.38 元 × 720 小时；JavaStream：2 台 × 1,105 元；自建Flink：4 台 × 1,105 元。</td></tr>
 <tr><th scope="row">还没核对</th><td>单价是 2026 年 12 月查到的公开价，没有在购买页核对。</td></tr>
 <tr><th scope="row">用量</th><td>16 CU 来自现有 3.0 方案。首期 6 CU 是估算，1 月压测后复核。</td></tr>
 <tr><th scope="row">人力和周期</th><td>云Flink 来自现有排期，另外两个是估算。</td></tr>
@@ -172,7 +173,7 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <div class="row"><h3>12 月要定下来</h3>
 <table class="kv"><tbody>
 <tr><th scope="row">统一出口</th><td>3.0 业务侧原来计划实时报表走 ES，要统一到 StarRocks，避免做两套。</td></tr>
-<tr><th scope="row">集群从哪来</th><td>有现成的就用现成的，没有就新开。</td></tr>
+<tr><th scope="row">新开集群</th><td>没有现成的，要新开一套 StarRocks，12 月底前开通。</td></tr>
 <tr><th scope="row">规格</th><td>3 FE + 3 BE，每台 16 核 64G，版本 3.4 以上。</td></tr>
 </tbody></table></div>
 <h3>资金要投多少</h3>
@@ -185,9 +186,24 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 </tbody></table></div>
 <table class="kv"><tbody>
 <tr><th scope="row">怎么付</th><td>前 3 个月按用量，4 月起转包月。</td></tr>
-<tr><th scope="row">有现成集群</th><td>不用新开，StarRocks 这笔可以省下。</td></tr>
-<tr><th scope="row">要新开</th><td>StarRocks 要一直开着，第 1 个月就包月，首年能再省约 2.5 万元。</td></tr>
+<tr><th scope="row">还能省</th><td>StarRocks 要一直开着，如果第 1 个月就包月，首年能再省约 2.5 万元。</td></tr>
 </tbody></table>
+<h3>资金投入的口径</h3>
+<table class="kv"><tbody>
+<tr><th scope="row">算什么</th><td>只算要新花的云资源费：云Flink 和 StarRocks 的计算、存储。</td></tr>
+<tr><th scope="row">不算什么</th><td>人力；离线用的 DataWorks；已经有的 binlog 采集和 Kafka。</td></tr>
+<tr><th scope="row">算多久</th><td>首年是 2027 年 1 – 12 月。全天运行，每月按 30 天、720 小时算。</td></tr>
+<tr><th scope="row">按什么价</th><td>阿里云 2026 年 12 月的公开价，没算折扣。</td></tr>
+<tr><th scope="row">CU 是什么</th><td>云资源的计量单位，1 CU = 1 核 4G。云Flink 的 CU 已含平台固定占用的 2 CU。</td></tr>
+</tbody></table>
+<h3>怎么算出来的</h3>
+<table class="kv"><tbody>
+<tr><th scope="row">按用量</th><td><b>CU 数 × 每小时单价 × 小时数</b></td></tr>
+<tr><th scope="row">包月</th><td><b>CU 数 × 每月单价 × 月数</b></td></tr>
+</tbody></table>
+<div class="wrap"><table class="eff fx">
+<thead><tr><th scope="col" style="width:30%">项目</th><th scope="col" style="width:52%">公式</th><th scope="col" class="n">金额（元）</th></tr></thead>
+<tbody><tr class="grp"><th scope="rowgroup" colspan="3">云Flink</th></tr><tr><th scope="row">1 – 2 月，财务首期</th><td>8 CU × 0.38 元 × 720 小时 × 2 个月</td><td class="n">4,378</td></tr><tr><th scope="row">3 月，3.0 全部上线</th><td>18 CU × 0.38 元 × 720 小时</td><td class="n">4,925</td></tr><tr><th scope="row">春节高峰，临时加量</th><td>24 CU × 0.38 元 × 24 小时 × 9 天</td><td class="n">1,970</td></tr><tr><th scope="row">4 – 6 月，包月</th><td>18 CU × 180 元 × 3 个月</td><td class="n">9,720</td></tr><tr><th scope="row">7 – 12 月，数据翻倍</th><td>34 CU × 180 元 × 6 个月</td><td class="n">36,720</td></tr><tr><th scope="row">存储，全年</th><td>100 GB × 0.12 元 × 12 个月</td><td class="n">144</td></tr><tr class="total"><th scope="row">云Flink 首年</th><td></td><td class="n">57,856</td></tr><tr class="grp"><th scope="rowgroup" colspan="3">StarRocks</th></tr><tr><th scope="row">1 – 3 月，计算</th><td>96 CU × 0.3272 元 × 720 小时 × 3 个月</td><td class="n">67,848</td></tr><tr><th scope="row">1 – 3 月，存储</th><td>1,800 GB × 0.0021 元 × 720 小时 × 3 个月</td><td class="n">8,165</td></tr><tr><th scope="row">4 – 12 月，计算包月</th><td>96 CU × 157 元 × 9 个月</td><td class="n">135,648</td></tr><tr><th scope="row">4 – 12 月，存储包月</th><td>1,800 GB × 1 元 × 9 个月</td><td class="n">16,200</td></tr><tr class="total"><th scope="row">StarRocks 首年</th><td></td><td class="n">227,861</td></tr><tr class="total"><th scope="row">合计</th><td></td><td class="n">285,717</td></tr></tbody></table></div>
 
 <h2 id="s3">三、3.0 实时数仓</h2>
 <p>共 26 张实时表，交付 5 张报表和 10 个看板。分两批，财务先上。</p>
