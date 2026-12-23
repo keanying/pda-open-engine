@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
-[INPUT]: 方案中的公开目录价与人力估算；原型的内置模拟数据。不连接任何服务。
-[OUTPUT]: 单文件页面，分“方案”（Java、阿里云 Flink、自建 Flink 的成本与能力对比）和“原型”（实时管理页面）两部分，可离线打开。
+[INPUT]: 方案中的公开目录价与现有 3.0 方案规格；原型的内置模拟数据。不连接任何服务。
+[OUTPUT]: 单文件页面，分“方案”（给领导汇报：首期财务、云资源费用、三步路线对比）和“原型”（实时管理页面）两部分，可离线打开。
 [POS]: 数据方案的评审入口，不接入正式服务。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,6 +10,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>3.0 实时数仓：方案与原型</title>
+<meta name="claude:search" content="3.0 实时数仓汇报页，分方案和原型两部分。方案说明首期财务做什么、为什么做、按用量计费的云资源费用、数据增长后的费用，以及阿里云 Flink、Java、自建 Flink 三步对比。原型演示实时管理页面，数据为模拟。">
 <style>
 body{margin:0;background:#F3F4F8}
 a{color:#4649D1}a:hover{color:#3336A8}
@@ -43,183 +44,136 @@ button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.5}
 #plan p{margin:0 0 12px}#plan ul,#plan ol{margin:0;padding-left:20px}#plan li{margin:4px 0}
 #plan .sub{color:#5B6272;font-size:13.5px}
 .three{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
-.flow{background:#F7F8FB;border-radius:7px;padding:8px 10px;font-size:13px;margin:0 0 10px}
 .wide{overflow-x:auto}.cmp td,.cmp th{vertical-align:top!important;font-size:14px}.cmp tbody th{font-size:14px;color:#171B26;white-space:normal}
 .num{text-align:right!important;font-variant-numeric:tabular-nums}.cmp .sum>*{font-weight:700;background:#F7F8FB}
-.g{color:#14603A;background:#E6F4EC}.y{color:#7A4800;background:#FDF1DC}.b{color:#B3261E;background:#FCE9E7}.cmp .pill{margin-right:6px}
-.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:#434A5A;margin-bottom:12px}.key i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
-.row{display:grid;grid-template-columns:108px 1fr 76px;gap:12px;align-items:center;margin:12px 0}.bar{display:flex;gap:2px;height:24px}.bar span{display:block;height:100%}.bar span:last-child{border-radius:0 4px 4px 0}.bar span:hover{filter:brightness(1.08)}
-#tip{position:fixed;z-index:9;pointer-events:none;background:#171B26;color:#fff;font-size:13px;padding:6px 10px;border-radius:6px;white-space:nowrap}
+.cmp .pill{margin-right:6px}
 details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:12px}summary{cursor:pointer;padding:12px 16px;font-weight:600}details>div{padding:0 16px 16px}
-.ins{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.ins label{font-size:13px;color:#434A5A}.ins input{display:block;width:100%;margin-top:4px}
-@media(max-width:560px){.row{grid-template-columns:1fr auto}.row .bar{grid-column:1/-1;grid-row:2}}
-@media print{.top,#proto,#tip{display:none!important}#plan{display:block!important}}
+.lead{font-size:17px;color:#434A5A}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:18px 0 10px}.kpi div{background:#fff;border:1px solid #E2E5EC;border-radius:10px;padding:14px 16px;color:#5B6272;font-size:13.5px}.kpi b{display:block;font-size:22px;color:#171B26;line-height:1.4}
+.ph1,.ph2{display:inline-block;border-radius:5px;padding:1px 8px;font-size:12.5px;font-weight:600;line-height:1.6;vertical-align:1px}.ph1{background:#4649D1;color:#fff}.ph2{background:#EDEFF4;color:#434A5A}
+.flowbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}.flowbar span{background:#fff;border:1px solid #E2E5EC;border-radius:8px;padding:8px 14px;font-weight:600}.flowbar .on{border-color:#4649D1;color:#383BB5;background:#ECECFC}.flowbar i{font-style:normal;color:#5B6272}
+#plan .steps{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}#plan .steps li{margin:0;background:#fff;border:1px solid #E2E5EC;border-top:3px solid #CDD2DD;border-radius:8px;padding:10px 14px}.steps .on{border-top-color:#4649D1!important}.steps b{display:block}
+#plan .card p:last-child{margin-bottom:0}
+@media print{.top,#proto{display:none!important}#plan{display:block!important}}
 </style>
 </head>
 <body>
 <header class="top"><div><b>3.0 实时数仓</b>
 <div class="tabs" role="tablist"><button role="tab" id="t-plan" aria-controls="plan" aria-selected="true">方案</button><button role="tab" id="t-proto" aria-controls="proto" aria-selected="false">原型</button></div></div></header>
 <main id="plan" role="tabpanel" aria-labelledby="t-plan">
-<h1>建议先用阿里云 Flink：首年最省，也最快上线</h1>
+<h1>3.0 实时数仓：先上财务，用阿里云 Flink</h1>
+<p class="lead">让 5 张财务报表当天就能看，不用等到第二天。1 月上线，春节前试运行。</p>
+<div class="kpi">
+<div><b>5 张</b>首期财务报表</div>
+<div><b>1 分钟内</b>数据延迟目标</div>
+<div><b>约 2,200 元</b>首期每月，按用量付</div>
+<div><b>约 1.1 万元</b>前 3 个月合计</div>
+</div>
+<p class="sub">金额按公开价估算，只算实时计算的机器和云服务，不含人力。StarRocks 如果没有现成的，要另外开通，见“要花多少钱”。</p>
+
+<h2>为什么做</h2>
 <ul>
-<li><b>省钱：</b>首年约 <b data-v="t2"></b>，Java 约 <span data-v="t1"></span>，自建 Flink 约 <span data-v="t3"></span>。</li>
-<li><b>Java 差得不多：</b>binlog 采集和 Kafka 已经有了，所以第二年起 Java 和阿里云 Flink 花费接近，差距主要是首年的开发。</li>
-<li><b>快：</b>现有 3.0 方案就是按它设计的，26 段 SQL 已经写好。</li>
-<li><b>什么时候再换：</b>现在只要 16 CU。按同样的算法，涨到约 30 CU 时 Java 开始更省，约 180 CU 时自建 Flink 才更省。</li>
+<li>只靠离线，今天的收款、退款和余额要到明天才能看到。</li>
+<li>财务报表是 3.0 一期最优先的交付，春节前要试运行。</li>
+<li>交易、运营、风控后面也要实时。先用财务把这条路走通。</li>
 </ul>
 
-<h2>三个方案</h2>
+<h2>做什么</h2>
+<div class="flowbar"><span>业务库</span><i>→</i><span class="on">阿里云 Flink</span><i>→</i><span>StarRocks</span><i>→</i><span>财务报表</span></div>
 <div class="three">
-<section class="card"><h3>1 Java</h3><p class="flow">业务库 → Canal → Kafka → Java 服务 → StarRocks</p>采集和 Kafka 用现有的。要新做的是处理框架，以及重写订单资金和资金流水。</section>
-<section class="card" style="border-color:#4649D1"><h3>2 阿里云 Flink <span class="pill" style="color:#383BB5;background:#ECECFC">建议</span></h3><p class="flow">业务库 → 阿里云 Flink → StarRocks</p>沿用现有方案，7 个作业。集群、升级和故障恢复由阿里云负责，我们只管 SQL。直接读 binlog，也可以改读现有 Kafka。</section>
-<section class="card"><h3>3 自建 Flink</h3><p class="flow">业务库 → 自己的 Flink 集群 → StarRocks</p>SQL 基本沿用，少量写法要改。集群、状态存储、监控、升级都自己做，一直要有人懂 Flink。</section>
+<section class="card" style="border-color:#4649D1"><h3><span class="ph1">首期</span> 3.0 财务 · 1 月</h3>
+<p>预收、预付、确认收入、确认成本、余额，共 5 张报表。</p><p class="sub">2 个实时作业：订单资金、资金流水。范围和 3.0 页面上的“一期”标识一致。</p></section>
+<section class="card"><h3><span class="ph2">后续</span> 3.0 其余 · 2 – 3 月</h3>
+<p>交易、核销、客流、库存、授信、风控、运营，共 10 个实时看板。</p><p class="sub">再加 5 个作业，沿用首期的平台。</p></section>
 </div>
 
-<h2>成本</h2>
-<section class="card">
-<h3>首年总成本（万元）</h3>
-<div class="key"><span><i style="background:#257de0"></i>机器和云服务</span><span><i style="background:#f47230"></i>开发</span><span><i style="background:#00b894"></i>日常维护</span></div>
-<div id="bars"></div>
-<div class="wide" style="margin-top:18px"><table class="t cmp" style="min-width:640px">
-<thead><tr><th scope="col" style="width:28%"><br></th><th scope="col" class="num" style="width:24%">1 Java</th><th scope="col" class="num" style="width:24%">2 阿里云 Flink</th><th scope="col" class="num" style="width:24%">3 自建 Flink</th></tr></thead>
-<tbody id="cost"></tbody></table></div>
-</section>
-<p class="sub" style="margin-top:10px">这是估算，不是报价。StarRocks、离线数仓和管理页面三个方案都要，没有算进来。</p>
-<details><summary>怎么算的</summary><div>
+<h2>能带来什么</h2>
+<div class="wide card"><table class="t cmp" style="min-width:520px"><thead><tr><th scope="col" style="width:22%"><br></th><th scope="col" style="width:32%">只有离线</th><th scope="col" style="width:46%">首期上线后</th></tr></thead><tbody>
+<tr class=""><th scope="row">商户看账</th><td>次日看到</td><td>当天看到，可以查到产品、渠道和售票员</td></tr>
+<tr class=""><th scope="row">余额</th><td>只有昨天的</td><td>随每笔流水更新</td></tr>
+<tr class=""><th scope="row">数据可信</th><td>每天定版</td><td>当天看实时，次日用离线定版，两边每天对账</td></tr>
+</tbody></table></div>
+
+<h2>为什么先用阿里云</h2>
 <ul>
-<li><b>阿里云 Flink：</b>16 CU 计算 + 2 CU 固定管控，180 元/CU/月。跨可用区是 252 元/CU/月。</li>
-<li><b>自建 Flink：</b>4 台 8 核 32G，坏一台也能跑。每台约 1,005 元/月，加 100 元云盘。如果现有 K8s 有富余，这部分能省。</li>
-<li><b>Java：</b>2 台 8 核 32G 跑服务，单价同上。采集和 Kafka 用现有的，按不新增费用算；如果要扩容，在下面填上。</li>
-<li><b>开发：</b>阿里云 Flink 的 7.5 人周来自现有排期。自建多 3.5 人周搭集群、监控和发布；Java 共 13 人周，不含采集和 Kafka。后两个是估算。</li>
-<li><b>日常维护：</b>每月人天是估算，按 1,500 元/人天折算。</li>
-<li><b>没算的：</b>状态存储、公网流量、年付折扣、春节高峰的临时扩容。</li>
+<li><b>最快：</b>现有方案就是按它设计的，财务的两段 SQL 已经写好。</li>
+<li><b>省心：</b>集群、升级和故障恢复由阿里云负责。</li>
+<li><b>灵活：</b>用多少付多少，不用先买一批。数据涨了、春节高峰，都能随时加。</li>
+<li><b>代价：</b>首期机器费和 Java 差不多。3.0 全部上线后，每月比 Java 多约 2,720 元；转包月后多约 1,030 元。</li>
 </ul>
-<p class="sub" style="margin:12px 0 0">单价是 2026 年 12 月查到的公开目录价，没有在购买页核对，下单前以购买页为准。来源：<a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/subscription">Flink 包年包月</a>；服务器和云盘价格来自<a href="https://developer.aliyun.com/article/1803169">开发者社区文章</a>。</p>
-</div></details>
-<details><summary>换成你们的数字重新算</summary><div>
-<div class="ins" id="ins"></div>
-<p class="sub" style="margin:12px 0 0">改完，上面的图、表和首年金额会一起变。<button class="lnk" id="reset">恢复默认</button></p>
-</div></details>
 
-<h2>易用性</h2>
-<div class="card wide"><table class="t cmp" style="min-width:760px"><thead><tr><th scope="col" style="width:16%"><br></th><th scope="col" style="width:28%">1 Java</th><th scope="col" style="width:28%">2 阿里云 Flink</th><th scope="col" style="width:28%">3 自建 Flink</th></tr></thead><tbody><tr><th scope="row">新增普通模型</th><td><span class="pill g">好</span>填配置，不用发代码。前提是框架已建好</td><td><span class="pill g">好</span>写一段 SQL，在平台上发布</td><td><span class="pill y">一般</span>写一段 SQL，发布流程要自己搭</td></tr>
-<tr><th scope="row">新增复杂计算</th><td><span class="pill y">一般</span>写 Java 类，好调试；多流关联要自己实现</td><td><span class="pill g">好</span>多流关联、时间窗口都是现成的</td><td><span class="pill g">好</span>同阿里云 Flink</td></tr>
-<tr><th scope="row">改口径、重放</th><td><span class="pill g">好</span>每个模型单独重放</td><td><span class="pill y">一般</span>同一作业里的模型要一起重启</td><td><span class="pill y">一般</span>同阿里云 Flink</td></tr>
-<tr><th scope="row">上手难度</th><td><span class="pill g">好</span>后端团队能直接接手</td><td><span class="pill y">一般</span>会 SQL 就能写，排查问题要懂 Flink</td><td><span class="pill b">弱</span>要懂 Flink，还要会运维集群</td></tr>
+<h2>要花多少钱</h2>
+<p>按用量计费，先用后付，不用一次性买。</p>
+<section class="card"><h3>首次开通：前 3 个月</h3>
+<div class="wide"><table class="t cmp" style="min-width:640px"><thead><tr><th scope="col" style="width:22%">项目</th><th scope="col" style="width:44%">用量</th><th scope="col" class="num" style="width:16%">每月</th><th scope="col" class="num" style="width:18%">前 3 个月</th></tr></thead><tbody>
+<tr class=""><th scope="row">Flink：财务</th><td>1 – 2 月，约 6 CU</td><td class="num">2,189 元</td><td class="num">4,378 元</td></tr>
+<tr class=""><th scope="row">Flink：3.0 全部</th><td>3 月，约 16 CU</td><td class="num">4,925 元</td><td class="num">4,925 元</td></tr>
+<tr class=""><th scope="row">春节高峰</th><td>9 天，按平时 5 倍准备</td><td class="num">—</td><td class="num">最多 1,970 元</td></tr>
+<tr class=""><th scope="row">OSS 存储</th><td>100 GB，保存作业进度</td><td class="num">12 元</td><td class="num">36 元</td></tr>
+<tr class="sum"><th scope="row">实时计算合计</th><td></td><td class="num"></td><td class="num">11,308 元</td></tr>
+<tr class=""><th scope="row">StarRocks</th><td>没有现成的才开。3 FE + 3 BE，各 16 核 64G，存储 1.8 TB</td><td class="num">25,338 元</td><td class="num">76,013 元</td></tr>
+<tr class="sum"><th scope="row">连 StarRocks 一起</th><td></td><td class="num"></td><td class="num">87,321 元</td></tr>
 </tbody></table></div>
-<h2>扩展性和稳定性</h2>
-<div class="card wide"><table class="t cmp" style="min-width:760px"><thead><tr><th scope="col" style="width:16%"><br></th><th scope="col" style="width:28%">1 Java</th><th scope="col" style="width:28%">2 阿里云 Flink</th><th scope="col" style="width:28%">3 自建 Flink</th></tr></thead><tbody><tr><th scope="row">数据量变大</th><td><span class="pill y">一般</span>加实例，上限是 Kafka 分区数</td><td><span class="pill g">好</span>调大 CU，高峰可临时按量加</td><td><span class="pill y">一般</span>加机器，高峰的机器要提前备好</td></tr>
-<tr><th scope="row">出故障时</th><td><span class="pill y">一般</span>恢复和告警自己做，但逻辑简单</td><td><span class="pill g">好</span>作业自动恢复，集群由阿里云负责</td><td><span class="pill b">弱</span>集群、存储、作业都自己处理</td></tr>
-<tr><th scope="row">监控</th><td><span class="pill b">弱</span>全部自己做</td><td><span class="pill g">好</span>延迟、失败、重启现成</td><td><span class="pill y">一般</span>指标现成，看板和告警自己接</td></tr>
-<tr><th scope="row">是否绑定厂商</th><td><span class="pill g">好</span>不绑定</td><td><span class="pill y">一般</span>SQL 能迁走，少量写法要改</td><td><span class="pill g">好</span>不绑定</td></tr>
-<tr><th scope="row">赶 1 月上线财务</th><td><span class="pill b">弱</span>框架和订单资金都要重写</td><td><span class="pill g">好</span>SQL 和对数测试已有</td><td><span class="pill y">一般</span>SQL 已有，但要先搭好集群</td></tr>
+<p class="sub" style="margin:12px 0 0">StarRocks 要一直开着，按量不划算。新开的话建议直接包月，约 16,872 元/月。</p></section>
+<section class="card" style="margin-top:14px"><h3>数据涨了，Flink 费用怎么变</h3>
+<div class="wide"><table class="t cmp" style="min-width:520px"><thead><tr><th scope="col" style="width:31%">阶段</th><th scope="col" class="num" style="width:21%">用量</th><th scope="col" class="num" style="width:24%">按用量（每月）</th><th scope="col" class="num" style="width:24%">换成包月（每月）</th></tr></thead><tbody><tr class=""><th scope="row">首期：财务</th><td class="num">6 CU</td><td class="num">2,190 元</td><td class="num">1,440 元</td></tr>
+<tr class=""><th scope="row">3 月起：3.0 全部</th><td class="num">16 CU</td><td class="num">4,920 元</td><td class="num">3,240 元</td></tr>
+<tr class=""><th scope="row">数据 2 倍</th><td class="num">32 CU</td><td class="num">9,300 元</td><td class="num">6,120 元</td></tr>
+<tr class=""><th scope="row">数据 3 倍</th><td class="num">48 CU</td><td class="num">13,680 元</td><td class="num">9,000 元</td></tr>
+<tr class=""><th scope="row">数据 5 倍</th><td class="num">80 CU</td><td class="num">22,440 元</td><td class="num">14,760 元</td></tr>
 </tbody></table></div>
+<ul style="margin-top:12px">
+<li><b>前期（1 – 3 月）按用量：</b>还不清楚实际要用多少，先不锁定规格。设好费用提醒。</li>
+<li><b>中期（4 月起）转包月：</b>用量稳定后，同样的规格能省约三分之一。高峰部分仍按用量付。</li>
+<li><b>首年预算：</b>按下半年数据翻倍准备，全年按用量约 8.2 万元，4 月起转包月约 5.8 万元。如果新开 StarRocks，合计约 31.6 万元。</li>
+</ul></section>
+<details><summary>价格依据</summary><div><ul>
+<li>单价是 2026 年 12 月查到的公开目录价，没有在购买页核对，也没算折扣。下单前以购买页为准。</li>
+<li>Flink <a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/pay-as-you-go">按用量</a> 0.38 元/CU/小时，<a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/subscription">包月</a> 180 元/CU。作业全天运行，每月按 30 天算；平台固定占用 2 CU，已算进费用。</li>
+<li>StarRocks <a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/pay-as-you-go">按量</a> 0.3272 元/CU/小时，存储 0.0021 元/GB/小时；<a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/subscription">包月</a> 157 元/CU，存储 1 元/GB。<a href="https://help.aliyun.com/zh/oss/storage-fees">OSS</a> 0.12 元/GB/月。</li>
+<li>16 CU 和 StarRocks 规格来自现有 3.0 方案的起步建议。首期 6 CU、StarRocks 1.8 TB、OSS 100 GB 是估算，1 月压测后复核。</li>
+<li>增长按“数据翻倍，资源也翻倍”估算，StarRocks 的 3 个 FE 不变。首年合计里 StarRocks 按包月算。</li>
+<li>Java 和自建 Flink 的服务器要一直开着，按包月算。8 核 32G 每台约 <a href="https://developer.aliyun.com/article/1803169">1,005 元/月</a>，另加 100 元云盘。Java 用现有的采集和 Kafka，不计新增费用。</li>
+</ul></div></details>
 
-<h2>怎么选</h2>
-<div class="card wide"><table class="t cmp" style="min-width:300px"><thead><tr><th scope="col" style="width:30%">选</th><th scope="col" style="width:70%">适合的情况</th></tr></thead><tbody>
-<tr><th scope="row">阿里云 Flink</th><td>没有特别限制时，默认选它</td></tr>
-<tr><th scope="row">Java</th><td>团队更愿意写 Java、不想碰 Flink，并且能接受晚一些上线。长期花费和阿里云 Flink 接近</td></tr>
-<tr><th scope="row">自建 Flink</th><td>不能用云服务，或者已经有人专门维护 Flink</td></tr>
-</tbody></table></div>
-
-<h2>选阿里云 Flink 的上线步骤</h2>
-<ol>
-<li><b>1 月：</b>上线财务的资金流水和订单资金，1 月底前完成压测。</li>
-<li><b>2 月春节：</b>只值守，不变更。</li>
-<li><b>2 – 3 月：</b>上线其余 5 个作业。</li>
-<li><b>开放给业务：</b>每张表连续 5 天和离线一致后再开放。</li>
+<h2>时间安排</h2>
+<ol class="steps">
+<li><b>12 月底</b>开通云资源</li><li class="on"><b>1 月</b>财务实时上线，压测</li><li class="on"><b>春节前</b>5 张报表试运行</li><li><b>2 – 3 月</b>其余 5 个作业上线</li><li><b>3 月</b>一期验收，财务转正式</li>
 </ol>
 
-<h2>不管选哪个，这四处都要改</h2>
-<ul>
-<li>订单核销后，支付时间会被清空。</li>
-<li>12 张明细记的是处理时间，不是业务发生时间。</li>
-<li>授信、库存、码池当天没变动就不显示。</li>
-<li>订单资金高峰时会频繁查业务从库，上线前要压测。</li>
-</ul>
+<h2>需要您决定</h2>
+<ol>
+<li>批准按用量开通 Flink，前 3 个月约 1.1 万元。</li>
+<li>StarRocks 用现有的，还是新开？新开包月约 1.7 万元/月。</li>
+<li>12 月底前开通 Flink。晚了会影响 1 月上线。</li>
+</ol>
 
-<h2>要你们定的</h2>
+<h2>以后怎么走：三步对比</h2>
+<p>先用阿里云跑起来。以后只有费用或管理要求变了，才考虑换。</p>
+<div class="card wide"><table class="t cmp" style="min-width:760px"><thead><tr><th scope="col" style="width:16%"><br></th><th scope="col" style="width:28%">第一步 阿里云 Flink</th><th scope="col" style="width:28%">第二步 Java</th><th scope="col" style="width:28%">第三步 自建 Flink</th></tr></thead><tbody>
+<tr class=""><th scope="row">每月费用：3.0 全部上线</th><td>4,920 元（包月 3,240）</td><td>2,210 元</td><td>4,420 元</td></tr>
+<tr class=""><th scope="row">数据 2 倍</th><td>9,300 元（包月 6,120）</td><td>3,310 元</td><td>6,630 元</td></tr>
+<tr class=""><th scope="row">数据 3 倍</th><td>13,680 元（包月 9,000）</td><td>5,520 元</td><td>8,840 元</td></tr>
+<tr class=""><th scope="row">数据 5 倍</th><td>22,440 元（包月 14,760）</td><td>8,840 元</td><td>13,260 元</td></tr>
+<tr class=""><th scope="row">延迟目标</th><td>1 分钟内</td><td>1 分钟内</td><td>1 分钟内</td></tr>
+<tr class=""><th scope="row">扩容</th><td>页面上调整，高峰可临时加</td><td>加实例，受 Kafka 分区数限制</td><td>加机器，高峰要提前备好</td></tr>
+<tr class=""><th scope="row">出故障</th><td>平台自动恢复</td><td>自己处理</td><td>自己处理，还要管集群</td></tr>
+<tr class=""><th scope="row">现有 SQL</th><td>直接用</td><td>要用 Java 重写</td><td>基本能用，少量要改</td></tr>
+<tr class=""><th scope="row">什么时候换</th><td>现在就用</td><td>最早 4 月，一期验收后。团队更想用 Java，或想降机器费</td><td>转包月后仍超过约 100 CU，或不能再用云服务。100 CU 时每月约省 2,900 元</td></tr>
+<tr class=""><th scope="row">怎么换</th><td>—</td><td>逐张表重写，对账一致后切换</td><td>逐个作业搬过去，对账一致后切换</td></tr>
+</tbody></table></div>
+<section class="card" style="margin-top:14px;border-color:#4649D1"><h3>能不能从阿里云直接换到自建 Flink？能，不用先经过 Java</h3>
 <ul>
-<li>三个方案选哪个。</li>
-<li>如果选 Java，先确认现有 Kafka：18 张源表是否都已接入、消息能否保留 3 天、是否带变更前的值。</li>
-<li>阿里云 Flink 1 月前能不能开通。</li>
-<li>昨天下单、今天支付的订单算哪天。</li>
-</ul>
-<details><summary>Java 方案的架构图</summary><div><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 604" style="width:100%;max-width:760px;height:auto;display:block" role="img" aria-label="Java 只写明细，汇总和看板都在 StarRocks 里算" font-family="Inter,'PingFang SC','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5">
-<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#888780"/></marker></defs>
-<rect width="760" height="604" fill="#fff"/>
-<text x="24" y="28" fill="#1b1b1a" font-weight="600" font-size="15">Java 只写明细，汇总和看板都在 StarRocks 里算</text>
-<rect x="24" y="176" width="712" height="120" rx="8" fill="#f1efe8" stroke="#b4b2a9"/>
-<text x="40" y="198" fill="#1b1b1a" font-weight="600" font-size="13">Java 实时服务</text>
-<rect x="24" y="352" width="712" height="120" rx="8" fill="#f1efe8" stroke="#b4b2a9"/>
-<text x="720" y="374" fill="#1b1b1a" font-weight="600" font-size="13" text-anchor="end">StarRocks</text>
-<rect x="24" y="48" width="208" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
-<text x="36" y="72" fill="#1b1b1a" font-weight="600" font-size="13">业务库只读从库</text>
-<text x="36" y="90" fill="#5f5e5a">订单、支付、核销等</text>
-<text x="36" y="107" fill="#5f5e5a">binlog 保留至少 3 天</text>
-<rect x="276" y="48" width="208" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
-<text x="288" y="72" fill="#1b1b1a" font-weight="600" font-size="13">Canal 采集</text>
-<text x="288" y="90" fill="#5f5e5a">18 张源表</text>
-<text x="288" y="107" fill="#5f5e5a">只取需要的列</text>
-<rect x="528" y="48" width="208" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
-<text x="540" y="72" fill="#1b1b1a" font-weight="600" font-size="13">Kafka</text>
-<text x="540" y="90" fill="#5f5e5a">按业务主键分区</text>
-<text x="540" y="107" fill="#5f5e5a">保留 3 天，供重放</text>
-<rect x="40" y="208" width="216" height="72" rx="8" fill="#dfeafa" stroke="#2a78d6" stroke-width="2"/>
-<text x="52" y="232" fill="#1b1b1a" font-weight="600" font-size="13">财务服务</text>
-<text x="52" y="250" fill="#5f5e5a">4 张明细</text>
-<text x="52" y="267" fill="#5f5e5a">含订单资金重算</text>
-<rect x="272" y="208" width="216" height="72" rx="8" fill="#dfeafa" stroke="#2a78d6" stroke-width="2"/>
-<text x="284" y="232" fill="#1b1b1a" font-weight="600" font-size="13">交易服务</text>
-<text x="284" y="250" fill="#5f5e5a">5 张明细</text>
-<text x="284" y="267" fill="#5f5e5a">下单、核销、退款等</text>
-<rect x="504" y="208" width="216" height="72" rx="8" fill="#dfeafa" stroke="#2a78d6" stroke-width="2"/>
-<text x="516" y="232" fill="#1b1b1a" font-weight="600" font-size="13">运营服务</text>
-<text x="516" y="250" fill="#5f5e5a">6 张明细</text>
-<text x="516" y="267" fill="#5f5e5a">库存、授信、设备等</text>
-<rect x="40" y="384" width="146" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
-<text x="52" y="408" fill="#1b1b1a" font-weight="600" font-size="13">维表</text>
-<text x="52" y="426" fill="#5f5e5a">最新就绪版本</text>
-<rect x="218" y="384" width="146" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
-<text x="230" y="408" fill="#1b1b1a" font-weight="600" font-size="13">DWD 明细</text>
-<text x="230" y="426" fill="#5f5e5a">主键表</text>
-<text x="230" y="443" fill="#5f5e5a">今天 + 昨天</text>
-<rect x="396" y="384" width="146" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
-<text x="408" y="408" fill="#1b1b1a" font-weight="600" font-size="13">DWS 汇总</text>
-<text x="408" y="426" fill="#5f5e5a">普通视图</text>
-<rect x="574" y="384" width="146" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
-<text x="586" y="408" fill="#1b1b1a" font-weight="600" font-size="13">ADS 看板</text>
-<text x="586" y="426" fill="#5f5e5a">物化视图</text>
-<text x="586" y="443" fill="#5f5e5a">每分钟刷新</text>
-<rect x="218" y="528" width="146" height="56" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
-<text x="230" y="552" fill="#1b1b1a" font-weight="600" font-size="13">离线数仓</text>
-<text x="230" y="570" fill="#5f5e5a">T+1 加工</text>
-<rect x="574" y="528" width="146" height="56" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
-<text x="586" y="552" fill="#1b1b1a" font-weight="600" font-size="13">报表、大屏</text>
-<text x="586" y="570" fill="#5f5e5a">只读 StarRocks</text>
-<path d="M232 84H276" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
-<path d="M484 84H528" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
-<path d="M632 120V176" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
-<path d="M291 296V384" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
-<path d="M364 420H396" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
-<path d="M542 420H574" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
-<path d="M291 528V456" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
-<path d="M647 456V528" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
-<path d="M128 120V176" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)" stroke-dasharray="4 4"/>
-<path d="M113 384V296" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)" stroke-dasharray="4 4"/>
-<text x="138" y="152" fill="#5f5e5a">按单号回查</text>
-<text x="622" y="152" fill="#5f5e5a" text-anchor="end">每个模型一个消费组</text>
-<text x="123" y="328" fill="#5f5e5a">查维表</text>
-<text x="301" y="328" fill="#5f5e5a">按主键批量写入</text>
-<text x="301" y="504" fill="#5f5e5a">次日覆盖定版</text>
-<text x="657" y="504" fill="#5f5e5a">查询</text>
-</svg><p class="sub" style="margin:10px 0 0">详细设计见同一文件夹的《3.0实时数仓Java方案.md》。</p></div></details>
+<li>两边都是 Flink，SQL 基本通用。先改成 Java 再换回来，等于重写两次。</li>
+<li>所以第二步和第三步<b>二选一</b>，不是必须依次走。</li>
+<li>换的时候新旧同时跑：新的从当天 0 点重算，连续 5 天对账一致再切，旧的留一周备用。这段时间要付两份机器费。</li>
+</ul></section>
 </main>
 <section id="proto" role="tabpanel" aria-labelledby="t-proto" hidden>
-<p style="max-width:1328px;margin:12px auto 0;padding:0 16px;font:14px/1.6 Inter,'PingFang SC','Microsoft YaHei','Noto Sans SC',sans-serif;color:#434A5A">按 Java 方案画的，数据是模拟的。选 Flink 时页面和流程不变，把“处理配置”换成 SQL、“Java 服务”换成 Flink 作业即可。</p>
+<p style="max-width:1328px;margin:12px auto 0;padding:0 16px;font:14px/1.6 Inter,'PingFang SC','Microsoft YaHei','Noto Sans SC',sans-serif;color:#434A5A">首期是带 <span class="ph1">首期</span> 标识的 3.0 财务。这里演示全部上线后的样子，数据是模拟的。</p>
 <div id="app"></div>
 </section>
-<div id="tip" hidden></div>
+
 <template id="view">
 <div style="min-height: 100vh; box-sizing: border-box; padding: 16px; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; font-family: Inter, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif; font-size: 14px; line-height: 1.55; color: #171B26">
 
@@ -263,11 +217,11 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
     </section>
   </template>
   <section class="card">
-    <h2 style="margin: 0 0 4px; font-size: 15px">三个 Java 服务</h2>
+    <h2 style="margin: 0 0 4px; font-size: 15px">Flink 作业</h2>
     <div style="overflow-x: auto"><table class="t" style="min-width: 620px">
-      <thead><tr><th scope="col" style="width: 22%">服务</th><th scope="col" style="width: 14%">明细模型</th><th scope="col" style="width: 22%">最大延迟</th><th scope="col" style="width: 22%">今天处理</th><th scope="col" style="width: 20%">状态</th></tr></thead>
+      <thead><tr><th scope="col" style="width: 22%">作业</th><th scope="col" style="width: 14%">明细模型</th><th scope="col" style="width: 22%">最大延迟</th><th scope="col" style="width: 22%">今天处理</th><th scope="col" style="width: 20%">状态</th></tr></thead>
       <tbody><template data-for="ov.svc" data-as="s"><tr>
-        <th scope="row" style="font-size: 14px; color: #171B26"><button class="lnk" data-click="s.go">{{ s.name }}</button></th><td>{{ s.n }} 张</td><td style="color: {{ s.dc }}">{{ s.delay }}</td><td>{{ s.cnt }}</td><td><span class="pill" style="color: {{ s.sc }}; background: {{ s.sb }}">{{ s.st }}</span></td>
+        <th scope="row" style="font-size: 14px; color: #171B26"><button class="lnk" data-click="s.go">{{ s.name }}</button> <template data-if="s.p1"><span class="ph1">首期</span></template></th><td>{{ s.n }} 张</td><td style="color: {{ s.dc }}">{{ s.delay }}</td><td>{{ s.cnt }}</td><td><span class="pill" style="color: {{ s.sc }}; background: {{ s.sb }}">{{ s.st }}</span></td>
       </tr></template></tbody>
     </table></div>
   </section>
@@ -290,7 +244,8 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
     <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; align-items: center">
       <template data-for="ml.layers" data-as="l"><button class="btn" aria-pressed="{{ l.on }}" style="border-color: {{ l.bc }}; color: {{ l.fc }}; background: {{ l.bg }}" data-click="l.go">{{ l.label }}</button></template>
       <template data-if="ml.isDwd">
-        <select class="in" aria-label="服务" value="{{ f.svc }}" data-change="ml.setSvc"><option value="">全部服务</option><option value="财务">财务</option><option value="交易">交易</option><option value="运营">运营</option></select>
+        <select class="in" aria-label="期次" value="{{ f.ph }}" data-change="ml.setPh"><option value="">全部期次</option><option value="1">首期 · 财务</option><option value="2">后续</option></select>
+        <select class="in" aria-label="作业" value="{{ f.svc }}" data-change="ml.setSvc"><option value="">全部作业</option><option value="订单资金">订单资金</option><option value="资金流水">资金流水</option><option value="交易与风控">交易与风控</option><option value="运营监控">运营监控</option><option value="实时库存">实时库存</option><option value="分销授信">分销授信</option><option value="账户冻结">账户冻结</option></select>
         <select class="in" aria-label="状态" value="{{ f.st }}" data-change="ml.setSt"><option value="">全部状态</option><option value="已开放">已开放</option><option value="对账中">对账中</option><option value="延迟">延迟</option><option value="有差异">有差异</option></select>
       </template>
       <input class="in" style="flex: 1 1 200px" aria-label="搜索模型" placeholder="搜表名或中文名" value="{{ f.q }}" data-change="ml.setQ">
@@ -298,7 +253,7 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
     <div style="overflow-x: auto"><table class="t" style="min-width: 760px">
       <thead><tr><th scope="col" style="width: 42%">模型</th><th scope="col" style="width: 12%">{{ ml.h2 }}</th><th scope="col" style="width: 18%">实现方式</th><th scope="col" style="width: 14%">延迟</th><th scope="col" style="width: 14%">状态</th></tr></thead>
       <tbody><template data-for="ml.rows" data-as="r"><tr>
-        <th scope="row" style="color: #171B26; font-weight: 400"><button class="lnk" data-click="r.open">{{ r.c }}</button><div class="m" style="color: #5B6272">{{ r.n }}</div></th><td>{{ r.s }}</td><td>{{ r.impl }}</td><td style="color: {{ r.dc }}">{{ r.delay }}</td><td><span class="pill" style="color: {{ r.sc }}; background: {{ r.sb }}">{{ r.st }}</span></td>
+        <th scope="row" style="color: #171B26; font-weight: 400"><button class="lnk" data-click="r.open">{{ r.c }}</button> <template data-if="r.p1"><span class="ph1">首期</span></template><div class="m" style="color: #5B6272">{{ r.n }}</div></th><td>{{ r.s }}</td><td>{{ r.impl }}</td><td style="color: {{ r.dc }}">{{ r.delay }}</td><td><span class="pill" style="color: {{ r.sc }}; background: {{ r.sb }}">{{ r.st }}</span></td>
       </tr></template></tbody>
     </table></div>
     <template data-if="ml.none"><p style="color: #5B6272; margin: 16px 10px">没有符合条件的模型。<button class="lnk" data-click="ml.clear">清空筛选</button></p></template>
@@ -309,7 +264,7 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
 <template data-if="is.detail">
   <div><button class="lnk" data-click="goModels">‹ 返回模型清单</button>
     <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center">
-      <div style="min-width: 0"><h1 style="margin: 0; font-size: 21px">{{ d.c }} <span class="pill" style="color: {{ d.sc }}; background: {{ d.sb }}; vertical-align: middle">{{ d.st }}</span></h1><div class="m" style="color: #5B6272; overflow-wrap: anywhere">{{ d.n }}</div></div>
+      <div style="min-width: 0"><h1 style="margin: 0; font-size: 21px">{{ d.c }} <template data-if="d.p1"><span class="ph1">首期</span></template> <span class="pill" style="color: {{ d.sc }}; background: {{ d.sb }}; vertical-align: middle">{{ d.st }}</span></h1><div class="m" style="color: #5B6272; overflow-wrap: anywhere">{{ d.n }}</div></div>
       <template data-if="d.isDwd"><div style="display: flex; gap: 8px"><button class="btn" data-click="d.recon">看对账</button><button class="btn" data-click="d.replay">重放</button></div></template>
     </div></div>
   <template data-if="d.boot">
@@ -355,7 +310,7 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
             <td><input type="checkbox" aria-label="采集 {{ x.cn }}" checked="{{ x.on }}" disabled="{{ x.lock }}" data-change="x.tog" style="width: 17px; height: 17px"></td>
             <td><div>{{ x.cn }}</div><div class="m" style="color: #5B6272">{{ x.s }}</div></td>
             <td><input class="in m" style="width: 100%; border-color: {{ x.bc }}" aria-label="{{ x.cn }} 的目标字段" value="{{ x.t }}" disabled="{{ x.offT }}" data-change="x.setT"></td>
-            <td><select class="in" style="width: 100%; padding: 0 4px" aria-label="{{ x.cn }} 的转换" value="{{ x.v }}" disabled="{{ x.off }}" data-change="x.setV"><option value="">不转换</option><option value="yuan">分转元</option><option value="date">取日期</option><option value="mask">脱敏</option><option value="prev">变更前的值</option></select></td>
+            <td><select class="in" style="width: 100%; padding: 0 4px" aria-label="{{ x.cn }} 的转换" value="{{ x.v }}" disabled="{{ x.off }}" data-change="x.setV"><option value="">不转换</option><option value="yuan">分转元</option><option value="date">取日期</option><option value="mask">脱敏</option></select></td>
             <td class="m" style="overflow-wrap: anywhere">{{ x.out }}</td>
           </tr></template></tbody>
         </table></div>
@@ -368,11 +323,11 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
         </div>
       </template>
       <template data-if="w.s4">
-        <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center"><div><h2 style="margin: 0; font-size: 15px">用 5 条样例消息试跑</h2><div style="color: #5B6272">包含同一单多次变更、乱序和查不到关联数据的情况。</div></div><button class="btn pri" disabled="{{ w.noRun }}" data-click="w.run">{{ w.runLabel }}</button></div>
-        <template data-if="w.recalc"><p style="background: #FDF1DC; color: #7A4800; border-radius: 8px; padding: 12px 14px; margin: 14px 0 0">这个模型要写 Java 处理类。开发完成并通过单元测试后，才能试跑和发布。骨架已自动生成。</p></template>
+        <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center"><div><h2 style="margin: 0; font-size: 15px">用 5 条样例消息试跑</h2><div style="color: #5B6272">包含同一单多次变更、查不到关联数据的情况。</div></div><button class="btn pri" disabled="{{ w.noRun }}" data-click="w.run">{{ w.runLabel }}</button></div>
+        <template data-if="w.recalc"><p style="background: #FDF1DC; color: #7A4800; border-radius: 8px; padding: 12px 14px; margin: 14px 0 0">这个模型要手写 SQL。写完并通过测试后，才能试跑和发布。骨架已自动生成。</p></template>
         <template data-if="w.ran">
           <div style="overflow-x: auto; margin-top: 12px"><table class="t" style="min-width: 500px">
-            <thead><tr><th scope="col" style="width: 32%">消息</th><th scope="col" style="width: 12%">版本</th><th scope="col" style="width: 18%">处理</th><th scope="col" style="width: 38%">说明</th></tr></thead>
+            <thead><tr><th scope="col" style="width: 32%">消息</th><th scope="col" style="width: 12%">位置</th><th scope="col" style="width: 18%">处理</th><th scope="col" style="width: 38%">说明</th></tr></thead>
             <tbody><template data-for="w.log" data-as="g"><tr><td><span class="m">{{ g.k }}</span><div style="font-size: 12.5px; color: #5B6272">{{ g.s }}</div></td><td>{{ g.ver }}</td><td><span class="pill" style="color: {{ g.sc }}; background: {{ g.sb }}">{{ g.a }}</span></td><td>{{ g.why }}</td></tr></template></tbody>
           </table></div>
           <h3 style="margin: 18px 0 4px; font-size: 14px">写入后的结果：{{ w.outN }} 行</h3>
@@ -401,17 +356,17 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
 
 <!-- 重放 -->
 <template data-if="is.replay">
-  <div><h1 style="margin: 0; font-size: 21px">重放</h1><div style="color: #5B6272">从指定时间重新消费一个模型，按主键覆盖写入。</div></div>
+  <div><h1 style="margin: 0; font-size: 21px">重放</h1><div style="color: #5B6272">从指定时间重跑，按主键覆盖写入。同一作业里的模型会一起重跑。</div></div>
   <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
     <section class="card" style="flex: 1 1 300px"><h2 style="margin: 0 0 8px; font-size: 15px">选模型</h2>
-      <div style="display: flex; flex-direction: column; gap: 2px; max-height: 560px; overflow-y: auto; padding: 2px"><template data-for="rp.list" data-as="m"><button class="nav {{ m.cls }}" disabled="{{ rp.busy }}" data-click="m.pick" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex: none"><span>{{ m.c }}</span><span style="font-size: 12.5px; font-weight: 500; color: {{ m.dc }}">{{ m.delay }}</span></button></template></div></section>
-    <section class="card" style="flex: 2 1 420px"><h2 style="margin: 0; font-size: 15px">{{ rp.c }}</h2><div class="m" style="color: #5B6272; overflow-wrap: anywhere">{{ rp.n }}</div>
+      <div style="display: flex; flex-direction: column; gap: 2px; max-height: 560px; overflow-y: auto; padding: 2px"><template data-for="rp.list" data-as="m"><button class="nav {{ m.cls }}" disabled="{{ rp.busy }}" data-click="m.pick" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex: none"><span>{{ m.c }} <template data-if="m.p1"><span class="ph1">首期</span></template></span><span style="font-size: 12.5px; font-weight: 500; color: {{ m.dc }}">{{ m.delay }}</span></button></template></div></section>
+    <section class="card" style="flex: 2 1 420px"><h2 style="margin: 0; font-size: 15px">{{ rp.c }} <template data-if="rp.p1"><span class="ph1">首期</span></template></h2><div class="m" style="color: #5B6272; overflow-wrap: anywhere">{{ rp.n }}</div>
       <h3 style="margin: 18px 0 8px; font-size: 14px">从什么时候开始</h3>
       <div style="display: flex; flex-wrap: wrap; gap: 8px"><template data-for="rp.froms" data-as="o"><button class="btn" aria-pressed="{{ o.on }}" disabled="{{ rp.busy }}" style="border-color: {{ o.bc }}; color: {{ o.fc }}; background: {{ o.bg }}" data-click="o.pick">{{ o.label }}</button></template></div>
       <h3 style="margin: 18px 0 8px; font-size: 14px">会影响什么</h3>
       <dl style="display: grid; grid-template-columns: minmax(80px, auto) 1fr; gap: 8px 20px; margin: 0"><template data-for="rp.sum" data-as="x"><dt style="color: #5B6272">{{ x.a }}</dt><dd style="margin: 0; min-width: 0; overflow-wrap: anywhere">{{ x.b }}</dd></template></dl>
       <template data-if="rp.idle"><button class="btn pri" style="margin-top: 20px" data-click="rp.ask">开始重放</button></template>
-      <template data-if="rp.asking"><div style="margin-top: 20px; background: #FDF1DC; border-radius: 8px; padding: 14px"><p style="margin: 0 0 12px; color: #6B3F00">重放期间，这个模型和下游看板的今日数据会暂时停在旧值。其他模型不受影响。</p><div style="display: flex; gap: 8px"><button class="btn pri" data-click="rp.start">确认重放</button><button class="btn" data-click="rp.cancel">取消</button></div></div></template>
+      <template data-if="rp.asking"><div style="margin-top: 20px; background: #FDF1DC; border-radius: 8px; padding: 14px"><p style="margin: 0 0 12px; color: #6B3F00">重放期间，“{{ rp.job }}”作业的模型和下游看板，今日数据会暂时停在旧值。其他作业不受影响。</p><div style="display: flex; gap: 8px"><button class="btn pri" data-click="rp.start">确认重放</button><button class="btn" data-click="rp.cancel">取消</button></div></div></template>
       <template data-if="rp.busy"><div style="margin-top: 20px"><div style="display: flex; justify-content: space-between; margin-bottom: 6px"><b>正在重放</b><span>{{ rp.p }}%</span></div><div role="progressbar" aria-valuenow="{{ rp.p }}" aria-valuemin="0" aria-valuemax="100" aria-label="重放进度" style="height: 8px; background: #E2E5EC; border-radius: 4px; overflow: hidden"><div style="height: 100%; width: {{ rp.p }}%; background: #4649D1"></div></div></div></template>
     </section>
   </div>
@@ -423,12 +378,12 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
   <template data-if="rc.sel">
     <section class="card" style="border-color: #4649D1"><div style="display: flex; gap: 12px; justify-content: space-between; align-items: flex-start"><h2 style="margin: 0 0 6px; font-size: 15px">{{ rc.title }}</h2><button class="lnk" data-click="rc.close">关闭</button></div>
       <div style="overflow-x: auto"><table class="t" style="min-width: 500px"><thead><tr><th scope="col" style="width: 32%">单号</th><th scope="col" style="width: 24%">字段</th><th scope="col" style="width: 22%">实时</th><th scope="col" style="width: 22%">离线</th></tr></thead><tbody><template data-for="rc.diffs" data-as="x"><tr><td class="m">{{ x.k }}</td><td class="m">{{ x.f }}</td><td>{{ x.a }}</td><td>{{ x.b }}</td></tr></template></tbody></table></div>
-      <div style="display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 12px"><span style="color: #5B6272">差异原因：</span><button class="btn" data-click="rc.late">迟到数据，可接受</button><button class="btn" data-click="rc.bug">口径不一致，去看配置</button></div></section>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-top: 12px"><span style="color: #5B6272">差异原因：</span><button class="btn" data-click="rc.late">迟到数据，可接受</button><button class="btn" data-click="rc.bug">口径不一致，去看 SQL</button></div></section>
   </template>
   <section class="card"><div style="overflow-x: auto"><table class="t" style="min-width: 860px">
     <thead><tr><th scope="col" style="width: 20%">模型</th><template data-for="rc.days" data-as="d"><th scope="col" style="width: 8%; text-align: center">{{ d.x }}</th></template><th scope="col" style="width: 11%">连续一致</th><th scope="col" style="width: 13%">开放</th></tr></thead>
     <tbody><template data-for="rc.rows" data-as="r"><tr>
-      <th scope="row" style="font-size: 14px; color: #171B26"><button class="lnk" data-click="r.open">{{ r.c }}</button></th>
+      <th scope="row" style="font-size: 14px; color: #171B26"><button class="lnk" data-click="r.open">{{ r.c }}</button> <template data-if="r.p1"><span class="ph1">首期</span></template></th>
       <template data-for="r.cells" data-as="c"><td style="text-align: center"><template data-if="c.bad"><button class="btn" style="height: 28px; padding: 0 8px; color: #B3261E; background: #FCE9E7; border-color: #EDB4AF" data-click="c.go">{{ c.x }}</button></template><template data-if="c.ok"><span style="color: {{ c.k }}">{{ c.x }}</span></template></td></template>
       <td>{{ r.streak }}</td><td><template data-if="r.opened"><span class="pill" style="color: #14603A; background: #E6F4EC">已开放</span></template><template data-if="r.wait"><button class="btn" style="height: 32px" disabled="{{ r.no }}" data-click="r.release">对业务开放</button></template></td>
     </tr></template></tbody></table></div></section>
@@ -486,7 +441,11 @@ class DCLogic {
   render() { patch(document.getElementById('app'), expand(document.getElementById('view').content.childNodes, this.renderVals(), [])); }
 }
 
-const IMPL = { cfg: '配置', cfgq: '配置 + 回查', prev: '配置 + 变更前的值', java: 'Java 处理类' };
+const IMPL = { cfg: 'SQL', cfgq: 'SQL + 回查从库', prev: 'SQL + 前后比较', java: '复杂 SQL' };
+const PHASE1 = ['dwd_fin_merchant_order_fund_r_di', 'dwd_fin_fund_flow_r_di']; // 首期：3.0 财务
+const first1 = (m) => PHASE1.includes(m.n) || (m.up || []).some((u) => PHASE1.includes(u));
+const JOBS = [['订单资金', ['fin_merchant_order_fund']], ['资金流水', ['fin_fund_flow']], ['交易与风控', ['fin_payment', 'ord_', 'cus_', 'opr_risk']], ['运营监控', ['opr_device', 'opr_notify', 'opr_complaint', 'opr_code']], ['实时库存', ['inv_']], ['分销授信', ['trf_']], ['账户冻结', ['fin_frozen']]];
+const jobOf = (m) => (JOBS.find(([, p]) => p.some((x) => m.n.startsWith('dwd_' + x))) || [m.c])[0];
 const OK = ['#14603A', '#E6F4EC'], WARN = ['#7A4800', '#FDF1DC'], BAD = ['#B3261E', '#FCE9E7'], INFO = ['#383BB5', '#ECECFC'], MUTE = ['#434A5A', '#EDEFF4'];
 const D = (n, c, s, w, src, key, lk, f, st, d, cnt, r) => ({ n: 'dwd_' + n, c, s, w, src, key, lk, f, open: st, d, cnt, r, layer: 'DWD' });
 const DWD = [
@@ -495,7 +454,7 @@ const DWD = [
   D('fin_payment_r_di', '支付', '财务', 'cfgq', 't_payment_record', 'payment_no, travel_date', ['t_order_group 回查', 'dim_fin_account_df'], ['pay_time: pay_time', 'pay_amt: yuan(amount)'], 1, 4, 430000, [0, 0, 0, 0, 0, 0, 0]),
   D('fin_frozen_r_di', '冻结、解冻', '财务', 'cfgq', 't_frozen_record', 'frozen_no, travel_date', ['t_ticket 回查', 'dim_fin_account_df'], ['frozen_status: frozen_status', 'frozen_amt: yuan(amount)'], 1, 5, 610000, [0, 0, 0, 0, 0, 0, 0]),
   D('ord_order_r_di', '下单', '交易', 'cfgq', 't_order', 'order_no, travel_date', ['t_order_group 回查', 'dim_trf_channel_df', 'dim_prd_sku_zip'], ['unit_price_amt: yuan(unit_price)', 'play_date: json(sale_dims, date)'], 1, 7, 412000, [0, 0, 0, 0, 0, 0, 0]),
-  D('ord_verify_r_di', '核销', '交易', 'cfgq', 't_verify_record', 'verify_no, travel_date', ['t_ticket → t_order 回查', 't_entitlement 回查', 'dim_opr_device_df'], ['verify_time: create_time', 'verify_result_type: verify_result'], 1, 312, 398000, [0, 0, 0, 0, 0, 0, 0]),
+  D('ord_verify_r_di', '核销', '交易', 'cfgq', 't_verify_record', 'verify_no, travel_date', ['t_ticket 回查', 't_order 回查', 't_entitlement 回查', 'dim_opr_device_df'], ['verify_time: create_time', 'verify_result_type: verify_result'], 1, 312, 398000, [0, 0, 0, 0, 0, 0, 0]),
   D('ord_refund_r_di', '退款', '交易', 'cfgq', 't_refund_order', 'refund_no, travel_date', ['t_order_group 回查'], ['refund_amt: yuan(refund_amount)', 'refund_status: refund_status'], 0, 6, 23000, [0, 0, 0, 0, 0, 0, 3]),
   D('cus_customer_register_r_di', '游客注册', '交易', 'cfg', 't_customer', 'customer_id, travel_date', ['dim_trf_channel_df'], ['customer_type: customer_type'], 0, 3, 18000, [-1, 0, 0, 0, 0, 0, 0]),
   D('opr_risk_event_r_di', '风控事件', '交易', 'cfg', 't_risk_event', 'event_no, travel_date', ['dim_opr_risk_rule_df'], ['action_type: action_type'], 0, 4, 2600, [-1, -1, 0, 0, 0, 0, 0]),
@@ -508,17 +467,17 @@ const DWD = [
 ];
 const V = (layer, n, c, up, kind) => ({ layer, n: layer.toLowerCase() + '_' + n, c, up: up.split(' '), kind });
 const VIEWS = [
-  V('DWS', 'ord_tenant_sku_trade_r_min', '商户×SKU 分钟交易', 'dwd_ord_order_r_di dwd_ord_refund_r_di', '普通视图'),
-  V('DWS', 'ord_verify_point_flow_r_min', '核销点分钟客流', 'dwd_ord_verify_r_di', '普通视图'),
-  V('DWS', 'ord_tenant_sku_verify_r_min', '商户×SKU 核销', 'dwd_ord_verify_r_di', '普通视图'),
-  V('DWS', 'cus_tenant_growth_r_min', '游客增长', 'dwd_cus_customer_register_r_di', '普通视图'),
-  V('DWS', 'opr_risk_rule_hit_r_min', '风控规则命中', 'dwd_opr_risk_event_r_di', '普通视图'),
-  V('DWS', 'inv_sku_stock_r_df', 'SKU 实时库存', 'dwd_inv_stock_change_r_di', '普通视图'),
-  V('DWS', 'trf_distributor_credit_r_df', '分销授信', 'dwd_trf_distribution_credit_r_di', '普通视图'),
-  V('DWS', 'opr_device_r_di', '设备状态汇总', 'dwd_opr_device_status_log_r_di', '普通视图'),
-  V('DWS', 'opr_notify_r_min', '通知发送汇总', 'dwd_opr_notify_r_di', '普通视图'),
-  V('DWS', 'opr_complaint_r_di', '投诉处理汇总', 'dwd_opr_complaint_r_di', '普通视图'),
-  V('DWS', 'opr_code_pool_r_df', '码池余量', 'dwd_opr_code_pool_r_di', '普通视图'),
+  V('DWS', 'ord_tenant_sku_trade_r_min', '商户×SKU 分钟交易', 'dwd_ord_order_r_di dwd_ord_refund_r_di', 'Flink 汇总'),
+  V('DWS', 'ord_verify_point_flow_r_min', '核销点分钟客流', 'dwd_ord_verify_r_di', 'Flink 汇总'),
+  V('DWS', 'ord_tenant_sku_verify_r_min', '商户×SKU 核销', 'dwd_ord_verify_r_di', 'Flink 汇总'),
+  V('DWS', 'cus_tenant_growth_r_min', '游客增长', 'dwd_cus_customer_register_r_di', 'Flink 汇总'),
+  V('DWS', 'opr_risk_rule_hit_r_min', '风控规则命中', 'dwd_opr_risk_event_r_di', 'Flink 汇总'),
+  V('DWS', 'inv_sku_stock_r_df', 'SKU 实时库存', 'dwd_inv_stock_change_r_di', 'Flink 汇总'),
+  V('DWS', 'trf_distributor_credit_r_df', '分销授信', 'dwd_trf_distribution_credit_r_di', 'Flink 汇总'),
+  V('DWS', 'opr_device_r_di', '设备状态汇总', 'dwd_opr_device_status_log_r_di', 'Flink 汇总'),
+  V('DWS', 'opr_notify_r_min', '通知发送汇总', 'dwd_opr_notify_r_di', 'Flink 汇总'),
+  V('DWS', 'opr_complaint_r_di', '投诉处理汇总', 'dwd_opr_complaint_r_di', 'Flink 汇总'),
+  V('DWS', 'opr_code_pool_r_df', '码池余量', 'dwd_opr_code_pool_r_di', 'Flink 汇总'),
   V('ADS', 'view_ord_realtime_sales_r_min', '实时销售看板', 'dws_ord_tenant_sku_trade_r_min', '物化视图'),
   V('ADS', 'view_ord_tenant_trade_overview_r_di', '商户经营概览', 'dws_ord_tenant_sku_trade_r_min dws_ord_tenant_sku_verify_r_min', '物化视图'),
   V('ADS', 'view_ord_sku_sales_rank_r_di', 'SKU 销售排行', 'dws_ord_tenant_sku_trade_r_min', '物化视图'),
@@ -535,6 +494,12 @@ const VIEWS = [
   V('ADS', 'view_fin_cost_detail_r_di', '确认成本明细', 'dwd_fin_merchant_order_fund_r_di', '普通视图'),
   V('ADS', 'view_fin_balance_detail_r_di', '余额明细', 'dwd_fin_fund_flow_r_di', '普通视图')
 ];
+// 明细模型的 SQL 节选，由上面的字段清单拼出
+const sqlOf = (m) => {
+  const cell = (x) => { const [t, e] = x.split(': '); return '  ' + e.replace(/yuan\((\w+)\)/, '$1 / 100').replace(/json\((\w+), (\w+)\)/, "JSON_VALUE($1, '$.$2')").replace(/before\((\w+)\)/, 'LAG($1)') + ' AS ' + t; };
+  const cols = m.f.length ? m.f.map(cell) : [m.n.includes('fund_flow') ? '  -- 按归属规则匹配报表列' : '  -- 按订单重算预收、预付、收入、成本'];
+  return ['-- 示意，不是完整 SQL', 'INSERT INTO dwd.' + m.n, 'SELECT', '  ' + m.key.split(', ').join(',\n  ') + ',', cols.join(',\n'), 'FROM ' + m.src.split('、').join('、') + '  -- binlog', ...m.lk.map((x) => 'LEFT JOIN ' + x.replace(' 回查', '') + (x.includes('回查') ? '  -- 回查从库' : ''))].join('\n');
+};
 const F = (s, cn, ty, t, v, on) => ({ s, cn, ty, t: t || s, v: v || '', on: on !== 0 });
 const SRC = {
   withdraw: { c: '提现单', t: 'pft_finance.t_withdraw_order', key: 'withdraw_no', cls: 'Withdraw',
@@ -556,7 +521,7 @@ const SRC = {
       [70, { invoice_no: 'INV20261223000105', create_time: '2026-12-23 09:05:33', invoice_type: 'E_SPECIAL', invoice_amount: 1530000, invoice_status: 'APPROVED', order_group_no: 'OG20261223000142', tenant_id: 2002, invoice_file_url: '', update_time: '2026-12-23 09:31:20' }],
       [77, { invoice_no: 'INV20261223000118', create_time: '2026-12-23 10:22:07', invoice_type: 'E_NORMAL', invoice_amount: 9900, invoice_status: 'PENDING', order_group_no: 'OG20261223000977', tenant_id: 2003, invoice_file_url: '', update_time: '2026-12-23 10:22:07' }]] }
 };
-const KINDS = [['event', '按天记录', '一单一行，按日期保存今天和昨天。适合订单、流水、申请单。'], ['current', '当前状态', '每个主键只留最新值，首次发布先装一份全量。适合库存、授信、余量。'], ['recalc', '多单据重算', '要同时取几张单据重新计算、分摊或匹配规则。需要写 Java 处理类。']];
+const KINDS = [['event', '按天记录', '一单一行，按日期保存今天和昨天。适合订单、流水、申请单。'], ['current', '当前状态', '每个主键只留最新值，首次发布先装一份全量。适合库存、授信、余量。'], ['recalc', '多单据重算', '要同时取几张单据重新计算、分摊或匹配规则。需要手写 SQL。']];
 const STEP = ['选来源', '配字段', '补关联', '试跑', '发布'];
 const DAYS = ['12-16', '12-17', '12-18', '12-19', '12-20', '12-21', '12-22'];
 const FROMS = [['h1', '最近 1 小时'], ['today', '今天 0 点'], ['yest', '昨天 0 点']];
@@ -566,7 +531,7 @@ const num = (n) => n >= 10000 ? (n / 10000).toFixed(n >= 1000000 ? 0 : 1) + ' �
 const copyFields = (k) => SRC[k].fields.map((x) => ({ ...x }));
 
 class Component extends DCLogic {
-  state = { page: 'overview', models: DWD.map((m) => ({ ...m, r: [...m.r] })), cur: DWD[0].n, toast: '', layer: 'DWD', f: { svc: '', st: '', q: '' },
+  state = { page: 'overview', models: DWD.map((m) => ({ ...m, r: [...m.r] })), cur: DWD[0].n, toast: '', layer: 'DWD', f: { ph: '', svc: '', st: '', q: '' },
     step: 0, reach: 0, src: 'withdraw', kind: 'event', fields: copyFields('withdraw'), looks: { acc: true }, ran: false, tab: 'cfg',
     rpN: DWD[5].n, rpFrom: 'today', rp: 'idle', p: 0, boot: '', bootP: 0, diff: null };
   componentWillUnmount() { clearInterval(this.timer); clearInterval(this.timer2); }
@@ -585,7 +550,6 @@ class Component extends DCLogic {
 
   conv(x, msg, prev) {
     const val = msg[x.s];
-    if (x.v === 'prev') return prev ? String(prev[x.s]) : '空';
     if (val === '' || val == null) return '空';
     if (x.v === 'yuan') return isNaN(Number(val)) ? '不是数字' : (Number(val) / 100).toFixed(2);
     if (x.v === 'date') return /^\d{4}-\d{2}-\d{2}/.test(String(val)) ? String(val).slice(0, 10).replace(/-/g, '') : '不是时间';
@@ -611,32 +575,27 @@ class Component extends DCLogic {
   }
   keyT() { const S = SRC[this.state.src], k = this.state.fields.find((x) => x.s === S.key).t; return this.state.kind === 'current' ? [k] : [k, 'travel_date']; }
   yaml() {
-    const s = this.state, S = SRC[s.src], E = { yuan: 'yuan', date: 'date', mask: 'mask', prev: 'before' };
-    const L = ['model: ' + this.wname(), 'service: finance', 'source: ' + S.t, 'key: [' + this.keyT().join(', ') + ']'];
-    if (s.kind === 'current') L.push('mode: current        # 只留最新值', 'bootstrap: full      # 首次先装全量');
-    if (s.kind === 'recalc') L.push('handler: ' + S.cls + 'Handler', 'group_by: ' + S.key);
-    L.push('fields:'); this.picked().forEach((x) => L.push('  ' + x.t + ': ' + (x.v ? E[x.v] + '(' + x.s + ')' : x.s)));
-    L.push('  event_time: binlog_time', '  row_version: binlog_version');
-    const u = this.usedLooks(); if (u.length) { L.push('lookups:'); u.forEach((l) => L.push('  - table: ' + l.tb, '    on: ' + l.on, '    take: [' + l.take + ']')); }
-    return L.join('\n');
+    const s = this.state, S = SRC[s.src], u = this.usedLooks();
+    const ex = (x) => { const c = 'a.' + x.s; return x.v === 'yuan' ? 'CAST(' + c + ' AS DECIMAL(18,6)) / 100' : x.v === 'date' ? 'DATE_FORMAT(' + c + ", 'yyyyMMdd')" : x.v === 'mask' ? 'CONCAT(LEFT(' + c + ", 2), '****')" : c; };
+    const cols = [...this.picked().map((x) => '  ' + ex(x) + ' AS ' + x.t), ...u.map((l, i) => '  j' + (i + 1) + '.' + l.take), '  CURRENT_TIMESTAMP AS event_time'];
+    return 'INSERT INTO dwd.' + this.wname() + '\nSELECT\n' + cols.join(',\n') + '\nFROM ' + S.t + ' a  -- binlog' + u.map((l, i) => '\nLEFT JOIN ' + l.tb + ' FOR SYSTEM_TIME AS OF a.proc_time AS j' + (i + 1) + '\n  ON j' + (i + 1) + '.' + l.on + ' = a.' + l.on).join('') + ';';
   }
   ddl() {
     const key = this.keyT(), ty = (x) => x.v === 'yuan' ? 'DECIMAL(18,6)' : x.v === 'date' ? 'VARCHAR(8)' : x.v === 'mask' ? 'VARCHAR(64)' : x.ty === 'VARCHAR(8)' ? 'DATETIME' : x.ty;
     const cols = this.picked().map((x) => ({ n: x.t, l: x.t + ' ' + ty(x) + (key.includes(x.t) ? ' NOT NULL' : '') + " COMMENT '" + x.cn.replace('（分）', x.v === 'yuan' ? '（元）' : '（分）') + "'" }));
     const lead = key.map((k) => cols.find((c) => c.n === k)).filter(Boolean), rest = cols.filter((c) => !key.includes(c.n));
     const L = [...lead, ...rest].map((c) => '  ' + c.l); this.usedLooks().forEach((l) => L.push('  ' + l.take + ' ' + l.ty + " COMMENT '" + l.c + "'"));
-    L.push("  event_time DATETIME COMMENT 'binlog 时间'", "  row_version BIGINT COMMENT 'binlog 版本'");
+    L.push("  event_time DATETIME COMMENT '处理时间'");
     return 'CREATE TABLE IF NOT EXISTS dwd.' + this.wname() + ' (\n' + L.join(',\n') + '\n)\nPRIMARY KEY (' + key.join(', ') + ')\n' + (this.state.kind === 'current' ? '' : 'PARTITION BY (travel_date)\n') + 'DISTRIBUTED BY HASH (' + key[0] + ')\nPROPERTIES ("replication_num" = "3");';
   }
   java() {
-    const c = SRC[this.state.src].cls;
-    return 'public class ' + c + 'Handler implements RecalcHandler {\n\n  // 1. 这条消息属于哪一单\n  public String groupKey(ChangeEvent e) {\n    return e.after("' + SRC[this.state.src].key + '");\n  }\n\n  // 2. 取齐这一单要用的单据\n  public Context load(String key, Lookup lookup) {\n    // TODO 回查从库\n  }\n\n  // 3. 重算，返回要写入的行\n  public List<Row> compute(Context ctx) {\n    // TODO 分摊、匹配规则\n  }\n}';
+    const S = SRC[this.state.src];
+    return 'INSERT INTO dwd.' + this.wname() + '\nWITH touched AS (\n  -- 1. 今天有变化的单\n  SELECT DISTINCT ' + S.key + '\n  FROM ' + S.t + '\n),\ndocs AS (\n  -- 2. 回查从库，取齐要用的单据\n  -- TODO\n)\n-- 3. 重算后写入\nSELECT\n  -- TODO 分摊、匹配规则\nFROM docs;';
   }
   dry() {
     const S = SRC[this.state.src], fs = this.picked(), us = this.usedLooks(), keep = {}, log = [];
-    S.msgs.forEach(([ver, msg]) => {
+    [...S.msgs].sort((a, b) => a[0] - b[0]).forEach(([ver, msg]) => {
       const k = msg[S.key], old = keep[k], st = msg[Object.keys(msg).find((x) => x.endsWith('_status'))];
-      if (old && old.ver > ver) { log.push({ k, s: st, ver, a: '丢弃', why: '比已写入的版本 ' + old.ver + ' 更旧', sc: MUTE[0], sb: MUTE[1] }); return; }
       const miss = us.filter((l) => l.map[msg[l.on]] === undefined);
       const row = {}; fs.forEach((x) => { row[x.t] = this.conv(x, msg, old && old.msg); }); us.forEach((l) => { const g = l.map[msg[l.on]]; row[l.take] = g === undefined ? '空' : String(g); });
       keep[k] = { ver, msg, row };
@@ -675,23 +634,23 @@ class Component extends DCLogic {
     });
     const slow = Math.max(...ms.map((m) => m.d)), slowOK = slow < 60;
     const ov = { todo, has: todo.length > 0, title: todo.length ? todo.length + ' 件事需要处理' : '全部正常',
-      svc: ['财务', '交易', '运营'].map((x) => { const g = ms.filter((m) => m.s === x), d = Math.max(...g.map((m) => m.d)), b = d >= 60; const c = b ? BAD : OK; return { name: x + '服务', n: g.length, delay: delay(d), dc: b ? '#B3261E' : '#171B26', cnt: num(g.reduce((a, m) => a + m.cnt, 0)), st: b ? '延迟' : '正常', sc: c[0], sb: c[1], go: () => this.go('models', { layer: 'DWD', f: { svc: x, st: '', q: '' } }) }; }),
-      chain: [['采集', 'Canal', '18 张源表，正常', 1], ['消息', 'Kafka', '保留 3 天', 1], ['明细', 'Java 服务', ms.length + ' 张，最大延迟 ' + delay(slow), slowOK], ['汇总', 'StarRocks 视图', '11 张，查询时计算', 1], ['看板', 'StarRocks 视图', '10 个每分钟刷新，5 个实时查询', 1]].map((c) => ({ a: c[0], b: c[1], c: c[2], k: c[3] ? '#434A5A' : '#B3261E' })) };
+      svc: [...new Set(ms.map(jobOf))].map((x) => { const g = ms.filter((m) => jobOf(m) === x), d = Math.max(...g.map((m) => m.d)), b = d >= 60; const c = b ? BAD : OK; return { name: x, p1: g.some(first1), n: g.length, delay: delay(d), dc: b ? '#B3261E' : '#171B26', cnt: num(g.reduce((a, m) => a + m.cnt, 0)), st: b ? '延迟' : '正常', sc: c[0], sb: c[1], go: () => this.go('models', { layer: 'DWD', f: { ph: '', svc: x, st: '', q: '' } }) }; }),
+      chain: [['采集', '业务库 binlog', '18 张源表，正常', 1], ['明细', '阿里云 Flink', ms.length + ' 张，最大延迟 ' + delay(slow), slowOK], ['汇总', '阿里云 Flink', '11 张，正常', 1], ['看板', 'StarRocks 视图', '10 个每分钟刷新，5 个实时查询', 1]].map((c) => ({ a: c[0], b: c[1], c: c[2], k: c[3] ? '#434A5A' : '#B3261E' })) };
 
     const q = s.f.q.trim().toLowerCase(), isDwd = s.layer === 'DWD';
-    const rows = this.all().filter((m) => m.layer === s.layer && (!q || (m.n + m.c).toLowerCase().includes(q)) && (!isDwd || ((!s.f.svc || m.s === s.f.svc) && (!s.f.st || this.stat(m)[0] === s.f.st))))
-      .map((m) => { const st = this.stat(m); return { c: m.c, n: m.n, s: isDwd ? m.s : m.kind, impl: isDwd ? IMPL[m.w] : 'StarRocks SQL', delay: isDwd ? delay(m.d) : m.kind === '物化视图' ? '每分钟刷新' : '查询时计算', dc: m.d >= 60 ? '#B3261E' : '#171B26', st: st[0], sc: st[1][0], sb: st[1][1], open: () => this.openModel(m.n) }; });
+    const rows = this.all().filter((m) => m.layer === s.layer && (!q || (m.n + m.c).toLowerCase().includes(q)) && (!isDwd || ((!s.f.ph || first1(m) === (s.f.ph === '1')) && (!s.f.svc || jobOf(m) === s.f.svc) && (!s.f.st || this.stat(m)[0] === s.f.st))))
+      .map((m) => { const st = this.stat(m); return { c: m.c, n: m.n, p1: first1(m), s: isDwd ? jobOf(m) : m.kind, impl: isDwd ? IMPL[m.w] : m.layer === 'DWS' ? 'Flink SQL' : 'StarRocks SQL', delay: isDwd ? delay(m.d) : m.kind === '物化视图' ? '每分钟刷新' : m.layer === 'DWS' ? '随明细更新' : '查询时计算', dc: m.d >= 60 ? '#B3261E' : '#171B26', st: st[0], sc: st[1][0], sb: st[1][1], open: () => this.openModel(m.n) }; });
     const setF = (k) => (e) => this.setState({ f: { ...s.f, [k]: e.target.value } });
-    const ml = { rows, none: !rows.length, isDwd, h2: isDwd ? '服务' : '类型', setSvc: setF('svc'), setSt: setF('st'), setQ: setF('q'), clear: () => this.setState({ f: { svc: '', st: '', q: '' } }),
+    const ml = { rows, none: !rows.length, isDwd, h2: isDwd ? '作业' : '类型', setPh: setF('ph'), setSvc: setF('svc'), setSt: setF('st'), setQ: setF('q'), clear: () => this.setState({ f: { ph: '', svc: '', st: '', q: '' } }),
       layers: [['DWD', '明细'], ['DWS', '汇总'], ['ADS', '看板']].map(([k, t]) => ({ ...sel(s.layer === k), label: t + ' ' + this.all().filter((m) => m.layer === k).length, go: () => this.setState({ layer: k }) })) };
 
     const m = this.all().find((x) => x.n === s.cur) || ms[0], st = this.stat(m), mD = m.layer === 'DWD', dn = this.down(m.n), boot = s.boot === m.n;
-    const d = { c: m.c, n: m.n, st: st[0], sc: st[1][0], sb: st[1][1], isDwd: mD, impl: mD ? IMPL[m.w] : m.kind, meta: mD ? m.s + '服务 · 延迟 ' + delay(m.d) : 'StarRocks 计算',
+    const d = { c: m.c, p1: first1(m), n: m.n, st: st[0], sc: st[1][0], sb: st[1][1], isDwd: mD, impl: mD ? IMPL[m.w] : m.kind, meta: mD ? jobOf(m) + '作业 · 延迟 ' + delay(m.d) : m.layer === 'DWS' ? 'Flink 计算' : 'StarRocks 计算',
       up: mD ? [...m.src.split('、').map((a) => ({ a, b: 'binlog 来源' })), ...m.lk.map((a) => ({ a: a.replace(' 回查', ''), b: a.includes('回查') || a.startsWith('pft_') ? '回查从库' : '维表' }))] : m.up.map((a) => ({ a, b: (this.all().find((x) => x.n === a) || {}).c || '' })),
       down: dn.map((v) => ({ c: v.c, l: v.layer, open: () => this.openModel(v.n) })), noDown: !dn.length,
-      codeTitle: !mD ? '计算方式' : m.w === 'java' ? '处理类' : '处理配置', recon: () => this.go('recon'), replay: () => this.go('replay', { rpN: m.n, rp: 'idle' }),
-      code: !mD ? (m.kind === '物化视图' ? 'StarRocks 物化视图，每分钟刷新。\n从 ' + m.up.join('、') + ' 汇总。\n改口径只改 SQL，不用重放。' : 'StarRocks 普通视图，查询时计算。\n从 ' + m.up.join('、') + ' 读取。\n改口径只改 SQL，不用重放。') : m.code || ['model: ' + m.n, 'source: ' + m.src, 'key: [' + m.key + ']', ...(m.w === 'java' ? ['handler: ' + (m.n.includes('fund_flow') ? 'FundFlowHandler' : 'OrderFundHandler')] : ['fields:              # 节选', ...m.f.map((x) => '  ' + x), '  event_time: binlog_time']), ...(m.lk.length ? ['lookups:', ...m.lk.map((x) => '  - ' + x)] : [])].join('\n'),
-      boot, p: s.bootP, bootTitle: s.bootP < 100 ? (m.full ? '正在装全量，再追今天的数据' : '正在从今天 0 点追数据') : '已追平，开始对账', bootNote: s.bootP < 100 ? '使用独立消费组，不影响其他模型。' : '明天离线跑完后产生第一天的对账结果，连续 5 天一致可对业务开放。' };
+      codeTitle: mD ? 'Flink SQL' : '计算方式', recon: () => this.go('recon'), replay: () => this.go('replay', { rpN: m.n, rp: 'idle' }),
+      code: mD ? m.code || sqlOf(m) : m.layer === 'DWS' ? 'Flink 汇总，结果写入 StarRocks。\n从 ' + m.up.join('、') + ' 汇总。\n改口径后，要重启作业并重放当天。' : 'StarRocks ' + (m.kind === '物化视图' ? '物化视图，每分钟刷新。' : '普通视图，查询时计算。') + '\n从 ' + m.up.join('、') + (m.kind === '物化视图' ? ' 汇总。' : ' 读取。') + '\n改口径只改 SQL，不用重放。',
+      boot, p: s.bootP, bootTitle: s.bootP < 100 ? (m.full ? '正在装全量，再追今天的数据' : '正在从今天 0 点追数据') : '已追平，开始对账', bootNote: s.bootP < 100 ? '单独一个作业，不影响其他模型。' : '明天离线跑完后产生第一天的对账结果，连续 5 天一致可对业务开放。' };
 
     const err = this.problem(), first = S.msgs[1][1], prev = S.msgs[0][1], recalc = s.kind === 'recalc', dr = s.ran ? this.dry() : { log: [], cols: [], out: [] };
     const upd = (i, ch) => this.wset({ fields: s.fields.map((x, j) => j === i ? { ...x, ...ch } : x) });
@@ -704,22 +663,22 @@ class Component extends DCLogic {
       fields: s.fields.map((x, i) => ({ ...x, i })).filter((x) => !(s.kind === 'current' && x.t === 'travel_date')).map((x) => { const lock = x.s === S.key || x.t === 'travel_date' && x.s === 'create_time'; return { ...x, lock, off: !x.on || lock, offT: !x.on || lock, bc: x.on && !/^[a-z][a-z0-9_]*$/.test(x.t) ? '#B3261E' : '#CDD2DD', out: x.on ? this.conv(x, first, prev) : '不采集', tog: () => upd(x.i, { on: !x.on }), setT: (e) => upd(x.i, { t: e.target.value }), setV: (e) => upd(x.i, { v: e.target.value }) }; }),
       looks: S.looks.map((l) => ({ c: l.c, k: l.k, t: l.tb + ' · 用 ' + l.on + ' 查 ' + l.take, on: !!s.looks[l.id], cls: s.looks[l.id] ? 'on' : '', tog: () => this.wset({ looks: { ...s.looks, [l.id]: !s.looks[l.id] } }) })),
       noRun: recalc || !!err, run: () => this.setState({ ran: true, reach: 4 }), runLabel: s.ran ? '再跑一次' : '开始试跑', log: dr.log, cols: dr.cols, out: dr.out, outN: dr.out.length,
-      sum: [['模型', this.wname()], ['来源', S.t], ['主键', this.keyT().join('、')], ['字段', this.picked().length + ' 个采集字段' + (this.usedLooks().length ? '，补 ' + this.usedLooks().map((l) => l.c).join('、') : '')], ['开始位置', s.kind === 'current' ? '先装全量，再接着消费 binlog' : '今天 0 点，使用独立消费组'], ['Java 发布', '不需要']].map(([a, b]) => ({ a, b })),
-      tabs: [['cfg', '处理配置'], ['ddl', '建表语句'], ...(recalc ? [['java', '处理类骨架']] : [])].map(([k, label]) => ({ ...sel(tab === k), label, go: () => this.setState({ tab: k }) })), code: tab === 'ddl' ? this.ddl() : tab === 'java' ? this.java() : this.yaml(),
+      sum: [['模型', this.wname()], ['来源', S.t], ['主键', this.keyT().join('、')], ['字段', this.picked().length + ' 个采集字段' + (this.usedLooks().length ? '，补 ' + this.usedLooks().map((l) => l.c).join('、') : '')], ['开始位置', s.kind === 'current' ? '先装全量，再接着读 binlog' : '今天 0 点'], ['运行方式', '单独一个作业，不影响其他模型']].map(([a, b]) => ({ a, b })),
+      tabs: [['cfg', 'Flink SQL'], ['ddl', '建表语句'], ...(recalc ? [['java', 'SQL 骨架']] : [])].map(([k, label]) => ({ ...sel(tab === k), label, go: () => this.setState({ tab: k }) })), code: tab === 'ddl' ? this.ddl() : tab === 'java' ? this.java() : this.yaml(),
       back: () => s.step ? this.setState({ step: s.step - 1 }) : this.go('models'), backLabel: s.step ? '上一步' : '取消', noNext: !!block, nextLabel: s.step === 4 ? '发布' : '下一步：' + STEP[s.step + 1],
       next: () => s.step === 4 ? this.publish() : this.setState({ step: s.step + 1, reach: Math.max(s.reach, s.step + 1) }) };
 
     const rm = ms.find((x) => x.n === s.rpN) || ms[0], rd = this.down(rm.n), ratio = { h1: 0.12, today: 1, yest: 3.1 }[s.rpFrom];
-    const rp = { c: rm.c, n: rm.n, idle: s.rp === 'idle', asking: s.rp === 'ask', busy: s.rp === 'busy', p: s.p, ask: () => this.setState({ rp: 'ask', toast: '' }), cancel: () => this.setState({ rp: 'idle' }), start: () => this.startReplay(),
-      list: ms.map((x) => ({ c: x.c, cls: x.n === rm.n ? 'on' : '', delay: delay(x.d), dc: x.d >= 60 ? '#B3261E' : '#5B6272', pick: () => this.setState({ rpN: x.n, rp: 'idle' }) })),
+    const rp = { job: jobOf(rm), p1: first1(rm), c: rm.c, n: rm.n, idle: s.rp === 'idle', asking: s.rp === 'ask', busy: s.rp === 'busy', p: s.p, ask: () => this.setState({ rp: 'ask', toast: '' }), cancel: () => this.setState({ rp: 'idle' }), start: () => this.startReplay(),
+      list: ms.map((x) => ({ c: x.c, p1: first1(x), cls: x.n === rm.n ? 'on' : '', delay: delay(x.d), dc: x.d >= 60 ? '#B3261E' : '#5B6272', pick: () => this.setState({ rpN: x.n, rp: 'idle' }) })),
       froms: FROMS.map(([k, label]) => ({ ...sel(s.rpFrom === k), label, pick: () => this.setState({ rpFrom: k, rp: 'idle' }) })),
-      sum: [['重新处理', '约 ' + num(Math.round(rm.cnt * ratio))], ['下游', rd.length ? rd.map((v) => v.c).join('、') : '没有'], ['写入方式', '按主键覆盖，不会重复累加'], ['历史数据', s.rpFrom === 'yest' ? '昨天已由离线定版，只补跨零点的单据，不改写昨天' : '不受影响']].map(([a, b]) => ({ a, b })) };
+      sum: [['一起重跑', ms.filter((x) => jobOf(x) === jobOf(rm)).map((x) => x.c).join('、')], ['重新处理', '约 ' + num(Math.round(rm.cnt * ratio))], ['下游', rd.length ? rd.map((v) => v.c).join('、') : '没有'], ['写入方式', '按主键覆盖，不会重复累加'], ['历史数据', s.rpFrom === 'yest' ? '昨天已由离线定版，只补跨零点的单据，不改写昨天' : '不受影响']].map(([a, b]) => ({ a, b })) };
 
     const sd = s.diff && ms.find((x) => x.n === s.diff[0]);
     const rc = { days: DAYS.map((x) => ({ x })), sel: !!sd, title: sd ? sd.c + ' ' + DAYS[s.diff[1]] + '：3 行不一致' : '', close: () => this.setState({ diff: null }),
       diffs: [['RF20261222004410', 'refund_status', 'PROCESSING', 'COMPLETED'], ['RF20261222004437', 'refund_status', 'PROCESSING', 'COMPLETED'], ['RF20261222004452', 'refund_amt', '空', '128.00']].map(([k, f, a, b]) => ({ k, f, a, b })),
       late: () => { this.patch(sd.n, { r: sd.r.map((x, i) => i === s.diff[1] ? 's' : x) }); this.setState({ diff: null, toast: '已记录为迟到数据，“' + sd.c + '”连续天数恢复。' }); }, bug: () => this.openModel(sd.n),
-      rows: ms.map((x) => { const n = this.streak(x); return { c: x.c, open: () => this.openModel(x.n), streak: n >= 7 ? '7 天以上' : n + ' 天', opened: !!x.open, wait: !x.open, no: n < 5, release: () => { this.patch(x.n, { open: 1 }); this.setState({ toast: '“' + x.c + '”已对业务开放。' }); },
+      rows: ms.map((x) => { const n = this.streak(x); return { p1: first1(x), c: x.c, open: () => this.openModel(x.n), streak: n >= 7 ? '7 天以上' : n + ' 天', opened: !!x.open, wait: !x.open, no: n < 5, release: () => { this.patch(x.n, { open: 1 }); this.setState({ toast: '“' + x.c + '”已对业务开放。' }); },
         cells: x.r.map((v, i) => ({ bad: v > 0, ok: !(v > 0), x: v > 0 ? '差 ' + v + ' 行' : v === 's' ? '已说明' : v === 0 ? '一致' : '—', k: v === -1 ? '#6B7282' : v === 's' ? '#7A4800' : '#14603A', go: () => this.setState({ diff: [x.n, i], toast: '' }) })) }; }) };
 
     return { nav, is, toast: s.toast, closeToast: () => this.setState({ toast: '' }), startNew: () => this.go('new'), goModels: () => this.go('models'), ov, ml, f: s.f, d, w, rp, rc };
@@ -734,35 +693,6 @@ function show(tab) {
 }
 for (const k of ['plan', 'proto']) document.getElementById('t-' + k).onclick = () => show(k);
 window.addEventListener('hashchange', () => show(location.hash === '#tab-proto' ? 'proto' : 'plan'));
-
-// ---------- 成本估算 ----------
-const PARTS = [['机器和云服务', '#257de0'], ['开发', '#f47230'], ['日常维护', '#00b894']];
-const NAMES = ['1 Java', '2 阿里云 Flink', '3 自建 Flink'];
-const COST_INPUTS = [['cu', '计算量（CU）', 16], ['flink', 'Flink 单价（元/CU/月）', 180], ['server', '8 核 32G 服务器（元/月）', 1004.64], ['kafka', '采集和 Kafka 新增（元/月）', 0], ['day', '人力（元/人天）', 1500],
-  ['dev1', 'Java 开发（人周）', 13], ['dev2', '阿里云 Flink 开发（人周）', 7.5], ['dev3', '自建 Flink 开发（人周）', 11], ['ops1', 'Java 维护（人天/月）', 2.5], ['ops2', '阿里云 Flink 维护（人天/月）', 1.5], ['ops3', '自建 Flink 维护（人天/月）', 5]];
-const DISK = 100; // 每台服务器 100 GB 云盘，1 元/GB/月
-function estimate(x) {
-  const javaNodes = Math.max(2, Math.ceil(x.cu * 0.75 / 8));       // Java 按 Flink 计算量的 3/4 估
-  const flinkNodes = Math.ceil((x.cu + 4) / 8) + 1;                 // 4 核给管理进程，多备 1 台
-  const month = [javaNodes * (x.server + DISK) + x.kafka, (x.cu + 2) * x.flink, flinkNodes * (x.server + DISK)];
-  return month.map((m, i) => ({ month: m, dev: x['dev' + (i + 1)], ops: x['ops' + (i + 1)], parts: [m * 12, x['dev' + (i + 1)] * 5 * x.day, x['ops' + (i + 1)] * 12 * x.day] }));
-}
-const wan = (n) => (n / 10000).toFixed(1);
-function drawCost() {
-  const x = Object.fromEntries(COST_INPUTS.map(([k, , d]) => { const v = parseFloat(document.getElementById('in-' + k).value); return [k, v >= 0 ? v : d]; }));
-  const rows = estimate(x), total = rows.map((r) => r.parts.reduce((a, b) => a + b, 0)), max = Math.max(...total, 1);
-  document.getElementById('bars').innerHTML = rows.map((r, i) => `<div class="row"><b>${NAMES[i]}</b><div class="bar" role="img" aria-label="${NAMES[i]} 首年 ${wan(total[i])} 万元">` + r.parts.map((p, j) => `<span data-tip="${PARTS[j][0]} ${wan(p)} 万元" style="width:${p / max * 100}%;background:${PARTS[j][1]}"></span>`).join('') + `</div><b class="num">${wan(total[i])} 万</b></div>`).join('');
-  const line = (name, f, cls = '') => `<tr class="${cls}"><th scope="row">${name}</th>${rows.map((r, i) => `<td class="num">${f(r, i)}</td>`).join('')}</tr>`;
-  document.getElementById('cost').innerHTML = line('机器和云服务（每月）', (r) => (Math.round(r.month / 10) * 10).toLocaleString('zh-CN') + ' 元') + line('开发（一次性）', (r) => r.dev + ' 人周') + line('日常维护（每月）', (r) => r.ops + ' 人天') + line('首年合计', (r, i) => wan(total[i]) + ' 万元', 'sum') + line('第二年起（每年）', (r) => wan(r.parts[0] + r.parts[2]) + ' 万元', 'sum');
-  total.forEach((t, i) => { document.querySelector(`[data-v=t${i + 1}]`).textContent = Math.round(t / 10000) + ' 万元'; });
-}
-document.getElementById('ins').innerHTML = COST_INPUTS.map(([k, n, d]) => `<label>${n}<input class="in" id="in-${k}" type="number" min="0" step="any" value="${d}"></label>`).join('');
-document.getElementById('ins').oninput = drawCost;
-document.getElementById('reset').onclick = () => { for (const [k, , d] of COST_INPUTS) document.getElementById('in-' + k).value = d; drawCost(); };
-const tip = document.getElementById('tip');
-document.getElementById('bars').onpointermove = (e) => { const t = e.target.dataset.tip; tip.hidden = !t; if (t) { tip.textContent = t; tip.style.left = Math.min(e.clientX + 12, innerWidth - 180) + 'px'; tip.style.top = e.clientY + 14 + 'px'; } };
-document.getElementById('bars').onpointerleave = () => { tip.hidden = true; };
-drawCost();
 
 new Component().render();
 show(location.hash === '#tab-proto' ? 'proto' : 'plan');
