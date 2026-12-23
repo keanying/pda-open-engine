@@ -46,8 +46,8 @@ WHERE c.operated_at >= '2024-01-01' AND c.operated_at < '2026-12-01'  -- 只取�
   AND IFNULL(c.pack_type, 0) <> 2 AND IFNULL(c.show_bind_type, 0) <> 2  -- 【待确认】去重规则
 GROUP BY 1, 2, 3, 4, 5, 6, 7;
 
--- ============ 年度报告 2：渠道、年龄、出行人数 ============
--- 渠道现在是编码，要换成中文名【待确认】。产品、提前购票按同样的四列追加
+-- ============ 年度报告 2：渠道、票务类型、年龄、出行人数、客源、提前购票 ============
+-- 渠道现在是编码，要换成中文名【待确认】。票务类型按交易明细里的标记分
 SELECT YEAR(operated_at) AS `年`, '渠道（净收入）' AS `类别`, CAST(sale_channel AS STRING) AS `名称`,
        SUM(IFNULL(pay_sale_price, 0) - IFNULL(cancel_sale_price, 0) - IFNULL(revoke_sale_price, 0) - IFNULL(after_sale_price, 0)) / 100 AS `数值`
 FROM report.r_report_dwm_common
@@ -83,6 +83,25 @@ JOIN pft_ai.dim_prd_scenic_base_yr_f d ON d.scenic_id = m.scenic_id
 WHERE t.operated_at >= '2025-01-01' AND t.operated_at < '2026-12-01' AND MONTH(t.operated_at) <= 11
   AND t.operate_type = 1 AND IFNULL(t.province, '0') NOT IN ('', '0') AND IFNULL(t.city, '0') NOT IN ('', '0')
   AND IFNULL(t.pack_type, 0) <> 2 AND IFNULL(t.show_bind_type, 0) <> 2
+GROUP BY 1, 2, 3
+UNION ALL
+SELECT YEAR(operated_at), '票务类型（净收入）',
+       CASE WHEN annual_card_type = 1 THEN '年卡' WHEN exchange_coupon_type = 1 THEN '预售券' WHEN pack_type = 1 THEN '套票' WHEN show_bind_type = 1 THEN '捆绑票' ELSE '单票' END,
+       SUM(IFNULL(pay_sale_price, 0) - IFNULL(cancel_sale_price, 0) - IFNULL(revoke_sale_price, 0) - IFNULL(after_sale_price, 0)) / 100
+FROM report.r_report_dwm_common
+WHERE operated_at >= '2025-01-01' AND operated_at < '2026-12-01' AND MONTH(operated_at) <= 11
+  AND IFNULL(pack_type, 0) <> 2 AND IFNULL(show_bind_type, 0) <> 2
+GROUP BY 1, 2, 3
+UNION ALL
+-- 提前购票：首次核销日期 − 首次支付日期，只算已核销的订单，按核销的年份归类
+SELECT YEAR(o.dt), '提前购票（订单数）', CASE WHEN n = 0 THEN '当天' WHEN n <= 3 THEN '1–3 天' WHEN n <= 7 THEN '4–7 天' ELSE '7 天以上' END, COUNT(*)
+FROM (SELECT order_no, DATE(MIN(IF(operate_type = 2, operated_at, NULL))) AS dt,
+             DATEDIFF(MIN(IF(operate_type = 2, operated_at, NULL)), MIN(IF(operate_type = 1, operated_at, NULL))) AS n
+      FROM report.r_report_dwm_common
+      WHERE operated_at >= '2024-07-01' AND operated_at < '2026-12-01' AND operate_type IN (1, 2)
+        AND IFNULL(pack_type, 0) <> 2 AND IFNULL(show_bind_type, 0) <> 2
+      GROUP BY 1) o
+WHERE o.n >= 0 AND o.dt >= '2025-01-01' AND MONTH(o.dt) <= 11
 GROUP BY 1, 2, 3;
 
 -- ============ 节假日报告的日历 ============
@@ -124,8 +143,7 @@ WHERE h.dt >= '2025-01-01' AND h.dt < '2026-12-01'
   AND IFNULL(c.pack_type, 0) <> 2 AND IFNULL(c.show_bind_type, 0) <> 2
 GROUP BY h.dt, h.holiday;
 
--- ============ 节假日报告 3：假期和平日的年龄差别 ============
--- 客源、出行人数、提前购票按同样的四列追加
+-- ============ 节假日报告 3：假期和平日的年龄、客源、出行人数、提前购票 ============
 SELECT IF(h.dt IS NULL, '平日', '节假日') AS `时段`, '年龄（游客数）' AS `类别`,
        CASE WHEN t.age <= 17 THEN '0–17 岁' WHEN t.age <= 27 THEN '18–27 岁' WHEN t.age <= 40 THEN '28–40 岁' WHEN t.age <= 60 THEN '41–60 岁' ELSE '60 岁以上' END AS `名称`,
        SUM(t.`count`) AS `数值`
@@ -134,7 +152,41 @@ LEFT JOIN report.dim_holiday h ON h.dt = DATE(t.operated_at)
 WHERE t.operated_at >= '2026-01-01' AND t.operated_at < '2026-12-01' AND t.operate_type = 1 AND t.age > 0
   AND IFNULL(t.pack_type, 0) <> 2 AND IFNULL(t.show_bind_type, 0) <> 2
 GROUP BY 1, 2, 3
-ORDER BY 1, 3;
+UNION ALL
+SELECT IF(h.dt IS NULL, '平日', '节假日'), '客源（游客数）',
+       CASE WHEN REPLACE(t.city, '市', '') = REPLACE(d.city_name, '市', '') THEN '本市'
+            WHEN LEFT(t.province, 2) = LEFT(d.province_name, 2) THEN '省内' ELSE '跨省' END,  -- 【待确认】游客省市存的是名称还是编码
+       SUM(t.`count`)
+FROM report.r_report_dwm_tourist t
+JOIN report.dim_poi_scenic_map m ON m.poi_id = t.poi_id
+JOIN pft_ai.dim_prd_scenic_base_yr_f d ON d.scenic_id = m.scenic_id
+LEFT JOIN report.dim_holiday h ON h.dt = DATE(t.operated_at)
+WHERE t.operated_at >= '2026-01-01' AND t.operated_at < '2026-12-01' AND t.operate_type = 1
+  AND IFNULL(t.province, '0') NOT IN ('', '0') AND IFNULL(t.city, '0') NOT IN ('', '0')
+  AND IFNULL(t.pack_type, 0) <> 2 AND IFNULL(t.show_bind_type, 0) <> 2
+GROUP BY 1, 2, 3
+UNION ALL
+SELECT IF(h.dt IS NULL, '平日', '节假日'), '出行人数（订单数）', CASE WHEN o.n = 1 THEN '1 人' WHEN o.n = 2 THEN '2 人' WHEN o.n < 10 THEN '3–9 人' ELSE '10 人以上' END, COUNT(*)
+FROM (SELECT order_no, DATE(MIN(operated_at)) AS dt, SUM(pay_people_num) AS n
+      FROM report.r_report_dwm_common
+      WHERE operated_at >= '2026-01-01' AND operated_at < '2026-12-01' AND pay_count > 0
+        AND IFNULL(pack_type, 0) <> 2 AND IFNULL(show_bind_type, 0) <> 2
+      GROUP BY 1) o
+LEFT JOIN report.dim_holiday h ON h.dt = o.dt
+WHERE o.n > 0
+GROUP BY 1, 2, 3
+UNION ALL
+-- 按核销那天是不是假期来分
+SELECT IF(h.dt IS NULL, '平日', '节假日'), '提前购票（订单数）', CASE WHEN o.n = 0 THEN '当天' WHEN o.n <= 3 THEN '1–3 天' WHEN o.n <= 7 THEN '4–7 天' ELSE '7 天以上' END, COUNT(*)
+FROM (SELECT order_no, DATE(MIN(IF(operate_type = 2, operated_at, NULL))) AS dt,
+             DATEDIFF(MIN(IF(operate_type = 2, operated_at, NULL)), MIN(IF(operate_type = 1, operated_at, NULL))) AS n
+      FROM report.r_report_dwm_common
+      WHERE operated_at >= '2025-07-01' AND operated_at < '2026-12-01' AND operate_type IN (1, 2)
+        AND IFNULL(pack_type, 0) <> 2 AND IFNULL(show_bind_type, 0) <> 2
+      GROUP BY 1) o
+LEFT JOIN report.dim_holiday h ON h.dt = o.dt
+WHERE o.n >= 0 AND o.dt >= '2026-01-01'
+GROUP BY 1, 2, 3;
 
 -- ============ 节假日报告 4：承载率 ============
 -- 每个景区在每个假期里，单日核销最多是多少。只含平台核销的票，比实际入园少
