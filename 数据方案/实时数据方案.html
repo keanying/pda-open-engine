@@ -97,7 +97,6 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <tr><th scope="row">建设周期</th><td class="on"><b>约 3 个月</b><small>财务最有可能赶上春节前</small></td><td class="gap"><b>约 4.5 个月</b><small>财务很难赶上春节前</small></td><td><b>约 4 个月</b><small>财务赶春节前风险大</small></td></tr>
 <tr><th scope="row">优势</th><td class="on"><span>上线最快，用多少付多少，故障自动恢复</span></td><td class="gap"><span>机器费最低，后端团队容易接手</span></td><td><span>不依赖云厂商，能用同一份 SQL 初稿</span></td></tr>
 </tbody></table></div>
-<p class="sub">按 3.0 全部上线后的规模估算。资金成本只算机器和云服务。</p>
 
 <h3>开发成本怎么算（单位：人周，1 个人做 1 周）</h3>
 <div class="wrap"><table class="stack">
@@ -110,7 +109,6 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <tr><th scope="row">看板、对账、监控</th><td class="n">1.5</td><td class="n">2.0</td><td class="n">1.5</td><td class="gap">10 个看板</td></tr>
 <tr class="total"><th scope="row">合计</th><td class="n">7.5</td><td class="n">13</td><td class="n">11</td><td class="gap"></td></tr>
 </tbody></table></div>
-<p class="sub">云Flink 来自现有排期，前提是 SQL 初稿改动不大；另外两个是估算。都不含 12 月环境准备的 1 人周。</p>
 
 <h3>为什么选云Flink</h3>
 <div class="row"><h3>优势</h3>
@@ -145,7 +143,7 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <tr><th scope="row">服务器单价</th><td>8 核 32G <a href="https://developer.aliyun.com/article/1803169">服务器</a>约 1,005 元/月，另加 100 元云盘。</td></tr>
 <tr><th scope="row">还没核对</th><td>单价是 2026 年 12 月查到的公开价，没有在购买页核对。</td></tr>
 <tr><th scope="row">用量</th><td>16 CU 来自现有 3.0 方案。首期 6 CU 是估算，1 月压测后复核。</td></tr>
-<tr><th scope="row">周期</th><td>按 1 个人做算。云Flink 来自现有排期，另外两个是估算。</td></tr>
+<tr><th scope="row">人力和周期</th><td>云Flink 来自现有排期，另外两个是估算。</td></tr>
 </tbody></table></div></div></details>
 
 <h2 id="s2">二、存储引擎：StarRocks</h2>
@@ -270,7 +268,6 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <tr><th scope="row">月度关账</th><td>离线</td><td>每月 3 日关上月账，不用实时数据</td></tr>
 <tr><th scope="row">买家数、游客数</th><td>离线</td><td>同一个人每分钟都可能出现，实时相加会重复</td></tr>
 </tbody></table></div>
-<p class="sub">昨天的离线定版后才能拼接。没定版时，只显示到最近的定版日。</p>
 <h3>查询怎么优化</h3>
 <div class="row"><h3>业务库（OLTP）<small>少查、查得准</small></h3>
 <table class="kv"><tbody>
@@ -312,7 +309,6 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <tr><th scope="row">M7 2.0 切换</th><td><b>6 月</b></td><td><span>187 项下游切到新服务；切换后连续两周不断数</span></td></tr>
 <tr><th scope="row">M8 全部完成</th><td><b>8 月</b></td><td><span>2.0 旧任务全部下线；标签和人群圈选上线；BI 接入</span></td></tr>
 </tbody></table></div>
-<p class="sub">财务链路任何一步晚一周，年前就只能用测试数据试运行。开工推迟，后面整体顺延。</p>
 </main>
 <script>
 // 窄屏时表格逐行展开，把列名写到每个格子上
