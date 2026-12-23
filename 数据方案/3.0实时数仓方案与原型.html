@@ -1,15 +1,15 @@
 <!doctype html>
 <!--
-[INPUT]: 内置模拟数据，不连接任何服务。
-[OUTPUT]: 可离线操作的 3.0 实时数仓管理原型：运行总览、模型清单、新增模型、重放、对账。
-[POS]: 数据方案的交互评审稿，不接入正式服务。
+[INPUT]: 方案中的公开目录价与人力估算；原型的内置模拟数据。不连接任何服务。
+[OUTPUT]: 单文件页面，分“方案”（Java、阿里云 Flink、自建 Flink 的成本与能力对比）和“原型”（实时管理页面）两部分，可离线打开。
+[POS]: 数据方案的评审入口，不接入正式服务。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>3.0 实时数仓管理原型</title>
+<title>3.0 实时数仓：方案与原型</title>
 <style>
 body{margin:0;background:#F3F4F8}
 a{color:#4649D1}a:hover{color:#3336A8}
@@ -31,10 +31,193 @@ button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.5}
 .nav{width:100%;height:40px;padding:0 12px;border:0;border-radius:7px;background:none;text-align:left;font-weight:500}
 .nav:hover{background:#F3F4F8}.nav.on{background:#ECECFC;color:#383BB5;font-weight:700}
 .opt{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border:1px solid #CDD2DD;border-radius:8px;cursor:pointer}.opt.on{border-color:#4649D1;background:#F6F6FE}
+
+/* 页头与方案 */
+.top{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #E2E5EC;font:14px/1.6 Inter,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;color:#171B26}
+.top>div{max-width:1360px;margin:auto;padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
+.tabs{display:flex;gap:4px;background:#F0F1F6;border-radius:8px;padding:3px}
+.tabs button{height:32px;padding:0 20px;border:0;border-radius:6px;background:none;font-weight:600;color:#434A5A}
+.tabs button[aria-selected=true]{background:#fff;color:#383BB5;box-shadow:0 1px 2px rgba(23,27,38,.14)}
+#plan{max-width:1080px;margin:auto;padding:28px 16px 64px;font:15px/1.7 Inter,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;color:#171B26}
+#plan h1{font-size:26px;line-height:1.35;margin:0 0 14px}#plan h2{font-size:19px;margin:40px 0 12px}#plan h3{font-size:15px;margin:0 0 6px}
+#plan p{margin:0 0 12px}#plan ul,#plan ol{margin:0;padding-left:20px}#plan li{margin:4px 0}
+#plan .sub{color:#5B6272;font-size:13.5px}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.flow{background:#F7F8FB;border-radius:7px;padding:8px 10px;font-size:13px;margin:0 0 10px}
+.wide{overflow-x:auto}.cmp td,.cmp th{vertical-align:top!important;font-size:14px}.cmp tbody th{font-size:14px;color:#171B26;white-space:normal}
+.num{text-align:right!important;font-variant-numeric:tabular-nums}.cmp .sum>*{font-weight:700;background:#F7F8FB}
+.g{color:#14603A;background:#E6F4EC}.y{color:#7A4800;background:#FDF1DC}.b{color:#B3261E;background:#FCE9E7}.cmp .pill{margin-right:6px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:#434A5A;margin-bottom:12px}.key i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.row{display:grid;grid-template-columns:108px 1fr 76px;gap:12px;align-items:center;margin:12px 0}.bar{display:flex;gap:2px;height:24px}.bar span{display:block;height:100%}.bar span:last-child{border-radius:0 4px 4px 0}.bar span:hover{filter:brightness(1.08)}
+#tip{position:fixed;z-index:9;pointer-events:none;background:#171B26;color:#fff;font-size:13px;padding:6px 10px;border-radius:6px;white-space:nowrap}
+details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:12px}summary{cursor:pointer;padding:12px 16px;font-weight:600}details>div{padding:0 16px 16px}
+.ins{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.ins label{font-size:13px;color:#434A5A}.ins input{display:block;width:100%;margin-top:4px}
+@media(max-width:560px){.row{grid-template-columns:1fr auto}.row .bar{grid-column:1/-1;grid-row:2}}
+@media print{.top,#proto,#tip{display:none!important}#plan{display:block!important}}
 </style>
 </head>
 <body>
+<header class="top"><div><b>3.0 实时数仓</b>
+<div class="tabs" role="tablist"><button role="tab" id="t-plan" aria-controls="plan" aria-selected="true">方案</button><button role="tab" id="t-proto" aria-controls="proto" aria-selected="false">原型</button></div></div></header>
+<main id="plan" role="tabpanel" aria-labelledby="t-plan">
+<h1>建议用阿里云 Flink：最省钱，也最快上线</h1>
+<ul>
+<li><b>省钱：</b>首年约 <b data-v="t2"></b>，Java 约 <span data-v="t1"></span>，自建 Flink 约 <span data-v="t3"></span>。差距主要在人力，不在机器。</li>
+<li><b>快：</b>现有 3.0 方案就是按它设计的，26 段 SQL 已经写好。</li>
+<li><b>什么时候再换：</b>现在只要 16 CU。按同样的算法，涨到约 80 CU 时 Java 开始更省，约 180 CU 时自建 Flink 才更省。</li>
+</ul>
+
+<h2>三个方案</h2>
+<div class="three">
+<section class="card"><h3>1 Java</h3><p class="flow">业务库 → Canal → Kafka → Java 服务 → StarRocks</p>自己写处理框架，重写订单资金和资金流水。Kafka 可以买阿里云的，Canal 和 Java 服务自己维护。</section>
+<section class="card" style="border-color:#4649D1"><h3>2 阿里云 Flink <span class="pill" style="color:#383BB5;background:#ECECFC">建议</span></h3><p class="flow">业务库 → 阿里云 Flink → StarRocks</p>沿用现有方案，7 个作业。集群、升级和故障恢复由阿里云负责，我们只管 SQL。不需要 Kafka。</section>
+<section class="card"><h3>3 自建 Flink</h3><p class="flow">业务库 → 自己的 Flink 集群 → StarRocks</p>SQL 基本沿用，少量写法要改。集群、状态存储、监控、升级都自己做，一直要有人懂 Flink。不需要 Kafka。</section>
+</div>
+
+<h2>成本</h2>
+<section class="card">
+<h3>首年总成本（万元）</h3>
+<div class="key"><span><i style="background:#257de0"></i>机器和云服务</span><span><i style="background:#f47230"></i>开发</span><span><i style="background:#00b894"></i>日常维护</span></div>
+<div id="bars"></div>
+<div class="wide" style="margin-top:18px"><table class="t cmp" style="min-width:640px">
+<thead><tr><th scope="col" style="width:28%"><br></th><th scope="col" class="num" style="width:24%">1 Java</th><th scope="col" class="num" style="width:24%">2 阿里云 Flink</th><th scope="col" class="num" style="width:24%">3 自建 Flink</th></tr></thead>
+<tbody id="cost"></tbody></table></div>
+</section>
+<p class="sub" style="margin-top:10px">这是估算，不是报价。StarRocks、离线数仓和管理页面三个方案都要，没有算进来。</p>
+<details><summary>怎么算的</summary><div>
+<ul>
+<li><b>阿里云 Flink：</b>16 CU 计算 + 2 CU 固定管控，180 元/CU/月。跨可用区是 252 元/CU/月。</li>
+<li><b>自建 Flink：</b>4 台 8 核 32G，坏一台也能跑。每台约 1,005 元/月，加 100 元云盘。如果现有 K8s 有富余，这部分能省。</li>
+<li><b>Java：</b>2 台 8 核 32G 跑服务，2 台 4 核 16G 跑 Canal，加一套 20 MB/s 的阿里云 Kafka，约 1,584 元/月。</li>
+<li><b>开发：</b>阿里云 Flink 的 7.5 人周来自现有排期。自建多 3.5 人周搭集群、监控和发布；Java 共 14 人周。后两个是我的估算。</li>
+<li><b>日常维护：</b>每月人天是我的估算，按 1,500 元/人天折算。</li>
+<li><b>没算的：</b>状态存储、公网流量、年付折扣、春节高峰的临时扩容。</li>
+</ul>
+<p class="sub" style="margin:12px 0 0">单价是 2026 年 12 月查到的公开目录价，没有在购买页核对，下单前以购买页为准。来源：<a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/subscription">Flink 包年包月</a>、<a href="https://help.aliyun.com/zh/apsaramq-for-kafka/cloud-message-queue-for-kafka/product-overview/subscription-billing-rules/">Kafka 包年包月</a>；服务器和云盘价格来自<a href="https://developer.aliyun.com/article/1803169">开发者社区文章</a>，Kafka 磁盘按 500 GB、175 元/月推算。</p>
+</div></details>
+<details><summary>换成你们的数字重新算</summary><div>
+<div class="ins" id="ins"></div>
+<p class="sub" style="margin:12px 0 0">改完，上面的图、表和首年金额会一起变。<button class="lnk" id="reset">恢复默认</button></p>
+</div></details>
+
+<h2>易用性</h2>
+<div class="card wide"><table class="t cmp" style="min-width:760px"><thead><tr><th scope="col" style="width:16%"><br></th><th scope="col" style="width:28%">1 Java</th><th scope="col" style="width:28%">2 阿里云 Flink</th><th scope="col" style="width:28%">3 自建 Flink</th></tr></thead><tbody><tr><th scope="row">新增普通模型</th><td><span class="pill g">好</span>填配置，不用发代码。前提是框架已建好</td><td><span class="pill g">好</span>写一段 SQL，在平台上发布</td><td><span class="pill y">一般</span>写一段 SQL，发布流程要自己搭</td></tr>
+<tr><th scope="row">新增复杂计算</th><td><span class="pill y">一般</span>写 Java 类，好调试；多流关联要自己实现</td><td><span class="pill g">好</span>多流关联、时间窗口都是现成的</td><td><span class="pill g">好</span>同阿里云 Flink</td></tr>
+<tr><th scope="row">改口径、重放</th><td><span class="pill g">好</span>每个模型单独重放</td><td><span class="pill y">一般</span>同一作业里的模型要一起重启</td><td><span class="pill y">一般</span>同阿里云 Flink</td></tr>
+<tr><th scope="row">上手难度</th><td><span class="pill g">好</span>后端团队能直接接手</td><td><span class="pill y">一般</span>会 SQL 就能写，排查问题要懂 Flink</td><td><span class="pill b">弱</span>要懂 Flink，还要会运维集群</td></tr>
+</tbody></table></div>
+<h2>扩展性和稳定性</h2>
+<div class="card wide"><table class="t cmp" style="min-width:760px"><thead><tr><th scope="col" style="width:16%"><br></th><th scope="col" style="width:28%">1 Java</th><th scope="col" style="width:28%">2 阿里云 Flink</th><th scope="col" style="width:28%">3 自建 Flink</th></tr></thead><tbody><tr><th scope="row">数据量变大</th><td><span class="pill y">一般</span>加实例，上限是 Kafka 分区数</td><td><span class="pill g">好</span>调大 CU，高峰可临时按量加</td><td><span class="pill y">一般</span>加机器，高峰的机器要提前备好</td></tr>
+<tr><th scope="row">出故障时</th><td><span class="pill y">一般</span>恢复和告警自己做，但逻辑简单</td><td><span class="pill g">好</span>作业自动恢复，集群由阿里云负责</td><td><span class="pill b">弱</span>集群、存储、作业都自己处理</td></tr>
+<tr><th scope="row">监控</th><td><span class="pill b">弱</span>全部自己做</td><td><span class="pill g">好</span>延迟、失败、重启现成</td><td><span class="pill y">一般</span>指标现成，看板和告警自己接</td></tr>
+<tr><th scope="row">是否绑定厂商</th><td><span class="pill g">好</span>不绑定</td><td><span class="pill y">一般</span>SQL 能迁走，少量写法要改</td><td><span class="pill g">好</span>不绑定</td></tr>
+<tr><th scope="row">赶 1 月上线财务</th><td><span class="pill b">弱</span>框架和订单资金都要重写</td><td><span class="pill g">好</span>SQL 和对数测试已有</td><td><span class="pill y">一般</span>SQL 已有，但要先搭好集群</td></tr>
+</tbody></table></div>
+
+<h2>怎么选</h2>
+<div class="card wide"><table class="t cmp" style="min-width:300px"><thead><tr><th scope="col" style="width:30%">选</th><th scope="col" style="width:70%">适合的情况</th></tr></thead><tbody>
+<tr><th scope="row">阿里云 Flink</th><td>没有特别限制时，默认选它</td></tr>
+<tr><th scope="row">Java</th><td>团队不想碰 Flink，或者其他系统也要用这套 Kafka 数据，并且能接受晚一些上线</td></tr>
+<tr><th scope="row">自建 Flink</th><td>不能用云服务，或者已经有人专门维护 Flink</td></tr>
+</tbody></table></div>
+
+<h2>选阿里云 Flink 的上线步骤</h2>
+<ol>
+<li><b>1 月：</b>上线财务的资金流水和订单资金，1 月底前完成压测。</li>
+<li><b>2 月春节：</b>只值守，不变更。</li>
+<li><b>2 – 3 月：</b>上线其余 5 个作业。</li>
+<li><b>开放给业务：</b>每张表连续 5 天和离线一致后再开放。</li>
+</ol>
+
+<h2>不管选哪个，这四处都要改</h2>
+<ul>
+<li>订单核销后，支付时间会被清空。</li>
+<li>12 张明细记的是处理时间，不是业务发生时间。</li>
+<li>授信、库存、码池当天没变动就不显示。</li>
+<li>订单资金高峰时会频繁查业务从库，上线前要压测。</li>
+</ul>
+
+<h2>要你们定的</h2>
+<ul>
+<li>三个方案选哪个。之前定的 Kafka 只有 Java 方案需要。</li>
+<li>阿里云 Flink 1 月前能不能开通。</li>
+<li>昨天下单、今天支付的订单算哪天。</li>
+</ul>
+<details><summary>Java 方案的架构图</summary><div><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 604" style="width:100%;max-width:760px;height:auto;display:block" role="img" aria-label="Java 只写明细，汇总和看板都在 StarRocks 里算" font-family="Inter,'PingFang SC','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#888780"/></marker></defs>
+<rect width="760" height="604" fill="#fff"/>
+<text x="24" y="28" fill="#1b1b1a" font-weight="600" font-size="15">Java 只写明细，汇总和看板都在 StarRocks 里算</text>
+<rect x="24" y="176" width="712" height="120" rx="8" fill="#f1efe8" stroke="#b4b2a9"/>
+<text x="40" y="198" fill="#1b1b1a" font-weight="600" font-size="13">Java 实时服务</text>
+<rect x="24" y="352" width="712" height="120" rx="8" fill="#f1efe8" stroke="#b4b2a9"/>
+<text x="720" y="374" fill="#1b1b1a" font-weight="600" font-size="13" text-anchor="end">StarRocks</text>
+<rect x="24" y="48" width="208" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="36" y="72" fill="#1b1b1a" font-weight="600" font-size="13">业务库只读从库</text>
+<text x="36" y="90" fill="#5f5e5a">订单、支付、核销等</text>
+<text x="36" y="107" fill="#5f5e5a">binlog 保留至少 3 天</text>
+<rect x="276" y="48" width="208" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="288" y="72" fill="#1b1b1a" font-weight="600" font-size="13">Canal 采集</text>
+<text x="288" y="90" fill="#5f5e5a">18 张源表</text>
+<text x="288" y="107" fill="#5f5e5a">只取需要的列</text>
+<rect x="528" y="48" width="208" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="540" y="72" fill="#1b1b1a" font-weight="600" font-size="13">Kafka</text>
+<text x="540" y="90" fill="#5f5e5a">按业务主键分区</text>
+<text x="540" y="107" fill="#5f5e5a">保留 3 天，供重放</text>
+<rect x="40" y="208" width="216" height="72" rx="8" fill="#dfeafa" stroke="#2a78d6" stroke-width="2"/>
+<text x="52" y="232" fill="#1b1b1a" font-weight="600" font-size="13">财务服务</text>
+<text x="52" y="250" fill="#5f5e5a">4 张明细</text>
+<text x="52" y="267" fill="#5f5e5a">含订单资金重算</text>
+<rect x="272" y="208" width="216" height="72" rx="8" fill="#dfeafa" stroke="#2a78d6" stroke-width="2"/>
+<text x="284" y="232" fill="#1b1b1a" font-weight="600" font-size="13">交易服务</text>
+<text x="284" y="250" fill="#5f5e5a">5 张明细</text>
+<text x="284" y="267" fill="#5f5e5a">下单、核销、退款等</text>
+<rect x="504" y="208" width="216" height="72" rx="8" fill="#dfeafa" stroke="#2a78d6" stroke-width="2"/>
+<text x="516" y="232" fill="#1b1b1a" font-weight="600" font-size="13">运营服务</text>
+<text x="516" y="250" fill="#5f5e5a">6 张明细</text>
+<text x="516" y="267" fill="#5f5e5a">库存、授信、设备等</text>
+<rect x="40" y="384" width="146" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="52" y="408" fill="#1b1b1a" font-weight="600" font-size="13">维表</text>
+<text x="52" y="426" fill="#5f5e5a">最新就绪版本</text>
+<rect x="218" y="384" width="146" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="230" y="408" fill="#1b1b1a" font-weight="600" font-size="13">DWD 明细</text>
+<text x="230" y="426" fill="#5f5e5a">主键表</text>
+<text x="230" y="443" fill="#5f5e5a">今天 + 昨天</text>
+<rect x="396" y="384" width="146" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="408" y="408" fill="#1b1b1a" font-weight="600" font-size="13">DWS 汇总</text>
+<text x="408" y="426" fill="#5f5e5a">普通视图</text>
+<rect x="574" y="384" width="146" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="586" y="408" fill="#1b1b1a" font-weight="600" font-size="13">ADS 看板</text>
+<text x="586" y="426" fill="#5f5e5a">物化视图</text>
+<text x="586" y="443" fill="#5f5e5a">每分钟刷新</text>
+<rect x="218" y="528" width="146" height="56" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="230" y="552" fill="#1b1b1a" font-weight="600" font-size="13">离线数仓</text>
+<text x="230" y="570" fill="#5f5e5a">T+1 加工</text>
+<rect x="574" y="528" width="146" height="56" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="586" y="552" fill="#1b1b1a" font-weight="600" font-size="13">报表、大屏</text>
+<text x="586" y="570" fill="#5f5e5a">只读 StarRocks</text>
+<path d="M232 84H276" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M484 84H528" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M632 120V176" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M291 296V384" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M364 420H396" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M542 420H574" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M291 528V456" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M647 456V528" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M128 120V176" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)" stroke-dasharray="4 4"/>
+<path d="M113 384V296" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)" stroke-dasharray="4 4"/>
+<text x="138" y="152" fill="#5f5e5a">按单号回查</text>
+<text x="622" y="152" fill="#5f5e5a" text-anchor="end">每个模型一个消费组</text>
+<text x="123" y="328" fill="#5f5e5a">查维表</text>
+<text x="301" y="328" fill="#5f5e5a">按主键批量写入</text>
+<text x="301" y="504" fill="#5f5e5a">次日覆盖定版</text>
+<text x="657" y="504" fill="#5f5e5a">查询</text>
+</svg><p class="sub" style="margin:10px 0 0">详细设计见同一文件夹的《3.0实时数仓Java方案.md》。</p></div></details>
+</main>
+<section id="proto" role="tabpanel" aria-labelledby="t-proto" hidden>
+<p style="max-width:1328px;margin:12px auto 0;padding:0 16px;font:14px/1.6 Inter,'PingFang SC','Microsoft YaHei','Noto Sans SC',sans-serif;color:#434A5A">按 Java 方案画的，数据是模拟的。选 Flink 时页面和流程不变，把“处理配置”换成 SQL、“Java 服务”换成 Flink 作业即可。</p>
 <div id="app"></div>
+</section>
+<div id="tip" hidden></div>
 <template id="view">
 <div style="min-height: 100vh; box-sizing: border-box; padding: 16px; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; font-family: Inter, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif; font-size: 14px; line-height: 1.55; color: #171B26">
 
@@ -541,7 +724,46 @@ class Component extends DCLogic {
   }
 }
 
+// ---------- 页签 ----------
+function show(tab) {
+  for (const k of ['plan', 'proto']) { document.getElementById(k).hidden = k !== tab; document.getElementById('t-' + k).setAttribute('aria-selected', String(k === tab)); }
+  history.replaceState(null, '', '#tab-' + tab); // 与区块 id 不同名，避免浏览器自动滚动
+  window.scrollTo(0, 0);
+}
+for (const k of ['plan', 'proto']) document.getElementById('t-' + k).onclick = () => show(k);
+window.addEventListener('hashchange', () => show(location.hash === '#tab-proto' ? 'proto' : 'plan'));
+
+// ---------- 成本估算 ----------
+const PARTS = [['机器和云服务', '#257de0'], ['开发', '#f47230'], ['日常维护', '#00b894']];
+const NAMES = ['1 Java', '2 阿里云 Flink', '3 自建 Flink'];
+const COST_INPUTS = [['cu', '计算量（CU）', 16], ['flink', 'Flink 单价（元/CU/月）', 180], ['server', '8 核 32G 服务器（元/月）', 1004.64], ['kafka', 'Kafka（元/月）', 1583.5], ['day', '人力（元/人天）', 1500],
+  ['dev1', 'Java 开发（人周）', 14], ['dev2', '阿里云 Flink 开发（人周）', 7.5], ['dev3', '自建 Flink 开发（人周）', 11], ['ops1', 'Java 维护（人天/月）', 3.5], ['ops2', '阿里云 Flink 维护（人天/月）', 1.5], ['ops3', '自建 Flink 维护（人天/月）', 5]];
+const DISK = 100; // 每台服务器 100 GB 云盘，1 元/GB/月
+function estimate(x) {
+  const javaNodes = Math.max(2, Math.ceil(x.cu * 0.75 / 8));       // Java 按 Flink 计算量的 3/4 估
+  const flinkNodes = Math.ceil((x.cu + 4) / 8) + 1;                 // 4 核给管理进程，多备 1 台
+  const month = [(javaNodes + 1) * x.server + (javaNodes + 2) * DISK + x.kafka, (x.cu + 2) * x.flink, flinkNodes * (x.server + DISK)];
+  return month.map((m, i) => ({ month: m, dev: x['dev' + (i + 1)], ops: x['ops' + (i + 1)], parts: [m * 12, x['dev' + (i + 1)] * 5 * x.day, x['ops' + (i + 1)] * 12 * x.day] }));
+}
+const wan = (n) => (n / 10000).toFixed(1);
+function drawCost() {
+  const x = Object.fromEntries(COST_INPUTS.map(([k, , d]) => { const v = parseFloat(document.getElementById('in-' + k).value); return [k, v >= 0 ? v : d]; }));
+  const rows = estimate(x), total = rows.map((r) => r.parts.reduce((a, b) => a + b, 0)), max = Math.max(...total, 1);
+  document.getElementById('bars').innerHTML = rows.map((r, i) => `<div class="row"><b>${NAMES[i]}</b><div class="bar" role="img" aria-label="${NAMES[i]} 首年 ${wan(total[i])} 万元">` + r.parts.map((p, j) => `<span data-tip="${PARTS[j][0]} ${wan(p)} 万元" style="width:${p / max * 100}%;background:${PARTS[j][1]}"></span>`).join('') + `</div><b class="num">${wan(total[i])} 万</b></div>`).join('');
+  const line = (name, f, cls = '') => `<tr class="${cls}"><th scope="row">${name}</th>${rows.map((r, i) => `<td class="num">${f(r, i)}</td>`).join('')}</tr>`;
+  document.getElementById('cost').innerHTML = line('机器和云服务（每月）', (r) => (Math.round(r.month / 10) * 10).toLocaleString('zh-CN') + ' 元') + line('开发（一次性）', (r) => r.dev + ' 人周') + line('日常维护（每月）', (r) => r.ops + ' 人天') + line('首年合计', (r, i) => wan(total[i]) + ' 万元', 'sum') + line('第二年起（每年）', (r) => wan(r.parts[0] + r.parts[2]) + ' 万元', 'sum');
+  total.forEach((t, i) => { document.querySelector(`[data-v=t${i + 1}]`).textContent = Math.round(t / 10000) + ' 万元'; });
+}
+document.getElementById('ins').innerHTML = COST_INPUTS.map(([k, n, d]) => `<label>${n}<input class="in" id="in-${k}" type="number" min="0" step="any" value="${d}"></label>`).join('');
+document.getElementById('ins').oninput = drawCost;
+document.getElementById('reset').onclick = () => { for (const [k, , d] of COST_INPUTS) document.getElementById('in-' + k).value = d; drawCost(); };
+const tip = document.getElementById('tip');
+document.getElementById('bars').onpointermove = (e) => { const t = e.target.dataset.tip; tip.hidden = !t; if (t) { tip.textContent = t; tip.style.left = Math.min(e.clientX + 12, innerWidth - 180) + 'px'; tip.style.top = e.clientY + 14 + 'px'; } };
+document.getElementById('bars').onpointerleave = () => { tip.hidden = true; };
+drawCost();
+
 new Component().render();
+show(location.hash === '#tab-proto' ? 'proto' : 'plan');
 </script>
 </body>
 </html>
