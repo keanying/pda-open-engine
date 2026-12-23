@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 [INPUT]: 公开目录价、现有 3.0 实时数仓的模型与排期，不连接任何服务。
-[OUTPUT]: 给领导汇报的实时数据方案：计算引擎、存储引擎、3.0 实时数仓、离线建设、离线实时应用、排期里程碑。单文件，可离线打开。
+[OUTPUT]: 给领导汇报的实时数据方案：先结论、要定的事和资金投入，再分六部分。每部分一个结论和一张主表，明细收在折叠里。单文件，可离线打开。
 [POS]: 数据方案的汇报入口，不参与构建。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,97 +9,77 @@
 <head>
 <meta charset="utf-8">
 <title>实时数据方案</title>
-<meta name="claude:search" content="实时数据方案汇报页。对比云Flink、JavaStream、自建Flink 三种计算引擎并说明为什么选云Flink，说明为什么用 StarRocks 做存储，列出 3.0 实时数仓和离线数仓的内容与交付时间，并讲清实时和离线的粒度、用法和查询优化，最后给出到 8 月的排期和里程碑。">
+<meta name="claude:search" content="实时数据方案汇报页。先给结论、要定的事和首年资金投入，再分六部分：计算引擎选云Flink、存储选 StarRocks、3.0 实时数仓、离线建设、离线实时怎么配合、到 8 月的排期里程碑。费用公式、人周拆分、索引和完成标准在折叠里。">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-*{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:16px;color-scheme:light}
-body{margin:0;background:#fff;color:#10223A;font:16px/1.7 Inter,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
-header{background:#4FB3E8;padding:44px 0 36px}
-.in{max-width:1120px;margin:auto;padding:0 20px}main{padding-bottom:72px!important}
-h1{font-size:44px;line-height:1.15;margin:0 0 10px}
-h2{font-size:28px;line-height:1.35;margin:72px 0 8px;padding-top:18px;border-top:3px solid #10223A}
-h3{font-size:19px;line-height:1.5;margin:36px 0 6px}
-p{margin:0 0 12px}a{color:#0A5A88}
-.lead{font-size:19px;margin-bottom:26px}.sub{font-size:14.5px;color:#4A5A70;margin:12px 0 0}
-.pipe{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px 40px}
-.pipe span{position:relative;display:grid;place-items:center;text-align:center;background:#fff;border-radius:8px;padding:12px 20px;font-weight:600}
-.pipe .hi{background:#10223A;color:#fff}
-.src,.sto,.out{grid-row:1/3}.src{grid-column:1}.rt,.of{grid-column:2}.rt{grid-row:1}.of{grid-row:2}.sto{grid-column:3}.out{grid-column:4}
-.pipe span:not(.src)::before{content:"→";position:absolute;left:-29px;top:50%;transform:translateY(-50%);color:#10223A;font-weight:600}
-nav{display:flex;flex-wrap:wrap;gap:0 24px;padding-top:18px}nav a{padding:8px 0;color:#10223A}
-.wrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse}
-th,td{text-align:left;vertical-align:top;padding:13px 16px 13px 0;border-bottom:1px solid #D5DEE8}
-thead th{font-size:14.5px;color:#4A5A70;border-bottom:2px solid #10223A;padding-top:8px}
-.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:0;padding-left:16px}
-ul{list-style:none;margin:0;padding:0}li+li{margin-top:3px}
-td>b:first-child,li.k{font-weight:700}
-.kv th{width:20%}
-.sum{margin-top:28px}.sum th{font-size:17px;padding-block:16px}.sum td{padding-block:14px}.sum b{display:block;font-size:21px;line-height:1.45}
-.on{background:#E6F4FC}th.on,td.on{padding-left:16px}.gap{padding-left:28px}#engine .gap{padding-left:16px}thead th.on{color:#10223A;font-size:16px}
-tr.on>*:first-child{padding-left:16px}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:12px;color-scheme:light}
+body{margin:0;background:#fff;color:#10223A;font:16px/1.55 Inter,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
+.in{max-width:1160px;margin:auto;padding:0 20px}main{padding-bottom:64px!important}
+header{background:#4FB3E8;padding:30px 0 28px}h1{font-size:38px;line-height:1.15;margin:0 0 20px}
+.ans{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:16px 32px;margin:0}.ans dt{font-size:15px}.ans dd{margin:0;font-size:26px;font-weight:700;line-height:1.3;white-space:nowrap}
+h2{font-size:26px;line-height:1.3;margin:52px 0 12px}h2 small{display:block;font-size:14.5px;font-weight:600;color:#4A5A70;margin-bottom:2px}
+h3{font-size:17px;margin:24px 0 4px}p{margin:0 0 8px}a{color:#0A5A88}
+ul,ol{list-style:none;margin:0;padding:0}table{width:100%;border-collapse:collapse}
+th,td{text-align:left;vertical-align:top;padding:10px 16px 10px 0;border-bottom:1px solid #D5DEE8}thead th{font-size:14.5px;color:#4A5A70;border-bottom:2px solid #10223A;padding-block:6px}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:0;padding-left:16px}.wrap{overflow-x:auto}
+.kv th{width:120px}.on{background:#E6F4FC}th.on,td.on,tr.on>*:first-child{padding-left:16px}thead th.on{color:#10223A}.gap{padding-left:28px}
 .tag{display:inline-block;background:#FF7A1A;color:#10223A;border-radius:5px;padding:0 8px;font-size:13.5px;font-weight:700;white-space:nowrap}
-#engine thead th{font-size:17px;color:#10223A}#engine li.k{font-size:18px}
-.time tbody th{font-size:20px;white-space:nowrap}.time td:last-child{font-weight:700}
-.gantt{display:grid;grid-template-columns:104px repeat(9,minmax(0,1fr));grid-template-rows:auto auto repeat(4,auto);row-gap:10px;min-width:960px;padding:4px 0 10px;font-size:14px;line-height:1.4}
-.gantt>i{grid-row:1/6;border-left:1px solid #D5DEE8;margin-bottom:-6px}.gantt>i.p1{background:#EEF7FD}.mo{grid-row:1;padding:8px 8px;border-bottom:1px solid #A9B8C8;font-size:15px}
-.ln{grid-column:1;align-self:center;background:#fff}.ef{margin:0 3px;padding:7px 4px;border-top:3px solid #10223A;text-align:center}.ef b,.ef span,.ln b,.ln span{display:block;white-space:nowrap}.ln span{color:#4A5A70;font-size:13px}
-.ms{grid-row:2;display:grid;gap:6px;align-content:start;padding:0 4px}.ms span,.br{background:#fff;border:1px solid #8496AA;border-radius:6px;padding:5px 7px}
-.br{margin:0 4px;min-height:46px;display:grid;place-items:center;text-align:center}
+.total>*{font-weight:700;border-bottom:0;border-top:2px solid #10223A}.grp th{padding-top:14px}
+.dec{counter-reset:d;border-top:2px solid #10223A}.dec li{counter-increment:d;display:grid;grid-template-columns:28px 130px 1fr;padding:11px 0;border-bottom:1px solid #D5DEE8}.dec li::before{content:counter(d);font-weight:700}
+.big td{font-size:18px}.big td.on{font-weight:700}.big thead th{font-size:16px;color:#10223A}.money td{font-size:18px}.money .total td:last-child{font-size:24px;line-height:1.1}
+.pts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 28px;margin:16px 0 4px;color:#4A5A70}.pts b{display:block;color:#10223A;font-size:17px}
+.bar{display:grid;grid-template-columns:1fr 270px;gap:4px;margin:4px 0 16px}.bar div{padding:12px 18px;background:#4FB3E8;border-radius:8px 0 0 8px}.bar div+div{background:#FF7A1A;border-radius:0 8px 8px 0}.bar b{display:block;font-size:18px}
+details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;color:#0A5A88}details>div{font-size:15px;padding:2px 0 12px 18px;border-left:1px solid #D5DEE8}details h3{font-size:15.5px;margin-top:16px}details h3:first-child{margin-top:0}details th,details td{padding-block:6px}
+.gantt{display:grid;grid-template-columns:112px repeat(9,minmax(0,1fr));row-gap:8px;min-width:1100px;padding-bottom:4px;font-size:13.5px;line-height:1.4}.gantt>i{grid-row:1/6;border-left:1px solid #D5DEE8;margin-bottom:-6px}.gantt>i.p1{background:#EEF7FD}.mo{grid-row:1;padding:6px;border-bottom:1px solid #A9B8C8;font-size:15px}
+.ln{grid-column:1;align-self:center;background:#fff}.ln b,.ln span,.ef b,.ef span{display:block;white-space:nowrap}.ln span{color:#4A5A70;font-size:13px}.ef{margin:0 3px;padding:7px 4px;border-top:3px solid #10223A;text-align:center}
+.ms{grid-row:2;display:grid;gap:5px;align-content:start;padding:0 3px}.ms span,.br{background:#fff;border:1px solid #8496AA;border-radius:6px;padding:5px 4px}.ms span{font-size:13px;letter-spacing:-.01em}.br{margin:0 3px;min-height:38px;display:grid;place-items:center;text-align:center}
 .gantt .fin,.leg .fin{background:#FF7A1A;border-color:#FF7A1A;font-weight:600}.gantt .p,.leg .p{background:#4FB3E8;border-color:#4FB3E8;font-weight:600}.gantt .key{background:#10223A;border-color:#10223A;color:#fff}
-.leg{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px;color:#4A5A70;margin-top:8px}.leg i{display:inline-block;width:18px;height:12px;border:1px solid #8496AA;border-radius:3px;margin-right:6px}.leg .p1{background:#EEF7FD;border-color:#D5DEE8}
-.mile tbody th{font-size:17px}.grp th{padding-top:14px;font-size:16px}.total>*{font-weight:700;border-bottom:0;border-top:2px solid #10223A}
-.bar{display:grid;grid-template-columns:1fr 200px;gap:4px;margin:16px 0 6px}.bar div{padding:14px 18px;background:#4FB3E8;border-radius:8px 0 0 8px}.bar div+div{background:#FF7A1A;border-radius:0 8px 8px 0}.bar b{display:block;font-size:19px}
-details{border-bottom:1px solid #D5DEE8;margin-top:20px}summary{cursor:pointer;padding:12px 0;font-weight:600;color:#0A5A88}details>div{padding:0 0 20px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:14px;color:#4A5A70;margin-top:8px}.leg i{display:inline-block;width:18px;height:12px;border:1px solid #8496AA;border-radius:3px;margin-right:6px}
 :focus-visible{outline:3px solid #FF7A1A;outline-offset:2px}
-body{font-size:15px;line-height:1.55}header{padding:24px 0 14px}.in{max-width:1160px}h1{font-size:32px;margin-bottom:4px}.lead{font-size:16px;margin-bottom:14px}
-.pipe{gap:6px 36px}.pipe span{padding:6px 16px}.pipe span:not(.src)::before{left:-26px}nav{padding-top:8px;gap:0 20px}nav a{padding:5px 0}
-h2{font-size:22px;margin:34px 0 4px;padding-top:10px;border-top-width:2px}h3{font-size:16px;margin:18px 0 2px}p{margin-bottom:6px}.sub{font-size:13.5px;margin-top:6px}
-th,td{padding:6px 14px 6px 0}thead th{font-size:13.5px;padding-top:4px}.sum{margin-top:10px}.sum th{font-size:15px;padding-block:7px}.sum td{padding-block:7px}.sum b{display:inline;font-size:16px;margin-right:12px}.kv th{width:120px}
-#engine thead th,thead th.on{font-size:15px}#engine td>b{display:block;font-size:16px}td small{display:block;font-size:13.5px;color:#4A5A70}.time tbody th,.mile tbody th{font-size:15px}
-.row{display:grid;grid-template-columns:150px 1fr;gap:0 16px;border-top:1px solid #A9B8C8;margin-top:12px}.row h3{margin:0;padding-top:6px;font-size:15px}.row h3 small{display:block;font-weight:400;font-size:13.5px;color:#4A5A70}.row tr:last-child>*{border-bottom:0}h3+.row{margin-top:4px}.row+.row{margin-top:0}
-.bar{margin:6px 0 4px}.bar div{padding:7px 14px}.bar b{display:inline;font-size:15px;margin-right:10px}.bar{grid-template-columns:1fr 270px}
-details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
-.gantt{grid-template-columns:108px repeat(9,minmax(0,1fr));row-gap:6px;font-size:13px;min-width:960px;padding-bottom:6px}.mo{padding:4px 6px;font-size:14px}.ms{gap:4px;padding:0 3px}.ms span,.br{padding:3px 5px}.br{margin:0 3px;min-height:30px}.leg{margin-top:2px;font-size:13.5px}
-@media(max-width:620px){.eff{font-size:13.5px}.eff .n{padding-left:6px}.eff th:first-child{width:30%!important}#engine td.gap{padding-left:0}.ln{position:sticky;left:0;z-index:1}.gantt{grid-template-columns:104px repeat(9,minmax(0,1fr))}.wrap:has(.stack){overflow:visible}h1{font-size:28px}.row{grid-template-columns:1fr}.row h3 small{display:inline;margin-left:8px}
-.pipe{grid-template-columns:1fr;gap:22px 0}.pipe span{grid-column:1!important;grid-row:auto!important}.pipe span:not(.src)::before{content:"↓";left:50%;top:-11px;transform:translate(-50%,-50%)}.pipe .of{margin-top:-16px}.pipe .of::before{content:none!important}
-.kv th{width:92px}.sum b{display:block}.bar{grid-template-columns:1fr 1fr}.bar b{display:block}
-.stack thead{display:none}.stack tr{display:block;padding:8px 0;border-bottom:1px solid #A9B8C8}.stack th,.stack td{display:block;width:auto!important;border:0;padding:0}.stack tbody th{font-size:15.5px;padding-bottom:0}
-.stack td{display:grid;grid-template-columns:88px 1fr;padding:2px 0;text-align:left;white-space:normal}.stack td::before{content:attr(data-l);font-size:13.5px;font-weight:400;color:#4A5A70;grid-row:1/9}.stack td:empty{display:none}
-.stack td.on,.stack tr.on{padding-inline:10px;margin-inline:-10px}.stack tr.on>*:first-child{padding-left:0}.total{border-top:2px solid #10223A}.total>*{border:0!important}}
+@media(max-width:900px){.ans{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){h1{font-size:32px}h2{font-size:22px;margin-top:42px}.ans{gap:12px 16px}.ans dd{font-size:20px}.dec li{grid-template-columns:24px 1fr}.dec span{grid-column:2}.kv th{width:88px}.big td,.money td{font-size:15.5px}.big thead th{font-size:14px}th,td{padding-right:10px}.big th.on,.big td.on{padding-left:8px}.big th,.big td{padding-right:6px}.big td{white-space:nowrap}.big .gap{padding-left:8px}.big thead th{font-size:13.5px!important}.big thead .tag{font-size:12px;padding:0 5px}.big tbody th{font-size:15px}.bar div{padding:10px 12px}.bar b{font-size:16px}.n{padding-left:6px;padding-right:0}.money .total td:last-child{font-size:18px}.pts{grid-template-columns:1fr 1fr;gap:12px 16px;font-size:15px}.bar{grid-template-columns:1.5fr 1fr}details>div{padding-left:10px}.eff{font-size:13.5px}.ln{position:sticky;left:0;z-index:1}.wrap:has(.stack){overflow:visible}
+.stack thead{display:none}.stack tr{display:block;padding:8px 0;border-bottom:1px solid #A9B8C8}.stack th,.stack td{display:block;width:auto!important;border:0;padding:0}.stack tbody th{font-size:15.5px;padding-bottom:0}.stack td{display:grid;grid-template-columns:88px 1fr;padding:2px 0;text-align:left;white-space:normal}.stack td::before{content:attr(data-l);font-size:13.5px;font-weight:400;color:#4A5A70;grid-row:1/9}.stack td:empty{display:none}.stack td.on,.stack tr.on{padding-inline:10px;margin-inline:-10px}.stack tr.on>*:first-child{padding-left:0}.total{border-top:2px solid #10223A}.total>*{border:0!important}}
 @media print{header{print-color-adjust:exact;-webkit-print-color-adjust:exact}h2,h3{break-after:avoid}tr{break-inside:avoid}}
 </style>
 </head>
 <body>
 <header><div class="in">
 <h1>实时数据方案</h1>
-<p class="lead">今天的数据实时算，往日的数据每天定版，统一放进 StarRocks 查。</p>
-<div class="pipe"><span class="src">3.0 业务库</span><span class="hi rt">实时：云Flink，1 分钟内</span><span class="of">离线：DataWorks，早上 6 点前</span><span class="hi sto">StarRocks</span><span class="out">报表和看板</span></div>
-<nav aria-label="目录"><a href="#s1">一、计算引擎对比</a><a href="#s2">二、存储引擎</a><a href="#s3">三、3.0 实时数仓</a><a href="#s4">四、离线建设</a><a href="#s5">五、离线实时应用</a><a href="#s6">六、排期里程碑</a></nav>
+<dl class="ans"><div><dt>计算引擎</dt><dd>云Flink</dd></div><div><dt>存储引擎</dt><dd>StarRocks</dd></div><div><dt>财务试运行 / 3.0 上线</dt><dd>春节前 / 3 月底</dd></div><div><dt>首年资金</dt><dd>约 28.6 万元</dd></div></dl>
 </div></header>
 <main class="in">
-<table class="kv sum"><tbody>
-<tr><th scope="row">计算引擎</th><td><b>选云Flink</b>上线最快，不用自己管集群。</td></tr>
-<tr><th scope="row">存储引擎</th><td><b>选 StarRocks</b>实时和离线放在一个库，报表只查一处。</td></tr>
-<tr><th scope="row">交付时间</th><td><b>财务春节前试运行，3 月底 3.0 全部上线</b>财务是首期，实时和离线都先做。2.0 改造到 8 月完成。</td></tr>
-<tr><th scope="row">费用</th><td><b>首年约 28.6 万元，前 3 个月约 8.7 万元</b>云Flink 首年约 5.8 万元，StarRocks 首年约 22.8 万元。</td></tr>
-</tbody></table>
+<h2 id="todo">12 月底前，要定三件事</h2>
+<ol class="dec">
+<li><b>批准费用</b><span>首年约 28.6 万元，月底前开通云Flink 和 StarRocks</span></li>
+<li><b>付款方式</b><span>建议 StarRocks 第 1 个月就包月，首年能再省约 2.5 万元</span></li>
+<li><b>统一出口</b><span>实时报表都走 StarRocks，不再另做一套 ES</span></li>
+</ol>
 
-<h2 id="s1">一、计算引擎对比</h2>
-<p>计算引擎把业务库的变化，在 1 分钟内算成报表要的数据。有三种做法：</p>
-<div class="wrap"><table class="stack" id="engine">
-<thead><tr><th scope="col" style="width:20%"><br></th><th scope="col" class="on" style="width:28%">云Flink <span class="tag">选用</span></th><th scope="col" class="gap" style="width:27%">JavaStream</th><th scope="col" style="width:25%">自建Flink</th></tr></thead>
+<h2 id="money">资金投入：首年约 28.6 万元</h2>
+<div class="wrap"><table class="money">
+<thead><tr><th scope="col" style="width:28%"><br></th><th scope="col" class="n">前 3 个月<br>按用量</th><th scope="col" class="n">4 月起每月<br>包月</th><th scope="col" class="n">首年<br>合计</th></tr></thead>
 <tbody>
-<tr><th scope="row">每月资金成本</th><td class="on"><b>约 4,920 元</b><small>按用量付，转包月后约 3,240 元</small></td><td class="gap"><b>约 2,210 元</b><small>2 台服务器，用现有的采集和 Kafka</small></td><td><b>约 4,420 元</b><small>4 台服务器</small></td></tr>
-<tr><th scope="row">运维成本</th><td class="on"><b>低</b><small>每月 1 人花约 1.5 天，阿里云管集群</small></td><td class="gap"><b>中</b><small>每月 1 人花约 2.5 天，监控和恢复自己做</small></td><td><b>高</b><small>每月 1 人花约 5 天，要有人懂 Flink 集群</small></td></tr>
-<tr><th scope="row">开发成本</th><td class="on"><b>约 7.5 人周</b><small>有 SQL 初稿，待验证</small></td><td class="gap"><b>约 13 人周</b><small>框架新建，财务逻辑重写</small></td><td><b>约 11 人周</b><small>用同一份 SQL 初稿，集群和监控自己搭</small></td></tr>
-<tr><th scope="row">建设周期</th><td class="on"><b>约 3 个月</b><small>财务最有可能赶上春节前</small></td><td class="gap"><b>约 4.5 个月</b><small>财务很难赶上春节前</small></td><td><b>约 4 个月</b><small>财务赶春节前风险大</small></td></tr>
-<tr><th scope="row">优势</th><td class="on"><span>上线最快，用多少付多少，故障自动恢复</span></td><td class="gap"><span>机器费最低，后端团队容易接手</span></td><td><span>不依赖云厂商，能用同一份 SQL 初稿</span></td></tr>
+<tr><th scope="row">云Flink</th><td class="n">1.1 万</td><td class="n">0.3 万起</td><td class="n">5.8 万</td></tr>
+<tr><th scope="row">StarRocks</th><td class="n">7.6 万</td><td class="n">1.7 万</td><td class="n">22.8 万</td></tr>
+<tr class="total"><th scope="row">合计（约）</th><td class="n">8.7 万</td><td class="n">2.0 万起</td><td class="n">28.6 万</td></tr>
 </tbody></table></div>
+<table class="kv"><tbody><tr><th scope="row">口径</th><td>只算新增的云资源。不含人力、DataWorks、已有的采集和 Kafka</td></tr><tr><th scope="row">公式</th><td>按用量 = CU × 每小时单价 × 小时数；包月 = CU × 每月单价 × 月数</td></tr></tbody></table>
+<details><summary>逐项公式和单价</summary><div><div class="wrap"><table class="eff fx">
+<thead><tr><th scope="col" style="width:30%">项目</th><th scope="col" style="width:52%">公式</th><th scope="col" class="n">金额（元）</th></tr></thead>
+<tbody><tr class="grp"><th scope="rowgroup" colspan="3">云Flink</th></tr><tr><th scope="row">1 – 2 月，财务首期</th><td>8 CU × 0.38 元 × 720 小时 × 2 个月</td><td class="n">4,378</td></tr><tr><th scope="row">3 月，3.0 全部上线</th><td>18 CU × 0.38 元 × 720 小时</td><td class="n">4,925</td></tr><tr><th scope="row">春节高峰，临时加量</th><td>24 CU × 0.38 元 × 24 小时 × 9 天</td><td class="n">1,970</td></tr><tr><th scope="row">4 – 6 月，包月</th><td>18 CU × 180 元 × 3 个月</td><td class="n">9,720</td></tr><tr><th scope="row">7 – 12 月，数据翻倍</th><td>34 CU × 180 元 × 6 个月</td><td class="n">36,720</td></tr><tr><th scope="row">存储，全年</th><td>100 GB × 0.12 元 × 12 个月</td><td class="n">144</td></tr><tr class="total"><th scope="row">云Flink 首年</th><td></td><td class="n">57,856</td></tr><tr class="grp"><th scope="rowgroup" colspan="3">StarRocks</th></tr><tr><th scope="row">1 – 3 月，计算</th><td>96 CU × 0.3272 元 × 720 小时 × 3 个月</td><td class="n">67,848</td></tr><tr><th scope="row">1 – 3 月，存储</th><td>1,800 GB × 0.0021 元 × 720 小时 × 3 个月</td><td class="n">8,165</td></tr><tr><th scope="row">4 – 12 月，计算包月</th><td>96 CU × 157 元 × 9 个月</td><td class="n">135,648</td></tr><tr><th scope="row">4 – 12 月，存储包月</th><td>1,800 GB × 1 元 × 9 个月</td><td class="n">16,200</td></tr><tr class="total"><th scope="row">StarRocks 首年</th><td></td><td class="n">227,861</td></tr><tr class="total"><th scope="row">合计</th><td></td><td class="n">285,717</td></tr></tbody></table></div><h3>数据涨了，云Flink 每月多少钱</h3><div class="wrap"><table style="min-width:340px"><thead><tr><th scope="col">云Flink 每月</th><th scope="col" class="n">用量</th><th scope="col" class="n">按用量</th><th scope="col" class="n">包月</th></tr></thead><tbody><tr><th scope="row">首期：财务</th><td class="n">6 CU</td><td class="n">2,190 元</td><td class="n">1,440 元</td></tr><tr><th scope="row">3.0 全部上线</th><td class="n">16 CU</td><td class="n">4,920 元</td><td class="n">3,240 元</td></tr><tr><th scope="row">数据 2 倍</th><td class="n">32 CU</td><td class="n">9,300 元</td><td class="n">6,120 元</td></tr><tr><th scope="row">数据 3 倍</th><td class="n">48 CU</td><td class="n">13,680 元</td><td class="n">9,000 元</td></tr><tr><th scope="row">数据 5 倍</th><td class="n">80 CU</td><td class="n">22,440 元</td><td class="n">14,760 元</td></tr></tbody></table></div><h3>单价和用量</h3><table class="kv"><tbody><tr><th scope="row">时间</th><td>2027 年 1 – 12 月，全天运行，每月按 720 小时</td></tr><tr><th scope="row">云Flink</th><td><a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/pay-as-you-go">按用量</a> 0.38 元/CU/小时，<a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/subscription">包月</a> 180 元/CU。CU 含平台固定占用的 2 CU</td></tr><tr><th scope="row">StarRocks</th><td><a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/pay-as-you-go">按用量</a> 0.3272 元/CU/小时，<a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/subscription">包月</a> 157 元/CU。3 FE + 3 BE，每台 16 核 64G，共 96 CU</td></tr><tr><th scope="row">服务器</th><td>8 核 32G <a href="https://developer.aliyun.com/article/1803169">每台</a>约 1,105 元/月，含云盘</td></tr><tr><th scope="row">待核对</th><td>单价是 2026 年 12 月的公开价，没算折扣。首期用量和 StarRocks 存储 1.8 TB 是估算，1 月压测后复核</td></tr></tbody></table></div></details>
 
-<h3>开发成本怎么算（单位：人周，1 个人做 1 周）</h3>
-<div class="wrap"><table class="stack">
+<h2 id="s1"><small>一、计算引擎</small>选云Flink：上线最快，也最省人</h2>
+<table class="big">
+<thead><tr><th scope="col" style="width:25%"><br></th><th scope="col" class="on">云Flink <span class="tag">选用</span></th><th scope="col" class="gap">JavaStream</th><th scope="col">自建Flink</th></tr></thead>
+<tbody>
+<tr><th scope="row">赶上春节</th><td class="on">最有可能</td><td class="gap">很难</td><td>风险大</td></tr>
+<tr><th scope="row">建设周期</th><td class="on">3 个月</td><td class="gap">4.5 个月</td><td>4 个月</td></tr>
+<tr><th scope="row">开发</th><td class="on">7.5 人周</td><td class="gap">13 人周</td><td>11 人周</td></tr>
+<tr><th scope="row">运维/月</th><td class="on">1.5 天</td><td class="gap">2.5 天</td><td>5 天</td></tr>
+<tr><th scope="row">机器费/月</th><td class="on">4,920 元</td><td class="gap">2,210 元</td><td>4,420 元</td></tr>
+</tbody></table>
+<ul class="pts"><li><b>时间紧</b>财务春节前就要试运行</li><li><b>人手少</b>这条线只有 1 个人</li><li><b>账不能错</b>中断后自动接着算</li><li><b>代价</b>包月后，每月仍比 JavaStream 多约 1,030 元</li></ul>
+<details><summary>开发人周怎么拆，另外两种的优势</summary><div><div class="wrap"><table class="stack">
 <thead><tr><th scope="col" style="width:20%">任务</th><th scope="col" class="n" style="width:11%">云Flink</th><th scope="col" class="n" style="width:12%">JavaStream</th><th scope="col" class="n" style="width:12%">自建Flink</th><th scope="col" class="gap">说明</th></tr></thead>
 <tbody>
 <tr><th scope="row">搭底座</th><td class="n">0</td><td class="n">3.0</td><td class="n">3.5</td><td class="gap">JavaStream 写框架；自建搭集群、监控和发布</td></tr>
@@ -108,116 +88,21 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <tr><th scope="row">压测、演练、值守安排</th><td class="n">0.5</td><td class="n">0.5</td><td class="n">0.5</td><td class="gap">春节前完成</td></tr>
 <tr><th scope="row">看板、对账、监控</th><td class="n">1.5</td><td class="n">2.0</td><td class="n">1.5</td><td class="gap">10 个看板</td></tr>
 <tr class="total"><th scope="row">合计</th><td class="n">7.5</td><td class="n">13</td><td class="n">11</td><td class="gap"></td></tr>
-</tbody></table></div>
+</tbody></table></div><h3>各自的优势</h3><table class="kv"><tbody><tr><th scope="row">云Flink</th><td>不用管集群，高峰随时加资源。包月后约 3,240 元/月</td></tr><tr><th scope="row">JavaStream</th><td>机器费最低，后端团队容易接手</td></tr><tr><th scope="row">自建Flink</th><td>不依赖云厂商。以后规模大了可以换过去，SQL 基本不用重写</td></tr><tr><th scope="row">怎么估的</th><td>云Flink 的人周和周期来自现有排期，其余是估算。运维按 1 个人每月花几天算</td></tr></tbody></table></div></details>
 
-<h3>为什么选云Flink</h3>
-<div class="row"><h3>优势</h3>
-<table class="kv"><tbody>
-<tr><th scope="row">上线快</th><td>26 段 SQL 已有初稿，不用从零写。初稿还没实际验证，要逐段跑通并对数。</td></tr>
-<tr><th scope="row">省人</th><td>集群、升级、故障恢复都由阿里云负责。</td></tr>
-<tr><th scope="row">好扩容</th><td>高峰期随时加资源，过后就减。</td></tr>
-</tbody></table></div>
-<div class="row"><h3>必要性</h3>
-<table class="kv"><tbody>
-<tr><th scope="row">时间紧</th><td>财务报表春节前要试运行，它最有把握。</td></tr>
-<tr><th scope="row">人手少</th><td>实时和存储只排了 1 个人，没有余力再管集群或写框架。</td></tr>
-<tr><th scope="row">账不能错</th><td>数据不能丢，也不能重复算。中断后要能自动接着算，云Flink 现成就有。</td></tr>
-</tbody></table></div>
-<div class="row"><h3>代价和退路</h3>
-<table class="kv"><tbody>
-<tr><th scope="row">代价</th><td>机器费比 JavaStream 高，按包月每月多约 1,030 元。</td></tr>
-<tr><th scope="row">退路</th><td>以后规模大了，可以直接换到自建Flink，SQL 基本不用重写。</td></tr>
-</tbody></table></div>
+<h2 id="s2"><small>二、存储引擎</small>选 StarRocks：实时和离线放在一个库</h2>
+<ul class="pts"><li><b>数据反复改</b>一张单只留最新一条</li><li><b>查得快</b>财务汇总目标 3 秒内</li><li><b>自动更新</b>看板每分钟刷新</li><li><b>好上手</b>会写 SQL 就能用</li></ul>
+<details><summary>为什么不用 MySQL 和 ES</summary><div><table class="kv"><tbody><tr><th scope="row">MySQL</th><td>适合单笔业务。大量汇总会慢，还会拖累业务</td></tr><tr><th scope="row">ES</th><td>适合搜索。多表关联和财务汇总不方便</td></tr><tr><th scope="row">要撑住的量</th><td>日均 40 万单、120 万条资金流水</td></tr><tr><th scope="row">集群</th><td>新开一套，3 FE + 3 BE，版本 3.4 以上</td></tr></tbody></table></div></details>
 
-<details><summary>费用明细</summary><div>
-<div class="wrap"><table style="min-width:340px"><thead><tr><th scope="col">云Flink 每月</th><th scope="col" class="n">用量</th><th scope="col" class="n">按用量</th><th scope="col" class="n">包月</th></tr></thead><tbody><tr><th scope="row">首期：财务</th><td class="n">6 CU</td><td class="n">2,190 元</td><td class="n">1,440 元</td></tr><tr><th scope="row">3.0 全部上线</th><td class="n">16 CU</td><td class="n">4,920 元</td><td class="n">3,240 元</td></tr><tr><th scope="row">数据 2 倍</th><td class="n">32 CU</td><td class="n">9,300 元</td><td class="n">6,120 元</td></tr><tr><th scope="row">数据 3 倍</th><td class="n">48 CU</td><td class="n">13,680 元</td><td class="n">9,000 元</td></tr><tr><th scope="row">数据 5 倍</th><td class="n">80 CU</td><td class="n">22,440 元</td><td class="n">14,760 元</td></tr></tbody></table></div>
-<div class="row"><h3>怎么付</h3>
-<table class="kv"><tbody>
-<tr><th scope="row">前 3 个月</th><td>按用量付，合计约 1.1 万元，含春节高峰。</td></tr>
-<tr><th scope="row">4 月起</th><td>用量稳定后转包月，能省约三分之一。</td></tr>
-<tr><th scope="row">首年</th><td>约 5.8 万元，已按下半年数据翻倍准备。</td></tr>
-</tbody></table></div>
-<div class="row"><h3>数字从哪来</h3>
-<table class="kv"><tbody>
-<tr><th scope="row">云Flink 单价</th><td><a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/pay-as-you-go">按用量</a> 0.38 元/CU/小时，<a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/subscription">包月</a> 180 元/CU。</td></tr>
-<tr><th scope="row">StarRocks 单价</th><td><a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/pay-as-you-go">按用量</a> 0.3272 元/CU/小时，存储 0.0021 元/GB/小时；<a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/subscription">包月</a> 157 元/CU，存储 1 元/GB。按 96 CU、1.8 TB 算，存储量是估算。</td></tr>
-<tr><th scope="row">服务器单价</th><td>8 核 32G <a href="https://developer.aliyun.com/article/1803169">服务器</a>约 1,005 元/月，另加 100 元云盘。</td></tr>
-<tr><th scope="row">三种引擎每月</th><td>都按 3.0 全部上线的 16 CU 算。云Flink：18 CU × 0.38 元 × 720 小时；JavaStream：2 台 × 1,105 元；自建Flink：4 台 × 1,105 元。</td></tr>
-<tr><th scope="row">还没核对</th><td>单价是 2026 年 12 月查到的公开价，没有在购买页核对。</td></tr>
-<tr><th scope="row">用量</th><td>16 CU 来自现有 3.0 方案。首期 6 CU 是估算，1 月压测后复核。</td></tr>
-<tr><th scope="row">人力和周期</th><td>云Flink 来自现有排期，另外两个是估算。</td></tr>
-</tbody></table></div></div></details>
-
-<h2 id="s2">二、存储引擎：StarRocks</h2>
-<p>存储引擎存算好的数据，供报表和看板查询。我们有四个要求，StarRocks 一个库就能满足：</p>
-<div class="wrap"><table class="stack">
-<thead><tr><th scope="col" style="width:26%">我们的要求</th><th scope="col" style="width:36%">怎么满足</th><th scope="col" style="width:38%">好处</th></tr></thead>
+<h2 id="s3"><small>三、3.0 实时数仓</small>财务先上，其余 3 月底上线</h2>
+<table class="lot">
+<thead><tr><th scope="col" style="width:20%">批次</th><th scope="col">交付什么</th><th scope="col" style="width:22%">什么时候</th></tr></thead>
 <tbody>
-<tr><th scope="row">数据会反复改</th><td>同一张单多次变更，只保留最新一条</td><td>支付、退款后报表跟着变，不会重复算</td></tr>
-<tr><th scope="row">量大，还要查得快</th><td>专门为大量汇总查询设计</td><td><span>支撑日均 40 万单、120 万条资金流水；财务汇总目标 3 秒内</span></td></tr>
-<tr><th scope="row">今天实时，往日定版</th><td>实时和离线写同一张表，每天整天替换</td><td>报表只查一处，替换时不影响查询</td></tr>
-<tr><th scope="row">看板自动更新</th><td>写好汇总 SQL，每分钟自动刷新</td><td>不用再单独开发刷新程序</td></tr>
-</tbody></table></div>
-<div class="row"><h3>用起来简单</h3>
-<table class="kv"><tbody>
-<tr><th scope="row">好上手</th><td>用标准 SQL，会写 SQL 就能用。</td></tr>
-<tr><th scope="row">好接入</th><td>兼容 MySQL 连接方式，Java 服务和 BI 工具直接连。</td></tr>
-<tr><th scope="row">好新增</th><td>新增看板通常只加一段 SQL，不用改实时作业。</td></tr>
-<tr><th scope="row">口径一致</th><td>财务报表、实时看板、数据服务和 BI 共用一个库。</td></tr>
-</tbody></table></div>
-<div class="row"><h3>为什么不用现有的库</h3>
-<table class="kv"><tbody>
-<tr><th scope="row">MySQL</th><td>适合处理单笔业务。大量汇总会慢，还会拖累业务。</td></tr>
-<tr><th scope="row">ES</th><td>适合搜索。多表关联和财务汇总不方便。</td></tr>
-</tbody></table></div>
-<div class="row"><h3>12 月要定下来</h3>
-<table class="kv"><tbody>
-<tr><th scope="row">统一出口</th><td>3.0 业务侧原来计划实时报表走 ES，要统一到 StarRocks，避免做两套。</td></tr>
-<tr><th scope="row">新开集群</th><td>没有现成的，要新开一套 StarRocks，12 月底前开通。</td></tr>
-<tr><th scope="row">规格</th><td>3 FE + 3 BE，每台 16 核 64G，版本 3.4 以上。</td></tr>
-</tbody></table></div>
-<h3>资金要投多少</h3>
-<div class="wrap"><table class="eff">
-<thead><tr><th scope="col" style="width:34%">项目</th><th scope="col" class="n">前 3 个月</th><th scope="col" class="n">4 月起每月</th><th scope="col" class="n">首年</th></tr></thead>
-<tbody>
-<tr><th scope="row">云Flink</th><td class="n">约 1.1 万元</td><td class="n">约 0.3 万元起</td><td class="n">约 5.8 万元</td></tr>
-<tr><th scope="row">StarRocks</th><td class="n">约 7.6 万元</td><td class="n">约 1.7 万元</td><td class="n">约 22.8 万元</td></tr>
-<tr class="total"><th scope="row">合计</th><td class="n">约 8.7 万元</td><td class="n">约 2.0 万元起</td><td class="n">约 28.6 万元</td></tr>
-</tbody></table></div>
-<table class="kv"><tbody>
-<tr><th scope="row">怎么付</th><td>前 3 个月按用量，4 月起转包月。</td></tr>
-<tr><th scope="row">还能省</th><td>StarRocks 要一直开着，如果第 1 个月就包月，首年能再省约 2.5 万元。</td></tr>
+<tr class="on"><th scope="row">财务 <span class="tag">首期</span></th><td><b>5 张报表</b><br>预收、预付、确认收入、确认成本、余额</td><td><b>春节前</b>试运行</td></tr>
+<tr><th scope="row">其余</th><td><b>10 个看板</b><br>交易、客流、风控、库存、授信、运营</td><td><b>3 月底</b>上线</td></tr>
 </tbody></table>
-<h3>资金投入的口径</h3>
-<table class="kv"><tbody>
-<tr><th scope="row">算什么</th><td>只算要新花的云资源费：云Flink 和 StarRocks 的计算、存储。</td></tr>
-<tr><th scope="row">不算什么</th><td>人力；离线用的 DataWorks；已经有的 binlog 采集和 Kafka。</td></tr>
-<tr><th scope="row">算多久</th><td>首年是 2027 年 1 – 12 月。全天运行，每月按 30 天、720 小时算。</td></tr>
-<tr><th scope="row">按什么价</th><td>阿里云 2026 年 12 月的公开价，没算折扣。</td></tr>
-<tr><th scope="row">CU 是什么</th><td>云资源的计量单位，1 CU = 1 核 4G。云Flink 的 CU 已含平台固定占用的 2 CU。</td></tr>
-</tbody></table>
-<h3>怎么算出来的</h3>
-<table class="kv"><tbody>
-<tr><th scope="row">按用量</th><td><b>CU 数 × 每小时单价 × 小时数</b></td></tr>
-<tr><th scope="row">包月</th><td><b>CU 数 × 每月单价 × 月数</b></td></tr>
-</tbody></table>
-<div class="wrap"><table class="eff fx">
-<thead><tr><th scope="col" style="width:30%">项目</th><th scope="col" style="width:52%">公式</th><th scope="col" class="n">金额（元）</th></tr></thead>
-<tbody><tr class="grp"><th scope="rowgroup" colspan="3">云Flink</th></tr><tr><th scope="row">1 – 2 月，财务首期</th><td>8 CU × 0.38 元 × 720 小时 × 2 个月</td><td class="n">4,378</td></tr><tr><th scope="row">3 月，3.0 全部上线</th><td>18 CU × 0.38 元 × 720 小时</td><td class="n">4,925</td></tr><tr><th scope="row">春节高峰，临时加量</th><td>24 CU × 0.38 元 × 24 小时 × 9 天</td><td class="n">1,970</td></tr><tr><th scope="row">4 – 6 月，包月</th><td>18 CU × 180 元 × 3 个月</td><td class="n">9,720</td></tr><tr><th scope="row">7 – 12 月，数据翻倍</th><td>34 CU × 180 元 × 6 个月</td><td class="n">36,720</td></tr><tr><th scope="row">存储，全年</th><td>100 GB × 0.12 元 × 12 个月</td><td class="n">144</td></tr><tr class="total"><th scope="row">云Flink 首年</th><td></td><td class="n">57,856</td></tr><tr class="grp"><th scope="rowgroup" colspan="3">StarRocks</th></tr><tr><th scope="row">1 – 3 月，计算</th><td>96 CU × 0.3272 元 × 720 小时 × 3 个月</td><td class="n">67,848</td></tr><tr><th scope="row">1 – 3 月，存储</th><td>1,800 GB × 0.0021 元 × 720 小时 × 3 个月</td><td class="n">8,165</td></tr><tr><th scope="row">4 – 12 月，计算包月</th><td>96 CU × 157 元 × 9 个月</td><td class="n">135,648</td></tr><tr><th scope="row">4 – 12 月，存储包月</th><td>1,800 GB × 1 元 × 9 个月</td><td class="n">16,200</td></tr><tr class="total"><th scope="row">StarRocks 首年</th><td></td><td class="n">227,861</td></tr><tr class="total"><th scope="row">合计</th><td></td><td class="n">285,717</td></tr></tbody></table></div>
-
-<h2 id="s3">三、3.0 实时数仓</h2>
-<p>共 26 张实时表，交付 5 张报表和 10 个看板。分两批，财务先上。</p>
-<h3>什么时候做，什么时候交付</h3>
-<div class="wrap"><table class="stack time">
-<thead><tr><th scope="col" style="width:20%">时间</th><th scope="col" style="width:44%">做什么</th><th scope="col" style="width:36%">交付什么</th></tr></thead>
-<tbody>
-<tr><th scope="row">12 月</th><td><span>开通云Flink 和 StarRocks；打通数据</span></td><td>第 1 张财务表跑通</td></tr>
-<tr class="on"><th scope="row">1 月 <span class="tag">首期</span></th><td><span>做订单资金、资金流水；月底前压测</span></td><td>财务实时上线</td></tr>
-<tr class="on"><th scope="row">春节前 <span class="tag">首期</span></th><td><span>财务对数；春节期间只值守</span></td><td>5 张财务报表试运行</td></tr>
-<tr><th scope="row">2 – 3 月</th><td><span>做其余 5 个作业、10 个看板；做对账和监控</span></td><td><span>3 月底全部上线；财务转正式</span></td></tr>
-</tbody></table></div>
-<h3>做哪些内容</h3>
-<div class="wrap"><table class="stack">
+<ul class="pts"><li><b>够快</b>1 分钟内可见</li><li><b>够准</b>连续 5 天和离线一致</li><li><b>扛得住</b>5 倍数据量压测通过</li><li><b><span class="tag">最大风险</span></b>26 段 SQL 只是初稿，还没验证</li></ul>
+<details><summary>26 张实时表的明细，按时的前提</summary><div><div class="wrap"><table class="stack">
 <thead><tr><th scope="col" style="width:13%">主题</th><th scope="col" style="width:25%">实时明细</th><th scope="col" style="width:14%">实时汇总</th><th scope="col" style="width:32%">报表和看板</th><th scope="col" style="width:16%">交付时间</th></tr></thead>
 <tbody>
 <tr class=on><th scope="row">财务 <span class="tag">首期</span></th><td><span><b>2 张</b>：订单资金、资金流水</span></td><td>不需要</td><td><span><b>5 张报表</b>：预收、预付、确认收入、确认成本、余额</span></td><td><span><b>春节前试运行</b>，3 月转正式</span></td></tr>
@@ -228,34 +113,17 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <tr><th scope="row">运营</th><td><span><b>4 张</b>：设备、通知、投诉、码池</span></td><td><b>4 张</b></td><td><span><b>1 个看板</b>：运营监控</span></td><td>3 月</td></tr>
 <tr><th scope="row">账户冻结</th><td><span><b>1 张</b>：冻结、解冻</span></td><td>不需要</td><td>暂无看板，供查询</td><td>3 月</td></tr>
 <tr class="total"><th scope="row">合计</th><td>15 张</td><td>11 张</td><td>5 张报表 + 10 个看板</td><td></td></tr>
-</tbody></table></div>
-<div class="row"><h3>怎么算交付</h3>
-<table class="kv"><tbody>
-<tr><th scope="row">够快</th><td>数据从业务库到看板，1 分钟内可见。</td></tr>
-<tr><th scope="row">够准</th><td>每张表连续 5 天和离线结果一致，才对业务开放。</td></tr>
-<tr><th scope="row">扛得住</th><td>按平时 5 倍的数据量压测，延迟仍在 1 分钟内。</td></tr>
-</tbody></table></div>
-<div class="row"><h3>按时的前提</h3>
-<table class="kv"><tbody>
-<tr><th scope="row">资源</th><td>12 月底前，云Flink 和 StarRocks 要能用。</td></tr>
-<tr><th scope="row">SQL</th><td>26 段初稿要先实际跑通。1 月先验证财务 2 个作业，改动大的话，财务上线要往后推。</td></tr>
-<tr><th scope="row">索引</th><td>业务库要先加好索引，否则订单资金不能上线。</td></tr>
-<tr><th scope="row">数据</th><td>3.0 要有生产数据。没有的话，春节前只能用测试数据试运行。</td></tr>
-</tbody></table></div>
+</tbody></table></div><h3>按时的前提</h3><table class="kv"><tbody><tr><th scope="row">SQL</th><td>1 月先验证财务 2 个作业，改动大的话，财务上线要往后推</td></tr><tr><th scope="row">资源</th><td>12 月底前，云Flink 和 StarRocks 要能用</td></tr><tr><th scope="row">索引</th><td>业务库先加好索引，否则订单资金不能上线</td></tr><tr><th scope="row">数据</th><td>3.0 要有生产数据，否则春节前只能用测试数据试运行</td></tr></tbody></table></div></details>
 
-<h2 id="s4">四、离线建设</h2>
-<p>实时只管今天。历史数据、每天定版、周报月报和关账，都靠离线。共 227 张表，也是财务先上。</p>
-<h3>什么时候做，什么时候交付</h3>
-<div class="wrap"><table class="stack time">
-<thead><tr><th scope="col" style="width:20%">时间</th><th scope="col" style="width:44%">做什么</th><th scope="col" style="width:36%">交付什么</th></tr></thead>
+<h2 id="s4"><small>四、离线建设</small>227 张表，财务 61 张先上</h2>
+<table class="lot">
+<thead><tr><th scope="col" style="width:20%">批次</th><th scope="col">做什么</th><th scope="col" style="width:22%">什么时候</th></tr></thead>
 <tbody>
-<tr class="on"><th scope="row">12 月 <span class="tag">首期</span></th><td>接入财务要用的 32 张业务表</td><td>财务数据每天自动入仓</td></tr>
-<tr class="on"><th scope="row">1 月 <span class="tag">首期</span></th><td>做财务的 29 张加工表</td><td>财务离线连续 5 天自动跑通</td></tr>
-<tr><th scope="row">2 月</th><td><span>关 1 月账并对数；接入其余 49 张业务表</span></td><td>第一次月度关账</td></tr>
-<tr><th scope="row">3 月</th><td><span>做完其余加工表；做周报和月报</span></td><td>3 月底全部上线</td></tr>
-</tbody></table></div>
-<h3>做哪些内容</h3>
-<div class="wrap"><table class="stack">
+<tr class="on"><th scope="row">财务 <span class="tag">首期</span></th><td><b>61 张</b></td><td><b>1 月底</b>跑通</td></tr>
+<tr><th scope="row">其余</th><td><b>166 张</b>，含周报、月报</td><td><b>3 月底</b>上线</td></tr>
+</tbody></table>
+<ul class="pts"><li><b>准时</b>每天早上 6 点前跑完</li><li><b>稳定</b>连续 5 天不用人工处理</li><li><b>准确</b>检查通过才发布</li></ul>
+<details><summary>每层多少张，每月做什么</summary><div><div class="wrap"><table class="stack">
 <thead><tr><th scope="col" style="width:20%">分层</th><th scope="col" style="width:44%">做什么</th><th scope="col" class="n">首期：财务</th><th scope="col" class="n">其余</th><th scope="col" class="n">合计</th></tr></thead>
 <tbody>
 <tr><th scope="row">采集</th><td>每天把业务表同步进来，敏感信息先脱敏</td><td class="n">32 张</td><td class="n">49 张</td><td class="n">81 张</td></tr>
@@ -264,79 +132,32 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <tr><th scope="row">汇总</th><td>按天汇总，如每个商户每天卖多少</td><td class="n">2 张</td><td class="n">32 张</td><td class="n">34 张</td></tr>
 <tr><th scope="row">指标</th><td>直接给报表用的结果</td><td class="n">—</td><td class="n">30 张</td><td class="n">30 张</td></tr>
 <tr class="total"><th scope="row">合计</th><td></td><td class="n">61 张</td><td class="n">166 张</td><td class="n">227 张</td></tr>
-</tbody></table></div>
-<div class="row"><h3>怎么算交付</h3>
-<table class="kv"><tbody>
-<tr><th scope="row">准时</th><td>每天早上 6 点前跑完。</td></tr>
-<tr><th scope="row">稳定</th><td>连续 5 天不用人工处理。</td></tr>
-<tr><th scope="row">准确</th><td><span>检查通过才发布。没通过时，报表继续用上一份正确数据，并标明截止日期。</span></td></tr>
-</tbody></table></div>
+</tbody></table></div><h3>每月做什么</h3><table class="kv"><tbody><tr><th scope="row">12 月</th><td>接入财务的 32 张业务表</td></tr><tr><th scope="row">1 月</th><td>做财务的 29 张加工表</td></tr><tr><th scope="row">2 月</th><td>第一次月度关账，接入其余 49 张业务表</td></tr><tr><th scope="row">3 月</th><td>做完其余加工表和周报、月报</td></tr></tbody></table></div></details>
 
-<h2 id="s5">五、离线实时应用</h2>
-<p>今天看实时，昨天及以前看离线。跨到今天的，把两份拼起来。例如看“本月到现在”：</p>
-<div class="bar"><div><b>1 日到昨天</b>取离线，每天一行</div><div><b>今天</b>取实时，每分钟一行</div></div>
-<h3>粒度有什么不同</h3>
-<div class="wrap"><table class="stack">
-<thead><tr><th scope="col" style="width:20%"><br></th><th scope="col" style="width:40%">实时</th><th scope="col" style="width:40%">离线</th></tr></thead>
+<h2 id="s5"><small>五、离线实时应用</small>今天看实时，往日看离线，跨到今天就拼起来</h2>
+<div class="bar"><div><b>1 日到昨天：离线</b>每天一行，早上 6 点前定版</div><div><b>今天：实时</b>每分钟一行</div></div>
+<h3>粒度</h3>
+<table>
+<thead><tr><th scope="col" style="width:25%"><br></th><th scope="col">实时，只管今天</th><th scope="col">离线，全部历史</th></tr></thead>
 <tbody>
-<tr><th scope="row">管哪几天</th><td>只管今天</td><td>昨天及以前的全部历史</td></tr>
-<tr><th scope="row">多久更新</th><td>1 分钟内</td><td>每天一次，早上 6 点前</td></tr>
-<tr><th scope="row">明细</th><td><b>一单一行</b></td><td><b>一单一行</b></td></tr>
-<tr><th scope="row">交易汇总</th><td><span><b>每分钟一行</b>，按商户、产品、渠道分</span></td><td><span><b>每天一行</b>，按商户、产品、渠道分</span></td></tr>
-<tr><th scope="row">客流汇总</th><td><span><b>每分钟一行</b>，按核销点分</span></td><td><span><b>每小时一行</b>，按核销点分</span></td></tr>
-<tr><th scope="row">库存、授信</th><td><b>只留当前值</b></td><td><span><b>每天留一份</b>，可以回看</span></td></tr>
-<tr><th scope="row">周、月、年</th><td>不算</td><td>由每天的数据加出来</td></tr>
-</tbody></table></div>
-<h3>最后怎么用</h3>
-<div class="wrap"><table class="stack">
-<thead><tr><th scope="col" style="width:32%">想看什么</th><th scope="col" style="width:20%">用哪份</th><th scope="col" style="width:48%">怎么取</th></tr></thead>
-<tbody>
-<tr><th scope="row">此刻的销售、客流、预警</th><td>实时</td><td>按分钟看走势，或加成今天的累计</td></tr>
-<tr><th scope="row">昨天、上周、上月、同比</th><td>离线</td><td>按天取，再加总</td></tr>
-<tr><th scope="row">本月到现在</th><td>离线 + 实时</td><td>两段相加</td></tr>
-<tr><th scope="row">财务报表和单据明细</th><td>离线 + 实时</td><td>同一张表：今天是实时，往日是定版</td></tr>
-<tr><th scope="row">月度关账</th><td>离线</td><td>每月 3 日关上月账，不用实时数据</td></tr>
-<tr><th scope="row">买家数、游客数</th><td>离线</td><td>同一个人每分钟都可能出现，实时相加会重复</td></tr>
-</tbody></table></div>
-<h3>查询怎么优化</h3>
-<div class="row"><h3>业务库（OLTP）<small>少查、查得准</small></h3>
-<table class="kv"><tbody>
-<tr><th scope="row">报表不查它</th><td>实时读变更日志，离线读从库，都不碰主库。</td></tr>
-<tr><th scope="row">只按单号查</th><td>只有订单资金需要回查从库。按单号取，不扫全表。</td></tr>
-<tr><th scope="row">先加索引</th><td><span>共 7 个：支付记录、子单、票各 2 个，退款单 1 个。没加好，订单资金不上线。</span></td></tr>
-<tr><th scope="row">提前压测</th><td>按平时 5 倍的量，确认从库扛得住。</td></tr>
-</tbody></table></div>
-<details><summary>给研发和 DBA：7 个索引</summary><div class="wrap"><table class="stack"><thead><tr><th scope="col" style="width:30%">从库的表</th><th scope="col" style="width:34%">索引字段</th><th scope="col" style="width:36%">用来查</th></tr></thead><tbody>
+<tr><th scope="row">明细</th><td>一单一行</td><td>一单一行</td></tr>
+<tr><th scope="row">交易汇总</th><td>每分钟一行</td><td>每天一行</td></tr>
+<tr><th scope="row">客流汇总</th><td>每分钟一行</td><td>每小时一行</td></tr>
+<tr><th scope="row">库存、授信</th><td>只留当前值</td><td>每天留一份</td></tr>
+</tbody></table>
+<h3>查询优化</h3>
+<table class="kv"><tbody><tr><th scope="row">业务库<br>OLTP</th><td><b>少查。</b>报表不查它，只按单号查，先加 7 个索引</td></tr><tr><th scope="row">StarRocks<br>OLAP</th><td><b>少扫。</b>查几天扫几天，先查汇总，常用看板提前算好</td></tr></tbody></table>
+<details><summary>哪些数据用哪份，优化细节和 7 个索引</summary><div><h3>用哪份</h3><table class="kv"><tbody><tr><th scope="row">只用实时</th><td>此刻的销售、客流、预警</td></tr><tr><th scope="row">只用离线</th><td>昨天、上周、上月、同比；每月 3 日的月度关账；买家数和游客数，实时相加会重复</td></tr><tr><th scope="row">两份拼起来</th><td>本月到现在；财务报表和单据明细</td></tr></tbody></table><h3>优化细节</h3><table class="kv"><tbody><tr><th scope="row">压测</th><td>按平时 5 倍的量，确认业务库的从库扛得住</td></tr><tr><th scope="row">缓存</th><td>含今天的结果留 60 秒，纯历史的留 24 小时</td></tr><tr><th scope="row">防拖垮</th><td>自助查询单独限资源，超时就停</td></tr></tbody></table><h3>7 个索引</h3><div class="wrap"><table class="stack"><thead><tr><th scope="col" style="width:30%">从库的表</th><th scope="col" style="width:34%">索引字段</th><th scope="col" style="width:36%">用来查</th></tr></thead><tbody>
 <tr><th scope="row">t_payment_record</th><td><span>order_group_no；payment_no</span></td><td><span>一单的全部支付；单笔支付</span></td></tr>
 <tr><th scope="row">t_order</th><td><span>order_group_no；order_no</span></td><td><span>一单的全部子单；单个子单</span></td></tr>
 <tr><th scope="row">t_ticket</th><td><span>order_no；ticket_no</span></td><td><span>子单下的票；单张票</span></td></tr>
 <tr><th scope="row">t_refund_order</th><td>refund_no</td><td>单个退款单</td></tr>
-</tbody></table></div></details>
-<div class="row"><h3>StarRocks（OLAP）<small>少扫、提前算</small></h3>
-<table class="kv"><tbody>
-<tr><th scope="row">按天存放</th><td>查哪几天，就只扫哪几天。</td></tr>
-<tr><th scope="row">先查汇总</th><td>看板查汇总表，点到单据才查明细。</td></tr>
-<tr><th scope="row">提前算好</th><td>常用看板每分钟自动刷新，打开就能看。</td></tr>
-<tr><th scope="row">加缓存</th><td>含今天的结果留 60 秒，纯历史的留 24 小时。</td></tr>
-<tr><th scope="row">防拖垮</th><td>自助查询单独限资源，超时就停。</td></tr>
-</tbody></table></div>
+</tbody></table></div></div></details>
 
-<h2 id="s6">六、排期里程碑</h2>
-<p>2026 年 12 月开工，2027 年 3 月底 3.0 验收，8 月全部完成。财务报表最优先，年前试运行。三条线各 1 个人，共 23.4 人月。</p>
+<h2 id="s6"><small>六、排期里程碑</small>3 个人，8 月全部完成，共 23.4 人月</h2>
 <div class="wrap" tabindex="0" role="region" aria-label="排期图，可左右滑动"><div class="gantt"><i class="p1" style="grid-column:2"></i><b class="mo" style="grid-column:2">12 月</b><i class="p1" style="grid-column:3"></i><b class="mo" style="grid-column:3">1 月</b><i class="p1" style="grid-column:4"></i><b class="mo" style="grid-column:4">2 月</b><i class="p1" style="grid-column:5"></i><b class="mo" style="grid-column:5">3 月</b><i class="" style="grid-column:6"></i><b class="mo" style="grid-column:6">4 月</b><i class="" style="grid-column:7"></i><b class="mo" style="grid-column:7">5 月</b><i class="" style="grid-column:8"></i><b class="mo" style="grid-column:8">6 月</b><i class="" style="grid-column:9"></i><b class="mo" style="grid-column:9">7 月</b><i class="" style="grid-column:10"></i><b class="mo" style="grid-column:10">8 月</b><div class="ln" style="grid-row:2"><span>里程碑</span></div><div class="ms" style="grid-column:2"><span class=""><b>M0</b> 环境就绪</span></div><div class="ms" style="grid-column:3"><span class=""><b>M1</b> 财务跑通</span></div><div class="ms" style="grid-column:4"><span class="fin"><b>M2</b> 财务试运行</span></div><div class="ms" style="grid-column:5"><span class="key"><b>M3</b> 一期验收</span></div><div class="ms" style="grid-column:6"><span class=""><b>M4</b> 2.0 并行</span></div><div class="ms" style="grid-column:7"><span class=""><b>M5</b> 2.0 对数</span><span class=""><b>M6</b> 指标中心</span></div><div class="ms" style="grid-column:8"><span class=""><b>M7</b> 2.0 切换</span></div><div class="ms" style="grid-column:10"><span class="key"><b>M8</b> 全部完成</span></div><div class="ln" style="grid-row:3"><b>离线</b><span>1 人 · 32.5 人周</span></div><div class="br fin" style="grid-row:3;grid-column:2/span 1">环境</div><div class="br fin" style="grid-row:3;grid-column:3/span 1">财务离线</div><div class="br p" style="grid-row:3;grid-column:4/span 2">3.0 其余离线</div><div class="br " style="grid-row:3;grid-column:6/span 1">2.0 采集明细</div><div class="br " style="grid-row:3;grid-column:7/span 1">2.0 汇总指标</div><div class="br " style="grid-row:3;grid-column:8/span 1">2.0 切换</div><div class="br " style="grid-row:3;grid-column:9/span 2">2.0 下线，接入 BI</div><div class="ln" style="grid-row:4"><b>实时和服务层</b><span>1 人 · 30 人周</span></div><div class="br fin" style="grid-row:4;grid-column:2/span 1">环境</div><div class="br fin" style="grid-row:4;grid-column:3/span 1">财务实时</div><div class="br p" style="grid-row:4;grid-column:4/span 2">3.0 其余采集和实时</div><div class="br " style="grid-row:4;grid-column:6/span 1">2.0 并行</div><div class="br " style="grid-row:4;grid-column:7/span 1">2.0 对数</div><div class="br " style="grid-row:4;grid-column:8/span 1">2.0 回流下线</div><div class="br " style="grid-row:4;grid-column:9/span 2">数据服务二期</div><div class="ln" style="grid-row:5"><b>服务应用</b><span>1 人 · 31 人周</span></div><div class="br fin" style="grid-row:5;grid-column:2/span 1">方案</div><div class="br fin" style="grid-row:5;grid-column:3/span 1">报表服务</div><div class="br p" style="grid-row:5;grid-column:4/span 2">数据服务和即席查询一期</div><div class="br " style="grid-row:5;grid-column:6/span 2">指标中心</div><div class="br " style="grid-row:5;grid-column:8/span 3">标签和人群圈选</div><div class="ln" style="grid-row:6"><b>投入</b><span>3 人</span></div><div class="ef" style="grid-row:6;grid-column:2/span 2"><b>3 人 · 15.5 人周</b><span>77.5 人日 · 3.9 人月</span></div><div class="ef" style="grid-row:6;grid-column:4/span 2"><b>3 人 · 20.5 人周</b><span>102.5 人日 · 5.1 人月</span></div><div class="ef" style="grid-row:6;grid-column:6/span 3"><b>3 人 · 32.5 人周</b><span>162.5 人日 · 8.1 人月</span></div><div class="ef" style="grid-row:6;grid-column:9/span 2"><b>3 人 · 25 人周</b><span>125 人日 · 6.3 人月</span></div></div></div>
-<div class="leg"><span><i class="fin"></i>财务优先（首期）</span><span><i class="p"></i>一期其余</span><span><i></i>后续</span><span><i class="p1"></i>一期（12 – 3 月）</span></div>
-<h3>要投入多少人（1 人月 = 4 人周 = 20 人日）</h3>
-<div class="wrap"><table class="eff">
-<thead><tr><th scope="col" style="width:34%">阶段</th><th scope="col" style="width:20%">时间</th><th scope="col" class="n">人数</th><th scope="col" class="n">人日</th><th scope="col" class="n">人周</th><th scope="col" class="n">人月</th></tr></thead>
-<tbody>
-<tr class=on><th scope="row">财务首期</th><td>12 – 2 月</td><td class="n">3</td><td class="n">77.5</td><td class="n">15.5</td><td class="n">3.9</td></tr>
-<tr><th scope="row">3.0 其余</th><td>2 – 3 月</td><td class="n">3</td><td class="n">102.5</td><td class="n">20.5</td><td class="n">5.1</td></tr>
-<tr><th scope="row">2.0 改造、指标中心</th><td>4 – 6 月</td><td class="n">3</td><td class="n">162.5</td><td class="n">32.5</td><td class="n">8.1</td></tr>
-<tr><th scope="row">2.0 下线、数据服务二期、标签</th><td>7 – 8 月</td><td class="n">3</td><td class="n">125</td><td class="n">25</td><td class="n">6.3</td></tr>
-<tr class="total"><th scope="row">合计</th><td>12 – 8 月</td><td class="n">3</td><td class="n">467.5</td><td class="n">93.5</td><td class="n">23.4</td></tr>
-</tbody></table></div>
-<h3>每个节点，做到什么算完成</h3>
-<div class="wrap"><table class="stack mile">
+<div class="leg"><span><i class="fin"></i>财务优先（首期）</span><span><i class="p"></i>一期其余</span><span><i></i>后续</span><span>1 人月 = 4 人周 = 20 人日</span></div>
+<details><summary>每个节点的完成标准，各阶段投入</summary><div><div class="wrap"><table class="stack mile">
 <thead><tr><th scope="col" style="width:18%">里程碑</th><th scope="col" style="width:12%">时间</th><th scope="col" style="width:70%">完成标准</th></tr></thead>
 <tbody>
 <tr class=on><th scope="row">M0 环境就绪</th><td><b>12 月底</b></td><td><span>云Flink 和 StarRocks 可以用；第 1 张财务表跑通；定下来：实时报表统一走 StarRocks</span></td></tr>
@@ -348,7 +169,15 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <tr><th scope="row">M6 指标中心</th><td><b>5 月</b></td><td><span>同一个指标，在各处查到的结果一致</span></td></tr>
 <tr><th scope="row">M7 2.0 切换</th><td><b>6 月</b></td><td><span>187 项下游切到新服务；切换后连续两周不断数</span></td></tr>
 <tr><th scope="row">M8 全部完成</th><td><b>8 月</b></td><td><span>2.0 旧任务全部下线；标签和人群圈选上线；BI 接入</span></td></tr>
-</tbody></table></div>
+</tbody></table></div><h3>各阶段投入</h3><div class="wrap"><table class="eff">
+<thead><tr><th scope="col" style="width:34%">阶段</th><th scope="col" style="width:20%">时间</th><th scope="col" class="n">人数</th><th scope="col" class="n">人日</th><th scope="col" class="n">人周</th><th scope="col" class="n">人月</th></tr></thead>
+<tbody>
+<tr class=on><th scope="row">财务首期</th><td>12 – 2 月</td><td class="n">3</td><td class="n">77.5</td><td class="n">15.5</td><td class="n">3.9</td></tr>
+<tr><th scope="row">3.0 其余</th><td>2 – 3 月</td><td class="n">3</td><td class="n">102.5</td><td class="n">20.5</td><td class="n">5.1</td></tr>
+<tr><th scope="row">2.0 改造、指标中心</th><td>4 – 6 月</td><td class="n">3</td><td class="n">162.5</td><td class="n">32.5</td><td class="n">8.1</td></tr>
+<tr><th scope="row">2.0 下线、数据服务二期、标签</th><td>7 – 8 月</td><td class="n">3</td><td class="n">125</td><td class="n">25</td><td class="n">6.3</td></tr>
+<tr class="total"><th scope="row">合计</th><td>12 – 8 月</td><td class="n">3</td><td class="n">467.5</td><td class="n">93.5</td><td class="n">23.4</td></tr>
+</tbody></table></div></div></details>
 </main>
 <script>
 // 窄屏时表格逐行展开，把列名写到每个格子上
