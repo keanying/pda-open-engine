@@ -83,7 +83,7 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <tr><th scope="row">计算引擎</th><td><b>选云Flink</b>上线最快，不用自己管集群。</td></tr>
 <tr><th scope="row">存储引擎</th><td><b>选 StarRocks</b>实时和离线放在一个库，报表只查一处。</td></tr>
 <tr><th scope="row">交付时间</th><td><b>财务春节前试运行，3 月底 3.0 全部上线</b>财务是首期，实时和离线都先做。2.0 改造到 8 月完成。</td></tr>
-<tr><th scope="row">费用</th><td><b>云Flink 前 3 个月约 1.1 万元，首年约 5.8 万元</b>先按用量付，稳定后转包月。</td></tr>
+<tr><th scope="row">费用</th><td><b>首年约 28.6 万元，前 3 个月约 8.7 万元</b>云Flink 首年约 5.8 万元，StarRocks 首年约 22.8 万元。</td></tr>
 </tbody></table>
 
 <h2 id="s1">一、计算引擎对比</h2>
@@ -140,6 +140,7 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <div class="row"><h3>数字从哪来</h3>
 <table class="kv"><tbody>
 <tr><th scope="row">云Flink 单价</th><td><a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/pay-as-you-go">按用量</a> 0.38 元/CU/小时，<a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/subscription">包月</a> 180 元/CU。</td></tr>
+<tr><th scope="row">StarRocks 单价</th><td><a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/pay-as-you-go">按用量</a> 0.3272 元/CU/小时，存储 0.0021 元/GB/小时；<a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/subscription">包月</a> 157 元/CU，存储 1 元/GB。按 96 CU、1.8 TB 算，存储量是估算。</td></tr>
 <tr><th scope="row">服务器单价</th><td>8 核 32G <a href="https://developer.aliyun.com/article/1803169">服务器</a>约 1,005 元/月，另加 100 元云盘。</td></tr>
 <tr><th scope="row">还没核对</th><td>单价是 2026 年 12 月查到的公开价，没有在购买页核对。</td></tr>
 <tr><th scope="row">用量</th><td>16 CU 来自现有 3.0 方案。首期 6 CU 是估算，1 月压测后复核。</td></tr>
@@ -171,9 +172,22 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <div class="row"><h3>12 月要定下来</h3>
 <table class="kv"><tbody>
 <tr><th scope="row">统一出口</th><td>3.0 业务侧原来计划实时报表走 ES，要统一到 StarRocks，避免做两套。</td></tr>
-<tr><th scope="row">集群从哪来</th><td><span>没有现成集群的话，新开<a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/subscription">包月</a>约 1.7 万元/月，按公开价估算。三种计算引擎都要用它，所以没有算进第一部分的对比。</span></td></tr>
-<tr><th scope="row">规格</th><td>3 FE + 3 BE，版本 3.4 以上。</td></tr>
+<tr><th scope="row">集群从哪来</th><td>有现成的就用现成的，没有就新开。</td></tr>
+<tr><th scope="row">规格</th><td>3 FE + 3 BE，每台 16 核 64G，版本 3.4 以上。</td></tr>
 </tbody></table></div>
+<h3>资金要投多少</h3>
+<div class="wrap"><table class="eff">
+<thead><tr><th scope="col" style="width:34%">项目</th><th scope="col" class="n">前 3 个月</th><th scope="col" class="n">4 月起每月</th><th scope="col" class="n">首年</th></tr></thead>
+<tbody>
+<tr><th scope="row">云Flink</th><td class="n">约 1.1 万元</td><td class="n">约 0.3 万元起</td><td class="n">约 5.8 万元</td></tr>
+<tr><th scope="row">StarRocks</th><td class="n">约 7.6 万元</td><td class="n">约 1.7 万元</td><td class="n">约 22.8 万元</td></tr>
+<tr class="total"><th scope="row">合计</th><td class="n">约 8.7 万元</td><td class="n">约 2.0 万元起</td><td class="n">约 28.6 万元</td></tr>
+</tbody></table></div>
+<table class="kv"><tbody>
+<tr><th scope="row">怎么付</th><td>前 3 个月按用量，4 月起转包月。</td></tr>
+<tr><th scope="row">有现成集群</th><td>不用新开，StarRocks 这笔可以省下。</td></tr>
+<tr><th scope="row">要新开</th><td>StarRocks 要一直开着，第 1 个月就包月，首年能再省约 2.5 万元。</td></tr>
+</tbody></table>
 
 <h2 id="s3">三、3.0 实时数仓</h2>
 <p>共 26 张实时表，交付 5 张报表和 10 个看板。分两批，财务先上。</p>
