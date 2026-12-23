@@ -60,18 +60,19 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
 <header class="top"><div><b>3.0 实时数仓</b>
 <div class="tabs" role="tablist"><button role="tab" id="t-plan" aria-controls="plan" aria-selected="true">方案</button><button role="tab" id="t-proto" aria-controls="proto" aria-selected="false">原型</button></div></div></header>
 <main id="plan" role="tabpanel" aria-labelledby="t-plan">
-<h1>建议用阿里云 Flink：最省钱，也最快上线</h1>
+<h1>建议先用阿里云 Flink：首年最省，也最快上线</h1>
 <ul>
-<li><b>省钱：</b>首年约 <b data-v="t2"></b>，Java 约 <span data-v="t1"></span>，自建 Flink 约 <span data-v="t3"></span>。差距主要在人力，不在机器。</li>
+<li><b>省钱：</b>首年约 <b data-v="t2"></b>，Java 约 <span data-v="t1"></span>，自建 Flink 约 <span data-v="t3"></span>。</li>
+<li><b>Java 差得不多：</b>binlog 采集和 Kafka 已经有了，所以第二年起 Java 和阿里云 Flink 花费接近，差距主要是首年的开发。</li>
 <li><b>快：</b>现有 3.0 方案就是按它设计的，26 段 SQL 已经写好。</li>
-<li><b>什么时候再换：</b>现在只要 16 CU。按同样的算法，涨到约 80 CU 时 Java 开始更省，约 180 CU 时自建 Flink 才更省。</li>
+<li><b>什么时候再换：</b>现在只要 16 CU。按同样的算法，涨到约 30 CU 时 Java 开始更省，约 180 CU 时自建 Flink 才更省。</li>
 </ul>
 
 <h2>三个方案</h2>
 <div class="three">
-<section class="card"><h3>1 Java</h3><p class="flow">业务库 → Canal → Kafka → Java 服务 → StarRocks</p>自己写处理框架，重写订单资金和资金流水。Kafka 可以买阿里云的，Canal 和 Java 服务自己维护。</section>
-<section class="card" style="border-color:#4649D1"><h3>2 阿里云 Flink <span class="pill" style="color:#383BB5;background:#ECECFC">建议</span></h3><p class="flow">业务库 → 阿里云 Flink → StarRocks</p>沿用现有方案，7 个作业。集群、升级和故障恢复由阿里云负责，我们只管 SQL。不需要 Kafka。</section>
-<section class="card"><h3>3 自建 Flink</h3><p class="flow">业务库 → 自己的 Flink 集群 → StarRocks</p>SQL 基本沿用，少量写法要改。集群、状态存储、监控、升级都自己做，一直要有人懂 Flink。不需要 Kafka。</section>
+<section class="card"><h3>1 Java</h3><p class="flow">业务库 → Canal → Kafka → Java 服务 → StarRocks</p>采集和 Kafka 用现有的。要新做的是处理框架，以及重写订单资金和资金流水。</section>
+<section class="card" style="border-color:#4649D1"><h3>2 阿里云 Flink <span class="pill" style="color:#383BB5;background:#ECECFC">建议</span></h3><p class="flow">业务库 → 阿里云 Flink → StarRocks</p>沿用现有方案，7 个作业。集群、升级和故障恢复由阿里云负责，我们只管 SQL。直接读 binlog，也可以改读现有 Kafka。</section>
+<section class="card"><h3>3 自建 Flink</h3><p class="flow">业务库 → 自己的 Flink 集群 → StarRocks</p>SQL 基本沿用，少量写法要改。集群、状态存储、监控、升级都自己做，一直要有人懂 Flink。</section>
 </div>
 
 <h2>成本</h2>
@@ -88,12 +89,12 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
 <ul>
 <li><b>阿里云 Flink：</b>16 CU 计算 + 2 CU 固定管控，180 元/CU/月。跨可用区是 252 元/CU/月。</li>
 <li><b>自建 Flink：</b>4 台 8 核 32G，坏一台也能跑。每台约 1,005 元/月，加 100 元云盘。如果现有 K8s 有富余，这部分能省。</li>
-<li><b>Java：</b>2 台 8 核 32G 跑服务，2 台 4 核 16G 跑 Canal，加一套 20 MB/s 的阿里云 Kafka，约 1,584 元/月。</li>
-<li><b>开发：</b>阿里云 Flink 的 7.5 人周来自现有排期。自建多 3.5 人周搭集群、监控和发布；Java 共 14 人周。后两个是我的估算。</li>
-<li><b>日常维护：</b>每月人天是我的估算，按 1,500 元/人天折算。</li>
+<li><b>Java：</b>2 台 8 核 32G 跑服务，单价同上。采集和 Kafka 用现有的，按不新增费用算；如果要扩容，在下面填上。</li>
+<li><b>开发：</b>阿里云 Flink 的 7.5 人周来自现有排期。自建多 3.5 人周搭集群、监控和发布；Java 共 13 人周，不含采集和 Kafka。后两个是估算。</li>
+<li><b>日常维护：</b>每月人天是估算，按 1,500 元/人天折算。</li>
 <li><b>没算的：</b>状态存储、公网流量、年付折扣、春节高峰的临时扩容。</li>
 </ul>
-<p class="sub" style="margin:12px 0 0">单价是 2026 年 12 月查到的公开目录价，没有在购买页核对，下单前以购买页为准。来源：<a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/subscription">Flink 包年包月</a>、<a href="https://help.aliyun.com/zh/apsaramq-for-kafka/cloud-message-queue-for-kafka/product-overview/subscription-billing-rules/">Kafka 包年包月</a>；服务器和云盘价格来自<a href="https://developer.aliyun.com/article/1803169">开发者社区文章</a>，Kafka 磁盘按 500 GB、175 元/月推算。</p>
+<p class="sub" style="margin:12px 0 0">单价是 2026 年 12 月查到的公开目录价，没有在购买页核对，下单前以购买页为准。来源：<a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/subscription">Flink 包年包月</a>；服务器和云盘价格来自<a href="https://developer.aliyun.com/article/1803169">开发者社区文章</a>。</p>
 </div></details>
 <details><summary>换成你们的数字重新算</summary><div>
 <div class="ins" id="ins"></div>
@@ -117,7 +118,7 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
 <h2>怎么选</h2>
 <div class="card wide"><table class="t cmp" style="min-width:300px"><thead><tr><th scope="col" style="width:30%">选</th><th scope="col" style="width:70%">适合的情况</th></tr></thead><tbody>
 <tr><th scope="row">阿里云 Flink</th><td>没有特别限制时，默认选它</td></tr>
-<tr><th scope="row">Java</th><td>团队不想碰 Flink，或者其他系统也要用这套 Kafka 数据，并且能接受晚一些上线</td></tr>
+<tr><th scope="row">Java</th><td>团队更愿意写 Java、不想碰 Flink，并且能接受晚一些上线。长期花费和阿里云 Flink 接近</td></tr>
 <tr><th scope="row">自建 Flink</th><td>不能用云服务，或者已经有人专门维护 Flink</td></tr>
 </tbody></table></div>
 
@@ -139,7 +140,8 @@ details{border:1px solid #E2E5EC;border-radius:10px;background:#fff;margin-top:1
 
 <h2>要你们定的</h2>
 <ul>
-<li>三个方案选哪个。之前定的 Kafka 只有 Java 方案需要。</li>
+<li>三个方案选哪个。</li>
+<li>如果选 Java，先确认现有 Kafka：18 张源表是否都已接入、消息能否保留 3 天、是否带变更前的值。</li>
 <li>阿里云 Flink 1 月前能不能开通。</li>
 <li>昨天下单、今天支付的订单算哪天。</li>
 </ul>
@@ -736,13 +738,13 @@ window.addEventListener('hashchange', () => show(location.hash === '#tab-proto' 
 // ---------- 成本估算 ----------
 const PARTS = [['机器和云服务', '#257de0'], ['开发', '#f47230'], ['日常维护', '#00b894']];
 const NAMES = ['1 Java', '2 阿里云 Flink', '3 自建 Flink'];
-const COST_INPUTS = [['cu', '计算量（CU）', 16], ['flink', 'Flink 单价（元/CU/月）', 180], ['server', '8 核 32G 服务器（元/月）', 1004.64], ['kafka', 'Kafka（元/月）', 1583.5], ['day', '人力（元/人天）', 1500],
-  ['dev1', 'Java 开发（人周）', 14], ['dev2', '阿里云 Flink 开发（人周）', 7.5], ['dev3', '自建 Flink 开发（人周）', 11], ['ops1', 'Java 维护（人天/月）', 3.5], ['ops2', '阿里云 Flink 维护（人天/月）', 1.5], ['ops3', '自建 Flink 维护（人天/月）', 5]];
+const COST_INPUTS = [['cu', '计算量（CU）', 16], ['flink', 'Flink 单价（元/CU/月）', 180], ['server', '8 核 32G 服务器（元/月）', 1004.64], ['kafka', '采集和 Kafka 新增（元/月）', 0], ['day', '人力（元/人天）', 1500],
+  ['dev1', 'Java 开发（人周）', 13], ['dev2', '阿里云 Flink 开发（人周）', 7.5], ['dev3', '自建 Flink 开发（人周）', 11], ['ops1', 'Java 维护（人天/月）', 2.5], ['ops2', '阿里云 Flink 维护（人天/月）', 1.5], ['ops3', '自建 Flink 维护（人天/月）', 5]];
 const DISK = 100; // 每台服务器 100 GB 云盘，1 元/GB/月
 function estimate(x) {
   const javaNodes = Math.max(2, Math.ceil(x.cu * 0.75 / 8));       // Java 按 Flink 计算量的 3/4 估
   const flinkNodes = Math.ceil((x.cu + 4) / 8) + 1;                 // 4 核给管理进程，多备 1 台
-  const month = [(javaNodes + 1) * x.server + (javaNodes + 2) * DISK + x.kafka, (x.cu + 2) * x.flink, flinkNodes * (x.server + DISK)];
+  const month = [javaNodes * (x.server + DISK) + x.kafka, (x.cu + 2) * x.flink, flinkNodes * (x.server + DISK)];
   return month.map((m, i) => ({ month: m, dev: x['dev' + (i + 1)], ops: x['ops' + (i + 1)], parts: [m * 12, x['dev' + (i + 1)] * 5 * x.day, x['ops' + (i + 1)] * 12 * x.day] }));
 }
 const wan = (n) => (n / 10000).toFixed(1);
