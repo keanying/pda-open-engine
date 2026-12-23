@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 604" width="760" height="604" role="img" aria-label="Java 只写明细，汇总和看板都在 StarRocks 里算" font-family="Inter,'PingFang SC','Microsoft YaHei','Noto Sans SC',sans-serif" font-size="11.5">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#888780"/></marker></defs>
+<rect width="760" height="604" fill="#fff"/>
+<text x="24" y="28" fill="#1b1b1a" font-weight="600" font-size="15">Java 只写明细，汇总和看板都在 StarRocks 里算</text>
+<rect x="24" y="176" width="712" height="120" rx="8" fill="#f1efe8" stroke="#b4b2a9"/>
+<text x="40" y="198" fill="#1b1b1a" font-weight="600" font-size="13">Java 实时服务</text>
+<rect x="24" y="352" width="712" height="120" rx="8" fill="#f1efe8" stroke="#b4b2a9"/>
+<text x="720" y="374" fill="#1b1b1a" font-weight="600" font-size="13" text-anchor="end">StarRocks</text>
+<rect x="24" y="48" width="208" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="36" y="72" fill="#1b1b1a" font-weight="600" font-size="13">业务库只读从库</text>
+<text x="36" y="90" fill="#5f5e5a">订单、支付、核销等</text>
+<text x="36" y="107" fill="#5f5e5a">binlog 保留至少 3 天</text>
+<rect x="276" y="48" width="208" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="288" y="72" fill="#1b1b1a" font-weight="600" font-size="13">Canal 采集</text>
+<text x="288" y="90" fill="#5f5e5a">18 张源表</text>
+<text x="288" y="107" fill="#5f5e5a">只取需要的列</text>
+<rect x="528" y="48" width="208" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="540" y="72" fill="#1b1b1a" font-weight="600" font-size="13">Kafka</text>
+<text x="540" y="90" fill="#5f5e5a">按业务主键分区</text>
+<text x="540" y="107" fill="#5f5e5a">保留 3 天，供重放</text>
+<rect x="40" y="208" width="216" height="72" rx="8" fill="#dfeafa" stroke="#2a78d6" stroke-width="2"/>
+<text x="52" y="232" fill="#1b1b1a" font-weight="600" font-size="13">财务服务</text>
+<text x="52" y="250" fill="#5f5e5a">4 张明细</text>
+<text x="52" y="267" fill="#5f5e5a">含订单资金重算</text>
+<rect x="272" y="208" width="216" height="72" rx="8" fill="#dfeafa" stroke="#2a78d6" stroke-width="2"/>
+<text x="284" y="232" fill="#1b1b1a" font-weight="600" font-size="13">交易服务</text>
+<text x="284" y="250" fill="#5f5e5a">5 张明细</text>
+<text x="284" y="267" fill="#5f5e5a">下单、核销、退款等</text>
+<rect x="504" y="208" width="216" height="72" rx="8" fill="#dfeafa" stroke="#2a78d6" stroke-width="2"/>
+<text x="516" y="232" fill="#1b1b1a" font-weight="600" font-size="13">运营服务</text>
+<text x="516" y="250" fill="#5f5e5a">6 张明细</text>
+<text x="516" y="267" fill="#5f5e5a">库存、授信、设备等</text>
+<rect x="40" y="384" width="146" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="52" y="408" fill="#1b1b1a" font-weight="600" font-size="13">维表</text>
+<text x="52" y="426" fill="#5f5e5a">最新就绪版本</text>
+<rect x="218" y="384" width="146" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="230" y="408" fill="#1b1b1a" font-weight="600" font-size="13">DWD 明细</text>
+<text x="230" y="426" fill="#5f5e5a">主键表</text>
+<text x="230" y="443" fill="#5f5e5a">今天 + 昨天</text>
+<rect x="396" y="384" width="146" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="408" y="408" fill="#1b1b1a" font-weight="600" font-size="13">DWS 汇总</text>
+<text x="408" y="426" fill="#5f5e5a">普通视图</text>
+<rect x="574" y="384" width="146" height="72" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="586" y="408" fill="#1b1b1a" font-weight="600" font-size="13">ADS 看板</text>
+<text x="586" y="426" fill="#5f5e5a">物化视图</text>
+<text x="586" y="443" fill="#5f5e5a">每分钟刷新</text>
+<rect x="218" y="528" width="146" height="56" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="230" y="552" fill="#1b1b1a" font-weight="600" font-size="13">离线数仓</text>
+<text x="230" y="570" fill="#5f5e5a">T+1 加工</text>
+<rect x="574" y="528" width="146" height="56" rx="8" fill="#fff" stroke="#b4b2a9" stroke-width="1.25"/>
+<text x="586" y="552" fill="#1b1b1a" font-weight="600" font-size="13">报表、大屏</text>
+<text x="586" y="570" fill="#5f5e5a">只读 StarRocks</text>
+<path d="M232 84H276" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M484 84H528" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M632 120V176" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M291 296V384" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M364 420H396" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M542 420H574" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M291 528V456" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M647 456V528" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)"/>
+<path d="M128 120V176" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)" stroke-dasharray="4 4"/>
+<path d="M113 384V296" fill="none" stroke="#888780" stroke-width="1.25" marker-end="url(#a)" stroke-dasharray="4 4"/>
+<text x="138" y="152" fill="#5f5e5a">按单号回查</text>
+<text x="622" y="152" fill="#5f5e5a" text-anchor="end">每个模型一个消费组</text>
+<text x="123" y="328" fill="#5f5e5a">查维表</text>
+<text x="301" y="328" fill="#5f5e5a">按主键批量写入</text>
+<text x="301" y="504" fill="#5f5e5a">次日覆盖定版</text>
+<text x="657" y="504" fill="#5f5e5a">查询</text>
+</svg>
