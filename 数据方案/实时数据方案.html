@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
 [INPUT]: 公开目录价、现有 3.0 实时数仓的模型与排期，不连接任何服务。
-[OUTPUT]: 给领导汇报的实时数据方案：计算引擎、存储引擎、3.0 实时数仓、离线建设、离线实时应用。单文件，可离线打开。
+[OUTPUT]: 给领导汇报的实时数据方案：计算引擎、存储引擎、3.0 实时数仓、离线建设、离线实时应用、时间里程碑。单文件，可离线打开。
 [POS]: 数据方案的汇报入口，不参与构建。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,7 @@
 <head>
 <meta charset="utf-8">
 <title>实时数据方案</title>
-<meta name="claude:search" content="实时数据方案汇报页。对比云Flink、JavaStream、自建Flink 三种计算引擎并说明为什么选云Flink，说明为什么用 StarRocks 做存储，列出 3.0 实时数仓和离线数仓的内容与交付时间，并讲清实时和离线的粒度、用法和查询优化。">
+<meta name="claude:search" content="实时数据方案汇报页。对比云Flink、JavaStream、自建Flink 三种计算引擎并说明为什么选云Flink，说明为什么用 StarRocks 做存储，列出 3.0 实时数仓和离线数仓的内容与交付时间，并讲清实时和离线的粒度、用法和查询优化，最后汇总时间里程碑。">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 *{box-sizing:border-box;min-width:0}
@@ -42,7 +42,7 @@ tr.on>*:first-child{padding-left:16px}
 .tag{display:inline-block;background:#FF7A1A;color:#10223A;border-radius:5px;padding:0 8px;font-size:13.5px;font-weight:700;white-space:nowrap}
 #engine thead th{font-size:17px;color:#10223A}#engine li.k{font-size:18px}
 .time tbody th{font-size:20px;white-space:nowrap}.time td:last-child{font-weight:700}
-.total>*{font-weight:700;border-bottom:0;border-top:2px solid #10223A}
+.mile tbody th{font-size:18px;white-space:nowrap}.total>*{font-weight:700;border-bottom:0;border-top:2px solid #10223A}
 .bar{display:grid;grid-template-columns:1fr 200px;gap:4px;margin:16px 0 6px}.bar div{padding:14px 18px;background:#4FB3E8;border-radius:8px 0 0 8px}.bar div+div{background:#FF7A1A;border-radius:0 8px 8px 0}.bar b{display:block;font-size:19px}
 details{border-bottom:1px solid #D5DEE8;margin-top:20px}summary{cursor:pointer;padding:12px 0;font-weight:600;color:#0A5A88}details>div{padding:0 0 20px}
 :focus-visible{outline:3px solid #FF7A1A;outline-offset:2px}
@@ -60,7 +60,7 @@ details{border-bottom:1px solid #D5DEE8;margin-top:20px}summary{cursor:pointer;p
 <h1>实时数据方案</h1>
 <p class="lead">今天的数据实时算，往日的数据每天定版，统一放进 StarRocks 查。</p>
 <div class="pipe"><span class="src">3.0 业务库</span><span class="hi rt">实时：云Flink<br>1 分钟内</span><span class="of">离线：DataWorks<br>每天早上 6 点前</span><span class="hi sto">StarRocks</span><span class="out">报表和看板</span></div>
-<nav aria-label="目录"><a href="#s1">一、计算引擎对比</a><a href="#s2">二、存储引擎</a><a href="#s3">三、3.0 实时数仓</a><a href="#s4">四、离线建设</a><a href="#s5">五、离线实时应用</a></nav>
+<nav aria-label="目录"><a href="#s1">一、计算引擎对比</a><a href="#s2">二、存储引擎</a><a href="#s3">三、3.0 实时数仓</a><a href="#s4">四、离线建设</a><a href="#s5">五、离线实时应用</a><a href="#s6">六、时间里程碑</a></nav>
 </div></header>
 <main class="in">
 <table class="kv sum"><tbody>
@@ -261,6 +261,21 @@ details{border-bottom:1px solid #D5DEE8;margin-top:20px}summary{cursor:pointer;p
 <tr><th scope="row">加缓存</th><td>含今天的结果留 60 秒，纯历史的留 24 小时。</td></tr>
 <tr><th scope="row">防拖垮</th><td>自助查询单独限资源，超时就停。</td></tr>
 </tbody></table>
+
+<h2 id="s6">六、时间里程碑</h2>
+<p>实时和离线合在一起看。按现有排期，2026 年 12 月开工，2027 年 3 月底全部交付。</p>
+<div class="wrap"><table class="stack mile">
+<thead><tr><th scope="col" style="width:20%">时间</th><th scope="col" style="width:32%">里程碑</th><th scope="col" style="width:48%">完成标准</th></tr></thead>
+<tbody>
+<tr><th scope="row">12 月底</th><td><b>环境就绪</b></td><td><ul><li>云Flink 和 StarRocks 可以用</li><li>第 1 张财务表跑通</li><li>定下来：实时报表统一走 StarRocks</li></ul></td></tr>
+<tr class=on><th scope="row">1 月底</th><td><div><b>财务跑通</b> <span class="tag">首期</span></div></td><td><ul><li>实时和离线结果一致</li><li>离线连续 5 天自动跑通</li><li>5 倍数据量压测通过</li></ul></td></tr>
+<tr class=on><th scope="row">2 月 2 日前</th><td><div><b>财务试运行</b> <span class="tag">首期</span></div></td><td><ul><li>5 张财务报表开始试运行</li><li>对数没有差异，或已查清原因</li><li>2 月 2 日起封版，不再改动</li></ul></td></tr>
+<tr class=on><th scope="row">2 月 3 日</th><td><div><b>第一次月度关账</b> <span class="tag">首期</span></div></td><td><ul><li>关 1 月账</li></ul></td></tr>
+<tr class=on><th scope="row">2 月 5 – 13 日</th><td><div><b>春节值守</b> <span class="tag">首期</span></div></td><td><ul><li>只值守，不改动</li><li>每天巡检 2 次</li></ul></td></tr>
+<tr><th scope="row">3 月底</th><td><b>全部交付</b></td><td><ul><li>26 张实时表、10 个看板上线</li><li>227 张离线表上线</li><li>财务报表转正式</li><li>1 月账对数通过</li></ul></td></tr>
+<tr><th scope="row">4 月起</th><td><b>费用转包月</b></td><td><ul><li>用量稳定后转，能省约三分之一</li></ul></td></tr>
+</tbody></table></div>
+<p class="sub">财务链路任何一步晚一周，春节前就只能用测试数据试运行。</p>
 </main>
 <script>
 // 窄屏时表格逐行展开，把列名写到每个格子上
