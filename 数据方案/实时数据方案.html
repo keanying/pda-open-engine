@@ -37,7 +37,7 @@ ul{list-style:none;margin:0;padding:0}li+li{margin-top:3px}
 td>b:first-child,li.k{font-weight:700}
 .kv th{width:20%}
 .sum{margin-top:28px}.sum th{font-size:17px;padding-block:16px}.sum td{padding-block:14px}.sum b{display:block;font-size:21px;line-height:1.45}
-.on{background:#E6F4FC}th.on,td.on{padding-left:16px}.gap{padding-left:16px}thead th.on{color:#10223A;font-size:16px}
+.on{background:#E6F4FC}th.on,td.on{padding-left:16px}.gap{padding-left:28px}#engine .gap{padding-left:16px}thead th.on{color:#10223A;font-size:16px}
 tr.on>*:first-child{padding-left:16px}
 .tag{display:inline-block;background:#FF7A1A;color:#10223A;border-radius:5px;padding:0 8px;font-size:13.5px;font-weight:700;white-space:nowrap}
 #engine thead th{font-size:17px;color:#10223A}#engine li.k{font-size:18px}
@@ -62,7 +62,7 @@ th,td{padding:6px 14px 6px 0}thead th{font-size:13.5px;padding-top:4px}.sum{marg
 .bar{margin:6px 0 4px}.bar div{padding:7px 14px}.bar b{display:inline;font-size:15px;margin-right:10px}.bar{grid-template-columns:1fr 270px}
 details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 .gantt{grid-template-columns:92px repeat(9,minmax(0,1fr));row-gap:6px;font-size:13px;min-width:960px;padding-bottom:6px}.mo{padding:4px 6px;font-size:14px}.ms{gap:4px;padding:0 3px}.ms span,.br{padding:3px 5px}.br{margin:0 3px;min-height:30px}.leg{margin-top:2px;font-size:13.5px}
-@media(max-width:620px){.ln{position:sticky;left:0;z-index:1}.gantt{grid-template-columns:84px repeat(9,minmax(0,1fr))}.wrap:has(.stack){overflow:visible}h1{font-size:28px}.row{grid-template-columns:1fr}.row h3 small{display:inline;margin-left:8px}
+@media(max-width:620px){#engine td.gap{padding-left:0}.ln{position:sticky;left:0;z-index:1}.gantt{grid-template-columns:84px repeat(9,minmax(0,1fr))}.wrap:has(.stack){overflow:visible}h1{font-size:28px}.row{grid-template-columns:1fr}.row h3 small{display:inline;margin-left:8px}
 .pipe{grid-template-columns:1fr;gap:22px 0}.pipe span{grid-column:1!important;grid-row:auto!important}.pipe span:not(.src)::before{content:"↓";left:50%;top:-11px;transform:translate(-50%,-50%)}.pipe .of{margin-top:-16px}.pipe .of::before{content:none!important}
 .kv th{width:92px}.sum b{display:block}.bar{grid-template-columns:1fr 1fr}.bar b{display:block}
 .stack thead{display:none}.stack tr{display:block;padding:8px 0;border-bottom:1px solid #A9B8C8}.stack th,.stack td{display:block;width:auto!important;border:0;padding:0}.stack tbody th{font-size:15.5px;padding-bottom:0}
@@ -93,16 +93,29 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <tbody>
 <tr><th scope="row">每月资金成本</th><td class="on"><b>约 4,920 元</b><small>按用量付，转包月后约 3,240 元</small></td><td class="gap"><b>约 2,210 元</b><small>2 台服务器，用现有的采集和 Kafka</small></td><td><b>约 4,420 元</b><small>4 台服务器</small></td></tr>
 <tr><th scope="row">运维成本</th><td class="on"><b>低</b><small>约 1.5 人天/月，阿里云管集群</small></td><td class="gap"><b>中</b><small>约 2.5 人天/月，监控和恢复自己做</small></td><td><b>高</b><small>约 5 人天/月，要有人懂 Flink 集群</small></td></tr>
-<tr><th scope="row">开发成本</th><td class="on"><b>约 7.5 人周</b><small>SQL 已经写好</small></td><td class="gap"><b>约 13 人周</b><small>框架新建，财务逻辑重写</small></td><td><b>约 11 人周</b><small>SQL 沿用，集群和监控自己搭</small></td></tr>
-<tr><th scope="row">建设周期</th><td class="on"><b>约 3 个月</b><small>财务能赶上春节前</small></td><td class="gap"><b>约 4.5 个月</b><small>财务很难赶上春节前</small></td><td><b>约 4 个月</b><small>财务赶春节前风险大</small></td></tr>
-<tr><th scope="row">优势</th><td class="on"><span>上线最快，用多少付多少，故障自动恢复</span></td><td class="gap"><span>机器费最低，后端团队容易接手</span></td><td><span>不依赖云厂商，现有 SQL 基本能用</span></td></tr>
+<tr><th scope="row">开发成本</th><td class="on"><b>约 7.5 人周</b><small>有 SQL 初稿，待验证</small></td><td class="gap"><b>约 13 人周</b><small>框架新建，财务逻辑重写</small></td><td><b>约 11 人周</b><small>用同一份 SQL 初稿，集群和监控自己搭</small></td></tr>
+<tr><th scope="row">建设周期</th><td class="on"><b>约 3 个月</b><small>财务最有可能赶上春节前</small></td><td class="gap"><b>约 4.5 个月</b><small>财务很难赶上春节前</small></td><td><b>约 4 个月</b><small>财务赶春节前风险大</small></td></tr>
+<tr><th scope="row">优势</th><td class="on"><span>上线最快，用多少付多少，故障自动恢复</span></td><td class="gap"><span>机器费最低，后端团队容易接手</span></td><td><span>不依赖云厂商，能用同一份 SQL 初稿</span></td></tr>
 </tbody></table></div>
 <p class="sub">按 3.0 全部上线后的规模估算。资金成本只算机器和云服务。</p>
+
+<h3>开发成本怎么算（单位：人周，1 个人做 1 周）</h3>
+<div class="wrap"><table class="stack">
+<thead><tr><th scope="col" style="width:20%">任务</th><th scope="col" class="n" style="width:11%">云Flink</th><th scope="col" class="n" style="width:12%">JavaStream</th><th scope="col" class="n" style="width:12%">自建Flink</th><th scope="col" class="gap">说明</th></tr></thead>
+<tbody>
+<tr><th scope="row">搭底座</th><td class="n">0</td><td class="n">3.0</td><td class="n">3.5</td><td class="gap">JavaStream 写框架；自建搭集群、监控和发布</td></tr>
+<tr><th scope="row">财务 2 个作业</th><td class="n">3.0</td><td class="n">4.0</td><td class="n">3.0</td><td class="gap">订单资金、资金流水</td></tr>
+<tr><th scope="row">其余 24 段 SQL</th><td class="n">2.5</td><td class="n">3.5</td><td class="n">2.5</td><td class="gap">合成 5 个作业；JavaStream 要用 Java 重写</td></tr>
+<tr><th scope="row">压测、演练、值守安排</th><td class="n">0.5</td><td class="n">0.5</td><td class="n">0.5</td><td class="gap">春节前完成</td></tr>
+<tr><th scope="row">看板、对账、监控</th><td class="n">1.5</td><td class="n">2.0</td><td class="n">1.5</td><td class="gap">10 个看板</td></tr>
+<tr class="total"><th scope="row">合计</th><td class="n">7.5</td><td class="n">13</td><td class="n">11</td><td class="gap"></td></tr>
+</tbody></table></div>
+<p class="sub">云Flink 来自现有排期，前提是 SQL 初稿改动不大；另外两个是估算。都不含 12 月环境准备的 1 人周。</p>
 
 <h3>为什么选云Flink</h3>
 <div class="row"><h3>优势</h3>
 <table class="kv"><tbody>
-<tr><th scope="row">上线快</th><td>26 段 SQL 已经写好。订单资金在本地测试中，和离线结果一致。</td></tr>
+<tr><th scope="row">上线快</th><td>26 段 SQL 已有初稿，不用从零写。初稿还没实际验证，要逐段跑通并对数。</td></tr>
 <tr><th scope="row">省人</th><td>集群、升级、故障恢复都由阿里云负责。</td></tr>
 <tr><th scope="row">好扩容</th><td>高峰期随时加资源，过后就减。</td></tr>
 </tbody></table></div>
@@ -132,7 +145,7 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <tr><th scope="row">服务器单价</th><td>8 核 32G <a href="https://developer.aliyun.com/article/1803169">服务器</a>约 1,005 元/月，另加 100 元云盘。</td></tr>
 <tr><th scope="row">还没核对</th><td>单价是 2026 年 12 月查到的公开价，没有在购买页核对。</td></tr>
 <tr><th scope="row">用量</th><td>16 CU 来自现有 3.0 方案。首期 6 CU 是估算，1 月压测后复核。</td></tr>
-<tr><th scope="row">人力和周期</th><td>云Flink 的 7.5 人周来自现有排期。其他是估算，周期按 1 个人做算。</td></tr>
+<tr><th scope="row">周期</th><td>按 1 个人做算。云Flink 来自现有排期，另外两个是估算。</td></tr>
 </tbody></table></div></div></details>
 
 <h2 id="s2">二、存储引擎：StarRocks</h2>
@@ -197,6 +210,7 @@ details{margin-top:6px}summary{padding:6px 0}details>div{padding-bottom:10px}
 <div class="row"><h3>按时的前提</h3>
 <table class="kv"><tbody>
 <tr><th scope="row">资源</th><td>12 月底前，云Flink 和 StarRocks 要能用。</td></tr>
+<tr><th scope="row">SQL</th><td>26 段初稿要先实际跑通。1 月先验证财务 2 个作业，改动大的话，财务上线要往后推。</td></tr>
 <tr><th scope="row">索引</th><td>业务库要先加好索引，否则订单资金不能上线。</td></tr>
 <tr><th scope="row">数据</th><td>3.0 要有生产数据。没有的话，春节前只能用测试数据试运行。</td></tr>
 </tbody></table></div>
