@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
-[INPUT]: 公开目录价、现有 3.0 实时数仓的模型与排期，不连接任何服务。
-[OUTPUT]: 给领导汇报的实时数据方案：先结论、要定的事和资金投入，再分六部分。每部分一个结论和一张主表，明细收在折叠里。单文件，可离线打开。
+[INPUT]: 公开目录价、现有 3.0 实时数仓的模型与排期、report 库和景区维表的建表语句，不连接任何服务。
+[OUTPUT]: 顶部菜单切换两个方案，并链接两份行业报告和企业大屏样例。经营分析方案列出能出的 79 项指标。实时数据方案：先结论、要定的事和资金投入，再分六部分。每部分一个结论和一张主表，明细收在折叠里。单文件，可离线打开。
 [POS]: 数据方案的汇报入口，不参与构建。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,10 +9,10 @@
 <head>
 <meta charset="utf-8">
 <title>实时数据方案</title>
-<meta name="claude:search" content="实时数据方案汇报页。先给结论、要定的事和首年资金投入，再分六部分：计算引擎选云Flink、存储选 StarRocks、3.0 实时数仓、离线建设、离线实时怎么配合、到 8 月的排期里程碑。费用公式、人周拆分、索引和完成标准在折叠里。">
+<meta name="claude:search" content="实时数据方案汇报页。先给结论、要定的事和首年资金投入，再分六部分：计算引擎选云Flink、存储选 StarRocks、3.0 实时数仓、离线建设、离线实时怎么配合、到 8 月的排期里程碑。费用公式在折叠里。顶部菜单可切到文旅票务平台经营分析方案：79 项指标清单、10 个维度、两份行业报告和要建的表。">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-*{box-sizing:border-box;min-width:0}html{scroll-padding-top:12px;color-scheme:light}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:62px;color-scheme:light}[hidden]{display:none!important}
 body{margin:0;background:#fff;color:#10223A;font:16px/1.55 Inter,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
 .in{max-width:1160px;margin:auto;padding:0 20px}main{padding-bottom:64px!important}
 header{background:#4FB3E8;padding:30px 0 28px}h1{font-size:38px;line-height:1.15;margin:0 0 20px}
@@ -35,14 +35,18 @@ details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;colo
 .ms{grid-row:2;display:grid;gap:5px;align-content:start;padding:0 3px}.ms span,.br{background:#fff;border:1px solid #8496AA;border-radius:6px;padding:5px 4px}.ms span{font-size:13px;letter-spacing:-.01em}.br{margin:0 3px;min-height:38px;display:grid;place-items:center;text-align:center}
 .gantt .fin,.leg .fin{background:#FF7A1A;border-color:#FF7A1A;font-weight:600}.gantt .p,.leg .p{background:#4FB3E8;border-color:#4FB3E8;font-weight:600}.gantt .key{background:#10223A;border-color:#10223A;color:#fff}
 .leg{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:14px;color:#4A5A70;margin-top:8px}.leg i{display:inline-block;width:18px;height:12px;border:1px solid #8496AA;border-radius:3px;margin-right:6px}
+.menu{position:sticky;top:0;z-index:9;background:#10223A}.menu .in{display:flex;gap:4px 28px;overflow-x:auto}.menu a{flex:none;color:#C9D8E6;text-decoration:none;padding:12px 0 9px;border-bottom:3px solid transparent;white-space:nowrap}.menu a[aria-current]{color:#fff;font-weight:700;border-color:#FF7A1A}
+.fbtn{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.fbtn button{font:inherit;font-size:15px;padding:7px 12px;border:1px solid #8496AA;border-radius:6px;background:#fff;color:inherit;cursor:pointer}.fbtn button[aria-pressed=true]{background:#10223A;color:#fff;border-color:#10223A}.lst .grp th{background:#E6F4FC;padding:8px 12px}.no{color:#4A5A70}.mut2{color:#4A5A70;font-size:14.5px;margin-top:10px}
 :focus-visible{outline:3px solid #FF7A1A;outline-offset:2px}
 @media(max-width:900px){.ans{grid-template-columns:1fr 1fr}}
 @media(max-width:620px){h1{font-size:32px}h2{font-size:22px;margin-top:42px}.ans{gap:12px 16px}.ans dd{font-size:20px}.dec li{grid-template-columns:24px 1fr}.dec span{grid-column:2}.kv th{width:88px}.big td,.money td{font-size:15.5px}.big thead th{font-size:14px}th,td{padding-right:10px}.big th.on,.big td.on{padding-left:8px}.big th,.big td{padding-right:6px}.big td{white-space:nowrap}.big .gap{padding-left:8px}.big thead th{font-size:13.5px!important}.big thead .tag{font-size:12px;padding:0 5px}.big tbody th{font-size:15px}.bar div{padding:10px 12px}.bar b{font-size:16px}.n{padding-left:6px;padding-right:0}.money .total td:last-child{font-size:18px}.pts{grid-template-columns:1fr 1fr;gap:12px 16px;font-size:15px}.bar{grid-template-columns:1.5fr 1fr}details>div{padding-left:10px}.eff{font-size:13.5px}.ln{position:sticky;left:0;z-index:1}.wrap:has(.stack){overflow:visible}
 .stack thead{display:none}.stack tr{display:block;padding:8px 0;border-bottom:1px solid #A9B8C8}.stack th,.stack td{display:block;width:auto!important;border:0;padding:0}.stack tbody th{font-size:15.5px;padding-bottom:0}.stack td{display:grid;grid-template-columns:88px 1fr;padding:2px 0;text-align:left;white-space:normal}.stack td::before{content:attr(data-l);font-size:13.5px;font-weight:400;color:#4A5A70;grid-row:1/9}.stack td:empty{display:none}.stack td.on,.stack tr.on{padding-inline:10px;margin-inline:-10px}.stack tr.on>*:first-child{padding-left:0}.total{border-top:2px solid #10223A}.total>*{border:0!important}}
-@media print{header{print-color-adjust:exact;-webkit-print-color-adjust:exact}h2,h3{break-after:avoid}tr{break-inside:avoid}}
+@media print{.menu,.fbtn{display:none}header{print-color-adjust:exact;-webkit-print-color-adjust:exact}h2,h3{break-after:avoid}tr{break-inside:avoid}}
 </style>
 </head>
 <body>
+<nav class="menu" aria-label="方案菜单"><div class="in"><a href="实时数据方案.html" aria-current="page">实时数据方案</a><a href="实时数据方案.html#analysis">文旅票务平台经营分析</a><a href="年度文旅行业报告.html">年度行业报告</a><a href="节假日文旅行业报告.html">节假日行业报告</a><a href="企业经营大屏.html">企业大屏样例</a></div></nav>
+<section id="plan" class="page">
 <header><div class="in">
 <h1>实时数据方案</h1>
 <dl class="ans"><div><dt>计算引擎</dt><dd>云Flink</dd></div><div><dt>存储引擎</dt><dd>StarRocks</dd></div><div><dt>财务试运行 / 3.0 上线</dt><dd>春节前 / 3 月底</dd></div><div><dt>首年资金</dt><dd>约 28.6 万元</dd></div></dl>
@@ -179,9 +183,73 @@ details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;colo
 <tr class="total"><th scope="row">合计</th><td>12 – 8 月</td><td class="n">3</td><td class="n">467.5</td><td class="n">93.5</td><td class="n">23.4</td></tr>
 </tbody></table></div></div></details>
 </main>
+</section>
+
+<section id="analysis" class="page" hidden>
+<header><div class="in">
+<h1>文旅票务平台经营分析方案</h1>
+<dl class="ans"><div><dt>能出的指标</dt><dd>79 项</dd></div><div><dt>覆盖维度</dt><dd>10 个</dd></div><div><dt>首批报告</dt><dd>2 份</dd></div><div><dt>要建的表</dt><dd>8 张</dd></div></dl>
+</div></header>
+<main class="in">
+<h2>开工前，要定三件事</h2>
+<ol class="dec">
+<li><b>去重规则</b><span>上下级商户、套票主票和子票会不会各记一笔。不定下来，金额可能虚高</span></li>
+<li><b>景区编号对照表</b><span>景区维表已有省、市、业态、等级、票价、承载量，但编号和交易数据不是一套。没有对照表，分省、分市、分业态都出不来</span></li>
+<li><b>人手和时间</b><span>现有 3 个人已排到 8 月，那份排期没有包含这部分工作</span></li>
+</ol>
+
+<h2><small>一、能看什么</small>10 个维度，79 项指标</h2>
+<div class="wrap"><table class="stack"><thead><tr><th scope="col" style="width:15%">维度</th><th scope="col" class="n" style="width:9%">指标数</th><th scope="col" class="gap" style="width:34%">回答什么问题</th><th scope="col">能按什么拆开看</th></tr></thead><tbody><tr><th scope="row">交易规模</th><td class="n">12</td><td class="gap">卖了多少、收了多少</td><td>时间、景区、渠道、产品、支付方式</td></tr><tr><th scope="row">收入结构</th><td class="n">4</td><td class="gap">钱主要来自哪些景区、哪类票</td><td>时间、景区、票务类型</td></tr><tr><th scope="row">客群画像</th><td class="n">5</td><td class="gap">谁在买、从哪来</td><td>时间、景区、游客省市、年龄</td></tr><tr><th scope="row">时间趋势</th><td class="n">10</td><td class="gap">什么时候旺，涨了还是跌了</td><td>日、周、月、季、年</td></tr><tr><th scope="row">渠道</th><td class="n">5</td><td class="gap">哪个渠道卖得好</td><td>时间、景区、渠道</td></tr><tr><th scope="row">价格毛利</th><td class="n">8</td><td class="gap">卖多少钱、赚多少</td><td>时间、景区、渠道、产品</td></tr><tr><th scope="row">履约质量</th><td class="n">7</td><td class="gap">票有没有用掉，退了多少</td><td>时间、景区、渠道、产品</td></tr><tr><th scope="row">经营效率</th><td class="n">8</td><td class="gap">景区活不活跃，客户稳不稳</td><td>时间、景区、客户</td></tr><tr><th scope="row">对比风险</th><td class="n">7</td><td class="gap">谁领先，谁有风险</td><td>时间、景区</td></tr><tr><th scope="row">景区资源</th><td class="n">13</td><td class="gap">景区什么级别、票价多少、接待得下吗</td><td>省、市、业态、等级</td></tr><tr class="total"><th scope="row">合计</th><td class="n">79</td><td class="gap"></td><td></td></tr></tbody></table></div>
+<p style="margin-top:12px">有了编号对照表，其他维度也能按<b>省、市、业态（9 类）、等级</b>拆开看。</p>
+
+<h2><small>二、出什么报告</small>两份报告，一块企业大屏</h2>
+<table class="lot"><thead><tr><th scope="col" style="width:26%">报告</th><th scope="col">内容</th><th scope="col" style="width:24%">现在的状态</th></tr></thead><tbody>
+<tr><th scope="row"><a href="年度文旅行业报告.html">年度文旅行业报告</a></th><td>三年比较、淡旺季，分省、市、业态、等级，门票价格，景区对比、渠道和客群</td><td>版式已好，数字是样例</td></tr>
+<tr><th scope="row"><a href="节假日文旅行业报告.html">节假日文旅行业报告</a></th><td>各假期比较、是平日几倍、每日走势，分省、市、业态，接待压力，景区对比</td><td>版式已好，数字是样例</td></tr>
+<tr><th scope="row"><a href="企业经营大屏.html">企业经营大屏</a></th><td>企业只看自己名下的景区：当天收入和客流、承载率、渠道、客源、近 30 天走势、退款和核销</td><td>版式已好，数字是样例。要按企业账号控制权限</td></tr></tbody></table>
+<ul class="pts"><li><b>换成真数据</b>跑完取数 SQL，把 CSV 导进页面即可</li><li><b>数据从哪来</b>只用平台交易数据和景区维表，不掺外部数据</li><li><b>怎么定位</b>只代表平台上的景区，不能说成全行业</li><li><b>怎么比</b>只比两年都有交易的同一批景区</li><li><b>对外前</b>去掉单个景区的收入，不带手机号和证件号</li></ul>
+
+<h2 id="list"><small>三、指标清单</small>79 项，71 项现在能算，7 项等对照表，1 项等节假日日历</h2>
+<div class="fbtn" role="group" aria-label="按维度筛选"><button type="button" aria-pressed="true" data-f="">全部 79</button><button type="button" aria-pressed="false" data-f="交易规模">交易规模 12</button><button type="button" aria-pressed="false" data-f="收入结构">收入结构 4</button><button type="button" aria-pressed="false" data-f="客群画像">客群画像 5</button><button type="button" aria-pressed="false" data-f="时间趋势">时间趋势 10</button><button type="button" aria-pressed="false" data-f="渠道">渠道 5</button><button type="button" aria-pressed="false" data-f="价格毛利">价格毛利 8</button><button type="button" aria-pressed="false" data-f="履约质量">履约质量 7</button><button type="button" aria-pressed="false" data-f="经营效率">经营效率 8</button><button type="button" aria-pressed="false" data-f="对比风险">对比风险 7</button><button type="button" aria-pressed="false" data-f="景区资源">景区资源 13</button></div>
+<div class="wrap"><table class="lst"><thead><tr><th scope="col" style="width:48px">序号</th><th scope="col" style="width:30%">指标</th><th scope="col">怎么算</th><th scope="col" style="width:104px">来源</th></tr></thead><tbody><tr class="grp" data-g="交易规模"><th scope="rowgroup" colspan="4">交易规模（12 项）</th></tr><tr data-g="交易规模"><td class="no">1</td><th scope="row">总订单数</th><td>有支付的订单号去重</td><td>通用明细</td></tr><tr data-g="交易规模"><td class="no">2</td><th scope="row">出票数</th><td>预订数量合计</td><td>通用明细</td></tr><tr data-g="交易规模"><td class="no">3</td><th scope="row">退票数</th><td>取消数量 + 撤销数量</td><td>通用明细</td></tr><tr data-g="交易规模"><td class="no">4</td><th scope="row">有效核销订单数</th><td>有核销的订单号去重</td><td>通用明细</td></tr><tr data-g="交易规模"><td class="no">5</td><th scope="row">核销票数（代替入园人数）</th><td>核销数量合计</td><td>通用明细</td></tr><tr data-g="交易规模"><td class="no">6</td><th scope="row">人均购票张数</th><td>出票数 ÷ 预订人数</td><td>通用明细</td></tr><tr data-g="交易规模"><td class="no">7</td><th scope="row">成交总额 GMV</th><td>预订销售金额合计</td><td>通用明细</td></tr><tr data-g="交易规模"><td class="no">8</td><th scope="row">实收金额</th><td>GMV − 退款金额</td><td>通用明细</td></tr><tr data-g="交易规模"><td class="no">9</td><th scope="row">退款金额</th><td>取消 + 撤销 + 售后的销售金额</td><td>通用明细</td></tr><tr data-g="交易规模"><td class="no">10</td><th scope="row">净收入</th><td>实收再扣佣金和补贴；没有这两项数据前，等于实收</td><td>通用明细</td></tr><tr data-g="交易规模"><td class="no">11</td><th scope="row">客单价</th><td>净收入 ÷ 总订单数</td><td>通用明细</td></tr><tr data-g="交易规模"><td class="no">12</td><th scope="row">人均消费</th><td>净收入 ÷ 预订人数</td><td>通用明细</td></tr><tr class="grp" data-g="收入结构"><th scope="rowgroup" colspan="4">收入结构（4 项）</th></tr><tr data-g="收入结构"><td class="no">13</td><th scope="row">各层级收入贡献</th><td>按净收入分头部、腰部、长尾</td><td>通用明细</td></tr><tr data-g="收入结构"><td class="no">14</td><th scope="row">票务类型收入占比</th><td>按单票、套票、捆绑票、年卡、预售券分净收入</td><td>通用明细</td></tr><tr data-g="收入结构"><td class="no">15</td><th scope="row">有交易的景区数</th><td>有支付的景区去重</td><td>通用明细</td></tr><tr data-g="收入结构"><td class="no">16</td><th scope="row">平均每家景区净收入</th><td>净收入 ÷ 有交易的景区数</td><td>通用明细</td></tr><tr class="grp" data-g="客群画像"><th scope="rowgroup" colspan="4">客群画像（5 项）</th></tr><tr data-g="客群画像"><td class="no">17</td><th scope="row">客源地分布</th><td>游客省、市的人数占比</td><td>游客明细</td></tr><tr data-g="客群画像"><td class="no">18</td><th scope="row">成人/儿童/老人占比</th><td>按年龄分段</td><td>游客明细</td></tr><tr data-g="客群画像"><td class="no">19</td><th scope="row">提前购票天数</th><td>核销日期 − 支付日期，只算已核销的</td><td>通用明细</td></tr><tr data-g="客群画像"><td class="no">20</td><th scope="row">二次入园情况</th><td>非首次入园的检票数</td><td>检票明细</td></tr><tr data-g="客群画像"><td class="no">21</td><th scope="row">单人/双人/家庭/团队构成</th><td>按每单预订人数分档</td><td>通用明细</td></tr><tr class="grp" data-g="时间趋势"><th scope="rowgroup" colspan="4">时间趋势（10 项，节假日对比要等日历）</th></tr><tr data-g="时间趋势"><td class="no">22</td><th scope="row">各周期订单量</th><td>按周期汇总总订单数</td><td>通用明细</td></tr><tr data-g="时间趋势"><td class="no">23</td><th scope="row">各周期核销量</th><td>按周期汇总核销票数</td><td>通用明细</td></tr><tr data-g="时间趋势"><td class="no">24</td><th scope="row">各周期收入</th><td>按周期汇总净收入</td><td>通用明细</td></tr><tr data-g="时间趋势"><td class="no">25</td><th scope="row">各周期客单价</th><td>周期净收入 ÷ 周期订单数</td><td>通用明细</td></tr><tr data-g="时间趋势"><td class="no">26</td><th scope="row">周末效应</th><td>周末日均 ÷ 工作日日均</td><td>通用明细</td></tr><tr data-g="时间趋势"><td class="no">27</td><th scope="row">淡旺季曲线</th><td>各月净收入走势</td><td>通用明细</td></tr><tr data-g="时间趋势"><td class="no">28</td><th scope="row">同比增速</th><td>本期 ÷ 去年同期 − 1</td><td>通用明细</td></tr><tr data-g="时间趋势"><td class="no">29</td><th scope="row">环比增速</th><td>本期 ÷ 上期 − 1</td><td>通用明细</td></tr><tr data-g="时间趋势"><td class="no">30</td><th scope="row">上升/下滑/波动景区</th><td>按同比、环比加阈值判断</td><td>通用明细</td></tr><tr data-g="时间趋势"><td class="no">31</td><th scope="row">节假日对比</th><td>假期日均 ÷ 平日日均；同比也按日均</td><td>通用+日历</td></tr><tr class="grp" data-g="渠道"><th scope="rowgroup" colspan="4">渠道（5 项）</th></tr><tr data-g="渠道"><td class="no">32</td><th scope="row">各渠道订单量</th><td>按销售渠道汇总</td><td>通用明细</td></tr><tr data-g="渠道"><td class="no">33</td><th scope="row">各渠道收入</th><td>按销售渠道汇总净收入</td><td>通用明细</td></tr><tr data-g="渠道"><td class="no">34</td><th scope="row">各渠道占比</th><td>渠道收入 ÷ 总收入</td><td>通用明细</td></tr><tr data-g="渠道"><td class="no">35</td><th scope="row">结算价</th><td>采购单价</td><td>通用明细</td></tr><tr data-g="渠道"><td class="no">36</td><th scope="row">渠道退订率</th><td>渠道取消数量 ÷ 渠道预订数量</td><td>通用明细</td></tr><tr class="grp" data-g="价格毛利"><th scope="rowgroup" colspan="4">价格毛利（8 项）</th></tr><tr data-g="价格毛利"><td class="no">37</td><th scope="row">成交价</th><td>销售单价</td><td>通用明细</td></tr><tr data-g="价格毛利"><td class="no">38</td><th scope="row">均价</th><td>预订销售金额 ÷ 预订数量</td><td>通用明细</td></tr><tr data-g="价格毛利"><td class="no">39</td><th scope="row">平均折扣率</th><td>优惠金额 ÷ 优惠前金额</td><td>通用明细</td></tr><tr data-g="价格毛利"><td class="no">40</td><th scope="row">优惠力度分布</th><td>按优惠金额分档</td><td>通用明细</td></tr><tr data-g="价格毛利"><td class="no">41</td><th scope="row">渠道间价差</th><td>同一产品在各渠道的成交价之差</td><td>通用明细</td></tr><tr data-g="价格毛利"><td class="no">42</td><th scope="row">景区结算金额</th><td>核销采购金额合计</td><td>通用明细</td></tr><tr data-g="价格毛利"><td class="no">43</td><th scope="row">单票毛利</th><td>销售单价 − 采购单价</td><td>通用明细</td></tr><tr data-g="价格毛利"><td class="no">44</td><th scope="row">毛利率</th><td>单票毛利 ÷ 销售单价；采购价为 0 时不算</td><td>通用明细</td></tr><tr class="grp" data-g="履约质量"><th scope="rowgroup" colspan="4">履约质量（7 项）</th></tr><tr data-g="履约质量"><td class="no">45</td><th scope="row">核销率</th><td>核销票数 ÷ 出票数</td><td>通用明细</td></tr><tr data-g="履约质量"><td class="no">46</td><th scope="row">退款金额占比</th><td>退款金额 ÷ GMV</td><td>通用明细</td></tr><tr data-g="履约质量"><td class="no">47</td><th scope="row">退款订单占比</th><td>有退款的订单数 ÷ 总订单数</td><td>通用明细</td></tr><tr data-g="履约质量"><td class="no">48</td><th scope="row">出票成功率</th><td>（预订 − 取消 − 售后）÷ 预订</td><td>通用明细</td></tr><tr data-g="履约质量"><td class="no">49</td><th scope="row">订单异常率</th><td>售后票数 ÷ 出票数</td><td>通用明细</td></tr><tr data-g="履约质量"><td class="no">50</td><th scope="row">投诉率</th><td>暂用售后票数代替，结果和上一项相同</td><td>通用明细</td></tr><tr data-g="履约质量"><td class="no">51</td><th scope="row">纠纷工单数</th><td>暂用售后票数代替</td><td>通用明细</td></tr><tr class="grp" data-g="经营效率"><th scope="rowgroup" colspan="4">经营效率（8 项）</th></tr><tr data-g="经营效率"><td class="no">52</td><th scope="row">月均订单</th><td>总订单数 ÷ 月数</td><td>通用明细</td></tr><tr data-g="经营效率"><td class="no">53</td><th scope="row">日均订单</th><td>总订单数 ÷ 天数</td><td>通用明细</td></tr><tr data-g="经营效率"><td class="no">54</td><th scope="row">日均收入</th><td>净收入 ÷ 天数</td><td>通用明细</td></tr><tr data-g="经营效率"><td class="no">55</td><th scope="row">单票产出</th><td>净收入 ÷ 出票数</td><td>通用明细</td></tr><tr data-g="经营效率"><td class="no">56</td><th scope="row">重复合作次数</th><td>同一客户的下单次数</td><td>通用明细</td></tr><tr data-g="经营效率"><td class="no">57</td><th scope="row">年度内复购景区占比</th><td>同一客户一年内买过 2 次以上的景区占比</td><td>通用明细</td></tr><tr data-g="经营效率"><td class="no">58</td><th scope="row">连续交易月数</th><td>连续有交易的月份数</td><td>通用明细</td></tr><tr data-g="经营效率"><td class="no">59</td><th scope="row">近 30/90 天是否有交易</th><td>看最近一次交易日期</td><td>通用明细</td></tr><tr class="grp" data-g="对比风险"><th scope="rowgroup" colspan="4">对比风险（7 项）</th></tr><tr data-g="对比风险"><td class="no">60</td><th scope="row">订单排名</th><td>按总订单数排序</td><td>通用明细</td></tr><tr data-g="对比风险"><td class="no">61</td><th scope="row">收入排名</th><td>按净收入排序</td><td>通用明细</td></tr><tr data-g="对比风险"><td class="no">62</td><th scope="row">客单价排名</th><td>按客单价排序</td><td>通用明细</td></tr><tr data-g="对比风险"><td class="no">63</td><th scope="row">核销率排名</th><td>按核销率排序</td><td>通用明细</td></tr><tr data-g="对比风险"><td class="no">64</td><th scope="row">头部收入集中度 CR5/CR10</th><td>前 5 或前 10 家收入 ÷ 总收入</td><td>通用明细</td></tr><tr data-g="对比风险"><td class="no">65</td><th scope="row">高退款/低核销/投诉高发标签</th><td>按对应比率加阈值判断</td><td>通用明细</td></tr><tr data-g="对比风险"><td class="no">66</td><th scope="row">长期无交易标签</th><td>超过约定天数没有交易</td><td>通用明细</td></tr><tr class="grp" data-g="景区资源"><th scope="rowgroup" colspan="4">景区资源（13 项，后 7 项要等编号对照表）</th></tr><tr data-g="景区资源"><td class="no">67</td><th scope="row">日最大承载量</th><td>景区维表里的日最大承载量</td><td>维表</td></tr><tr data-g="景区资源"><td class="no">68</td><th scope="row">瞬时承载量</th><td>景区维表里的瞬时最大承载量</td><td>维表</td></tr><tr data-g="景区资源"><td class="no">69</td><th scope="row">门票参考价</th><td>成人票平日、旺季、淡季价</td><td>维表</td></tr><tr data-g="景区资源"><td class="no">70</td><th scope="row">淡旺季票价差</th><td>旺季价 ÷ 淡季价 − 1</td><td>维表</td></tr><tr data-g="景区资源"><td class="no">71</td><th scope="row">同类景区价格带</th><td>同业态、同等级景区的最低价到最高价</td><td>维表</td></tr><tr data-g="景区资源"><td class="no">72</td><th scope="row">等级和称号构成</th><td>各等级、世界遗产、国家级称号的景区数</td><td>维表</td></tr><tr data-g="景区资源"><td class="no">73</td><th scope="row">最大日承载率</th><td>单日最高核销票数 ÷ 日最大承载量</td><td>维表+通用</td></tr><tr data-g="景区资源"><td class="no">74</td><th scope="row">单位承载量产出</th><td>净收入 ÷ 日最大承载量</td><td>维表+通用</td></tr><tr data-g="景区资源"><td class="no">75</td><th scope="row">成交价折扣</th><td>平均成交价 ÷ 门票参考价</td><td>维表+通用</td></tr><tr data-g="景区资源"><td class="no">76</td><th scope="row">平台覆盖率</th><td>上年平台核销票数 ÷ 上年游客接待量</td><td>维表+通用</td></tr><tr data-g="景区资源"><td class="no">77</td><th scope="row">免费和收费景区对比</th><td>按是否免费分组，比核销和收入</td><td>维表+通用</td></tr><tr data-g="景区资源"><td class="no">78</td><th scope="row">区域集中度</th><td>前几名省、市的收入占比</td><td>维表+通用</td></tr><tr data-g="景区资源"><td class="no">79</td><th scope="row">本地和外地客占比</th><td>游客省市与景区省市比对</td><td>维表+游客</td></tr></tbody></table></div>
+<p class="mut2">来源：通用明细 r_report_dwm_common，游客明细 r_report_dwm_tourist，检票明细 r_report_dwm_checkin，维表 dim_prd_scenic_base_yr_f。只核对过表结构，还没用真实数据验证。</p>
+
+<h2><small>四、要建的表</small>8 张，分两期，外加编号对照表</h2>
+<table class="lot"><thead><tr><th scope="col" style="width:16%">批次</th><th scope="col">建什么</th><th scope="col" style="width:32%">做完能出什么</th></tr></thead><tbody>
+<tr class="on"><th scope="row">一期</th><td><b>5 张</b><br>景区交易日汇总、订单行为日汇总、景区经营指标、行业对比、节假日日历</td><td>两份报告的主体，景区排名和风险标签</td></tr>
+<tr><th scope="row">二期</th><td><b>3 张</b><br>游客画像日汇总、用户购买月汇总、景区结构分布</td><td>报告里的渠道和客群部分，复购</td></tr></tbody></table>
+
+<h2><small>五、暂时不做的</small>36 项，缺数据或缺规则</h2>
+<table class="kv"><tbody><tr><th scope="row">补齐能做</th><td>17 项：开放日历和城市坐标 3 项，产品表 3 项，判定规则 6 项，现有数据只够做一部分 5 项</td></tr><tr><th scope="row">做不了</th><td>19 项：没有营销和流量数据 9 项，资金数据待调研 5 项，没有对应字段 5 项</td></tr></tbody></table>
+<details><summary>36 项明细</summary><div><table class="kv"><tbody>
+<tr><th scope="row">日历和坐标</th><td>年可开放天数、有交易天数占比、距离圈层</td></tr>
+<tr><th scope="row">产品表</th><td>在售 SKU 数、上线产品种类数、产品单一可扩充</td></tr>
+<tr><th scope="row">判定规则</th><td>复购人数、复购客户占比、新老客占比、散团比例、生命周期、价格异常标签</td></tr>
+<tr><th scope="row">只够一部分</th><td>各状态订单占比、各票种票数占比、各票种收入占比、各收付款方式金额、佣金/分成成本</td></tr>
+<tr><th scope="row">营销流量</th><td>参与活动次数、活动带来订单、活动带来收入、优惠券核销金额、补贴成本、活动 ROI、渠道转化率、有曝光无成交、流量高转化低</td></tr>
+<tr><th scope="row">资金</th><td>备用金余额、应收/欠款余额、到账及时率、账期和结算周期、应收欠款标签</td></tr>
+<tr><th scope="row">没有字段</th><td>废票数、平均入园时长、平台服务费、差评率、退款原因</td></tr>
+</tbody></table></div></details>
+</main>
+</section>
 <script>
 // 窄屏时表格逐行展开，把列名写到每个格子上
 for (const c of document.querySelectorAll('.stack tbody td')) c.dataset.l = c.closest('table').tHead.rows[0].cells[c.cellIndex].textContent;
+// 菜单：#analysis 显示经营分析，其他锚点回到所在的方案
+const show = () => {
+  const to = document.getElementById(location.hash.slice(1)), page = to?.closest('.page') || document.getElementById('plan');
+  for (const p of document.querySelectorAll('.page')) p.hidden = p !== page;
+  document.querySelectorAll('.menu a').forEach((a, i) => i === (page.id === 'plan' ? 0 : 1) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  if (to && to !== page) to.scrollIntoView(); else scrollTo(0, 0);
+};
+document.querySelectorAll('.menu a').forEach((a, i) => { if (i < 2) a.href = i ? '#analysis' : '#plan'; });
+addEventListener('hashchange', show); show();
+// 指标清单按维度筛选
+document.querySelector('.fbtn').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  for (const x of b.parentNode.children) x.setAttribute('aria-pressed', x === b);
+  for (const r of document.querySelectorAll('.lst tbody tr')) r.hidden = !!b.dataset.f && r.dataset.g !== b.dataset.f;
+});
 </script>
 </body>
 </html>
