@@ -51,17 +51,16 @@ details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;colo
 <dl class="ans"><div><dt>实时</dt><dd>Oceanus Flink</dd></div><div><dt>离线</dt><dd>WeData + EMR</dd></div><div><dt>财务试运行 / 3.0 上线</dt><dd>春节前 / 3 月底</dd></div><div><dt>首年资金（估算）</dt><dd>约 38.7 万元</dd></div></dl>
 </div></header>
 <main class="in">
-<h2>要定四件事</h2>
+<h2>要定三件事</h2>
 <ol class="dec">
 <li><b>批准费用</b><span>首年约 38.7 万元，12 月底前开通</span></li>
-<li><b>网络怎么通</b><span>先确认 3.0 业务库在哪朵云。不在腾讯，就要拉专线或 VPN，最先办</span></li>
 <li><b>要正式报价</b><span>EMR 和 StarRocks 现在是估算，找腾讯商务报价、谈折扣</span></li>
 <li><b>2.0 放哪边</b><span>2.0 现在用 DataWorks，4 月开始改造。3 月底前定：留在原处，还是一起放腾讯</span></li>
 </ol>
 
 <h2><small>一、整体架构</small>实时、离线两条线，报表只查 StarRocks</h2>
 <div class="flow">
-<div class="src"><b>3.0 业务库</b><span>18 个库</span></div>
+<div class="src"><b>3.0 业务库</b><span>18 个库，已在腾讯云，走内网</span></div>
 <div class="rt a r1"><em>实时</em><b>Canal + CKafka</b><span>读业务库变更</span></div>
 <div class="rt a r2"><em>实时</em><b>Oceanus</b><span>Flink SQL 加工，只管今天</span></div>
 <div class="sr a"><b>StarRocks</b><span>今天的实时结果和往日的离线结果，放在一起</span></div>
@@ -89,7 +88,7 @@ details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;colo
 <tr class="total"><th scope="row">合计（约）</th><td class="n">9.4 万</td><td class="n">3.1 万 起</td><td class="n">38.7 万</td></tr>
 </tbody></table></div>
 <table class="kv"><tbody>
-<tr><th scope="row">口径</th><td>只算机器和云服务，全部新买。不含人力、专线、机器系统盘和折扣。按万元四舍五入</td></tr>
+<tr><th scope="row">口径</th><td>只算机器和云服务，全部新买。不含人力、机器系统盘和折扣。按万元四舍五入</td></tr>
 <tr><th scope="row">付款</th><td>Oceanus 前 3 个月按用量，4 月起包月。其他一直开着，按月买</td></tr>
 <tr><th scope="row">和原方案比</th><td>原方案 28.6 万只含 Flink 和 StarRocks，离线平台、采集和 Kafka 用的是已有的</td></tr>
 </tbody></table>
@@ -114,13 +113,13 @@ details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;colo
 
 <h2><small>四、怎么建</small>先跑通一张财务表，再铺开</h2>
 <ol class="step">
-<li><b>12 月底前</b><span>开通产品和账号，业务库能连通</span></li>
+<li><b>12 月底前</b><span>和业务库同地域开通，走内网；开好只读账号和 binlog</span></li>
 <li class="on"><b>1 月 8 日前</b><span><b>跑通第一张财务表</b> <span class="tag" style="display:inline-block;color:#10223A">关键</span><span>实时、离线各一条，从业务库一直到报表</span></span></li>
 <li><b>1 月底</b><span>财务 61 张离线表、2 个实时作业跑通，5 张报表联调</span></li>
 <li><b>2 月 2 日前</b><span>5 张财务报表试运行，春节期间只值守</span></li>
 <li><b>3 月底</b><span>其余 166 张离线表、24 段实时 SQL、10 个看板上线</span></li>
 </ol>
-<ul class="pts"><li><b><span class="tag">最大风险</span></b>离春节只有 6 周，环境和网络要从头搭</li><li><b>兜底</b>1 月 8 日没跑通，春节前只上离线财务报表，实时节后补</li><li><b>SQL 是初稿</b>26 段实时 SQL 还没验证，先验财务 2 个作业</li></ul>
+<ul class="pts"><li><b><span class="tag">最大风险</span></b>离春节只有 6 周，环境要从头搭</li><li><b>兜底</b>1 月 8 日没跑通，春节前只上离线财务报表，实时节后补</li><li><b>SQL 是初稿</b>26 段实时 SQL 还没验证，先验财务 2 个作业</li></ul>
 <details><summary>已有的 3.0 成果，哪些能直接用</summary><div><table class="kv"><tbody>
 <tr><th scope="row">表设计</th><td>直接用</td></tr>
 <tr><th scope="row">离线 SQL</th><td>是 Spark、Hive 写法，没有阿里专有语法。日期参数 bizdate 要在 WeData 里配好对应的<a href="https://cloud.tencent.com/document/product/1267/106261">时间参数</a></td></tr>
