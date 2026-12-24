@@ -5,5 +5,6 @@
 实时数据方案-图文版.html 是同一方案的图文版，图多字少；结论和数字以实时数据方案.html 为准，改动时两份同步。
 3.0实时数仓Java方案.md 是 Kafka + Java 方案的详细设计，作为后续可选方案。
 架构图.svg 供方案引用的实时链路图。
+sql/dim_opr_date_f.sql 是日期维表的整表覆盖写入语句，2023-01-01 到 2027-12-31，一天一行。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
