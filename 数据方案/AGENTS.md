@@ -10,6 +10,7 @@
 实时数据方案-图文版.html 是实时数据方案（不含经营分析）的图文版，图多字少；结论和数字以实时数据方案.html 为准，改动时两份同步。
 3.0实时数仓Java方案.md 是 Kafka + Java 方案的详细设计，作为后续可选方案。
 架构图.svg 供方案引用的实时链路图。
-sql/dim_opr_date_f.sql 是日期维表的整表覆盖写入语句，2023-01-01 到 2027-12-31，一天一行。
+sql/dim_opr_date_f.sql 是日期维表的整表覆盖写入语句（Spark SQL），2023-01-01 到 2027-12-31，一天一行。
+sql/dim_opr_date_f_mysql.sql 是同一份数据的 MySQL 8 版，含建表语句，可重复执行。两份数据一致，改动时同步。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
