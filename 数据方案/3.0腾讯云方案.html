@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>3.0 数仓方案（腾讯云）</title>
+<style>
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:62px;color-scheme:light}[hidden]{display:none!important}
+body{margin:0;background:#fff;color:#10223A;font:16px/1.55 Inter,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
+.in{max-width:1160px;margin:auto;padding:0 20px}main{padding-bottom:64px!important}
+header{background:#4FB3E8;padding:30px 0 28px}h1{font-size:38px;line-height:1.15;margin:0 0 20px}
+.ans{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:16px 32px;margin:0}.ans dt{font-size:15px}.ans dd{margin:0;font-size:26px;font-weight:700;line-height:1.3;white-space:nowrap}
+h2{font-size:26px;line-height:1.3;margin:52px 0 12px}h2 small{display:block;font-size:14.5px;font-weight:600;color:#4A5A70;margin-bottom:2px}
+h3{font-size:17px;margin:24px 0 4px}p{margin:0 0 8px}a{color:#0A5A88}
+ul,ol{list-style:none;margin:0;padding:0}table{width:100%;border-collapse:collapse}
+th,td{text-align:left;vertical-align:top;padding:10px 16px 10px 0;border-bottom:1px solid #D5DEE8}thead th{font-size:14.5px;color:#4A5A70;border-bottom:2px solid #10223A;padding-block:6px}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:0;padding-left:16px}.wrap{overflow-x:auto}
+.kv th{width:120px}.on{background:#E6F4FC}th.on,td.on,tr.on>*:first-child{padding-left:16px}thead th.on{color:#10223A}.gap{padding-left:28px}
+.tag{display:inline-block;background:#FF7A1A;color:#10223A;border-radius:5px;padding:0 8px;font-size:13.5px;font-weight:700;white-space:nowrap}
+.total>*{font-weight:700;border-bottom:0;border-top:2px solid #10223A}.grp th{padding-top:14px}
+.dec{counter-reset:d;border-top:2px solid #10223A}.dec li{counter-increment:d;display:grid;grid-template-columns:28px 130px 1fr;padding:11px 0;border-bottom:1px solid #D5DEE8}.dec li::before{content:counter(d);font-weight:700}
+.big td{font-size:18px}.big td.on{font-weight:700}.big thead th{font-size:16px;color:#10223A}.money td{font-size:18px}.money .total td:last-child{font-size:24px;line-height:1.1}
+.pts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 28px;margin:16px 0 4px;color:#4A5A70}.pts b{display:block;color:#10223A;font-size:17px}
+.bar{display:grid;grid-template-columns:1fr 270px;gap:4px;margin:4px 0 16px}.bar div{padding:12px 18px;background:#4FB3E8;border-radius:8px 0 0 8px}.bar div+div{background:#FF7A1A;border-radius:0 8px 8px 0}.bar b{display:block;font-size:18px}
+details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;color:#0A5A88}details>div{font-size:15px;padding:2px 0 12px 18px;border-left:1px solid #D5DEE8}details h3{font-size:15.5px;margin-top:16px}details h3:first-child{margin-top:0}details th,details td{padding-block:6px}
+.gantt{display:grid;grid-template-columns:112px repeat(9,minmax(0,1fr));row-gap:8px;min-width:1100px;padding-bottom:4px;font-size:13.5px;line-height:1.4}.gantt>i{grid-row:1/6;border-left:1px solid #D5DEE8;margin-bottom:-6px}.gantt>i.p1{background:#EEF7FD}.mo{grid-row:1;padding:6px;border-bottom:1px solid #A9B8C8;font-size:15px}
+.ln{grid-column:1;align-self:center;background:#fff}.ln b,.ln span,.ef b,.ef span{display:block;white-space:nowrap}.ln span{color:#4A5A70;font-size:13px}.ef{margin:0 3px;padding:7px 4px;border-top:3px solid #10223A;text-align:center}
+.ms{grid-row:2;display:grid;gap:5px;align-content:start;padding:0 3px}.ms span,.br{background:#fff;border:1px solid #8496AA;border-radius:6px;padding:5px 4px}.ms span{font-size:13px;letter-spacing:-.01em}.br{margin:0 3px;min-height:38px;display:grid;place-items:center;text-align:center}
+.gantt .fin,.leg .fin{background:#FF7A1A;border-color:#FF7A1A;font-weight:600}.gantt .p,.leg .p{background:#4FB3E8;border-color:#4FB3E8;font-weight:600}.gantt .key{background:#10223A;border-color:#10223A;color:#fff}
+.leg{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:14px;color:#4A5A70;margin-top:8px}.leg i{display:inline-block;width:18px;height:12px;border:1px solid #8496AA;border-radius:3px;margin-right:6px}
+.menu{position:sticky;top:0;z-index:9;background:#10223A}.menu .in{display:flex;gap:4px 28px;overflow-x:auto}.menu a{flex:none;color:#C9D8E6;text-decoration:none;padding:12px 0 9px;border-bottom:3px solid transparent;white-space:nowrap}.menu a[aria-current]{color:#fff;font-weight:700;border-color:#FF7A1A}
+.fbtn{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.fbtn button{font:inherit;font-size:15px;padding:7px 12px;border:1px solid #8496AA;border-radius:6px;background:#fff;color:inherit;cursor:pointer}.fbtn button[aria-pressed=true]{background:#10223A;color:#fff;border-color:#10223A}.lst .grp th{background:#E6F4FC;padding:8px 12px}.no{color:#4A5A70}.mut2{color:#4A5A70;font-size:14.5px;margin-top:10px}
+:focus-visible{outline:3px solid #FF7A1A;outline-offset:2px}
+@media(max-width:900px){.ans{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){h1{font-size:32px}h2{font-size:22px;margin-top:42px}.ans{gap:12px 16px}.ans dd{font-size:20px}.dec li{grid-template-columns:24px 1fr}.dec span{grid-column:2}.kv th{width:88px}.big td,.money td{font-size:15.5px}.big thead th{font-size:14px}th,td{padding-right:10px}.big th.on,.big td.on{padding-left:8px}.big th,.big td{padding-right:6px}.big td{white-space:nowrap}.big .gap{padding-left:8px}.big thead th{font-size:13.5px!important}.big thead .tag{font-size:12px;padding:0 5px}.big tbody th{font-size:15px}.bar div{padding:10px 12px}.bar b{font-size:16px}.n{padding-left:6px;padding-right:0}.money .total td:last-child{font-size:18px}.pts{grid-template-columns:1fr 1fr;gap:12px 16px;font-size:15px}.bar{grid-template-columns:1.5fr 1fr}details>div{padding-left:10px}.eff{font-size:13.5px}.ln{position:sticky;left:0;z-index:1}.wrap:has(.stack){overflow:visible}
+.stack thead{display:none}.stack tr{display:block;padding:8px 0;border-bottom:1px solid #A9B8C8}.stack th,.stack td{display:block;width:auto!important;border:0;padding:0}.stack tbody th{font-size:15.5px;padding-bottom:0}.stack td{display:grid;grid-template-columns:88px 1fr;padding:2px 0;text-align:left;white-space:normal}.stack td::before{content:attr(data-l);font-size:13.5px;font-weight:400;color:#4A5A70;grid-row:1/9}.stack td:empty{display:none}.stack td.on,.stack tr.on{padding-inline:10px;margin-inline:-10px}.stack tr.on>*:first-child{padding-left:0}.total{border-top:2px solid #10223A}.total>*{border:0!important}}
+@media print{.menu,.fbtn{display:none}header{print-color-adjust:exact;-webkit-print-color-adjust:exact}h2,h3{break-after:avoid}tr{break-inside:avoid}}
+
+.sub{display:block;font-size:14px;font-weight:400;color:#4A5A70}
+.flow{display:grid;grid-template-columns:1fr 1.25fr 1.45fr 1.15fr 1.1fr;gap:14px 34px;margin:16px 0 4px}
+.flow>div{position:relative;border:1px solid #8496AA;border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;justify-content:center;background:#fff}
+.flow b{font-size:17px}.flow span{font-size:14.5px;color:#4A5A70}.flow em{font-style:normal;font-size:13.5px;font-weight:700}
+.flow .src{grid-area:1/1/3/2}.flow .sr{grid-area:1/4/3/5;background:#10223A;border-color:#10223A;color:#fff}.flow .sr span{color:#C9D8E6}.flow .rep{grid-area:1/5/3/6}
+.flow .rt{border-color:#FF7A1A;border-width:2px}.flow .of{border-color:#4FB3E8;border-width:2px}.flow .tr{grid-area:3/3/4/4;border-style:dashed;margin-top:12px}.flow .who{grid-area:3/4/4/6;border:0;padding-left:0}
+.flow .a::before{content:"→";position:absolute;left:-28px;top:50%;transform:translateY(-50%);font-size:20px;font-weight:700;color:#10223A}
+.flow .tr::before{content:"↓";position:absolute;left:50%;top:-25px;font-size:17px;font-weight:700;line-height:1.2}
+.step{border-top:2px solid #10223A}.step li{display:grid;grid-template-columns:150px 1fr;gap:0 16px;padding:11px 0;border-bottom:1px solid #D5DEE8}.step li>span span{display:block;color:#4A5A70}.step .on{padding-inline:16px;margin-inline:-16px}
+.dec li{grid-template-columns:28px 150px 1fr}
+@media(max-width:760px){.flow{grid-template-columns:1fr 1fr;gap:26px 12px}.flow>div{padding:10px 12px}.flow .src{grid-area:1/1/2/3}.flow .rt{grid-column:1}.flow .of{grid-column:2}.flow .r1{grid-row:2}.flow .r2{grid-row:3}.flow .sr{grid-area:4/1/5/3}.flow .rep{grid-area:5/1/6/3}.flow .tr{grid-area:6/1/7/3;margin-top:0}.flow .who{grid-area:7/1/8/3;padding:0;margin-top:-16px}.flow .a::before{content:"↓";left:50%;top:-25px;transform:translateX(-50%);font-size:18px}.flow .tr::before{content:none}}
+@media(max-width:620px){.dec li{grid-template-columns:24px 1fr}.step li{grid-template-columns:1fr}.cmp td{white-space:normal!important}.cmp th[scope=row]{width:84px}}
+</style></head>
+<body>
+<header><div class="in">
+<h1>3.0 数仓方案（腾讯云）</h1>
+<dl class="ans"><div><dt>实时</dt><dd>Oceanus Flink</dd></div><div><dt>离线</dt><dd>WeData + EMR</dd></div><div><dt>财务试运行 / 3.0 上线</dt><dd>春节前 / 3 月底</dd></div><div><dt>首年资金（估算）</dt><dd>约 38.7 万元</dd></div></dl>
+</div></header>
+<main class="in">
+<h2>要定三件事</h2>
+<ol class="dec">
+<li><b>批准费用</b><span>首年约 38.7 万元，12 月底前开通</span></li>
+<li><b>要正式报价</b><span>EMR 和 StarRocks 现在是估算，找腾讯商务报价、谈折扣</span></li>
+<li><b>2.0 放哪边</b><span>2.0 现在用 DataWorks，4 月开始改造。3 月底前定：留在原处，还是一起放腾讯</span></li>
+</ol>
+
+<h2><small>一、整体架构</small>实时、离线两条线，报表只查 StarRocks</h2>
+<div class="flow">
+<div class="src"><b>3.0 业务库</b><span>18 个库，已在腾讯云，走内网</span></div>
+<div class="rt a r1"><em>实时</em><b>Canal + CKafka</b><span>读业务库变更</span></div>
+<div class="rt a r2"><em>实时</em><b>Oceanus</b><span>Flink SQL 加工，只管今天</span></div>
+<div class="sr a"><b>StarRocks</b><span>今天的实时结果和往日的离线结果，放在一起</span></div>
+<div class="rep a"><b>报表和看板</b><span>5 张财务报表，10 个看板</span></div>
+<div class="of a r1"><em>离线</em><b>WeData</b><span>每天同步，开发和调度</span></div>
+<div class="of a r2"><em>离线</em><b>EMR Spark</b><span>加工 227 张表，数据存 COS</span></div>
+<div class="tr"><b>Presto（腾讯叫 Trino）</b><span>和 Spark 在同一套 EMR，不用另买</span></div>
+<div class="who"><span>数据人员查历史明细、做临时分析。在 WeData 页面里写 SQL，也能定时跑</span></div>
+</div>
+
+<h2><small>二、Presto 用在哪</small>查离线数据用它，实时报表不用它</h2>
+<div class="wrap"><table class="big cmp">
+<thead><tr><th scope="col" style="width:26%"><br></th><th scope="col">Presto</th><th scope="col" class="on">StarRocks</th></tr></thead>
+<tbody>
+<tr><th scope="row">自己存数据</th><td>不存，查 COS 上的表</td><td class="on">存</td></tr>
+<tr><th scope="row">实时数据多久能查到</th><td>通常几分钟</td><td class="on">目标 1 分钟内</td></tr>
+<tr><th scope="row">订单反复改</th><td>改得越多查得越慢</td><td class="on">只留最新一条</td></tr>
+<tr><th scope="row">用来做什么</th><td>临时分析、查历史明细</td><td class="on">报表、看板、实时查询</td></tr>
+</tbody></table></div>
+
+<h2><small>三、资金投入</small>首年约 38.7 万元，其中 26.5 万是估算</h2>
+<div class="wrap"><table class="money">
+<thead><tr><th scope="col" style="width:34%"><br></th><th scope="col" class="n">前 3 个月<br>合计</th><th scope="col" class="n">4 月起<br>每月</th><th scope="col" class="n">首年<br>合计</th></tr></thead>
+<tbody><tr><th scope="row">Oceanus<span class="sub">实时加工</span></th><td class="n">1.1 万</td><td class="n">0.3 万 起</td><td class="n">5.4 万</td></tr><tr><th scope="row">CKafka<span class="sub">接业务库变更</span></th><td class="n">0.3 万</td><td class="n">不到 0.1 万</td><td class="n">1.1 万</td></tr><tr><th scope="row">WeData 专业版<span class="sub">离线开发和调度</span></th><td class="n">1.4 万</td><td class="n">0.5 万</td><td class="n">5.8 万</td></tr><tr><th scope="row">EMR<span class="sub">离线计算，含 Presto</span></th><td class="n">3.0 万</td><td class="n">1.0 万</td><td class="n">12.0 万</td></tr><tr><th scope="row">StarRocks<span class="sub">报表查询</span></th><td class="n">3.5 万</td><td class="n">1.2 万</td><td class="n">14.2 万</td></tr><tr><th scope="row">COS<span class="sub">存离线数据</span></th><td class="n">0.1 万</td><td class="n">不到 0.1 万</td><td class="n">0.3 万</td></tr>
+<tr class="total"><th scope="row">合计（约）</th><td class="n">9.4 万</td><td class="n">3.1 万 起</td><td class="n">38.7 万</td></tr>
+</tbody></table></div>
+<table class="kv"><tbody>
+<tr><th scope="row">口径</th><td>只算机器和云服务，全部新买。不含人力、机器系统盘和折扣。按万元四舍五入</td></tr>
+<tr><th scope="row">付款</th><td>Oceanus 前 3 个月按用量，4 月起包月。其他一直开着，按月买</td></tr>
+<tr><th scope="row">和原方案比</th><td>原方案 28.6 万只含 Flink 和 StarRocks，离线平台、采集和 Kafka 用的是已有的</td></tr>
+</tbody></table>
+<details><summary>逐项公式和单价</summary><div><div class="wrap"><table class="eff fx">
+<thead><tr><th scope="col" style="width:34%">项目</th><th scope="col">公式</th><th scope="col" class="n">首年（元）</th></tr></thead>
+<tbody><tr><th scope="row">Oceanus，1 – 2 月，财务首期</th><td>8 CU × 0.36 元 × 720 小时 × 2 个月</td><td class="n">4,147</td></tr><tr><th scope="row">Oceanus，3 月，3.0 全部上线</th><td>18 CU × 0.36 元 × 720 小时</td><td class="n">4,666</td></tr><tr><th scope="row">Oceanus，春节高峰，临时加量</th><td>24 CU × 0.36 元 × 24 小时 × 9 天</td><td class="n">1,866</td></tr><tr><th scope="row">Oceanus，4 – 6 月，包月</th><td>18 CU × 168 元 × 3 个月</td><td class="n">9,072</td></tr><tr><th scope="row">Oceanus，7 – 12 月，数据翻倍</th><td>34 CU × 168 元 × 6 个月</td><td class="n">34,272</td></tr>
+<tr><th scope="row">CKafka，20 MB/s</th><td>890 元 × 12 个月</td><td class="n">10,680</td></tr>
+<tr><th scope="row">WeData 专业版</th><td>4,800 元 × 12 个月</td><td class="n">57,600</td></tr>
+<tr><th scope="row">EMR，6 台</th><td>6 台 × 1,669 元 × 12 个月</td><td class="n">120,168</td></tr>
+<tr><th scope="row">StarRocks，6 台</th><td>6 台 × 1,669 元 × 12 个月</td><td class="n">120,168</td></tr>
+<tr><th scope="row">StarRocks 数据盘</th><td>1,800 GB × 1 元 × 12 个月</td><td class="n">21,600</td></tr>
+<tr><th scope="row">COS</th><td>2,000 GB × 0.118 元 × 12 个月</td><td class="n">2,832</td></tr>
+<tr class="total"><th scope="row">合计</th><td></td><td class="n">387,071</td></tr></tbody></table></div>
+<h3>单价从哪来</h3><table class="kv"><tbody>
+<tr><th scope="row">Oceanus</th><td><a href="https://cloud.tencent.com/document/product/849/82419">官方价</a>：按用量约 0.36 元/CU/小时，包月 168 元/CU。CU 含平台固定占用的 2 CU</td></tr>
+<tr><th scope="row">CKafka</th><td><a href="https://cloud.tencent.com/document/product/597/127047">官方价</a>：专业版 20 MB/s。带宽要按 3 份副本算，相当于每秒约 6 MB 业务数据，压测后再定</td></tr>
+<tr><th scope="row">WeData</th><td><a href="https://cloud.tencent.com/document/product/1267/76048">官方价</a>：专业版 4,800 元/月，企业版 18,000 元/月。资源组如另收费，未计入</td></tr>
+<tr><th scope="row">EMR 和 StarRocks</th><td>每台 16 核 64G，按<a href="https://cloud.tencent.com/document/product/589/88533">官方示例</a> 4 核 16G 每月 397 元折算，再加 <a href="https://cloud.tencent.com/announce/detail/2254">5 月涨的 5%</a>。台数待压测</td></tr>
+<tr><th scope="row">存储</th><td>数据盘按 SSD 1 元/GB/月，COS 按<a href="https://cloud.tencent.com/document/product/436/53482">官方价</a> 0.118 元/GB/月。容量是估算</td></tr>
+<tr><th scope="row">待核对</th><td>单价取自 2026 年 12 月能查到的公开资料，部分页面较旧，以控制台和正式报价为准</td></tr>
+</tbody></table></div></details>
+
+<h2><small>四、怎么建</small>先跑通一张财务表，再铺开</h2>
+<ol class="step">
+<li><b>12 月底前</b><span>和业务库同地域开通，走内网；开好只读账号和 binlog</span></li>
+<li class="on"><b>1 月 8 日前</b><span><b>跑通第一张财务表</b> <span class="tag" style="display:inline-block;color:#10223A">关键</span><span>实时、离线各一条，从业务库一直到报表</span></span></li>
+<li><b>1 月底</b><span>财务 61 张离线表、2 个实时作业跑通，5 张报表联调</span></li>
+<li><b>2 月 2 日前</b><span>5 张财务报表试运行，春节期间只值守</span></li>
+<li><b>3 月底</b><span>其余 166 张离线表、24 段实时 SQL、10 个看板上线</span></li>
+</ol>
+<ul class="pts"><li><b><span class="tag">最大风险</span></b>离春节只有 6 周，环境要从头搭</li><li><b>兜底</b>1 月 8 日没跑通，春节前只上离线财务报表，实时节后补</li><li><b>SQL 是初稿</b>26 段实时 SQL 还没验证，先验财务 2 个作业</li></ul>
+<details><summary>已有的 3.0 成果，哪些能直接用</summary><div><table class="kv"><tbody>
+<tr><th scope="row">表设计</th><td>直接用</td></tr>
+<tr><th scope="row">离线 SQL</th><td>是 Spark、Hive 写法，没有阿里专有语法。日期参数 bizdate 要在 WeData 里配好对应的<a href="https://cloud.tencent.com/document/product/1267/106261">时间参数</a></td></tr>
+<tr><th scope="row">实时 SQL</th><td>26 段初稿，在 Oceanus 上逐段验证。<a href="https://cloud.tencent.com/document/product/849/48310">Canal 数据格式</a>和<a href="https://cloud.tencent.com/document/product/849/89544">写 StarRocks</a> 都有官方支持</td></tr>
+<tr><th scope="row">同步任务</th><td>81 张业务表，在 WeData 里新配</td></tr>
+<tr><th scope="row">StarRocks 版本</th><td>要求 3.4 以上。腾讯<a href="https://cloud.tencent.com/document/product/589/66338">版本列表</a>里有 3.5.15，开通时确认</td></tr>
+</tbody></table></div></details>
+<details><summary>为什么这样选</summary><div><table class="kv"><tbody>
+<tr><th scope="row">离线用 EMR，不用 DLC</th><td>DLC 自带的 Presto <a href="https://cloud.tencent.com/document/product/1342/106013">已下线，只供老用户</a>，标准计算单价也<a href="https://cloud.tencent.com/product/events">上浮 60%</a>。EMR 一套就有 Spark 和 Presto</td></tr>
+<tr><th scope="row">离线先用 Hive 表</th><td>现有 SQL 按 Hive 分区写，不用改。以后要改历史数据，再换 Iceberg</td></tr>
+<tr><th scope="row">加工用 Spark</th><td>大批量加工更稳。Presto 只做查询和轻量加工</td></tr>
+</tbody></table></div></details>
+</main></body></html>
