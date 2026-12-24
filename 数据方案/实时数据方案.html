@@ -45,7 +45,7 @@ details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;colo
 </style>
 </head>
 <body>
-<nav class="menu" aria-label="方案菜单"><div class="in"><a href="实时数据方案.html" aria-current="page">实时数据方案</a><a href="实时数据方案.html#analysis">文旅票务平台经营分析</a><a href="年度文旅行业报告.html">年度行业报告</a><a href="节假日文旅行业报告.html">节假日行业报告</a><a href="企业经营大屏.html">企业大屏样例</a></div></nav>
+<nav class="menu" aria-label="方案菜单"><div class="in"><a href="实时数据方案.html" aria-current="page">实时数据方案</a><a href="3.0腾讯云方案.html">腾讯云方案</a><a href="实时数据方案.html#analysis">文旅票务平台经营分析</a><a href="年度文旅行业报告.html">年度行业报告</a><a href="节假日文旅行业报告.html">节假日行业报告</a><a href="企业经营大屏.html">企业大屏样例</a></div></nav>
 <section id="plan" class="page">
 <header><div class="in">
 <h1>实时数据方案</h1>
@@ -239,10 +239,10 @@ for (const c of document.querySelectorAll('.stack tbody td')) c.dataset.l = c.cl
 const show = () => {
   const to = document.getElementById(location.hash.slice(1)), page = to?.closest('.page') || document.getElementById('plan');
   for (const p of document.querySelectorAll('.page')) p.hidden = p !== page;
-  document.querySelectorAll('.menu a').forEach((a, i) => i === (page.id === 'plan' ? 0 : 1) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('.menu a').forEach((a, i) => i === (page.id === 'plan' ? 0 : 2) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   if (to && to !== page) to.scrollIntoView(); else scrollTo(0, 0);
 };
-document.querySelectorAll('.menu a').forEach((a, i) => { if (i < 2) a.href = i ? '#analysis' : '#plan'; });
+document.querySelectorAll('.menu a').forEach((a, i) => { if (i === 0 || i === 2) a.href = i ? '#analysis' : '#plan'; });
 addEventListener('hashchange', show); show();
 // 指标清单按维度筛选
 document.querySelector('.fbtn').addEventListener('click', e => {
