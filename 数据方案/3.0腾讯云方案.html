@@ -41,20 +41,20 @@ details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;colo
 .flow .a::before{content:"→";position:absolute;left:-28px;top:50%;transform:translateY(-50%);font-size:20px;font-weight:700;color:#10223A}
 .flow .tr::before{content:"↓";position:absolute;left:50%;top:-25px;font-size:17px;font-weight:700;line-height:1.2}
 .step{border-top:2px solid #10223A}.step li{display:grid;grid-template-columns:150px 1fr;gap:0 16px;padding:11px 0;border-bottom:1px solid #D5DEE8}.step li>span span{display:block;color:#4A5A70}.step .on{padding-inline:16px;margin-inline:-16px}
-.dec li{grid-template-columns:28px 150px 1fr}.eng td,.eng thead th{padding-inline:16px}.eng thead th:first-child{padding-left:0!important}.eng td{font-size:18px}.eng .on{font-weight:700}.eng .on .sub{font-weight:400}
+.dec li{grid-template-columns:28px 150px 1fr}
 @media(max-width:760px){.flow{grid-template-columns:1fr 1fr;gap:26px 12px}.flow>div{padding:10px 12px}.flow .src{grid-area:1/1/2/3}.flow .rt{grid-column:1}.flow .of{grid-column:2}.flow .r1{grid-row:2}.flow .r2{grid-row:3}.flow .sr{grid-area:4/1/5/3}.flow .rep{grid-area:5/1/6/3}.flow .tr{grid-area:6/1/7/3;margin-top:0}.flow .who{grid-area:7/1/8/3;padding:0;margin-top:-16px}.flow .a::before{content:"↓";left:50%;top:-25px;transform:translateX(-50%);font-size:18px}.flow .tr::before{content:none}}
-@media(max-width:620px){.dec li{grid-template-columns:24px 1fr}.step li{grid-template-columns:1fr}.eng td,.eng thead th{padding-inline:6px}.eng td{font-size:15.5px}.eng th .tag{display:table;margin-top:2px}.cmp td{white-space:normal!important}.cmp th[scope=row]{width:84px}}
+@media(max-width:620px){.dec li{grid-template-columns:24px 1fr}.step li{grid-template-columns:1fr}.cmp td{white-space:normal!important}.cmp th[scope=row]{width:84px}}
 </style></head>
 <body>
 <header><div class="in">
 <h1>3.0 数仓方案（腾讯云）</h1>
-<dl class="ans"><div><dt>实时</dt><dd>Oceanus Flink</dd></div><div><dt>离线</dt><dd>WeData + Spark</dd></div><div><dt>财务试运行 / 3.0 上线</dt><dd>春节前 / 3 月底</dd></div><div><dt>一年费用（估算）</dt><dd>26.1 – 36.8 万元</dd></div></dl>
+<dl class="ans"><div><dt>实时</dt><dd>Oceanus Flink</dd></div><div><dt>离线</dt><dd>WeData + EMR</dd></div><div><dt>财务试运行 / 3.0 上线</dt><dd>春节前 / 3 月底</dd></div><div><dt>首年资金（估算）</dt><dd>约 38.7 万元</dd></div></dl>
 </div></header>
 <main class="in">
 <h2>要定三件事</h2>
 <ol class="dec">
-<li><b>离线怎么买</b><span>DLC 按量，总共约 26.1 万元一年，没有 Presto；EMR 包月，约 36.8 万元，带 Presto</span></li>
-<li><b>要正式报价</b><span>EMR、StarRocks 和涨价后的 DLC 现在是估算，找腾讯商务报价、谈折扣</span></li>
+<li><b>批准费用</b><span>首年约 38.7 万元，12 月底前开通</span></li>
+<li><b>要正式报价</b><span>EMR 和 StarRocks 现在是估算，找腾讯商务报价、谈折扣</span></li>
 <li><b>2.0 放哪边</b><span>2.0 现在用 DataWorks，4 月开始改造。3 月底前定：留在原处，还是一起放腾讯</span></li>
 </ol>
 
@@ -66,8 +66,8 @@ details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;colo
 <div class="sr a"><b>StarRocks</b><span>今天的实时结果和往日的离线结果，放在一起</span></div>
 <div class="rep a"><b>报表和看板</b><span>5 张财务报表，10 个看板</span></div>
 <div class="of a r1"><em>离线</em><b>WeData</b><span>每天同步，开发和调度</span></div>
-<div class="of a r2"><em>离线</em><b>Spark</b><span>用 DLC 或 EMR，加工 227 张表，存 COS</span></div>
-<div class="tr"><b>Presto（腾讯叫 Trino）</b><span>选 EMR 才有，不用另买；选 DLC 就用 StarRocks 查</span></div>
+<div class="of a r2"><em>离线</em><b>EMR Spark</b><span>加工 227 张表，数据存 COS</span></div>
+<div class="tr"><b>Presto（腾讯叫 Trino）</b><span>和 Spark 在同一套 EMR，不用另买</span></div>
 <div class="who"><span>数据人员查历史明细、做临时分析。在 WeData 页面里写 SQL，也能定时跑</span></div>
 </div>
 
@@ -81,48 +81,33 @@ details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;colo
 <tr><th scope="row">用来做什么</th><td>临时分析、查历史明细</td><td class="on">报表、看板、实时查询</td></tr>
 </tbody></table></div>
 
-<h2><small>三、年费用对比</small>每天 5 GB，一年约 26.1 万到 36.8 万元，差在离线怎么买</h2>
-<h3>离线</h3>
-<div class="wrap"><table class="eng">
-<thead><tr><th scope="col" style="width:36%">每天新增</th><th scope="col" class="n on">DLC 按量<br>Spark</th><th scope="col" class="n">EMR 包月<br>Hive、Spark、Presto 一样</th></tr></thead>
-<tbody><tr><th scope="row">5 GB<span class="sub">现在</span></th><td class="n on">7.2 万</td><td class="n">17.9 万</td></tr><tr><th scope="row">10 GB<span class="sub">增长 1 倍</span></th><td class="n on">7.3 万</td><td class="n">18.0 万</td></tr><tr><th scope="row">15 GB<span class="sub">增长 2 倍</span></th><td class="n on">7.5 万</td><td class="n">18.2 万</td></tr></tbody></table></div>
-<h3>实时</h3>
-<div class="wrap"><table class="eng">
-<thead><tr><th scope="col" style="width:36%">每天新增</th><th scope="col" class="n on">Oceanus<br>包月</th><th scope="col" class="n">Oceanus<br>按量</th><th scope="col" class="n">自建<br>Flink</th></tr></thead>
-<tbody><tr><th scope="row">5 GB<span class="sub">现在</span></th><td class="n on">4.7 万</td><td class="n">6.7 万</td><td class="n">7.1 万</td></tr><tr><th scope="row">10 GB<span class="sub">增长 1 倍</span></th><td class="n on">4.7 万</td><td class="n">6.7 万</td><td class="n">7.1 万</td></tr><tr><th scope="row">15 GB<span class="sub">增长 2 倍</span></th><td class="n on">4.7 万</td><td class="n">6.7 万</td><td class="n">7.1 万</td></tr></tbody></table></div>
-<h3>合计</h3>
-<div class="wrap"><table class="eng">
-<thead><tr><th scope="col" style="width:36%">离线 + 实时包月 + StarRocks</th><th scope="col" class="n on">离线用<br>DLC</th><th scope="col" class="n">离线用<br>EMR</th></tr></thead>
-<tbody><tr><th scope="row">5 GB<span class="sub">现在</span></th><td class="n on">26.1 万</td><td class="n">36.8 万</td></tr><tr><th scope="row">10 GB<span class="sub">增长 1 倍</span></th><td class="n on">26.2 万</td><td class="n">36.9 万</td></tr><tr><th scope="row">15 GB<span class="sub">增长 2 倍</span></th><td class="n on">26.3 万</td><td class="n">37.0 万</td></tr></tbody></table></div>
-<ul class="pts"><li><b>数据翻倍，费用几乎不变</b>都在起步规格内，只有存储多一点</li><li><b>DLC 省 10.7 万</b>没有 Presto，SQL 要先验证，按量资源可能启动失败</li><li><b>EMR 带 Presto</b>现有 SQL 直接能用，机器整月开着</li><li><b>StarRocks 占 14.2 万</b>两种都一样，正式报价后先看能不能缩小规格</li></ul>
-<details><summary>公式、单价和参数</summary><div><div class="wrap"><table class="eff fx">
-<thead><tr><th scope="col" style="width:24%">项目</th><th scope="col">公式（每天 5 GB）</th><th scope="col" class="n">一年（元）</th></tr></thead>
-<tbody><tr class="grp"><th scope="rowgroup" colspan="3">离线</th></tr>
-<tr><th scope="row">WeData 专业版</th><td>4,800 元 × 12 个月</td><td class="n">57,600</td></tr>
-<tr><th scope="row">DLC 按量</th><td>每天 64 CU 小时 × 0.56 元 × 365 天</td><td class="n">13,082</td></tr>
-<tr><th scope="row">或 EMR，6 台</th><td>6 台 × 1,669 元 × 12 个月</td><td class="n">120,168</td></tr>
-<tr><th scope="row">COS</th><td>5 GB × 365 天 ÷ 2 × 0.118 元 × 12 个月</td><td class="n">1,292</td></tr>
-<tr class="grp"><th scope="rowgroup" colspan="3">实时</th></tr>
-<tr><th scope="row">CKafka，20 MB/s</th><td>890 元 × 12 个月</td><td class="n">10,680</td></tr>
-<tr><th scope="row">Oceanus 包月</th><td>18 CU × 168 元 × 12 个月</td><td class="n">36,288</td></tr>
-<tr><th scope="row">或 Oceanus 按量</th><td>18 CU × 0.36 元 × 8,760 小时</td><td class="n">56,765</td></tr>
-<tr><th scope="row">或自建 Flink</th><td>6 台（8 核 32G）× 834.5 元 × 12 个月</td><td class="n">60,084</td></tr>
-<tr class="grp"><th scope="rowgroup" colspan="3">共用</th></tr>
-<tr><th scope="row">StarRocks，6 台</th><td>（6 台 × 1,669 元 + 1,800 GB × 1 元）× 12 个月</td><td class="n">141,768</td></tr></tbody></table></div>
-<h3>用量怎么算</h3><table class="kv"><tbody>
-<tr><th scope="row">DLC</th><td>每天新增 × 5 遍加工 ÷ 每核每小时 20 GB ÷ 70%。5 GB 只要 1.8 CU 小时，所以按起步量算：16 CU 跑 4 小时，64 CU 小时</td></tr>
-<tr><th scope="row">EMR</th><td>3 台管理 + 3 台计算，是最小的高可用集群。换成 Hive 或 Presto，也是这个规格</td></tr>
-<tr><th scope="row">Oceanus</th><td>5 GB 约 500 万条变更（每条按 1 KB），高峰按 5 倍，每秒约 290 条，用不满 1 CU。7 个作业起步按 16 CU，加平台固定 2 CU</td></tr>
-<tr><th scope="row">什么时候涨</th><td>每天到 180 GB 左右，DLC 和 Oceanus 才会超出起步量</td></tr>
-<tr><th scope="row">COS</th><td>数据逐日累积，全年平均按一半算；各层压缩后合计，按和每天新增一样大估</td></tr>
+<h2><small>三、资金投入</small>首年约 38.7 万元，其中 26.5 万是估算</h2>
+<div class="wrap"><table class="money">
+<thead><tr><th scope="col" style="width:34%"><br></th><th scope="col" class="n">前 3 个月<br>合计</th><th scope="col" class="n">4 月起<br>每月</th><th scope="col" class="n">首年<br>合计</th></tr></thead>
+<tbody><tr><th scope="row">Oceanus<span class="sub">实时加工</span></th><td class="n">1.1 万</td><td class="n">0.3 万 起</td><td class="n">5.4 万</td></tr><tr><th scope="row">CKafka<span class="sub">接业务库变更</span></th><td class="n">0.3 万</td><td class="n">不到 0.1 万</td><td class="n">1.1 万</td></tr><tr><th scope="row">WeData 专业版<span class="sub">离线开发和调度</span></th><td class="n">1.4 万</td><td class="n">0.5 万</td><td class="n">5.8 万</td></tr><tr><th scope="row">EMR<span class="sub">离线计算，含 Presto</span></th><td class="n">3.0 万</td><td class="n">1.0 万</td><td class="n">12.0 万</td></tr><tr><th scope="row">StarRocks<span class="sub">报表查询</span></th><td class="n">3.5 万</td><td class="n">1.2 万</td><td class="n">14.2 万</td></tr><tr><th scope="row">COS<span class="sub">存离线数据</span></th><td class="n">0.1 万</td><td class="n">不到 0.1 万</td><td class="n">0.3 万</td></tr>
+<tr class="total"><th scope="row">合计（约）</th><td class="n">9.4 万</td><td class="n">3.1 万 起</td><td class="n">38.7 万</td></tr>
+</tbody></table></div>
+<table class="kv"><tbody>
+<tr><th scope="row">口径</th><td>只算机器和云服务，全部新买。不含人力、机器系统盘和折扣。按万元四舍五入</td></tr>
+<tr><th scope="row">付款</th><td>Oceanus 前 3 个月按用量，4 月起包月。其他一直开着，按月买</td></tr>
+<tr><th scope="row">和原方案比</th><td>原方案 28.6 万只含 Flink 和 StarRocks，离线平台、采集和 Kafka 用的是已有的</td></tr>
 </tbody></table>
+<details><summary>逐项公式和单价</summary><div><div class="wrap"><table class="eff fx">
+<thead><tr><th scope="col" style="width:34%">项目</th><th scope="col">公式</th><th scope="col" class="n">首年（元）</th></tr></thead>
+<tbody><tr><th scope="row">Oceanus，1 – 2 月，财务首期</th><td>8 CU × 0.36 元 × 720 小时 × 2 个月</td><td class="n">4,147</td></tr><tr><th scope="row">Oceanus，3 月，3.0 全部上线</th><td>18 CU × 0.36 元 × 720 小时</td><td class="n">4,666</td></tr><tr><th scope="row">Oceanus，春节高峰，临时加量</th><td>24 CU × 0.36 元 × 24 小时 × 9 天</td><td class="n">1,866</td></tr><tr><th scope="row">Oceanus，4 – 6 月，包月</th><td>18 CU × 168 元 × 3 个月</td><td class="n">9,072</td></tr><tr><th scope="row">Oceanus，7 – 12 月，数据翻倍</th><td>34 CU × 168 元 × 6 个月</td><td class="n">34,272</td></tr>
+<tr><th scope="row">CKafka，20 MB/s</th><td>890 元 × 12 个月</td><td class="n">10,680</td></tr>
+<tr><th scope="row">WeData 专业版</th><td>4,800 元 × 12 个月</td><td class="n">57,600</td></tr>
+<tr><th scope="row">EMR，6 台</th><td>6 台 × 1,669 元 × 12 个月</td><td class="n">120,168</td></tr>
+<tr><th scope="row">StarRocks，6 台</th><td>6 台 × 1,669 元 × 12 个月</td><td class="n">120,168</td></tr>
+<tr><th scope="row">StarRocks 数据盘</th><td>1,800 GB × 1 元 × 12 个月</td><td class="n">21,600</td></tr>
+<tr><th scope="row">COS</th><td>2,000 GB × 0.118 元 × 12 个月</td><td class="n">2,832</td></tr>
+<tr class="total"><th scope="row">合计</th><td></td><td class="n">387,071</td></tr></tbody></table></div>
 <h3>单价从哪来</h3><table class="kv"><tbody>
-<tr><th scope="row">Oceanus</th><td><a href="https://cloud.tencent.com/document/product/849/82419">官方价</a>：按量约 0.36 元/CU/小时，包月 168 元/CU</td></tr>
-<tr><th scope="row">DLC</th><td><a href="https://cloud.tencent.com/document/product/1342/50371">原价</a> 0.35 元/CU/小时，加上<a href="https://cloud.tencent.com/product/events">公告的 60% 涨幅</a>，约 0.56 元。不跑任务不收费</td></tr>
-<tr><th scope="row">CKafka、WeData</th><td><a href="https://cloud.tencent.com/document/product/597/127047">CKafka 官方价</a>，<a href="https://cloud.tencent.com/document/product/1267/76048">WeData 官方价</a>。资源组如另收费，未计入</td></tr>
-<tr><th scope="row">EMR 和 StarRocks</th><td>估算。每台 16 核 64G，按<a href="https://cloud.tencent.com/document/product/589/88533">官方示例</a> 4 核 16G 每月 397 元折算，再加 <a href="https://cloud.tencent.com/announce/detail/2254">5 月涨的 5%</a></td></tr>
-<tr><th scope="row">存储</th><td>数据盘按 SSD 1 元/GB/月，COS 按<a href="https://cloud.tencent.com/document/product/436/53482">官方价</a> 0.118 元/GB/月</td></tr>
-<tr><th scope="row">不含</th><td>人力、机器系统盘、折扣。自建 Flink 每月约多 3.5 天人工，没算钱</td></tr>
+<tr><th scope="row">Oceanus</th><td><a href="https://cloud.tencent.com/document/product/849/82419">官方价</a>：按用量约 0.36 元/CU/小时，包月 168 元/CU。CU 含平台固定占用的 2 CU</td></tr>
+<tr><th scope="row">CKafka</th><td><a href="https://cloud.tencent.com/document/product/597/127047">官方价</a>：专业版 20 MB/s。带宽要按 3 份副本算，相当于每秒约 6 MB 业务数据，压测后再定</td></tr>
+<tr><th scope="row">WeData</th><td><a href="https://cloud.tencent.com/document/product/1267/76048">官方价</a>：专业版 4,800 元/月，企业版 18,000 元/月。资源组如另收费，未计入</td></tr>
+<tr><th scope="row">EMR 和 StarRocks</th><td>每台 16 核 64G，按<a href="https://cloud.tencent.com/document/product/589/88533">官方示例</a> 4 核 16G 每月 397 元折算，再加 <a href="https://cloud.tencent.com/announce/detail/2254">5 月涨的 5%</a>。台数待压测</td></tr>
+<tr><th scope="row">存储</th><td>数据盘按 SSD 1 元/GB/月，COS 按<a href="https://cloud.tencent.com/document/product/436/53482">官方价</a> 0.118 元/GB/月。容量是估算</td></tr>
 <tr><th scope="row">待核对</th><td>单价取自 2026 年 12 月能查到的公开资料，部分页面较旧，以控制台和正式报价为准</td></tr>
 </tbody></table></div></details>
 
@@ -143,8 +128,8 @@ details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;colo
 <tr><th scope="row">StarRocks 版本</th><td>要求 3.4 以上。腾讯<a href="https://cloud.tencent.com/document/product/589/66338">版本列表</a>里有 3.5.15，开通时确认</td></tr>
 </tbody></table></div></details>
 <details><summary>为什么这样选</summary><div><table class="kv"><tbody>
-<tr><th scope="row">DLC 没有 Presto</th><td>官方写明<a href="https://cloud.tencent.com/document/product/1342/106013">已下线，只供老用户</a></td></tr>
-<tr><th scope="row">EMR 先用 Hive 表</th><td>现有 SQL 按 Hive 分区写，不用改；DLC 上的建表和分区写法要验证。以后要改历史数据，再换 Iceberg</td></tr>
+<tr><th scope="row">离线用 EMR，不用 DLC</th><td>DLC 自带的 Presto <a href="https://cloud.tencent.com/document/product/1342/106013">已下线，只供老用户</a>，标准计算单价也<a href="https://cloud.tencent.com/product/events">上浮 60%</a>。EMR 一套就有 Spark 和 Presto</td></tr>
+<tr><th scope="row">离线先用 Hive 表</th><td>现有 SQL 按 Hive 分区写，不用改。以后要改历史数据，再换 Iceberg</td></tr>
 <tr><th scope="row">加工用 Spark</th><td>大批量加工更稳。Presto 只做查询和轻量加工</td></tr>
 </tbody></table></div></details>
 </main></body></html>
