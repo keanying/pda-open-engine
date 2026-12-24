@@ -41,9 +41,9 @@ details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;colo
 .flow .a::before{content:"→";position:absolute;left:-28px;top:50%;transform:translateY(-50%);font-size:20px;font-weight:700;color:#10223A}
 .flow .tr::before{content:"↓";position:absolute;left:50%;top:-25px;font-size:17px;font-weight:700;line-height:1.2}
 .step{border-top:2px solid #10223A}.step li{display:grid;grid-template-columns:150px 1fr;gap:0 16px;padding:11px 0;border-bottom:1px solid #D5DEE8}.step li>span span{display:block;color:#4A5A70}.step .on{padding-inline:16px;margin-inline:-16px}
-.dec li{grid-template-columns:28px 150px 1fr}
+.dec li{grid-template-columns:28px 150px 1fr}.eng td,.eng thead th{padding-inline:16px}.eng thead th:first-child{padding-left:0!important}.eng td{font-size:18px}.eng .on{font-weight:700}.eng .on .sub{font-weight:400}
 @media(max-width:760px){.flow{grid-template-columns:1fr 1fr;gap:26px 12px}.flow>div{padding:10px 12px}.flow .src{grid-area:1/1/2/3}.flow .rt{grid-column:1}.flow .of{grid-column:2}.flow .r1{grid-row:2}.flow .r2{grid-row:3}.flow .sr{grid-area:4/1/5/3}.flow .rep{grid-area:5/1/6/3}.flow .tr{grid-area:6/1/7/3;margin-top:0}.flow .who{grid-area:7/1/8/3;padding:0;margin-top:-16px}.flow .a::before{content:"↓";left:50%;top:-25px;transform:translateX(-50%);font-size:18px}.flow .tr::before{content:none}}
-@media(max-width:620px){.dec li{grid-template-columns:24px 1fr}.step li{grid-template-columns:1fr}.cmp td{white-space:normal!important}.cmp th[scope=row]{width:84px}}
+@media(max-width:620px){.dec li{grid-template-columns:24px 1fr}.step li{grid-template-columns:1fr}.eng td,.eng thead th{padding-inline:6px}.eng td{font-size:15.5px}.eng th .tag{display:table;margin-top:2px}.cmp td{white-space:normal!important}.cmp th[scope=row]{width:84px}}
 </style></head>
 <body>
 <header><div class="in">
@@ -81,7 +81,52 @@ details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;colo
 <tr><th scope="row">用来做什么</th><td>临时分析、查历史明细</td><td class="on">报表、看板、实时查询</td></tr>
 </tbody></table></div>
 
-<h2><small>三、资金投入</small>首年约 38.7 万元，其中 26.5 万是估算</h2>
+<h2><small>三、离线引擎对比</small>现在的数据量，三种一样贵；选 Spark，量大了更省</h2>
+<div class="wrap"><table class="eng">
+<thead><tr><th scope="col" style="width:31%">每天新增数据</th><th scope="col" class="n">Hive<br>年成本</th><th scope="col" class="n on">Spark<br>年成本</th><th scope="col" class="n">Presto<br>年成本</th></tr></thead>
+<tbody><tr><th scope="row">10 GB <span class="tag">3.0 现在</span></th><td class="n">12.0 万<span class="sub">6 台</span></td><td class="n on">12.0 万<span class="sub">6 台</span></td><td class="n">12.0 万<span class="sub">6 台</span></td></tr><tr><th scope="row">100 GB</th><td class="n">12.0 万<span class="sub">6 台</span></td><td class="n on">12.0 万<span class="sub">6 台</span></td><td class="n">12.0 万<span class="sub">6 台</span></td></tr><tr><th scope="row">1 TB</th><td class="n">24.0 万<span class="sub">12 台</span></td><td class="n on">18.0 万<span class="sub">9 台</span></td><td class="n">22.0 万<span class="sub">11 台</span></td></tr><tr><th scope="row">5 TB</th><td class="n">92.1 万<span class="sub">46 台</span></td><td class="n on">62.1 万<span class="sub">31 台</span></td><td class="n">82.1 万<span class="sub">41 台</span></td></tr></tbody></table></div>
+<table class="kv"><tbody>
+<tr><th scope="row">3.0 现在</th><td>日均 40 万单，估每天新增约 10 GB，也就是 1,000 万条变更（每条按 1 KB）</td></tr>
+<tr><th scope="row">年成本</th><td>（3 台管理 + 计算台数）× 1,669 元 × 12 个月</td></tr>
+<tr><th scope="row">计算台数</th><td>每天新增 × 5 遍加工 ÷ 每核每小时处理量 ÷ 4 小时 ÷ 16 核 ÷ 70%，最少 3 台</td></tr>
+<tr><th scope="row">Presto 另算</th><td>内存也要够：每天新增 × 30% ÷ 40 GB。和上面比，取台数多的</td></tr>
+</tbody></table>
+<ul class="pts"><li><b>Hive</b>最慢，省内存。每天 350 GB 以内用最小集群</li><li><b>Spark</b>快，内存不够能写磁盘。每天 500 GB 以内用最小集群</li><li><b>Presto</b>单条最快，但吃内存，默认中途失败要整条重跑。适合查询</li><li><b>常用搭配</b>夜里 Spark 加工，白天 Presto 查询，共用机器不加钱</li></ul>
+<details><summary>参数怎么来的，算一个例子</summary><div><table class="kv"><tbody>
+<tr><th scope="row">谁快谁慢</th><td>同一集群、10 TB 标准测试，单条 SQL 平均耗时：Presto 17.5 秒，Spark 37.7 秒，Hive（Tez）57 秒。<a href="https://mr3docs.datamonad.com/blog/2025-04-18-performance-evaluation-2.0/">测试原文</a></td></tr>
+<tr><th scope="row">测试的局限</th><td>测的是查询，不是写入加工；测试方自己也做 Hive 引擎。按总耗时算，Spark 被两条慢 SQL 拖累，反而比 Hive 长（15,678 秒对 12,707 秒）</td></tr>
+<tr><th scope="row">每核每小时</th><td>Spark 按 20 GB 估，再按上面的快慢折算：Hive 13 GB，Presto 43 GB</td></tr>
+<tr><th scope="row">5 遍加工</th><td>采集、明细、汇总、指标各层都要读写，合计按 5 遍估</td></tr>
+<tr><th scope="row">4 小时、70%</th><td>夜里跑，早上 6 点前要出数，留出重跑时间；机器按用到 70% 算</td></tr>
+<tr><th scope="row">30%、40 GB</th><td>去重要把当天最大的一张表放进内存，按新增的 30% 估；每台 64 GB，可用约 40 GB</td></tr>
+<tr><th scope="row">最敏感的一项</th><td>30% 这个比例。实际不到两成的话，每天 1 TB 以上时 Presto 会比 Spark 便宜，但中途失败重跑的问题还在</td></tr>
+<tr><th scope="row">例子</th><td>每天 1 TB，用 Spark：1,000 × 5 ÷ 20 ÷ 4 ÷ 16 ÷ 0.7 = 5.6，取 6 台；（3 + 6）× 1,669 × 12 = 180,252 元</td></tr>
+<tr><th scope="row">老版 Hive（MR）</th><td>比 Tez 再慢 <a href="https://web.eecs.umich.edu/~mosharaf/Readings/Tez.pdf">1.5 到 2 倍</a>，计算台数也要跟着加</td></tr>
+<tr><th scope="row">怎么变准</th><td>跑通第一张财务表时，用同一段 SQL 在三种引擎上各跑一次，替换这里的处理量和内存比例</td></tr>
+<tr><th scope="row">没算进来</th><td>WeData 和 COS，三种引擎都一样</td></tr>
+</tbody></table></div></details>
+
+<h2><small>四、实时引擎对比</small>都用 Flink：现在的数据量，买 Oceanus 比自建省</h2>
+<div class="wrap"><table class="eng">
+<thead><tr><th scope="col" style="width:40%">每天变更数据</th><th scope="col" class="n on">Oceanus<br>年成本</th><th scope="col" class="n">自建 Flink<br>年成本</th></tr></thead>
+<tbody><tr><th scope="row">1,000 万条 <span class="tag">3.0 现在</span></th><td class="n on">3.6 万<span class="sub">18 CU</span></td><td class="n">6.0 万<span class="sub">6 台</span></td></tr><tr><th scope="row">1 亿条</th><td class="n on">3.6 万<span class="sub">18 CU</span></td><td class="n">6.0 万<span class="sub">6 台</span></td></tr><tr><th scope="row">10 亿条</th><td class="n on">14.1 万<span class="sub">70 CU</span></td><td class="n">14.0 万<span class="sub">14 台</span></td></tr><tr><th scope="row">50 亿条</th><td class="n on">70.2 万<span class="sub">348 CU</span></td><td class="n">58.1 万<span class="sub">58 台</span></td></tr></tbody></table></div>
+<table class="kv"><tbody>
+<tr><th scope="row">高峰</th><td>每天条数 ÷ 86,400 秒 × 5 倍 = 高峰每秒条数</td></tr>
+<tr><th scope="row">CU 数</th><td>高峰每秒条数 × 3 次 ÷ 2,500，最少 16 CU</td></tr>
+<tr><th scope="row">Oceanus</th><td>（CU 数 + 2）× 168 元 × 12 个月。满 48 CU，不收这 2 个</td></tr>
+<tr><th scope="row">自建</th><td>（3 台管理 + CU 数 ÷ 6.4，最少 3 台）× 834.5 元 × 12 个月</td></tr>
+</tbody></table>
+<ul class="pts"><li><b>量小选 Oceanus</b>每天 2 亿条以内，都是 18 CU</li><li><b>10 亿条左右持平</b>再往上，自建机器费更低</li><li><b>自建的代价</b>升级、监控、故障都要自己管，每月约多 3.5 天人工</li></ul>
+<details><summary>参数怎么来的，算一个例子</summary><div><table class="kv"><tbody>
+<tr><th scope="row">每 CU 处理量</th><td>复杂加工官方给每秒 <a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/billable-items">5,000 到 10,000 条</a>。这是阿里云的数，CU 规格和腾讯一样（1 核 4G）；腾讯没查到官方数。取 5,000，再留一半余量，按 2,500 算</td></tr>
+<tr><th scope="row">3 次</th><td>一条变更平均被 3 个环节用到，估算</td></tr>
+<tr><th scope="row">最少 16 CU</th><td>3.0 有 7 个作业，数据再少也要占这么多</td></tr>
+<tr><th scope="row">自建机器</th><td>8 核 32G，按 16 核 64G 的一半算，834.5 元/月；用到 80%，相当于 6.4 CU</td></tr>
+<tr><th scope="row">例子</th><td>每天 10 亿条：高峰每秒 57,870 条，× 3 ÷ 2,500 = 69.4，取 70 CU；70 × 168 × 12 = 141,120 元</td></tr>
+<tr><th scope="row">和资金表的差别</th><td>这里按全年 18 CU 包月，3.6 万。资金表 5.4 万，多算了春节加量和下半年数据翻倍</td></tr>
+</tbody></table></div></details>
+
+<h2><small>五、资金投入</small>首年约 38.7 万元，其中 26.5 万是估算</h2>
 <div class="wrap"><table class="money">
 <thead><tr><th scope="col" style="width:34%"><br></th><th scope="col" class="n">前 3 个月<br>合计</th><th scope="col" class="n">4 月起<br>每月</th><th scope="col" class="n">首年<br>合计</th></tr></thead>
 <tbody><tr><th scope="row">Oceanus<span class="sub">实时加工</span></th><td class="n">1.1 万</td><td class="n">0.3 万 起</td><td class="n">5.4 万</td></tr><tr><th scope="row">CKafka<span class="sub">接业务库变更</span></th><td class="n">0.3 万</td><td class="n">不到 0.1 万</td><td class="n">1.1 万</td></tr><tr><th scope="row">WeData 专业版<span class="sub">离线开发和调度</span></th><td class="n">1.4 万</td><td class="n">0.5 万</td><td class="n">5.8 万</td></tr><tr><th scope="row">EMR<span class="sub">离线计算，含 Presto</span></th><td class="n">3.0 万</td><td class="n">1.0 万</td><td class="n">12.0 万</td></tr><tr><th scope="row">StarRocks<span class="sub">报表查询</span></th><td class="n">3.5 万</td><td class="n">1.2 万</td><td class="n">14.2 万</td></tr><tr><th scope="row">COS<span class="sub">存离线数据</span></th><td class="n">0.1 万</td><td class="n">不到 0.1 万</td><td class="n">0.3 万</td></tr>
@@ -111,7 +156,7 @@ details{margin-top:10px}summary{cursor:pointer;padding:6px 0;font-size:15px;colo
 <tr><th scope="row">待核对</th><td>单价取自 2026 年 12 月能查到的公开资料，部分页面较旧，以控制台和正式报价为准</td></tr>
 </tbody></table></div></details>
 
-<h2><small>四、怎么建</small>先跑通一张财务表，再铺开</h2>
+<h2><small>六、怎么建</small>先跑通一张财务表，再铺开</h2>
 <ol class="step">
 <li><b>12 月底前</b><span>和业务库同地域开通，走内网；开好只读账号和 binlog</span></li>
 <li class="on"><b>1 月 8 日前</b><span><b>跑通第一张财务表</b> <span class="tag" style="display:inline-block;color:#10223A">关键</span><span>实时、离线各一条，从业务库一直到报表</span></span></li>
