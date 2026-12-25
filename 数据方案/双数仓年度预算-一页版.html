@@ -1,108 +1,174 @@
 <!doctype html>
 <!--
-[INPUT]: 广州日增 2.5 GB，离线占 80%，实时占 20%。
-[OUTPUT]: 分列离线、实时和共用年费。另估 Trino 与 StarRocks 集群。
-[POS]: 数据方案目录内的独立简报。沿用一页版起步配置。
+[INPUT]: 广州云资源单价、四档日增量和离线 80% / 实时 20% 的采集比例。
+[OUTPUT]: 对比三种调度与采集方案，分列离线、实时和共用资源的首年及稳态费用。
+[POS]: 数据方案的独立预算页。切换调度时只重算离线费用与汇总。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>离线数仓与实时数仓 · 腾讯云年度预算</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>离线与实时数仓 · 调度和年度费用对比</title>
 <style>
 *{box-sizing:border-box}
-:root{--ink:#112e43;--teal:#006e64;--blue:#255d94;--muted:#496273;--rule:#d9e4e9}
-body{margin:0;background:#edf3f6;color:var(--ink);font:15px/1.65 "Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
-main{max-width:1010px;margin:28px auto;background:white;padding:32px 44px;border-top:6px solid var(--ink)}
-header,footer,.line,.heading,aside{display:flex;align-items:center;justify-content:space-between;gap:12px}
-header,footer,small{font-size:13px;color:var(--muted)}
+:root{--ink:#122e44;--muted:#4a6273;--teal:#00695d;--stroke:#d7e2e7;--green:#e4f5ef}
+body{margin:0;color:var(--ink);background:#edf2f5;font:15px/1.6 "Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1120px;background:white;margin:24px auto;padding:26px 42px;border-top:5px solid var(--ink)}
+header,.heading,footer,nav{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer,p,small{font-size:13px;color:var(--muted)}
 header b,a{color:var(--teal)}
-a{text-underline-offset:3px}
-h1,h2,h3,p{margin:0}
-h1{font-size:30px;line-height:1.4;margin:18px 0 5px}
-h2{font-size:21px}h3{font-size:17px}
-.intro{color:var(--muted);margin-bottom:20px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-article{--accent:var(--teal);--pale:#e3f5f0;border:1px solid var(--rule);border-top:4px solid var(--accent)}
-article+article{--accent:var(--blue);--pale:#eaf2fc}
-.top{background:var(--pale);color:var(--accent);padding:16px 20px}
-.top strong{display:block;font-size:30px;line-height:1.35;margin-top:7px}
-.top span{font-size:14px}
-.inner{padding:14px 20px}
-.route{font-size:14px;color:var(--muted);margin-bottom:8px}
-.line{padding:9px 0;border-top:1px solid var(--rule);font-size:14px}
-.line b,.money{white-space:nowrap}
-.line small{display:block}
-.shared{padding:16px 0}
-aside{background:var(--ink);color:white;padding:15px 20px}
-aside strong{color:#a4efdb;font-size:23px;margin-left:10px}
-aside small{color:#d9e9ee;display:block}
-h2.sub{margin:22px 0 10px;font-size:19px}
-.opt{border-top:1px solid var(--rule);display:grid;grid-template-columns:220px 155px 1fr;align-items:center;gap:15px;padding:11px 0;font-size:14px}
-.money{color:var(--teal);font-weight:700;font-size:17px}
-.note{font-size:13px;color:var(--muted);margin:7px 0 12px}
-details{border-top:1px solid var(--rule);padding:9px 0;font-size:14px}
-summary{cursor:pointer;color:var(--teal);font-weight:bold}
-details p{margin:8px 0}
-footer{border-top:1px solid var(--rule);padding-top:12px;flex-wrap:wrap;justify-content:flex-start;gap:6px 14px}
-@media screen and (max-width:800px){
-main{margin:0;padding:20px 16px}.grid{grid-template-columns:1fr}h1{font-size:25px}.opt{grid-template-columns:1fr auto;gap:4px 8px}.opt p{grid-column:1/-1}
-aside{align-items:flex-start;flex-direction:column;gap:4px}aside strong{display:block;margin:0}.inner,.top{padding:14px}.money{font-size:15px}
+h1,h2,p{margin:0}h1{font-size:28px;line-height:1.35;margin:10px 0 4px}h2{font-size:18px}
+.heading{margin:22px 0 9px}p{margin-top:8px}
+.frame{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-size:14px}
+th,td{border-bottom:1px solid var(--stroke);padding:11px 12px}
+thead th{background:#edf3f6;font-size:13px;color:#375367}
+th:first-child,.methods :is(th,td):nth-child(2){text-align:left}
+.methods tbody tr.current{background:var(--green);color:var(--teal)}
+.methods tbody tr.current td{font-weight:600}
+.methods :is(th,td):nth-child(n+3){width:13%}
+.costs tr>*:nth-child(2){background:#f0f8ff;color:#255e8b}
+.costs tr>*:nth-child(3){background:#f5f7fd;color:#464f86}
+.costs tr>*:nth-child(5){background:var(--green);font-weight:700;color:var(--teal)}
+.costs small{font-size:12px;display:block;font-weight:400;color:var(--muted)}
+nav{background:#edf3f6;border-radius:6px;padding:3px;gap:1px;justify-content:flex-start}
+button{border:0;border-radius:4px;color:#365267;padding:6px 14px;background:transparent;font:inherit;font-size:14px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:var(--teal)}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #c87922;outline-offset:2px}
+aside{background:var(--ink);color:white;padding:12px 16px;margin:16px 0 12px;font-size:14px}
+aside strong{color:#90eed9}
+details{border-top:1px solid var(--stroke);padding:10px 0}
+summary{font-size:14px;font-weight:600;cursor:pointer;color:var(--teal)}
+details table{font-size:13px;margin:8px 0}
+details th,details td{padding:6px 10px}
+footer{justify-content:flex-start;gap:5px 15px;border-top:1px solid var(--stroke);padding-top:12px}
+a{text-underline-offset:3px}.mobile{display:none}
+@media screen and (max-width:850px){
+main{margin:0;padding:18px 14px}h1{font-size:23px}h2{font-size:17px}.heading{margin:18px 0 8px}.mobile{display:block}
+th,td{padding:9px 10px}
+table tr>:first-child{position:sticky;left:0;background:white;box-shadow:1px 0 0 var(--stroke)}
+table thead tr>:first-child{background:#edf3f6}.methods tr.current th{background:var(--green)}
+.methods :is(th,td):nth-child(2){white-space:normal;min-width:150px}
 }
 @media print{
-@page{size:A4;margin:12mm}
-body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact;font-size:13px}
-main{padding:12px 0;margin:0}.inner,.top{padding:10px 12px}.line{font-size:13px}.top strong{font-size:24px}aside{padding:10px 14px}aside strong{font-size:19px}
-.opt{grid-template-columns:180px 125px 1fr;gap:10px;font-size:13px}.money{font-size:15px}details:not([open]){display:none}
+@page{size:A4 landscape;margin:10mm}
+body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+main{margin:0;padding:10px 0;max-width:none}.frame{overflow:visible}details:not([open]),.mobile,button[aria-pressed=false]{display:none}
+th,td{padding:5px 10px}.heading{margin:10px 0 5px}aside{margin:8px 0;padding:7px 10px}nav{padding:0}body{line-height:1.4}h1{font-size:24px;margin:6px 0}footer{padding-top:8px}
 }
 </style>
 </head>
 <body>
 <main>
-<header><b>PDA　/　数仓预算</b><span>腾讯云广州 · 首年云资源费</span></header>
-<h1>离线数仓与实时数仓</h1>
-<p class="intro">每天新增 2.5 GB，按采集量拆分。离线负责次日报表，实时负责当日看板。首期复用现有结果库。</p>
-<div class="grid">
-<article>
-<div class="top"><div class="heading"><h2>离线数仓</h2><span>80% · 2 GB / 日</span></div><strong>10,676 元 / 年</strong></div>
-<div class="inner">
-<p class="route">定时抽取业务表，合并实时明细，次日对账。</p>
-<div class="line"><div>DLC Spark 批计算<small>16 CU，每天计费 4 小时</small></div><b>8,176 元</b></div>
-<div class="line"><div>采集与调度<small>SeaTunnel 和 DolphinScheduler 共用一台云服务器</small></div><b>2,500 元</b></div>
+<header><b>PDA　/　腾讯云广州</b><span>云资源费 · 元 / 年</span></header>
+<h1>离线与实时数仓年度费用对比</h1>
+<p>按每日新增数据量拆分，离线占 80%，实时占 20%。起步建议用开源调度，先复用现有结果库。</p>
+<p class="mobile">左右滑动表格可查看全部费用。</p>
+<div class="heading"><h2>01　离线调度与采集</h2><small>按总日增量分档，仅列调度与采集费用</small></div>
+<div class="frame">
+<table class="methods" aria-label="离线调度及采集资源年费">
+<thead><tr><th>调度方式</th><th>组件与实施方式</th><th>2.5 GB / 日</th><th>10 GB / 日</th><th>50 GB / 日</th><th>300 GB / 日</th></tr></thead>
+<tbody id="plans"></tbody>
+</table>
 </div>
-</article>
-<article>
-<div class="top"><div class="heading"><h2>实时数仓</h2><span>20% · 0.5 GB / 日</span></div><strong>28,224 元 / 年</strong></div>
-<div class="inner">
-<p class="route">持续读取业务变更，更新看板并留存明细。</p>
-<div class="line"><div>Oceanus Flink 实时计算<small>12 计算 CU，全年包月</small></div><b>24,192 元</b></div>
-<div class="line"><div>Oceanus 管理节点<small>2 管理 CU，首期直接采集，不单购 Kafka</small></div><b>4,032 元</b></div>
+<p>自建和开源使用相同的服务器配置，差别在研发和维护工作量。腾讯云费用含 WeData 专业版、调度与离线集成。各方案均不含人力。</p>
+<div class="heading"><h2>02　不同数据量下的数仓总费用</h2>
+<nav aria-label="切换离线调度方式">
+<button aria-pressed="false">自建</button><button aria-pressed="true">开源</button><button aria-pressed="false">腾讯云</button>
+</nav></div>
+<div class="frame">
+<table class="costs" aria-label="按数据量划分的离线实时数仓年度费用">
+<thead><tr><th>总日增量</th><th>离线 80%<small>含批计算和调度采集</small></th><th>实时 20%<small>含流计算和队列</small></th><th>共用资源<small>首年存储及运维</small></th><th>首年合计</th><th>稳态年费</th></tr></thead>
+<tbody id="costs"></tbody>
+</table>
 </div>
-</article>
+<p>第一张表的调度采集费已计入离线列。首年从空仓开始，稳态按滚动保留 365 天计算。每档按全年维持该日增量估算，金额取整。</p>
+<aside id="result" aria-live="polite"></aside>
+<details>
+<summary>查看数据增长后的资源配置与估价假设</summary>
+<div class="frame">
+<table aria-label="资源规格">
+<thead><tr><th>总日增量</th><th>DLC Spark</th><th>Oceanus 计算</th><th>CKafka 带宽 / 磁盘</th><th>自建或开源</th><th>WeData 调度 / 集成</th></tr></thead>
+<tbody id="resources"></tbody>
+</table>
 </div>
-<div class="line shared"><div><b>两边共用</b><small>湖表、COS 和请求约 1,901 元，日志与备份预留 1,200 元。只计一次。</small></div><b>约 3,101 元 / 年</b></div>
-<aside><div>首年合计<strong>约 4.20 万元</strong><small>按单机调度估算。若 DLC 单价上浮 60%，约 4.69 万元。</small></div><b>建议申请 5 万元</b></aside>
-<h2 class="sub">需要独立查询资源时，再考虑这两项</h2>
-<div class="opt"><b>离线查询 · Presto / Trino</b><span class="money">约 11.81 万 / 年</span><p>新建 6 台 EMR 节点和系统盘的估值，Spark 可共用。已有 EMR 且容量足够时，加装 Trino 无需新增节点。</p></div>
-<div class="opt"><b>共享报表 · StarRocks</b><span class="money">约 13.97 万 / 年</span><p>按独立 6 台节点、系统盘和 1,800 GiB 数据盘估算。离线和实时共用，报表并发高时再评估。</p></div>
-<p class="note">两项均未计入起步预算。以上均不含人力和新购数据库。节点费由腾讯云历史示例按规格推算，未取得正式报价。若改用 EMR 承担离线加工，应替换 DLC 计算费并另核存储、元数据库等费用。</p>
-<details><summary>查看估价依据和价格变动</summary>
-<p>腾讯云已停止向新用户提供 <a href="https://cloud.tencent.com/document/product/1342/106013">DLC Presto</a>。新建方案按 <a href="https://cloud.tencent.com/document/product/589/66338">EMR 上的 Trino（PrestoSQL）</a> 评估。若保留 DLC 并独立新增 EMR，两套资源都要付费。</p>
-<p>沿用 3.0 方案的两组 6 台、每台 16 核 64 GB 假设。<a href="https://cloud.tencent.com/document/product/589/88533">广州历史示例</a>中 4 核 16 GB 每月 397.44 元，暂按四倍估算。<a href="https://cloud.tencent.com/announce/detail/2254">5% 调价明细</a>未列该普通机型。实际价格请在 <a href="https://buy.cloud.tencent.com/price/emr">EMR 定价页</a>核对，节点数量以压测为准。</p>
-<p>每组计算节点约 114,463 元/年。按每台 50 GiB SSD 系统盘另计 3,600 元/年，若报价已含系统盘则扣除。StarRocks 额外按 1,800 GiB 物理 SSD 容量计 21,600 元/年。未计 EMR 离线数据盘、元数据库、备份和网络。</p>
-<p>离线计算按 0.35 元/CU/时 × 16 × 4 × 365。<a href="https://cloud.tencent.com/product/events/2618">部分地域标准 CU 调价公告</a>未明确本配置在广州的成交价。若上浮 60%，离线约 15,582 元，两仓合计约 46,907 元。实时包月按 168 元/CU/月。湖表按原始量 2.5 倍、首年平均半仓估算。</p>
+<p>离线按 0.35 元/CU/时、365 天估算。<a href="https://cloud.tencent.com/product/events/2618">部分地域调价公告</a>提到标准 CU 上浮 60%，广州实际价格待核。若适用，四档年费分别增加约 4,906、6,132、14,717、58,867 元。</p>
+<p>自建和开源暂按每台 CVM 每年 2,500 元。后两档按调度高可用部署，另计元库和负载均衡共 5,000 元/年。WeData 专业版 4,800 元/月，基础、普及、专业调度资源每月分别 990、1,980、2,980 元，离线集成每包 990 元/月。</p>
+<p>实时按每 CU 每月 168 元。少于 48 计算 CU 另加 2 管理 CU。前两档直连，后两档假设需要回放，按专业版单可用区、三副本保留三天预留队列，年费分别为 11,520 和 30,840 元。带宽、并发和节点数是压测前的假设，不能只按日增量选型。</p>
+<p>共用存储按日增量的 2.5 倍计入分层与快照，首年平均半仓。标准存储按每 GB 每月 0.118 元、按日折算。另估 100 GB 暂存、每月 1,000 万次请求和每年 1,200 元日志备份。未计历史回灌、新购数据库、跨区容灾和合同折扣。</p>
 </details>
-<details><summary>调度方式对比</summary>
-<p>开源单机和自研界面接入同一调度器，首年云资源均约 4.2 万元，后者另计开发人力。调度高可用暂估每年多 1 万元。若改用 WeData 专业版、基础调度和离线集成，替换 2,500 元单机费用后，合计约 12.1 万元。</p>
+<details>
+<summary>可选查询引擎年费 · 未计入上表</summary>
+<div class="frame"><table aria-label="查询引擎费用"><thead><tr><th>用途</th><th>组件</th><th>估算规格</th><th>年费</th></tr></thead>
+<tbody><tr><th>离线查询</th><td>EMR Trino（PrestoSQL）</td><td>6 台 16 核 64 GB，含系统盘</td><td>约 11.81 万元</td></tr>
+<tr><th>共享报表</th><td>StarRocks</td><td>同等独立集群，另加 1,800 GiB SSD</td><td>约 13.97 万元</td></tr></tbody></table></div>
+<p><a href="https://cloud.tencent.com/document/product/1342/106013">DLC Presto 已停止新购</a>。已有 EMR 且容量足够时，可复用节点部署 Trino。若 EMR 替代 DLC，需扣除相应批计算费，另核数据盘和元数据库费用。StarRocks 由两仓共用，只计一次。</p>
+<p>单台月费按<a href="https://cloud.tencent.com/document/product/589/88533">官方历史示例</a>的 397.44 元乘 4 粗估，每台另加 50 GiB <a href="https://cloud.tencent.com/document/product/362/2413">SSD 系统盘</a>。以<a href="https://buy.cloud.tencent.com/price/emr">实际报价</a>为准。</p>
 </details>
 <footer>腾讯云计费依据
 <a href="https://cloud.tencent.com/document/product/1342/50371">DLC</a>
 <a href="https://cloud.tencent.com/document/product/849/82419">Oceanus</a>
-<a href="https://cloud.tencent.com/document/product/589/19098">EMR</a>
-<a href="https://cloud.tencent.com/document/product/362/2413">SSD 云盘</a>
-<a href="https://cloud.tencent.com/document/product/1267/47989">WeData</a>
+<a href="https://cloud.tencent.com/document/product/597/127047">CKafka</a>
+<a href="https://cloud.tencent.com/document/product/1267/76048">WeData 版本</a>
+<a href="https://cloud.tencent.com/document/product/1267/76053">调度资源</a>
+<a href="https://cloud.tencent.com/document/product/1267/76052">集成资源</a>
 </footer>
 </main>
+<script>
+const get=id=>document.getElementById(id)
+const fmt=n=>Math.round(n).toLocaleString('zh-CN')
+const wan=n=>(n/10000).toFixed(2)+' 万元'
+const plans=[
+ ['自建','自研调度引擎 + SeaTunnel'],
+ ['开源','DolphinScheduler + SeaTunnel'],
+ ['腾讯云','WeData 专业版 + 执行资源']
+]
+const tiers=[
+ {gb:2.5,batch:16,hours:4,stream:12,nodes:1,level:'基础',packs:1},
+ {gb:10,batch:16,hours:5,stream:18,nodes:1,level:'基础',packs:1},
+ {gb:50,batch:32,hours:6,stream:30,nodes:3,level:'普及',packs:2,band:20,disk:200},
+ {gb:300,batch:64,hours:12,stream:72,nodes:6,level:'专业',packs:4,band:60,disk:800}
+]
+function budget({gb,batch,hours,stream,nodes,level,packs,band,disk},plan){
+ const schedule=plan===2?(4800+{基础:990,普及:1980,专业:2980}[level]+990*packs)*12:nodes*2500+(nodes>1?5000:0)
+ const offline=schedule+batch*hours*365*.35
+ const queue=band?({20:890,60:2290}[band]+disk*.35)*12:0
+ const realtime=(stream+(stream<48?2:0))*168*12+queue
+ const storage=gb*365*2.5*.118*365/30
+ const shared=storage/2+100*.118*365/30+1000*.01*12+1200
+ const first=offline+realtime+shared
+ return {schedule,offline,realtime,shared,first,steady:first+storage/2}
+}
+function row(name,cells){
+ return '<tr><th scope="row">'+name+'</th>'+cells.map(s=>'<td>'+s+'</td>').join('')+'</tr>'
+}
+get('plans').innerHTML=plans.map(([name,tool],i)=>row(name,[tool,...tiers.map(t=>fmt(budget(t,i).schedule))])).join('')
+get('resources').innerHTML=tiers.map(t=>row(t.gb+' GB',[
+ t.batch+' CU × '+t.hours+' 时/日',t.stream+' CU',t.band?t.band+' MB/s · '+t.disk+' GB':'不启用',
+ t.nodes+' 台',t.level+' / '+t.packs+' 包'
+])).join('')
+const buttons=document.querySelectorAll('nav button')
+function show(i){
+ const costs=tiers.map(t=>budget(t,i))
+ buttons.forEach((btn,j)=>{
+  btn.setAttribute('aria-pressed',String(i===j))
+  get('plans').rows[j].classList.toggle('current',i===j)
+ })
+ get('costs').innerHTML=costs.map((c,j)=>{
+  const gb=tiers[j].gb
+  return row(gb+' GB',[
+   fmt(c.offline)+'<small>'+gb*4/5+' GB / 日</small>',
+   fmt(c.realtime)+'<small>'+gb/5+' GB / 日</small>',
+   fmt(c.shared),fmt(c.first),fmt(c.steady)
+  ])
+ }).join('')
+ const delta=costs[0].first-budget(tiers[0],1).first
+ get('result').innerHTML=plans[i][0]+'调度　·　日增 2.5 GB 时首年约 <strong>'+wan(costs[0].first)+'</strong>，日增 50 GB 时约 <strong>'+wan(costs[2].first)+'</strong>。'+
+  (i===2?'起步比开源多 '+fmt(delta)+' 元/年。':i===1?'起步建议预留 5 万元。':'需另估引擎研发和维护投入。')
+}
+buttons.forEach((btn,i)=>btn.addEventListener('click',()=>show(i)))
+show(1)
+</script>
 </body>
 </html>
