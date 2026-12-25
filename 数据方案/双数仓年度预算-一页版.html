@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
 [INPUT]: 广州云资源单价、流批规格、批次数和存储保留期。
-[OUTPUT]: 分列离线、实时、存储年费。独立测算 StarRocks 和 Presto / Trino。
-[POS]: 数据方案的单文件预算页。三个菜单共享四档日增量和基础费用。
+[OUTPUT]: 汇总离线、实时、存储与业务 OLAP 年费。两套 OLAP 方案择一计入。
+[POS]: 三个菜单共享业务结果量和保留期。引擎页比较相同业务范围的费用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <html lang="zh-CN">
@@ -84,7 +84,7 @@ body,table,thead th,p,small,label,header,footer,td small,.costs small{font-size:
 .menu{display:none}h1{font-size:18px;margin:3px 0}h2{font-size:14px}main{padding:5px 0}
 .controls,.heading{margin:6px 0;padding:0}.controls{background:white}
 td,th{padding:3px 6px}input,select,td input{padding:0;border:0;appearance:none;width:auto}
-input,td input{width:65px}input::-webkit-inner-spin-button{display:none}.methods :is(th,td):nth-child(n+3){width:auto}.costs small{font-size:10px}p{margin:4px 0}button.reset,.mobile{display:none}
+input,td input{width:65px}.costs th,.costs td{padding-left:3px;padding-right:3px}input::-webkit-inner-spin-button{display:none}.methods :is(th,td):nth-child(n+3){width:auto}.costs small{font-size:10px}p{margin:4px 0}button.reset,.mobile{display:none}
 aside{font-size:12px;margin:6px 0;padding:6px}footer{padding-top:5px}
 }
 </style></head>
@@ -96,25 +96,25 @@ aside{font-size:12px;margin:6px 0;padding:6px}footer{padding-top:5px}
 <p class="mobile">表格可左右滑动。切换菜单保留当前设置。</p>
 <p id="err" role="alert"></p>
 <section id="overview">
-<h1>离线与实时数仓年度费用</h1>
-<p>离线按批次计时，实时按 7×24 小时常驻（全年 8,760 小时）包月。存储按占用容量和天数收费，计算挂起后仍计费。</p>
+<h1>离线与实时数仓年度费用（含 OLAP）</h1>
+<p>实时结果持续写入，离线批次补齐并校正。相同业务键和统计周期只保留一份有效结果，业务报表和看板统一从 OLAP 查询。</p>
 <div class="controls">
 <label>每天批次<select id="runs"><option value="1">1 次</option><option value="2">2 次</option><option value="3" selected>3 次</option></select></label>
-<label>湖表保留<select id="keep"><option value="90">90 天</option><option value="180">180 天</option><option value="365" selected>365 天</option><option value="730">730 天</option></select></label>
-<label>物理存储倍数<input id="factor" type="number" min="0.1" max="20" step="any" required value="2.5"></label>
+<label>统一保留<select id="keep"><option value="90">90 天</option><option value="180">180 天</option><option value="365" selected>365 天</option><option value="730">730 天</option></select></label>
+<label>业务 OLAP<select id="engine"><option value="starrocks">StarRocks</option><option value="presto">Presto / Trino</option></select></label>
 <button class="reset" type="button">恢复默认</button>
 </div>
-<div class="heading"><h2>01　离线、实时和存储费用</h2>
+<div class="heading"><h2>01　数仓与业务查询总费用</h2>
 <nav id="schedule" aria-label="切换调度方式"><button aria-pressed="false">自建</button><button aria-pressed="true">开源</button><button aria-pressed="false">腾讯云</button></nav></div>
 <div class="frame"><table class="costs" aria-label="年度总费用">
-<thead><tr><th>总日增量</th><th>离线 80%<small>批计算＋调度采集</small></th><th>实时 20%<small>流计算＋队列带宽</small></th><th>首年存储</th><th>日志与备份</th><th>首年合计</th><th>稳态年费</th></tr></thead>
+<thead><tr><th>总日增量</th><th>离线 80%<small>批计算＋调度采集</small></th><th>实时 20%<small>7×24 小时＋带宽</small></th><th>基础存储及运维</th><th>业务 OLAP<small id="choice"></small></th><th>首年合计</th><th>稳态年费</th></tr></thead>
 <tbody id="costs"></tbody></table></div>
 <aside id="result" aria-live="polite"></aside>
 <div class="heading"><h2>02　存储成本</h2><small>首年从空仓开始，稳态指达到保留期后持续运行一年</small></div>
 <div class="frame"><table class="focus" aria-label="存储容量和成本">
-<thead><tr><th>总日增量</th><th>年末湖表 GB</th><th>首年湖表费</th><th>COS 及请求</th><th>队列磁盘</th><th>首年存储</th><th>稳态存储</th></tr></thead>
+<thead><tr><th>总日增量</th><th>年末湖表 GB</th><th>湖表、暂存及请求</th><th>队列磁盘</th><th>OLAP 存储</th><th>首年存储</th><th>稳态存储</th></tr></thead>
 <tbody id="storage"></tbody></table></div>
-<p>湖表只存一份，倍数覆盖分层、压缩和快照。湖表及 COS 标准存储按 0.118 元/GB/月逐日估算。另计常驻 100 GB 暂存与检查点、每月 1,000 万次请求。存储已计入总览，分项取整后可能相差 1 元。</p>
+<p>基础存储包含加工湖表、暂存、请求和队列磁盘。业务结果单独留存。日志与备份另预留 1,200 元/年。存储费已计入第一张表，无需再加。</p>
 <div class="heading"><h2>03　离线批次与实时资源</h2><small>每档单次时长可改，含启动、执行和释放前空闲时间</small></div>
 <div class="frame"><table aria-label="批次和计算资源">
 <thead><tr><th>总日增量</th><th>离线 CU</th><th>分钟 / 次</th><th>小时 / 日</th><th>离线计算费</th><th>实时 CU＋管理</th><th>实时计算费</th><th>队列带宽费</th></tr></thead>
@@ -129,48 +129,36 @@ aside{font-size:12px;margin:6px 0;padding:6px}footer{padding-top:5px}
 </div>
 <p>自建和开源使用相同的服务器配置，差别在研发和维护工作量。腾讯云费用含 WeData 专业版、调度与离线集成。各方案均不含人力。</p>
 <details><summary>查看云单价和扩容假设</summary>
-<label>DLC 元/CU/时<input type="number" id="rate" required min="0.01" max="10" value="0.35" step="any"></label>
+<label>加工湖表倍数<input id="factor" type="number" min="0.1" max="20" step="any" required value="2.5"></label>　<label>DLC 元/CU/时<input type="number" id="rate" required min="0.01" max="10" value="0.35" step="any"></label>
 <p>批任务按串行估算，任务间挂起。若任务重叠或未及时挂起，请按账单 CU 小时修正。<a href="https://cloud.tencent.com/product/events/2618">部分地域调价公告</a>提到上浮 60%，适用时改填 0.56。广州成交价待核。</p>
 <p>Oceanus 计算与管理每 CU 每月 168 元，计算达到 48 CU 免 2 管理 CU。包月单价乘 12，不再乘运行小时。前两档直连，后两档按需要回放预留 CKafka，单可用区、三副本保留三天，带宽 20 / 60 MB/s，磁盘 200 / 800 GB。</p>
 <p>自建与开源按 1、1、3、6 台服务器，每台 2,500 元/年。后两档另加 5,000 元高可用元库和负载均衡。WeData 每月按专业版 4,800 元、调度 990 / 990 / 1,980 / 2,980 元，另配 1 / 1 / 2 / 4 个 990 元离线集成包。</p>
-<p>每档全年日增量不变，容量线性增长至保留上限，按 365 天估算。各项独立取整。规格与日志备份费是预算假设，需用峰值压测确认。默认复用结果库，不含历史迁移、异地容灾和独立查询集群。</p>
+<p>加工湖表含分层与快照，不含 OLAP 结果。标准存储按 0.118 元/GB/月，另计 100 GB 暂存及每月 1,000 万次请求。每档全年日增量不变，容量线性增长至保留上限，按 365 天估算。各项独立取整。规格与日志备份费是预算假设，需用峰值压测确认。实时包月覆盖全年 8,760 小时。不含历史迁移和异地容灾。</p>
+<p>业务结果留存量按总日增量 × 保留天数估算，不重复累计日批和实时覆盖记录。两种集群均按 16 核 64 GB 每台每月 1,589.76 元、系统盘 50 GiB 和 SSD 每 GiB 每月 1 元粗估。云资源规格和价格待压测与询价。</p>
+<p>StarRocks 以 3 台前端和 3 / 3 / 6 / 12 台后端估算。每台前端配 100 GiB 数据盘。后端三副本按 70% 使用率预购，单台至少 500 GiB，按 100 GiB 向上取整。大容量需拆盘或扩容。预算按 1 GB 约占 1 GiB 估算。</p>
+<p>Trino 按 6 / 6 / 8 / 12 台节点估算。每台工作盘 200 / 200 / 400 / 800 GiB。元数据库按 480 元/月预留，业务结果另存一份 COS。两种引擎均按全年常驻。</p>
 </details></section>
 <section hidden id="starrocks">
-<h1>StarRocks · 实时看板和离线报表</h1>
-<p>两仓共用一套查询集群，全年 7×24 小时。只将报表需要的结果写入 StarRocks。下表按存算一体、全额预购磁盘估算。</p>
-<div class="controls">
-<label>结果入库率 %<input type="number" id="ratio" value="20" min="0.01" max="100" step="any" required></label>
-<label>结果保留天数<input type="number" id="hot" value="90" min="1" max="730" required></label>
-<label>每台月费（元）<input type="number" id="srPrice" min="1" max="100000" value="1589.76" step="any" required></label>
-<button class="reset">恢复默认</button>
-</div>
-<p>入库率指压缩后的报表数据相对总日增量的比例，独立于实时占比。集群按 3 台前端（FE）加多台后端（BE）估算，均按 16 核 64 GB 暂估。</p>
-<div class="heading"><h2>01　独立集群年费</h2><small>总览不含此费用，最后一列给出加购后的合计</small></div>
-<div class="frame"><table class="focus"><thead><tr><th>总日增量</th><th>FE + BE</th><th>节点计算</th><th>系统盘</th><th>数据盘</th><th>集群年费</th><th>加购后首年总计</th></tr></thead><tbody id="srCost"></tbody></table></div>
-<aside id="srResult" aria-live="polite"></aside>
-<div class="heading"><h2>02　磁盘要买多少</h2><small>按三副本、目标使用率不超过 70% 估算</small></div>
-<div class="frame"><table class="focus"><thead><tr><th>总日增量</th><th>结果日增</th><th>保留期单副本</th><th>三副本</th><th>每台 BE 配盘</th><th>数据盘合计</th><th>全年磁盘费</th></tr></thead><tbody id="srDisk"></tbody></table></div>
-<p>每台 BE 数据盘最低预留 500 GiB，按 100 GiB 向上取整。每台 FE 另配 100 GiB 元数据盘，每台节点配 50 GiB 系统盘。全年磁盘费已含系统盘。按 1 GB 输入约占 1 GiB 预算容量估算。</p>
-<p>原始湖表继续计费。即使尚未写满，已购买的云盘仍按整盘付费。若单盘容量超过可购规格，需拆盘或扩容。备份、跨区流量与更高并发的新增节点未计入。</p>
+<h1>StarRocks · 业务 OLAP</h1>
+<p>离线报表和实时看板共用一套 StarRocks。实时更新当天数据，日批按相同业务键校正，业务直接查结果表。</p>
+<div class="heading"><h2>离线与实时结果统一留存</h2><small class="period"></small></div>
+<div class="frame"><table class="focus" aria-label="StarRocks 年费">
+<thead><tr><th>总日增量</th><th>业务结果留存量</th><th>计算与服务</th><th>存储</th><th>OLAP 年费</th><th>数仓首年总计</th></tr></thead>
+<tbody id="starrocksCost"></tbody></table></div>
+<aside id="starrocksText"></aside>
+<p>结果存入 <a href="https://docs.starrocks.io/zh/docs/table_design/table_types/primary_key_table/">StarRocks 主键表</a>，按三副本和预购 SSD 估算，适合高频看板。</p>
 </section>
 <section hidden id="presto">
-<h1>Presto / Trino · 离线明细查询</h1>
-<p><a href="https://cloud.tencent.com/document/product/1342/106013">DLC Presto 已停止新购</a>，新建方案按 <a href="https://cloud.tencent.com/document/product/589/66338">EMR Trino（PrestoSQL）</a> 估算。已有可用 EMR 且容量充足时，复用节点可免新增计算费。</p>
-<div class="controls">
-<label>数据来源<select id="copy"><option value="0">复用可读湖表</option><option value="1">另存一份离线数据</option></select></label>
-<label>每台月费（元）<input type="number" id="trPrice" min="1" max="100000" value="1589.76" step="any" required></label>
-<button class="reset">恢复默认</button>
-</div>
-<div class="heading"><h2>01　独立 EMR 集群年费</h2><small>按新增查询集群估算，保留原有 DLC 批计算</small></div>
-<div class="frame"><table class="focus"><thead><tr><th>总日增量</th><th>节点数</th><th>计算节点费</th><th>系统及工作盘</th><th>元数据库</th><th>额外 COS</th><th>首年增量</th><th>加购后首年总计</th></tr></thead><tbody id="trCost"></tbody></table></div>
-<aside id="trResult" aria-live="polite"></aside>
-<div class="heading"><h2>02　计算工作盘与湖表存储</h2><small id="trNote"></small></div>
-<div class="frame"><table class="focus"><thead><tr><th>总日增量</th><th>离线日增</th><th>每台工作盘</th><th>系统盘合计</th><th>工作盘合计</th><th>额外 COS 稳态年费</th><th>稳态增量</th></tr></thead><tbody id="trDisk"></tbody></table></div>
-<p>每台 16 核 64 GB，系统盘 50 GiB，另配工作盘用于缓存和临时文件。元数据库按历史示例 480 元/月预留。早期只计节点和系统盘的 11.81 万元估价未包含工作盘和元数据库。</p>
-<p>复用前先验证目录、权限和表格式。无法直接读原湖表时，可选择另存一份，按离线 80% 数据量及总览的存储倍数和保留期计算，未含增量同步、请求和导出费用。</p>
-<p>按常驻集群全年计费。每天只跑三次批任务也不会自动减免 <a href="https://cloud.tencent.com/document/product/589/19098">EMR 节点费</a>。若在 EMR 运行 Spark 替换 DLC，需另估整套方案，不能直接叠加。</p>
+<h1>Presto / Trino · 业务 OLAP</h1>
+<p>离线和实时结果共同写入 COS 上的 Iceberg 业务表。Trino 负责查询，业务从同一张结果表读取最新数据。</p>
+<div class="heading"><h2>离线与实时结果统一留存</h2><small class="period"></small></div>
+<div class="frame"><table class="focus" aria-label="Presto / Trino 年费">
+<thead><tr><th>总日增量</th><th>业务结果留存量</th><th>计算与服务</th><th>存储</th><th>OLAP 年费</th><th>数仓首年总计</th></tr></thead>
+<tbody id="prestoCost"></tbody></table></div>
+<aside id="prestoText"></aside>
+<p><a href="https://cloud.tencent.com/document/product/1342/106013">DLC Presto 已停止新购</a>，按 EMR Trino 估算。<a href="https://trino.io/docs/current/connector/iceberg.html">Iceberg 数据文件</a>按实际容量收费，查询时效取决于提交频率。</p>
 </section>
-<p id="pricing" hidden>报价说明　节点月费按<a href="https://cloud.tencent.com/document/product/589/88533">广州历史示例</a>中 4 核 16 GB 的 397.44 元乘 4 推算，SSD 暂按 <a href="https://cloud.tencent.com/document/product/362/2413">1 元/GiB/月</a>。并非正式报价，若<a href="https://buy.cloud.tencent.com/price/emr">报价</a>已含系统盘，填写节点单价前应扣除盘费。两个引擎分别与基础方案对比，不相互叠加。</p>
+<p id="pricing" hidden>按两路合并去重后的业务结果日增量约等于原始日增量估算。两套方案择一计费。节点价格由<a href="https://cloud.tencent.com/document/product/589/88533">历史示例</a>推算，<a href="https://cloud.tencent.com/document/product/362/2413">云盘</a>按配置容量计费，实际以报价为准。</p>
 <footer>腾讯云计费依据 <a href="https://cloud.tencent.com/document/product/436/50201">COS</a>
 <a href="https://cloud.tencent.com/document/product/1342/50371">DLC</a>
 <a href="https://cloud.tencent.com/document/product/849/82419">Oceanus</a>
@@ -203,9 +191,9 @@ const small=s=>'<small>'+s+'</small>'
 const buttons=document.querySelectorAll('#schedule button')
 let plan=1
 // ---- 计算空仓增长至保留上限的平均容量 ----
-function lake(gb){
+function lake(gb,factor=value("factor")){
  const days=value('keep'),grow=Math.min(days,365)
- const daily=gb*value('factor'),annual=.118*365/30
+ const daily=gb*factor,annual=.118*365/30
  return {end:daily*grow,first:daily*grow*(1-grow/730)*annual,steady:daily*days*annual}
 }
 function schedule(t,i){
@@ -228,65 +216,60 @@ function base(t,i){
  return {hours,batch,control,stream,bandwidth,disk,files,cos,storage,stable,offline,realtime,first,steady:first+stable-storage}
 }
 function renderBase(costs){
+ const type=get('engine').value
+ const name=get('engine').selectedOptions[0].textContent
+ get('choice').textContent=name
  buttons.forEach((btn,i)=>{
   btn.setAttribute('aria-pressed',String(i===plan))
   get('plans').rows[i].classList.toggle('current',i===plan)
  })
  get('costs').innerHTML=tiers.map((t,i)=>{
-  const c=costs[i]
+  const c=costs[i],q=c[type]
   const cells=get('runtime').rows[i].cells
   cells[3].textContent=Number(c.hours.toFixed(2))
   cells[4].textContent=fmt(c.batch)
   cells[5].textContent=t.stream+' + '+c.control
   cells[6].textContent=fmt(c.stream)
   cells[7].textContent=fmt(c.bandwidth)
-  return row(label(t),[fmt(c.offline)+small(t.gb*4/5+' GB / 日'),fmt(c.realtime)+small(t.gb/5+' GB / 日'),...money([c.storage,1200,c.first,c.steady])])
+  return row(label(t),[fmt(c.offline)+small(t.gb*4/5+' GB / 日'),fmt(c.realtime)+small(t.gb/5+' GB / 日'),...money([c.storage+1200,q.first,c.first+q.first,c.steady+q.steady])])
  }).join('')
- get('storage').innerHTML=costs.map((c,i)=>row(label(tiers[i]),money([c.files.end,c.files.first,c.cos,c.disk,c.storage,c.stable]))).join('')
+ get('storage').innerHTML=costs.map((c,i)=>row(label(tiers[i]),money([c.files.end,c.files.first+c.cos,c.disk,c[type].disk,c.storage+c[type].disk,c.stable+c[type].steadyDisk]))).join('')
  const a=costs[0]
- get('result').innerHTML=plans[plan][0]+'调度 · 每天 '+value('runs')+' 次，湖表保留 '+value('keep')+' 天。日增 2.5 GB 时首年约 <strong>'+wan(a.first)+'</strong>，其中存储 '+fmt(a.storage)+' 元。查询集群另见顶部菜单。'
+ get('result').innerHTML=plans[plan][0]+'调度 · '+name+' · 保留 '+value('keep')+' 天。日增 2.5 GB 时，基础数仓 '+fmt(a.first)+' 元，业务 OLAP '+fmt(a[type].first)+' 元，首年合计 <strong>'+wan(a.first+a[type].first)+'</strong>。'
  get('freq').textContent='按日增 2.5 GB、每次 '+value('m0')+' 分钟估算，每天 1 / 2 / 3 次的离线计算年费分别为 '+[1,2,3].map(n=>n*value('m0')>1440?'超过 24 小时':fmt(a.batch*n/value('runs'))+' 元').join(' / ')+'。'
 }
-// ---- 查询集群是分别计价的增购项 ----
-function renderStar(costs){
- let rows='',disks=''
- tiers.forEach((t,i)=>{
-  const be=[3,3,6,12][i],nodes=be+3
-  const daily=t.gb*value('ratio')/100,one=daily*value('hot')
-  const per=Math.max(500,Math.ceil(one*3/.7/be/100)*100)
-  const data=be*per+300,sys=50*nodes,compute=nodes*value('srPrice')*12
-  const total=compute+(sys+data)*12
-  rows+=row(label(t),['3 + '+be,...money([compute,sys*12,data*12,total,total+costs[i].first])])
-  disks+=row(label(t),[daily.toLocaleString('zh-CN',{maximumSignificantDigits:5})+' GB',...[one,3*one].map(n=>n.toLocaleString('zh-CN',{maximumFractionDigits:3})+' GB'),fmt(per)+' GiB',fmt(data)+' GiB',fmt((sys+data)*12)])
-  if(i===0)get('srResult').textContent='日增 2.5 GB 时，StarRocks 每年增加 '+fmt(total)+' 元，其中系统盘和数据盘 '+fmt((sys+data)*12)+' 元。加上'+plans[plan][0]+'调度基础方案，首年共 '+wan(total+costs[i].first)+'。'
- })
- get('srCost').innerHTML=rows
- get('srDisk').innerHTML=disks
+// ---- 两种后端使用同一份流批合并结果量，计算资源与存储分别计价 ----
+function olap(service,disk,steadyDisk=disk){
+ return {service,disk,steadyDisk,first:service+disk,steady:service+steadyDisk}
 }
-function renderTrino(costs){
- let rows='',disks=''
- tiers.forEach((t,i)=>{
-  const nodes=[6,6,8,12][i],per=[200,200,400,800][i]
-  const compute=nodes*value('trPrice')*12
-  const disk=nodes*(50+per)*12,meta=480*12
-  const copy=lake(t.gb*.8*value('copy'))
-  const fixed=compute+disk+meta
-  rows+=row(label(t),[nodes,...money([compute,disk,meta,copy.first,fixed+copy.first,costs[i].first+fixed+copy.first])])
-  disks+=row(label(t),[t.gb*4/5+' GB',per+' GiB',nodes*50+' GiB',fmt(nodes*per)+' GiB',fmt(copy.steady),fmt(fixed+copy.steady)])
-  if(i===0)get('trResult').textContent='日增 2.5 GB 时，Trino 独立集群首年增加 '+fmt(fixed+copy.first)+' 元，其中云盘及新增对象存储 '+fmt(disk+copy.first)+' 元。加上'+plans[plan][0]+'调度基础方案，首年共 '+wan(costs[i].first+fixed+copy.first)+'。'
- })
- get('trCost').innerHTML=rows
- get('trDisk').innerHTML=disks
- get('trNote').textContent=value('copy')?'额外湖表保留 '+value('keep')+' 天，按 '+value('factor')+' 倍计算':'复用原湖表，不重复计费'
+function withOlap(t,i){
+ const days=value('keep'),volume=t.gb*days
+ const unit=397.44*4*12
+ const be=[3,3,6,12][i],srNodes=3+be
+ const per=Math.max(500,Math.ceil(volume*3/.7/be/100)*100)
+ const starrocks=olap(srNodes*unit,(50*srNodes+300+be*per)*12)
+ const nodes=[6,6,8,12][i],work=[200,200,400,800][i]
+ const cloud=lake(t.gb,1),disk=nodes*(50+work)*12
+ const presto=olap(nodes*unit+480*12,disk+cloud.first,disk+cloud.steady)
+ return {...base(t,i),volume,starrocks,presto}
+}
+function renderOlap(costs,type){
+ get(type+'Cost').innerHTML=costs.map((c,i)=>{
+  const q=c[type]
+  return row(label(tiers[i]),[c.volume.toLocaleString('zh-CN')+' GB',...money([q.service,q.disk,q.first,c.first+q.first])])
+ }).join('')
+ const first=costs[0]
+ get(type+'Text').textContent='日增 2.5 GB 时，OLAP 首年约 '+wan(first[type].first)+'，含离线和实时的数仓首年合计约 '+wan(first.first+first[type].first)+'。'
 }
 function render(){
  const bad=Array.from(document.querySelectorAll('input')).find(x=>!x.validity.valid||x.id.startsWith('m')&&x.valueAsNumber*value('runs')>1440)
  get('err').textContent=bad?'请检查'+({overview:'数仓总览',presto:'Presto / Trino',starrocks:'StarRocks'})[bad.closest('section').id]+'的输入。每天总时长最多 24 小时。暂保留上次有效结果。':''
  if(bad)return
- const costs=tiers.map(base)
+ const costs=tiers.map(withOlap)
  renderBase(costs)
- renderStar(costs)
- renderTrino(costs)
+ renderOlap(costs,'starrocks')
+ renderOlap(costs,'presto')
+ document.querySelectorAll('.period').forEach(el=>el.textContent=plans[plan][0]+'调度 · 保留 '+value('keep')+' 天 · 首年估算')
 }
 get('plans').innerHTML=plans.map(([name,tool],i)=>row(name,[tool,...tiers.map(t=>fmt(schedule(t,i)))])).join('')
 get('runtime').innerHTML=tiers.map((t,i)=>row(label(t),[t.batch,'<input id="m'+i+'" aria-label="'+label(t)+' 每批分钟" type="number" required min="1" max="1440" value="'+t.minutes+'">','','','','',''])).join('')
