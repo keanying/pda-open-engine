@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
 [INPUT]: 文旅订单样本和腾讯云广州首年预算基准。年费以元计，按未取整金额合计。
-[OUTPUT]: 一页展示建议方案、首年费用、替代方案和决策事项。测算依据仅在屏幕展开。
+[OUTPUT]: 先列固定采购，再列按量使用与运维预留。每项只计一次，最后合计首年预算。
 [POS]: 数据方案的独立汇报页。主文静态可读，浏览器直接打印同版横向 A4。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,12 +9,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>文旅数仓建设方案 · 首年预算</title>
+<title>文旅数仓首年成本预算</title>
 <style>
 *{box-sizing:border-box}
 :root{--ink:#142f41;--sub:#516778;--muted:#647582;--line:#dce5e9;--teal:#076e66;--page:#f1f5f7}
 body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 "Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
-h1,h2,h3,p,dl,dt,dd,ul{margin:0}
+h1,h2,h3,p{margin:0}
 h1,h2,h3,strong,b,th{font-weight:650}
 h1{font-size:24px;letter-spacing:.02em}
 h2{font-size:18px}
@@ -24,58 +24,39 @@ button:hover{background:#edf6f4}
 button.ink{background:var(--ink);border-color:var(--ink);color:white}
 button.ink:hover{background:#235069}
 button:focus-visible,a:focus-visible{outline:3px solid #29a68e;outline-offset:3px}
-button svg,.icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
-main{width:min(1180px,94%);background:white;margin:clamp(12px,3vh,40px) auto;padding:29px 38px 23px;border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 30px #19344609}
-header,.brand,.actions,.lead,.heading,.choice,.decision,.metrics,footer{display:flex;align-items:center}
-header,.heading,.choice,footer{justify-content:space-between}
+button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+main{width:min(1100px,95%);background:white;margin:clamp(12px,3vh,40px) auto;padding:26px 32px 20px;border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 30px #19344609}
+header,.brand,.actions,.heading,.band,.total{display:flex;align-items:center}
+header,.heading,.total{justify-content:space-between}
 .brand{gap:12px}
 .brand>svg{width:34px;height:34px}
 .region{font-size:14px;color:var(--sub);border-left:1px solid #c9d6da;padding-left:16px;margin-left:4px}
 .actions{gap:10px}
-.lead{margin:22px 0 0;isolation:isolate;position:relative;overflow:hidden;padding:26px 35px 28px;justify-content:space-between;background:linear-gradient(110deg,#102f44 0%,#133e4f 66%,#0b5056);border-radius:12px;color:white}
-.contour{position:absolute;width:55%;height:100%;top:0;left:30%;z-index:-1}
-.kicker{font-size:14px;letter-spacing:.07em;color:#9ee4d7;font-weight:600}
-.lead h2{font-size:clamp(24px,2.5vw,31px);line-height:1.35;margin:5px 0 8px;letter-spacing:.005em}
-.lead p{font-size:15px;color:#e1edf1}
-.price{white-space:nowrap;padding-left:32px;border-left:1px solid #ffffff38;min-width:27%}
-.price strong{display:block;font-size:60px;line-height:1.15;letter-spacing:-2px;margin-top:2px;font-weight:650}
-.price span{font-size:19px;letter-spacing:0;margin-left:10px}
-.metrics{justify-content:space-evenly;gap:10px;padding:19px 0;border-bottom:1px solid var(--line)}
-.metrics div{display:flex;align-items:baseline;justify-content:center;gap:10px;flex:1}
-.metrics div+div{border-left:1px solid var(--line)}
-.metrics dt{font-size:14px;color:var(--sub)}
-.metrics dd{font-size:18px;font-weight:600}
-.grid{display:grid;grid-template-columns:minmax(0,1.48fr) minmax(0,1fr);gap:32px;margin:26px 0}
-.alt{border-left:1px solid var(--line);padding-left:32px;display:flex;flex-direction:column}
-.heading{gap:10px;align-items:baseline}
-.heading small{color:var(--sub);font-size:13px}
-.costs{display:flex;flex-direction:column}
-.rail{height:11px;display:flex;gap:3px;border-radius:3px;overflow:hidden;margin:18px 0 10px}
-.rail i{background:var(--tone);flex:var(--weight)}
-.query{--tone:#117c74;--weight:77.3}
-.live{--tone:#4d83bd;--weight:15.7}
-.batch{--tone:#dfad4f;--weight:4.9}
-.ops{--tone:#8e9fb3;--weight:2.1}
-table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
-th,td{padding:13px 0;vertical-align:middle}
-tr+tr{border-top:1px solid #e7edf0}
-th{white-space:nowrap}
-th i{display:inline-block;width:10px;height:10px;background:var(--tone);border-radius:3px;margin-right:10px}
-td{color:var(--sub)}
-td:nth-child(2){padding-inline:8px}
-td:nth-child(3){text-align:right;font-weight:650;font-size:16px;color:var(--ink);white-space:nowrap}
-td:last-child{width:12%;text-align:right;font-size:13px;padding-left:10px}
-.alt ul{padding:0;list-style:none;flex:1;display:grid;grid-template-rows:repeat(3,1fr)}
-.alt li{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:12px 0}
-.alt li+li{border-top:1px solid #e7edf0}
-.choice{gap:8px;font-size:15px;font-weight:600}
-.choice b{font-size:16px;white-space:nowrap}
-.alt p{color:var(--sub);font-size:14px}
-.decision{background:#edf7f4;border-left:4px solid var(--teal);padding:16px 21px;gap:20px;border-radius:0 8px 8px 0}
-.decision h2{color:#09675d;font-size:16px;white-space:nowrap}
-.decision p{font-size:15px;color:#20483f}
-footer{margin-top:15px;gap:15px;font-size:13px;color:var(--sub)}
-footer span:last-child{white-space:nowrap}
+section{--accent:#09685f;--light:#e8f5f1;margin-top:23px}
+section.usage{--accent:#265680;--light:#eaf2fa}
+.band{background:var(--light);color:var(--accent);padding:11px 18px;border-radius:7px;gap:14px}
+.band h2{display:flex;align-items:center;gap:11px;line-height:1.3;font-size:19px}
+.band h2 span{font:600 15px/1.4 "Segoe UI",sans-serif;letter-spacing:.04em}
+.band p{font-size:14px}
+.band strong{margin-left:auto;font-size:21px;white-space:nowrap;line-height:1.35}
+strong small{font-size:14px;font-weight:500;margin-left:5px}
+table{width:100%;border-spacing:0;border-collapse:collapse;text-align:left;font-size:14px;table-layout:fixed}
+col:nth-child(1){width:21%}
+col:nth-child(2){width:25%}
+col:nth-child(3){width:38%}
+col:nth-child(4){width:16%}
+th,td{padding:10px 8px;border-bottom:1px solid #e4ebee;vertical-align:middle}
+tr>:first-child{padding-left:18px}
+tr>:last-child{padding-right:18px;text-align:right;white-space:nowrap}
+thead th{font-size:13px;font-weight:500;color:#627586;padding-block:9px}
+tbody td{color:#425a69}
+tbody td:last-child{color:var(--ink);font-size:15px;font-weight:650}
+tbody tr:hover{background:#f8fafb}
+.total{margin-top:22px;padding:14px 18px;border-radius:8px;color:white;background:#13394b;gap:16px}
+.total h2{font-size:19px}
+.total p{color:#d1e5ea;font-size:14px;margin-right:auto}
+.total strong{font-size:29px;line-height:1.25;white-space:nowrap}
+footer{color:var(--sub);font-size:13px;margin:13px 0 0;line-height:1.55}
 dialog{color:var(--ink);width:min(610px,94vw);border:0;box-shadow:0 22px 70px #102f4433;border-radius:14px;max-height:90dvh;padding:0}
 dialog::backdrop{background:#0f293c66}
 dialog .heading{position:sticky;top:0;background:white;align-items:center;padding:15px 24px;border-bottom:1px solid var(--line)}
@@ -85,90 +66,75 @@ dialog button{padding:5px 12px}
 .detail p+p{margin-top:5px}
 .refs{display:flex;flex-wrap:wrap;gap:6px 19px;padding-top:15px;margin-top:18px;border-top:1px solid var(--line)}
 body:has(dialog[open]){overflow:hidden}
-@media screen and (max-height:830px) and (min-width:961px){
- main{margin:10px auto;padding:20px 30px 17px}
- .lead{margin-top:16px;padding-block:20px}
- .metrics{padding-block:14px}
- .grid{margin:20px 0;gap:24px}
- .alt{padding-left:24px}
- .decision{padding-block:13px}
- footer{margin-top:11px}
- th,td,.alt li{padding-block:11px}
-}
-@media screen and (max-width:1060px){
- main{width:97%;padding-inline:24px}
- .metrics div{gap:7px}
- .metrics dd{font-size:16px}
- .grid{gap:20px}
- .alt{padding-left:20px}
- .choice,.alt p{font-size:14px}
+@media screen and (max-height:845px) and (min-width:801px){
+ main{padding:17px 24px 13px;margin:10px auto}
+ section,.total{margin-top:15px}
+ .band{padding-block:8px}
+ th,td,thead th{padding-block:7px}
+ .total{padding-block:11px}
+ footer{margin-top:10px}
 }
 @media screen and (max-width:960px){
- main{width:100%;margin:0;border:0;border-radius:0;padding:22px}
- .grid{grid-template-columns:1fr;gap:19px;margin:23px 0}
- .alt{border:0;border-top:1px solid var(--line);padding:19px 0 0}
- .lead{padding:24px}
- .price{padding-left:20px}
- .price strong{font-size:48px}
+ main{width:100%;margin:0;padding-inline:18px;border:0;border-radius:0;box-shadow:none}
+ table{font-size:13px}
+ .band{gap:10px}
+ .band p{font-size:13px}
+ col:nth-child(1){width:22%}
+ col:nth-child(2){width:24%}
+ tr>:first-child{padding-left:12px}
+ tr>:last-child{padding-right:12px}
+}
+@media screen and (max-width:800px){
+ main{padding:18px 15px}
+ .brand{gap:8px}
+ .brand>svg{width:27px;height:27px}
  .region{display:none}
- .metrics{display:grid;grid-template-columns:1fr 1fr;gap:16px 0}
- .metrics div+div{border:0}
- .metrics div:nth-child(even){border-left:1px solid var(--line)}
- .alt ul{grid-template-rows:auto}
- .alt li:last-child{padding-bottom:0}
- .decision{align-items:flex-start}
- footer{align-items:flex-start;flex-direction:column;gap:5px}
-}
-@media screen and (max-width:680px){
- main{padding:17px 16px}
- .brand{gap:7px}
- .brand>svg{width:25px;height:25px}
- h1{font-size:19px}
- h2{font-size:17px}
+ h1{font-size:20px}
+ section,.total{margin-top:17px}
  .actions{gap:6px}
- .actions button{padding:7px;font-size:12px}
+ .actions button{padding:7px 8px;font-size:12px}
  .actions svg{display:none}
- .lead{flex-direction:column;align-items:flex-start;gap:15px;padding:20px;margin-top:17px}
- .lead h2{font-size:clamp(19px,5.5vw,24px);margin:3px 0 6px}
- .lead p,.kicker,.heading small{font-size:13px}
- .price{width:100%;border:0;border-top:1px solid #ffffff38;padding:11px 0 0;display:flex;align-items:center;justify-content:space-between;gap:6px}
- .price strong{font-size:39px;letter-spacing:-1px}
- .price span{font-size:15px;margin-left:6px}
- .contour{left:40%;width:75%;opacity:.5}
- .metrics{padding:14px 0;gap:11px 0}
- .metrics div{flex-direction:column;gap:0;align-items:center}
- .metrics dt{font-size:12px}
- .metrics dd{font-size:17px}
+ .band{display:grid;grid-template-columns:auto 1fr;padding:11px 13px;gap:4px 8px}
+ .band h2,.total h2{font-size:17px}
+ .band h2{gap:8px}
+ .band p{grid-column:1/-1;grid-row:2;font-size:13px}
+ .band strong{grid-column:2;grid-row:1;font-size:18px}
  table,tbody{display:block}
- tr{display:grid;grid-template-columns:auto 1fr 51px;align-items:center;gap:2px 0;padding:11px 0}
- th,td{padding:0}
- td:nth-child(2){grid-row:2;grid-column:1/-1;padding-left:20px;font-size:13px}
- td:nth-child(3){font-size:15px}
- td:last-child{width:auto;padding-left:6px}
- .rail{margin:12px 0 5px}
- .decision{display:block;padding:13px 15px}
- .decision p{margin-top:4px;font-size:14px}
- .alt p{font-size:13px}
+ thead{position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px}
+ colgroup{display:none}
+ tbody tr{display:grid;grid-template-columns:1fr auto;align-items:center;border-bottom:1px solid var(--line);gap:2px 10px;padding:11px 12px}
+ tbody tr>*:is(th,td),tbody tr>:first-child,tbody tr>:last-child{padding:0;border:0}
+ tbody th{font-size:14px}
+ tbody td:last-child{grid-column:2;grid-row:1;font-size:15px}
+ tbody td:last-child:after{content:" 元";font-weight:400;font-size:12px}
+ tbody td:not(:last-child){grid-column:1/-1}
+ tbody td:nth-child(3){color:var(--muted)}
+ .total{padding:12px 13px;display:grid;grid-template-columns:auto 1fr;gap:3px 8px}
+ .total strong{grid-column:2;grid-row:1;font-size:23px;justify-self:end}
+ .total p{grid-column:1/-1;font-size:13px}
  footer{font-size:12px}
+ .heading{gap:8px}
 }
-@media screen and (max-width:390px){
+@media screen and (max-width:510px){
  .brand>svg{display:none}
- h1{font-size:17px}
- .actions button{padding:6px}
- .price strong{font-size:32px}
- .heading small{font-size:12px}
+ h1{font-size:18px}
 }
-@page{size:A4 landscape;margin:12mm}
+@media screen and (max-width:365px){
+ h1{font-size:16px}
+ .actions button{padding:5px}
+ main{padding-inline:10px}
+}
+@page{size:A4 landscape;margin:11mm 13mm}
 @media print{
  *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
- body{background:#fff;overflow:visible!important}
- main{width:100%;padding:0;margin:0;border:0;box-shadow:none}
+ body{background:white;overflow:visible!important}
+ main{width:100%;margin:0;padding:0;border:0;box-shadow:none}
  dialog,.actions{display:none!important}
- .lead{margin-top:19px;padding:24px 30px}
- .grid{margin:25px 0;gap:25px}
- .alt{padding-left:25px}
- td,th{padding-block:13px}
- .decision{padding-block:16px}
+ section,.total{margin-top:18px}
+ .band{padding-block:10px}
+ th,td{padding-block:9px}
+ .total{padding-block:13px}
+ footer{margin-top:11px}
 }
 </style>
 </head>
@@ -177,82 +143,67 @@ body:has(dialog[open]){overflow:hidden}
 <header>
  <div class="brand">
   <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M1 21 16 13 31 21 16 29Z" fill="#143849"/><path d="M1 15 16 7 31 15 16 23Z" fill="#1b827b" stroke="white" stroke-width="1.6"/><path d="M1 9 16 1 31 9 16 17Z" fill="#61c6b0" stroke="white" stroke-width="1.6"/></svg>
-  <h1>文旅数仓建设方案</h1><span class="region">腾讯云 · 广州</span>
+  <h1>文旅数仓首年成本预算</h1><span class="region">腾讯云 · 广州</span>
  </div>
  <div class="actions">
   <button type="button" id="basis" aria-haspopup="dialog" aria-controls="notes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H5V3zM14 3v6h5M9 13h6m-6 4h6"/></svg>测算依据</button>
-  <button type="button" id="print"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h.5"/></svg>打印</button>
+  <button type="button" id="print" class="ink"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h.5"/></svg>打印</button>
  </div>
 </header>
-<section class="lead" aria-label="建议方案与预算">
- <svg class="contour" aria-hidden="true" viewBox="0 0 520 160" preserveAspectRatio="none" fill="none">
-  <defs>
-   <linearGradient id="fade"><stop stop-color="#59c6b4" stop-opacity="0"/><stop offset=".62" stop-color="#59c6b4" stop-opacity=".4"/><stop offset="1" stop-color="#59c6b4" stop-opacity="0"/></linearGradient>
-   <path id="ridge" stroke="url(#fade)" stroke-width="1" d="M0 187 C115 181 150 97 221 118 S325 59 338 21 S410 -24 520 -64"/>
-   <g id="lines"><use href="#ridge"/><use href="#ridge" y="9"/><use href="#ridge" y="18"/><use href="#ridge" y="27"/><use href="#ridge" y="36"/></g>
-  </defs>
-  <use href="#lines" y="-45"/><use href="#lines"/><use href="#lines" y="45"/><use href="#lines" y="90"/>
- </svg>
- <div>
-  <div class="kicker">推荐方案</div>
-  <h2>开源调度 + StarRocks</h2>
-  <p>离线承担约八成需求。经营看板当天实时更新，次日按日结数据核准。</p>
+<section aria-labelledby="purchase-title">
+ <div class="band">
+  <h2 id="purchase-title"><span>01</span>采购成本</h2>
+  <p>固定订购资源按 12 个月折算</p>
+  <strong>170,387<small>元</small></strong>
  </div>
- <div class="price"><div class="kicker">首年云资源预算</div><strong>18.06<span>万元</span></strong></div>
+ <table aria-labelledby="purchase-title">
+  <colgroup><col><col><col><col></colgroup>
+  <thead><tr><th scope="col">采购项目</th><th scope="col">用途</th><th scope="col">采购规格及计价依据</th><th scope="col">首年金额（元）</th></tr></thead>
+  <tbody>
+   <tr><th scope="row">StarRocks 服务器</th><td>支撑看板和报表查询</td><td>6 台 × 1,589.76 元/台/月 × 12 个月</td><td>114,463</td></tr>
+   <tr><th scope="row">StarRocks 云硬盘</th><td>系统盘和业务结果存储</td><td>2,100 GiB × 1 元/GiB/月 × 12 个月</td><td>25,200</td></tr>
+   <tr><th scope="row">Oceanus 实时计算</th><td>全天更新当日指标</td><td>14 CU × 168 元/CU/月 × 12 个月</td><td>28,224</td></tr>
+   <tr><th scope="row">调度服务器</th><td>运行开源调度和采集任务</td><td>1 台 × 2,500 元/年</td><td>2,500</td></tr>
+  </tbody>
+ </table>
 </section>
-<dl class="metrics" aria-label="首年业务规模">
- <div><dt>预计全年订单</dt><dd>1.51 亿单</dd></div>
- <div><dt>假期单日最高</dt><dd>266.21 万单</dd></div>
- <div><dt>年末离线存储</dt><dd>568 GB</dd></div>
- <div><dt>业务结果量</dt><dd>22.7 GB</dd></div>
-</dl>
-<div class="grid">
- <section class="costs">
-  <div class="heading"><h2>首年费用构成</h2><small>合计 180,619 元</small></div>
-  <div class="rail" aria-hidden="true"><i class="query"></i><i class="live"></i><i class="batch"></i><i class="ops"></i></div>
-  <table aria-label="云资源年费明细及占比">
-   <tbody>
-    <tr class="query"><th scope="row"><i></i>查询集群</th><td>StarRocks 节点与磁盘，按月计费</td><td>139,663 元</td><td>77.3%</td></tr>
-    <tr class="live"><th scope="row"><i></i>实时数仓</th><td>Oceanus 全天更新当日指标</td><td>28,368 元</td><td>15.7%</td></tr>
-    <tr class="batch"><th scope="row"><i></i>离线数仓</th><td>DLC 次日核算，保留全量历史</td><td>8,768 元</td><td>4.9%</td></tr>
-    <tr class="ops"><th scope="row"><i></i>调度与运维</th><td>DolphinScheduler 编排任务</td><td>3,820 元</td><td>2.1%</td></tr>
-   </tbody>
-  </table>
- </section>
- <section class="alt">
-  <div class="heading"><h2>备选方案</h2><small>仅替换一项 · 首年总额</small></div>
-  <ul>
-   <li><div class="choice">改用腾讯云 WeData<b>25.95 万元</b></div><p>腾讯云托管调度，首年多支出 7.89 万元。</p></li>
-   <li><div class="choice">自研调度系统<b>18.06 万元</b></div><p>云资源费持平，需另计研发和维护人力。</p></li>
-   <li><div class="choice">改用 Presto / Trino<b>17.92 万元</b></div><p>首年节省 1,424 元，需验证看板并发性能。</p></li>
-  </ul>
- </section>
-</div>
-<section class="decision">
- <h2>提请决策</h2>
- <p>假期峰值次日，三批任务串行预计需 26.6 小时。建议批准压测和询价，核实出表时限与扩容费用后再采购。</p>
+<section class="usage" aria-labelledby="usage-title">
+ <div class="band">
+  <h2 id="usage-title"><span>02</span>使用成本</h2>
+  <p>按全年约 1.51 亿单估算</p>
+  <strong>10,232<small>元</small></strong>
+ </div>
+ <table aria-labelledby="usage-title">
+  <colgroup><col><col><col><col></colgroup>
+  <thead><tr><th scope="col">使用项目</th><th scope="col">用途</th><th scope="col">用量及计价依据</th><th scope="col">首年金额（元）</th></tr></thead>
+  <tbody>
+   <tr><th scope="row">DLC 离线计算</th><td>次日核算与指标加工</td><td>约 24,218 CU 小时 × 0.35 元/CU 小时</td><td>8,476</td></tr>
+   <tr><th scope="row">DLC 离线存储</th><td>全量保存历史数据</td><td>年末约 568 GB，按月均用量分层计费</td><td>292</td></tr>
+   <tr><th scope="row">COS 实时状态存储</th><td>保存任务恢复所需的状态</td><td>约 100 GB，按实际存储时长计费</td><td>144</td></tr>
+   <tr><th scope="row">存储请求及运维</th><td>文件读写、日志与备份</td><td>请求费 120 元，日志与备份预留 1,200 元</td><td>1,320</td></tr>
+  </tbody>
+ </table>
 </section>
-<footer><span>预算含计算与存储，不含人力、迁移及节假日临时扩容。实际采购以腾讯云报价为准。</span><span>按 2026 年日历测算</span></footer>
+<div class="total"><h2>首年合计</h2><p>采购成本 170,387 元 ＋ 使用成本 10,232 元</p><strong>180,619<small>元</small></strong></div>
+<footer>CU 为计算单元。StarRocks 查询不按次收费。预算不含人力、迁移及节假日临时扩容，采购以实际报价为准。</footer>
 </main>
 <dialog id="notes" aria-labelledby="notes-title">
  <form method="dialog" class="heading"><h2 id="notes-title">测算依据</h2><button autofocus>关闭</button></form>
  <div class="detail">
-  <h3>订单与存储</h3>
-  <p>按 17 天常规样本和 30 天假期样本估算。工作日、周六、周日和假期分别计 248、41、43 和 33 天。普通周末仅有 3 组样本，未单独校正寒暑假。</p>
-  <p>每单一条、每条 1.5 KB，全年原始数据约 227 GB。离线各层合计按 2.5 倍估算，90 天前的分区按 70% 归档。业务汇总结果暂按原始量的 10% 估算，次日日结覆盖当日暂估值。</p>
-  <h3>计算与调度</h3>
-  <p>离线每天最多 3 批。按 16 个计算单元、40 万单每批 80 分钟线性估算，峰值日 266.21 万单对应次日 26.6 小时，需压测验证。</p>
-  <p>离线计算 8,476 元，存储 292 元。实时按 12 个计算单元全天运行，计算及管理费 28,224 元，状态存储约 144 元。</p>
-  <p>开源调度和采集服务器按 2,500 元计，另列请求、日志及备份 1,320 元。自研沿用同等资源。WeData 版本、调度和集成资源合计 81,360 元。</p>
-  <h3>查询集群与扩容</h3>
-  <p>StarRocks 集群全年运行，按资源计费，不另收每次查询费。6 台节点的 CPU 和内存按每台每月 1,589.76 元估算，全年约 114,463 元。系统盘和数据盘另计 25,200 元。</p>
-  <p>业务结果三副本约 68 GB。后端按 3 台各预购 500 GiB 数据盘估算。若每台可改用 100 GiB 且压测通过，预计可再省 1.44 万元。备选 Trino 按 6 台节点和 COS 结果表估算。两种方案都需验证高峰并发。</p>
-  <p>若数据量增至 4 倍且实时和查询规格不变，按日批每次 100 分钟估算，首年约 18.36 万元。新增资源需另行报价。</p>
+  <h3>01　采购成本</h3>
+  <p>StarRocks 按 3 台前端、3 台后端各 16 核 64 GB 估算。6 块系统盘各 50 GiB，前端数据盘各 100 GiB，后端数据盘各 500 GiB，共 2,100 GiB。</p>
+  <p>业务查询只保留加工结果，单份约 22.7 GB，按原始量的 10% 估算。磁盘按预购容量收费。</p>
+  <p>CU 指计算单元。Oceanus 按 12 个作业单元和 2 个管理单元全年运行。调度服务器部署 DolphinScheduler 和 SeaTunnel。</p>
+  <h3>02　使用成本</h3>
+  <p>按 17 天常规样本、30 天假期样本和 2026 年日历估算。工作日、周六、周日和假期分别计 248、41、43、33 天。</p>
+  <p>每单一条，每条 1.5 KB。全年约 227 GB 原始数据，离线各层总量按 2.5 倍估算。近 90 天在线，更早的分区按 70% 归档。实时状态单独存入 COS。</p>
+  <p>DLC 按 16 CU、每天 3 批、40 万单每批 80 分钟折算。假期峰值 266.21 万单对应次日三批串行约 26.6 小时，扩容费用需压测后确定。</p>
+  <p>存储请求按每月 1,000 万次估算。日志与备份按每月 100 元预留。金额按未取整用量计算。</p>
   <div class="refs" aria-label="参考资料">
    <a href="https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html">放假安排</a>
    <a href="https://cloud.tencent.com/document/product/1342/50371">DLC</a>
    <a href="https://cloud.tencent.com/document/product/849/82419">Oceanus</a>
-   <a href="https://cloud.tencent.com/document/product/1267/76048">WeData</a>
+   <a href="https://cloud.tencent.com/document/product/436/50201">COS</a>
    <a href="https://cloud.tencent.com/document/product/589/19098">集群计费</a>
    <a href="https://buy.cloud.tencent.com/price/emr">EMR 询价</a>
   </div>
