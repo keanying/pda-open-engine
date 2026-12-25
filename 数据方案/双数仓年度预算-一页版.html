@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
-[INPUT]: 广州云资源单价、四档日增量和离线 80% / 实时 20% 的采集比例。
-[OUTPUT]: 对比三种调度与采集方案，分列离线、实时和共用资源的首年及稳态费用。
-[POS]: 数据方案的独立预算页。切换调度时只重算离线费用与汇总。
+[INPUT]: 广州云资源单价、流批规格、批次数和存储保留期。
+[OUTPUT]: 分列离线、实时、存储年费。独立测算 StarRocks 和 Presto / Trino。
+[POS]: 数据方案的单文件预算页。三个菜单共享四档日增量和基础费用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <html lang="zh-CN">
@@ -30,7 +30,7 @@ th:first-child,.methods :is(th,td):nth-child(2){text-align:left}
 .methods :is(th,td):nth-child(n+3){width:13%}
 .costs tr>*:nth-child(2){background:#f0f8ff;color:#255e8b}
 .costs tr>*:nth-child(3){background:#f5f7fd;color:#464f86}
-.costs tr>*:nth-child(5){background:var(--green);font-weight:700;color:var(--teal)}
+.costs tr>*:nth-child(6){background:var(--green);font-weight:700;color:var(--teal)}
 .costs small{font-size:12px;display:block;font-weight:400;color:var(--muted)}
 nav{background:#edf3f6;border-radius:6px;padding:3px;gap:1px;justify-content:flex-start}
 button{border:0;border-radius:4px;color:#365267;padding:6px 14px;background:transparent;font:inherit;font-size:14px;cursor:pointer}
@@ -57,15 +57,70 @@ body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 main{margin:0;padding:10px 0;max-width:none}.frame{overflow:visible}details:not([open]),.mobile,button[aria-pressed=false]{display:none}
 th,td{padding:5px 10px}.heading{margin:10px 0 5px}aside{margin:8px 0;padding:7px 10px}nav{padding:0}body{line-height:1.4}h1{font-size:24px;margin:6px 0}footer{padding-top:8px}
 }
-</style>
-</head>
-<body>
-<main>
-<header><b>PDA　/　腾讯云广州</b><span>云资源费 · 元 / 年</span></header>
-<h1>离线与实时数仓年度费用对比</h1>
-<p>按每日新增数据量拆分，离线占 80%，实时占 20%。起步建议用开源调度，先复用现有结果库。</p>
-<p class="mobile">左右滑动表格可查看全部费用。</p>
-<div class="heading"><h2>01　离线调度与采集</h2><small>按总日增量分档，仅列调度与采集费用</small></div>
+
+.menu{border-bottom:1px solid var(--stroke);justify-content:flex-start;gap:24px;background:white;margin:10px 0 0;border-radius:0;padding:0}
+.menu a{font-weight:bold;text-decoration:none;color:var(--muted);padding:11px 0;border-bottom:3px solid transparent}
+.menu a[aria-current=page]{color:var(--teal);border-color:currentColor}
+.controls{display:flex;gap:10px 24px;align-items:center;flex-wrap:wrap;background:#f0f5f7;padding:12px 14px;margin:14px 0;border-radius:5px}
+label{font-size:14px;color:#365267}
+input,select{font:inherit;color:var(--ink);background:white;border:1px solid #abc0ca;border-radius:4px;padding:5px 7px;margin-left:6px}
+input{width:85px}input:invalid{border-color:#b23417}
+td input{width:75px;padding:3px 5px}
+td,th{padding:9px 10px}
+td small{display:block;font-weight:400}
+.focus tr>*:last-child{font-weight:bold;background:var(--green);color:var(--teal)}
+h2{color:var(--ink)}section{margin-bottom:15px}
+button.reset{font-size:13px;text-decoration:underline;color:var(--teal)}
+#err{font-weight:bold;color:#ad3616}
+#err:empty{display:none}
+@media screen and (max-width:650px){
+.menu{gap:14px;font-size:13px}.menu a{white-space:nowrap}
+.controls{gap:9px;padding:9px}body{font-size:14px}label{font-size:13px}header span{font-size:12px}
+table tr td:first-child{position:static}
+}
+@media print{
+@page{size:A4 portrait;margin:9mm}
+body,table,thead th,p,small,label,header,footer,td small,.costs small{font-size:11px}
+.menu{display:none}h1{font-size:18px;margin:3px 0}h2{font-size:14px}main{padding:5px 0}
+.controls,.heading{margin:6px 0;padding:0}.controls{background:white}
+td,th{padding:3px 6px}input,select,td input{padding:0;border:0;appearance:none;width:auto}
+input,td input{width:65px}input::-webkit-inner-spin-button{display:none}.methods :is(th,td):nth-child(n+3){width:auto}.costs small{font-size:10px}p{margin:4px 0}button.reset,.mobile{display:none}
+aside{font-size:12px;margin:6px 0;padding:6px}footer{padding-top:5px}
+}
+</style></head>
+<body><main>
+<header><b>PDA　/　腾讯云广州</b><span>预算估算 · 元 / 年 · 不含人力</span></header>
+<nav class="menu" aria-label="数仓方案菜单">
+<a href="#overview">数仓总览</a><a href="#starrocks">StarRocks</a><a href="#presto">Presto / Trino</a>
+</nav>
+<p class="mobile">表格可左右滑动。切换菜单保留当前设置。</p>
+<p id="err" role="alert"></p>
+<section id="overview">
+<h1>离线与实时数仓年度费用</h1>
+<p>离线按批次计时，实时按 7×24 小时常驻（全年 8,760 小时）包月。存储按占用容量和天数收费，计算挂起后仍计费。</p>
+<div class="controls">
+<label>每天批次<select id="runs"><option value="1">1 次</option><option value="2">2 次</option><option value="3" selected>3 次</option></select></label>
+<label>湖表保留<select id="keep"><option value="90">90 天</option><option value="180">180 天</option><option value="365" selected>365 天</option><option value="730">730 天</option></select></label>
+<label>物理存储倍数<input id="factor" type="number" min="0.1" max="20" step="any" required value="2.5"></label>
+<button class="reset" type="button">恢复默认</button>
+</div>
+<div class="heading"><h2>01　离线、实时和存储费用</h2>
+<nav id="schedule" aria-label="切换调度方式"><button aria-pressed="false">自建</button><button aria-pressed="true">开源</button><button aria-pressed="false">腾讯云</button></nav></div>
+<div class="frame"><table class="costs" aria-label="年度总费用">
+<thead><tr><th>总日增量</th><th>离线 80%<small>批计算＋调度采集</small></th><th>实时 20%<small>流计算＋队列带宽</small></th><th>首年存储</th><th>日志与备份</th><th>首年合计</th><th>稳态年费</th></tr></thead>
+<tbody id="costs"></tbody></table></div>
+<aside id="result" aria-live="polite"></aside>
+<div class="heading"><h2>02　存储成本</h2><small>首年从空仓开始，稳态指达到保留期后持续运行一年</small></div>
+<div class="frame"><table class="focus" aria-label="存储容量和成本">
+<thead><tr><th>总日增量</th><th>年末湖表 GB</th><th>首年湖表费</th><th>COS 及请求</th><th>队列磁盘</th><th>首年存储</th><th>稳态存储</th></tr></thead>
+<tbody id="storage"></tbody></table></div>
+<p>湖表只存一份，倍数覆盖分层、压缩和快照。湖表及 COS 标准存储按 0.118 元/GB/月逐日估算。另计常驻 100 GB 暂存与检查点、每月 1,000 万次请求。存储已计入总览，分项取整后可能相差 1 元。</p>
+<div class="heading"><h2>03　离线批次与实时资源</h2><small>每档单次时长可改，含启动、执行和释放前空闲时间</small></div>
+<div class="frame"><table aria-label="批次和计算资源">
+<thead><tr><th>总日增量</th><th>离线 CU</th><th>分钟 / 次</th><th>小时 / 日</th><th>离线计算费</th><th>实时 CU＋管理</th><th>实时计算费</th><th>队列带宽费</th></tr></thead>
+<tbody id="runtime"></tbody></table></div>
+<p id="freq"></p>
+<div class="heading"><h2>04　离线调度与采集</h2><small>已计入离线费用，勿重复相加</small></div>
 <div class="frame">
 <table class="methods" aria-label="离线调度及采集资源年费">
 <thead><tr><th>调度方式</th><th>组件与实施方式</th><th>2.5 GB / 日</th><th>10 GB / 日</th><th>50 GB / 日</th><th>300 GB / 日</th></tr></thead>
@@ -73,40 +128,50 @@ th,td{padding:5px 10px}.heading{margin:10px 0 5px}aside{margin:8px 0;padding:7px
 </table>
 </div>
 <p>自建和开源使用相同的服务器配置，差别在研发和维护工作量。腾讯云费用含 WeData 专业版、调度与离线集成。各方案均不含人力。</p>
-<div class="heading"><h2>02　不同数据量下的数仓总费用</h2>
-<nav aria-label="切换离线调度方式">
-<button aria-pressed="false">自建</button><button aria-pressed="true">开源</button><button aria-pressed="false">腾讯云</button>
-</nav></div>
-<div class="frame">
-<table class="costs" aria-label="按数据量划分的离线实时数仓年度费用">
-<thead><tr><th>总日增量</th><th>离线 80%<small>含批计算和调度采集</small></th><th>实时 20%<small>含流计算和队列</small></th><th>共用资源<small>首年存储及运维</small></th><th>首年合计</th><th>稳态年费</th></tr></thead>
-<tbody id="costs"></tbody>
-</table>
+<details><summary>查看云单价和扩容假设</summary>
+<label>DLC 元/CU/时<input type="number" id="rate" required min="0.01" max="10" value="0.35" step="any"></label>
+<p>批任务按串行估算，任务间挂起。若任务重叠或未及时挂起，请按账单 CU 小时修正。<a href="https://cloud.tencent.com/product/events/2618">部分地域调价公告</a>提到上浮 60%，适用时改填 0.56。广州成交价待核。</p>
+<p>Oceanus 计算与管理每 CU 每月 168 元，计算达到 48 CU 免 2 管理 CU。包月单价乘 12，不再乘运行小时。前两档直连，后两档按需要回放预留 CKafka，单可用区、三副本保留三天，带宽 20 / 60 MB/s，磁盘 200 / 800 GB。</p>
+<p>自建与开源按 1、1、3、6 台服务器，每台 2,500 元/年。后两档另加 5,000 元高可用元库和负载均衡。WeData 每月按专业版 4,800 元、调度 990 / 990 / 1,980 / 2,980 元，另配 1 / 1 / 2 / 4 个 990 元离线集成包。</p>
+<p>每档全年日增量不变，容量线性增长至保留上限，按 365 天估算。各项独立取整。规格与日志备份费是预算假设，需用峰值压测确认。默认复用结果库，不含历史迁移、异地容灾和独立查询集群。</p>
+</details></section>
+<section hidden id="starrocks">
+<h1>StarRocks · 实时看板和离线报表</h1>
+<p>两仓共用一套查询集群，全年 7×24 小时。只将报表需要的结果写入 StarRocks。下表按存算一体、全额预购磁盘估算。</p>
+<div class="controls">
+<label>结果入库率 %<input type="number" id="ratio" value="20" min="0.01" max="100" step="any" required></label>
+<label>结果保留天数<input type="number" id="hot" value="90" min="1" max="730" required></label>
+<label>每台月费（元）<input type="number" id="srPrice" min="1" max="100000" value="1589.76" step="any" required></label>
+<button class="reset">恢复默认</button>
 </div>
-<p>第一张表的调度采集费已计入离线列。首年从空仓开始，稳态按滚动保留 365 天计算。每档按全年维持该日增量估算，金额取整。</p>
-<aside id="result" aria-live="polite"></aside>
-<details>
-<summary>查看数据增长后的资源配置与估价假设</summary>
-<div class="frame">
-<table aria-label="资源规格">
-<thead><tr><th>总日增量</th><th>DLC Spark</th><th>Oceanus 计算</th><th>CKafka 带宽 / 磁盘</th><th>自建或开源</th><th>WeData 调度 / 集成</th></tr></thead>
-<tbody id="resources"></tbody>
-</table>
+<p>入库率指压缩后的报表数据相对总日增量的比例，独立于实时占比。集群按 3 台前端（FE）加多台后端（BE）估算，均按 16 核 64 GB 暂估。</p>
+<div class="heading"><h2>01　独立集群年费</h2><small>总览不含此费用，最后一列给出加购后的合计</small></div>
+<div class="frame"><table class="focus"><thead><tr><th>总日增量</th><th>FE + BE</th><th>节点计算</th><th>系统盘</th><th>数据盘</th><th>集群年费</th><th>加购后首年总计</th></tr></thead><tbody id="srCost"></tbody></table></div>
+<aside id="srResult" aria-live="polite"></aside>
+<div class="heading"><h2>02　磁盘要买多少</h2><small>按三副本、目标使用率不超过 70% 估算</small></div>
+<div class="frame"><table class="focus"><thead><tr><th>总日增量</th><th>结果日增</th><th>保留期单副本</th><th>三副本</th><th>每台 BE 配盘</th><th>数据盘合计</th><th>全年磁盘费</th></tr></thead><tbody id="srDisk"></tbody></table></div>
+<p>每台 BE 数据盘最低预留 500 GiB，按 100 GiB 向上取整。每台 FE 另配 100 GiB 元数据盘，每台节点配 50 GiB 系统盘。全年磁盘费已含系统盘。按 1 GB 输入约占 1 GiB 预算容量估算。</p>
+<p>原始湖表继续计费。即使尚未写满，已购买的云盘仍按整盘付费。若单盘容量超过可购规格，需拆盘或扩容。备份、跨区流量与更高并发的新增节点未计入。</p>
+</section>
+<section hidden id="presto">
+<h1>Presto / Trino · 离线明细查询</h1>
+<p><a href="https://cloud.tencent.com/document/product/1342/106013">DLC Presto 已停止新购</a>，新建方案按 <a href="https://cloud.tencent.com/document/product/589/66338">EMR Trino（PrestoSQL）</a> 估算。已有可用 EMR 且容量充足时，复用节点可免新增计算费。</p>
+<div class="controls">
+<label>数据来源<select id="copy"><option value="0">复用可读湖表</option><option value="1">另存一份离线数据</option></select></label>
+<label>每台月费（元）<input type="number" id="trPrice" min="1" max="100000" value="1589.76" step="any" required></label>
+<button class="reset">恢复默认</button>
 </div>
-<p>离线按 0.35 元/CU/时、365 天估算。<a href="https://cloud.tencent.com/product/events/2618">部分地域调价公告</a>提到标准 CU 上浮 60%，广州实际价格待核。若适用，四档年费分别增加约 4,906、6,132、14,717、58,867 元。</p>
-<p>自建和开源暂按每台 CVM 每年 2,500 元。后两档按调度高可用部署，另计元库和负载均衡共 5,000 元/年。WeData 专业版 4,800 元/月，基础、普及、专业调度资源每月分别 990、1,980、2,980 元，离线集成每包 990 元/月。</p>
-<p>实时按每 CU 每月 168 元。少于 48 计算 CU 另加 2 管理 CU。前两档直连，后两档假设需要回放，按专业版单可用区、三副本保留三天预留队列，年费分别为 11,520 和 30,840 元。带宽、并发和节点数是压测前的假设，不能只按日增量选型。</p>
-<p>共用存储按日增量的 2.5 倍计入分层与快照，首年平均半仓。标准存储按每 GB 每月 0.118 元、按日折算。另估 100 GB 暂存、每月 1,000 万次请求和每年 1,200 元日志备份。未计历史回灌、新购数据库、跨区容灾和合同折扣。</p>
-</details>
-<details>
-<summary>可选查询引擎年费 · 未计入上表</summary>
-<div class="frame"><table aria-label="查询引擎费用"><thead><tr><th>用途</th><th>组件</th><th>估算规格</th><th>年费</th></tr></thead>
-<tbody><tr><th>离线查询</th><td>EMR Trino（PrestoSQL）</td><td>6 台 16 核 64 GB，含系统盘</td><td>约 11.81 万元</td></tr>
-<tr><th>共享报表</th><td>StarRocks</td><td>同等独立集群，另加 1,800 GiB SSD</td><td>约 13.97 万元</td></tr></tbody></table></div>
-<p><a href="https://cloud.tencent.com/document/product/1342/106013">DLC Presto 已停止新购</a>。已有 EMR 且容量足够时，可复用节点部署 Trino。若 EMR 替代 DLC，需扣除相应批计算费，另核数据盘和元数据库费用。StarRocks 由两仓共用，只计一次。</p>
-<p>单台月费按<a href="https://cloud.tencent.com/document/product/589/88533">官方历史示例</a>的 397.44 元乘 4 粗估，每台另加 50 GiB <a href="https://cloud.tencent.com/document/product/362/2413">SSD 系统盘</a>。以<a href="https://buy.cloud.tencent.com/price/emr">实际报价</a>为准。</p>
-</details>
-<footer>腾讯云计费依据
+<div class="heading"><h2>01　独立 EMR 集群年费</h2><small>按新增查询集群估算，保留原有 DLC 批计算</small></div>
+<div class="frame"><table class="focus"><thead><tr><th>总日增量</th><th>节点数</th><th>计算节点费</th><th>系统及工作盘</th><th>元数据库</th><th>额外 COS</th><th>首年增量</th><th>加购后首年总计</th></tr></thead><tbody id="trCost"></tbody></table></div>
+<aside id="trResult" aria-live="polite"></aside>
+<div class="heading"><h2>02　计算工作盘与湖表存储</h2><small id="trNote"></small></div>
+<div class="frame"><table class="focus"><thead><tr><th>总日增量</th><th>离线日增</th><th>每台工作盘</th><th>系统盘合计</th><th>工作盘合计</th><th>额外 COS 稳态年费</th><th>稳态增量</th></tr></thead><tbody id="trDisk"></tbody></table></div>
+<p>每台 16 核 64 GB，系统盘 50 GiB，另配工作盘用于缓存和临时文件。元数据库按历史示例 480 元/月预留。早期只计节点和系统盘的 11.81 万元估价未包含工作盘和元数据库。</p>
+<p>复用前先验证目录、权限和表格式。无法直接读原湖表时，可选择另存一份，按离线 80% 数据量及总览的存储倍数和保留期计算，未含增量同步、请求和导出费用。</p>
+<p>按常驻集群全年计费。每天只跑三次批任务也不会自动减免 <a href="https://cloud.tencent.com/document/product/589/19098">EMR 节点费</a>。若在 EMR 运行 Spark 替换 DLC，需另估整套方案，不能直接叠加。</p>
+</section>
+<p id="pricing" hidden>报价说明　节点月费按<a href="https://cloud.tencent.com/document/product/589/88533">广州历史示例</a>中 4 核 16 GB 的 397.44 元乘 4 推算，SSD 暂按 <a href="https://cloud.tencent.com/document/product/362/2413">1 元/GiB/月</a>。并非正式报价，若<a href="https://buy.cloud.tencent.com/price/emr">报价</a>已含系统盘，填写节点单价前应扣除盘费。两个引擎分别与基础方案对比，不相互叠加。</p>
+<footer>腾讯云计费依据 <a href="https://cloud.tencent.com/document/product/436/50201">COS</a>
 <a href="https://cloud.tencent.com/document/product/1342/50371">DLC</a>
 <a href="https://cloud.tencent.com/document/product/849/82419">Oceanus</a>
 <a href="https://cloud.tencent.com/document/product/597/127047">CKafka</a>
@@ -125,50 +190,125 @@ const plans=[
  ['腾讯云','WeData 专业版 + 执行资源']
 ]
 const tiers=[
- {gb:2.5,batch:16,hours:4,stream:12,nodes:1,level:'基础',packs:1},
- {gb:10,batch:16,hours:5,stream:18,nodes:1,level:'基础',packs:1},
- {gb:50,batch:32,hours:6,stream:30,nodes:3,level:'普及',packs:2,band:20,disk:200},
- {gb:300,batch:64,hours:12,stream:72,nodes:6,level:'专业',packs:4,band:60,disk:800}
+ {gb:2.5,batch:16,minutes:80,stream:12,nodes:1,level:'基础',packs:1},
+ {gb:10,batch:16,minutes:100,stream:18,nodes:1,level:'基础',packs:1},
+ {gb:50,batch:32,minutes:120,stream:30,nodes:3,level:'普及',packs:2,band:20,disk:200},
+ {gb:300,batch:64,minutes:240,stream:72,nodes:6,level:'专业',packs:4,band:60,disk:800}
 ]
-function budget({gb,batch,hours,stream,nodes,level,packs,band,disk},plan){
- const schedule=plan===2?(4800+{基础:990,普及:1980,专业:2980}[level]+990*packs)*12:nodes*2500+(nodes>1?5000:0)
- const offline=schedule+batch*hours*365*.35
- const queue=band?({20:890,60:2290}[band]+disk*.35)*12:0
- const realtime=(stream+(stream<48?2:0))*168*12+queue
- const storage=gb*365*2.5*.118*365/30
- const shared=storage/2+100*.118*365/30+1000*.01*12+1200
- const first=offline+realtime+shared
- return {schedule,offline,realtime,shared,first,steady:first+storage/2}
+const value=id=>Number(get(id).value)
+const row=(label,cells)=>'<tr><th scope="row">'+label+'</th>'+cells.map(s=>'<td>'+s+'</td>').join('')+'</tr>'
+const label=t=>t.gb+' GB'
+const money=values=>values.map(fmt)
+const small=s=>'<small>'+s+'</small>'
+const buttons=document.querySelectorAll('#schedule button')
+let plan=1
+// ---- 计算空仓增长至保留上限的平均容量 ----
+function lake(gb){
+ const days=value('keep'),grow=Math.min(days,365)
+ const daily=gb*value('factor'),annual=.118*365/30
+ return {end:daily*grow,first:daily*grow*(1-grow/730)*annual,steady:daily*days*annual}
 }
-function row(name,cells){
- return '<tr><th scope="row">'+name+'</th>'+cells.map(s=>'<td>'+s+'</td>').join('')+'</tr>'
+function schedule(t,i){
+ if(i===2)return (4800+{基础:990,普及:1980,专业:2980}[t.level]+990*t.packs)*12
+ return t.nodes*2500+(t.nodes>1?5000:0)
 }
-get('plans').innerHTML=plans.map(([name,tool],i)=>row(name,[tool,...tiers.map(t=>fmt(budget(t,i).schedule))])).join('')
-get('resources').innerHTML=tiers.map(t=>row(t.gb+' GB',[
- t.batch+' CU × '+t.hours+' 时/日',t.stream+' CU',t.band?t.band+' MB/s · '+t.disk+' GB':'不启用',
- t.nodes+' 台',t.level+' / '+t.packs+' 包'
-])).join('')
-const buttons=document.querySelectorAll('nav button')
-function show(i){
- const costs=tiers.map(t=>budget(t,i))
- buttons.forEach((btn,j)=>{
-  btn.setAttribute('aria-pressed',String(i===j))
-  get('plans').rows[j].classList.toggle('current',i===j)
+function base(t,i){
+ const hours=value('m'+i)*value('runs')/60
+ const batch=t.batch*hours*365*value('rate')
+ const control=t.stream<48?2:0
+ const stream=(t.stream+control)*168*12
+ const bandwidth=t.band?({20:890,60:2290}[t.band]*12):0
+ const disk=(t.disk||0)*.35*12
+ const files=lake(t.gb)
+ const cos=100*.118*365/30+1000*.01*12
+ const storage=files.first+cos+disk
+ const stable=files.steady+cos+disk
+ const offline=batch+schedule(t,plan),realtime=stream+bandwidth
+ const first=offline+realtime+storage+1200
+ return {hours,batch,control,stream,bandwidth,disk,files,cos,storage,stable,offline,realtime,first,steady:first+stable-storage}
+}
+function renderBase(costs){
+ buttons.forEach((btn,i)=>{
+  btn.setAttribute('aria-pressed',String(i===plan))
+  get('plans').rows[i].classList.toggle('current',i===plan)
  })
- get('costs').innerHTML=costs.map((c,j)=>{
-  const gb=tiers[j].gb
-  return row(gb+' GB',[
-   fmt(c.offline)+'<small>'+gb*4/5+' GB / 日</small>',
-   fmt(c.realtime)+'<small>'+gb/5+' GB / 日</small>',
-   fmt(c.shared),fmt(c.first),fmt(c.steady)
-  ])
+ get('costs').innerHTML=tiers.map((t,i)=>{
+  const c=costs[i]
+  const cells=get('runtime').rows[i].cells
+  cells[3].textContent=Number(c.hours.toFixed(2))
+  cells[4].textContent=fmt(c.batch)
+  cells[5].textContent=t.stream+' + '+c.control
+  cells[6].textContent=fmt(c.stream)
+  cells[7].textContent=fmt(c.bandwidth)
+  return row(label(t),[fmt(c.offline)+small(t.gb*4/5+' GB / 日'),fmt(c.realtime)+small(t.gb/5+' GB / 日'),...money([c.storage,1200,c.first,c.steady])])
  }).join('')
- const delta=costs[0].first-budget(tiers[0],1).first
- get('result').innerHTML=plans[i][0]+'调度　·　日增 2.5 GB 时首年约 <strong>'+wan(costs[0].first)+'</strong>，日增 50 GB 时约 <strong>'+wan(costs[2].first)+'</strong>。'+
-  (i===2?'起步比开源多 '+fmt(delta)+' 元/年。':i===1?'起步建议预留 5 万元。':'需另估引擎研发和维护投入。')
+ get('storage').innerHTML=costs.map((c,i)=>row(label(tiers[i]),money([c.files.end,c.files.first,c.cos,c.disk,c.storage,c.stable]))).join('')
+ const a=costs[0]
+ get('result').innerHTML=plans[plan][0]+'调度 · 每天 '+value('runs')+' 次，湖表保留 '+value('keep')+' 天。日增 2.5 GB 时首年约 <strong>'+wan(a.first)+'</strong>，其中存储 '+fmt(a.storage)+' 元。查询集群另见顶部菜单。'
+ get('freq').textContent='按日增 2.5 GB、每次 '+value('m0')+' 分钟估算，每天 1 / 2 / 3 次的离线计算年费分别为 '+[1,2,3].map(n=>n*value('m0')>1440?'超过 24 小时':fmt(a.batch*n/value('runs'))+' 元').join(' / ')+'。'
 }
-buttons.forEach((btn,i)=>btn.addEventListener('click',()=>show(i)))
-show(1)
+// ---- 查询集群是分别计价的增购项 ----
+function renderStar(costs){
+ let rows='',disks=''
+ tiers.forEach((t,i)=>{
+  const be=[3,3,6,12][i],nodes=be+3
+  const daily=t.gb*value('ratio')/100,one=daily*value('hot')
+  const per=Math.max(500,Math.ceil(one*3/.7/be/100)*100)
+  const data=be*per+300,sys=50*nodes,compute=nodes*value('srPrice')*12
+  const total=compute+(sys+data)*12
+  rows+=row(label(t),['3 + '+be,...money([compute,sys*12,data*12,total,total+costs[i].first])])
+  disks+=row(label(t),[daily.toLocaleString('zh-CN',{maximumSignificantDigits:5})+' GB',...[one,3*one].map(n=>n.toLocaleString('zh-CN',{maximumFractionDigits:3})+' GB'),fmt(per)+' GiB',fmt(data)+' GiB',fmt((sys+data)*12)])
+  if(i===0)get('srResult').textContent='日增 2.5 GB 时，StarRocks 每年增加 '+fmt(total)+' 元，其中系统盘和数据盘 '+fmt((sys+data)*12)+' 元。加上'+plans[plan][0]+'调度基础方案，首年共 '+wan(total+costs[i].first)+'。'
+ })
+ get('srCost').innerHTML=rows
+ get('srDisk').innerHTML=disks
+}
+function renderTrino(costs){
+ let rows='',disks=''
+ tiers.forEach((t,i)=>{
+  const nodes=[6,6,8,12][i],per=[200,200,400,800][i]
+  const compute=nodes*value('trPrice')*12
+  const disk=nodes*(50+per)*12,meta=480*12
+  const copy=lake(t.gb*.8*value('copy'))
+  const fixed=compute+disk+meta
+  rows+=row(label(t),[nodes,...money([compute,disk,meta,copy.first,fixed+copy.first,costs[i].first+fixed+copy.first])])
+  disks+=row(label(t),[t.gb*4/5+' GB',per+' GiB',nodes*50+' GiB',fmt(nodes*per)+' GiB',fmt(copy.steady),fmt(fixed+copy.steady)])
+  if(i===0)get('trResult').textContent='日增 2.5 GB 时，Trino 独立集群首年增加 '+fmt(fixed+copy.first)+' 元，其中云盘及新增对象存储 '+fmt(disk+copy.first)+' 元。加上'+plans[plan][0]+'调度基础方案，首年共 '+wan(costs[i].first+fixed+copy.first)+'。'
+ })
+ get('trCost').innerHTML=rows
+ get('trDisk').innerHTML=disks
+ get('trNote').textContent=value('copy')?'额外湖表保留 '+value('keep')+' 天，按 '+value('factor')+' 倍计算':'复用原湖表，不重复计费'
+}
+function render(){
+ const bad=Array.from(document.querySelectorAll('input')).find(x=>!x.validity.valid||x.id.startsWith('m')&&x.valueAsNumber*value('runs')>1440)
+ get('err').textContent=bad?'请检查'+({overview:'数仓总览',presto:'Presto / Trino',starrocks:'StarRocks'})[bad.closest('section').id]+'的输入。每天总时长最多 24 小时。暂保留上次有效结果。':''
+ if(bad)return
+ const costs=tiers.map(base)
+ renderBase(costs)
+ renderStar(costs)
+ renderTrino(costs)
+}
+get('plans').innerHTML=plans.map(([name,tool],i)=>row(name,[tool,...tiers.map(t=>fmt(schedule(t,i)))])).join('')
+get('runtime').innerHTML=tiers.map((t,i)=>row(label(t),[t.batch,'<input id="m'+i+'" aria-label="'+label(t)+' 每批分钟" type="number" required min="1" max="1440" value="'+t.minutes+'">','','','','',''])).join('')
+buttons.forEach((btn,i)=>btn.onclick=()=>{plan=i;render()})
+document.querySelectorAll('input,select').forEach(el=>el.oninput=render)
+document.querySelectorAll('.reset').forEach(btn=>btn.onclick=()=>{
+ const target=btn.closest('section')
+ target.querySelectorAll('input').forEach(el=>el.value=el.defaultValue)
+ target.querySelectorAll('select').forEach(el=>el.selectedIndex=Math.max(0,Array.from(el.options).findIndex(o=>o.defaultSelected)))
+ if(target.id==='overview')plan=1
+ render()
+})
+function menu(){
+ const id=['#starrocks','#presto'].includes(location.hash)?location.hash.slice(1):'overview'
+ document.querySelectorAll('section').forEach(section=>section.hidden=section.id!==id)
+ document.querySelectorAll('.menu a').forEach(link=>link.hash==='#'+id?link.setAttribute('aria-current','page'):link.removeAttribute('aria-current'))
+ get('pricing').hidden=id==='overview'
+ window.scrollTo(0,0)
+}
+window.addEventListener('hashchange',menu)
+menu()
+render()
 </script>
 </body>
 </html>
