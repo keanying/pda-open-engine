@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
-[INPUT]: 节假日订单汇总、平日假设、单均入湖量、腾讯云单价和资源配置。
-[OUTPUT]: 按文旅旺季估算订单、批计算与容量，对比四档规模的年度费用。
+[INPUT]: 工作日、周六、周日和节假日订单汇总、2026 年日历、单均入湖量、腾讯云单价和资源配置。
+[OUTPUT]: 按日期类型估算订单、批计算与容量，对比四档规模的年度费用。
 [POS]: 数据方案单文件简报。五个视图共用一份计算结果，参数仅在本页生效。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -79,12 +79,13 @@ tr.chosen>*:last-child{font-size:16px}
 .season{padding:13px 28px;background:#f4fbf9;border-top:1px solid #ddede8;display:flex;gap:10px 28px;align-items:center;flex-wrap:wrap}
 .season b{color:var(--jade);font-weight:600}
 .season a{margin-left:auto;text-decoration:none;font-weight:600}
-#holidays td{padding-block:10px}
-#holidays th[scope=row]{padding-block:10px}
-#holidays td span{display:block;padding-right:8px;background-image:linear-gradient(90deg,#e3f4ee var(--bar),transparent var(--bar));background-size:100% 57%;background-repeat:no-repeat;background-position:left center}
-#holidays td span{font-weight:600;color:var(--jade)}
+:is(#days,#holidays) td{padding-block:10px}
+:is(#days,#holidays) th[scope=row]{padding-block:10px}
+:is(#days,#holidays) td span{display:block;position:relative;font-weight:600;color:var(--jade)}
 #impact tbody tr:last-child>*{color:var(--jade);font-weight:600;background:var(--mint)}
 .tips{line-height:1.9}
+#days td span:before,#holidays td span:before{content:"";position:absolute;top:50%;left:0;transform:translateY(-50%);height:7px;border-radius:3px;width:calc((100% - 62px) * var(--weight));background:#65b9a7}
+#breakdown .panel{margin:12px 0 0}#breakdown .caption{padding:14px 22px}
 details{border-top:1px solid var(--line);padding:13px 0}
 summary{color:var(--muted);font-weight:600}
 details p{font-size:13px;margin:9px 0}
@@ -118,7 +119,7 @@ main tbody tr.chosen>:first-child{background:var(--mint)}
 header .wrap{display:grid;grid-template-columns:1fr auto;padding-top:12px;gap:2px}
 nav{grid-row:2;grid-column:1/-1;justify-content:space-between;font-size:13px;gap:3px}
 .season{display:grid;grid-template-columns:1fr 1fr;padding:12px 16px;gap:6px 8px;font-size:12px}
-.season a{margin:0}
+.season a{margin:0}#days td span:before,#holidays td span:before{display:none}
 .season span:nth-child(3){grid-row:2}
 nav a{padding:11px 1px 10px}.brand{font-size:17px}
 .intro{margin:20px 0 15px;align-items:flex-start;flex-direction:column;gap:12px}
@@ -130,13 +131,13 @@ main table{font-size:13px}main th:last-child,main td:last-child{padding-right:14
 #overviewTable th:nth-child(n+3),#overviewTable td:nth-child(n+3){display:none}
 #overviewTable th:nth-child(2),#overviewTable td:nth-child(2){padding-right:18px;font-weight:650}
 #overviewTable{white-space:normal}
-#holidays tr>:is(:nth-child(2),:nth-child(5),:nth-child(6)),#impact tr>:is(:nth-child(4),:nth-child(5)){display:none}
-#holidays th,#impact th{white-space:normal}
-#holidays td:nth-child(4){padding-right:16px;font-weight:600}
-#holidays td span{padding-right:0}
-#impact tr>:is(th,td),#holidays tr>:is(th,td){font-size:12px;padding-inline:6px}
-#impact tr>:first-child,#holidays tr>:first-child{padding-left:11px}
-#impact tr>:last-child,#holidays td:nth-child(4){padding-right:12px}
+:is(#days,#holidays) tr>:is(:nth-child(2),:nth-child(5),:nth-child(6)),#impact tr>:is(:nth-child(4),:nth-child(5)){display:none}
+:is(#days,#holidays) th,#impact th{white-space:normal}
+:is(#days,#holidays) td:nth-child(4){padding-right:16px;font-weight:600}
+:is(#days,#holidays) td span{padding-right:0}
+#impact tr>:is(th,td),:is(#days,#holidays) tr>:is(th,td){font-size:12px;padding-inline:6px}
+#impact tr>:first-child,:is(#days,#holidays) tr>:first-child{padding-left:11px}
+#impact tr>:last-child,:is(#days,#holidays) td:nth-child(4){padding-right:12px}
 .edit{padding:0 13px 12px}.actions{padding:12px 14px}.actions button{padding:7px 11px}
 footer .flex{flex-wrap:wrap;gap:6px}.switch button{padding:6px 9px}
 }
@@ -153,7 +154,7 @@ nav,.tools button,footer button,.switch button[aria-pressed=false],details:not([
  .switch button{padding:2px 8px}h2{font-size:15px}header .wrap{min-height:36px}.brand{font-size:16px}
  footer{padding-bottom:0}footer,small,.note{font-size:12px}table tr.chosen>*:last-child{font-size:13px}
  #overviewTable tr>:nth-child(2){display:none}
- .season{padding:7px 14px}.season a{display:none}#holidays tr>*{padding-block:4px!important}.tips{line-height:1.6}
+ .season{padding:7px 14px}.season a{display:none}:is(#days,#holidays) tr>*{padding-block:4px!important}.tips{line-height:1.6}
 }
 </style>
 </head>
@@ -179,7 +180,7 @@ nav,.tools button,footer button,.switch button[aria-pressed=false],details:not([
 <p>Oceanus 广州包月 168 元/CU，计算不足 48 CU 时另收 2 管理 CU。按量每 CU 每小时 0.36 元，另计 2 管理 CU。作业常驻 8,760 小时，按实际并发和状态调整。若未开通，按未创建集群估算。</p>
 <p>检查点、程序包和恢复状态保存在 COS，按标准存储 0.118 元/GB/月估算。恢复所需的状态可跨天，不承担历史加工。若选 CKafka，带宽费并入其他，队列盘并入实时存储。按单可用区专业版估算，按事件峰值和回放要求选配。</p>
 <p>自建与开源按 1、1、3、6 台服务器，每台 2,500 元/年。后两档另加 5,000 元高可用元库和负载均衡。WeData 每月按专业版 4,800 元、调度 990 / 990 / 1,980 / 2,980 元，另配 1 / 1 / 2 / 4 个 990 元离线集成包。</p>
-<p>四档平日增量按基准的 1、4、20、120 倍设置。各档使用相同假期增幅。每档从空仓起步，按同一季节分布逐年累计。以全年日均量近似容量变化。按日均量乘物理倍数估算离线原始层、模型、指标和快照，默认 2.5 倍。常用维度、重算频繁的模型不归档。年费按年度平均在线和归档容量计算。每月暂列 1,000 万次标准请求，日志备份每年 1,200 元。未含存量迁移、恢复取回与异地容灾费用。</p>
+<p>四档工作日增量按基准的 1、4、20、120 倍设置。各档使用相同的周末和假期增幅。每档从空仓起步，按同一季节分布逐年累计。以全年日均量近似容量变化。按日均量乘物理倍数估算离线原始层、模型、指标和快照，默认 2.5 倍。常用维度、重算频繁的模型不归档。年费按年度平均在线和归档容量计算。每月暂列 1,000 万次标准请求，日志备份每年 1,200 元。未含存量迁移、恢复取回与异地容灾费用。</p>
 
 <p>业务结果与离线加工数据分开计价。结果默认按原始日增量一倍保守估算，全历史在线供业务查询。实际应替换为发布后的汇总量。日批修订覆盖当天暂估结果，不重复新增一份。实际账单以合同及用量为准。</p>
 <p>两种 <a href="https://cloud.tencent.com/document/product/589/88533">EMR 集群</a>均按 16 核 64 GB 每台每月默认 1,589.76 元、系统盘 50 GiB 和 SSD 每 GiB 每月 1 元粗估。云资源规格和价格待压测与询价。</p>
@@ -203,8 +204,8 @@ nav,.tools button,footer button,.switch button[aria-pressed=false],details:not([
 <div class="flex"><h2 id="settingsTitle">调整预算参数</h2><button type="button" id="cancel" class="ghost">取消</button></div>
 <div class="edit">
 <h3>文旅基准 · 订单与入湖量</h3>
-<div class="fields"><label>平日订单（万单 / 天）<input id="normal" type="number" min="0.1" max="1000" step="any" required value="40"></label><label>单均入湖量（kB / 单）<input id="kb" type="number" min="0.01" max="1000" step="any" required value="6.25"></label></div>
-<p>沿用原方案平日 40 万单、日增 2.5 GB 反推 6.25 kB/单，含关联数据。请用平日实际入湖量校准。1 GB = 100 万 kB。</p>
+<div class="fields"><label>工作日（万单 / 天）<input id="normal" type="number" min="0.1" max="1000" step="any"></label><label>周六（万单 / 天）<input id="sat" type="number" min="0.1" max="1000" step="any"></label><label>周日（万单 / 天）<input id="sun" type="number" min="0.1" max="1000" step="any"></label><label>单均入湖量（kB / 单）<input id="kb" type="number" min="0.01" max="1000" step="any" required value="6.25"></label></div>
+<p>订单留空时使用样本均值。单均入湖量含关联数据，暂按原方案 2.5 GB ÷ 40 万单估算，需用实际入湖量校准。</p>
 <h3>离线计算 · T+1</h3>
 <div class="fields"><label>每天批次<select id="runs"><option value="1">1 次</option><option value="2">2 次</option><option value="3" selected>3 次</option></select></label><label>DLC 元/CU/时<input type="number" id="rate" required min="0.01" max="10" value="0.35" step="any"></label></div>
 <table aria-label="四档数据量的离线用量"><thead><tr><th>规模</th><th>离线 CU</th><th>参考分钟 / 次</th><th>回算 CU 时 / 年</th></tr></thead><tbody id="timing"></tbody></table>
@@ -212,7 +213,7 @@ nav,.tools button,footer button,.switch button[aria-pressed=false],details:not([
 <p>参考耗时按基准 40 万单及各档倍数设置。日批 CU 小时默认随单量等比变化。固定开销占一半时填 50。</p>
 <h3>实时计算 · T+0</h3>
 <div class="fields"><label>当日实时<select id="stream"><option value="0">未开通</option><option value="4">按量 4 CU</option><option value="12" selected>包月 12 CU</option><option value="18">包月 18 CU</option><option value="30">包月 30 CU</option><option value="48">包月 48 CU</option><option value="72">包月 72 CU</option></select></label><label>实时检查点 GB<input id="state" type="number" required min="0" max="1000000" value="100"></label><label>实时队列<select id="queue"><option value="0">直连</option><option value="1">20 MB/s · 200 GB</option><option value="2">60 MB/s · 800 GB</option></select></label></div>
-<div class="fields"><label>假期实时增配（元 / 年）<input id="burst" type="number" min="0" max="99999999" required value="0"></label></div>
+<div class="fields"><label>周末及假期增配（元 / 年）<input id="burst" type="number" min="0" max="99999999" required value="0"></label></div>
 <p>根据峰值压测和报价填增配费。默认只计常驻规格。</p>
 <h3>历史存储 · 全量保留</h3>
 <div class="fields"><label>离线物理倍数<input id="factor" type="number" min="0.1" max="20" step="any" required value="2.5"></label><label>在线期<select id="hot"><option value="30">30 天</option><option value="90" selected>90 天</option><option value="180">180 天</option><option value="365">365 天</option></select></label><label>更早分区<select id="cold"><option value="0">全部在线</option><option value="0.034" selected>按需归档</option><option value="0.012">深度归档</option></select></label><label>旧分区可归档比例 %<input id="share" type="number" min="0" max="100" value="70" required></label></div>
@@ -244,7 +245,7 @@ let plan=1,engine='starrocks',tier=0,view='overview'
 get('timing').innerHTML=tiers.map((t,i)=>'<tr><th scope="row">'+size(t)+'</th><td>'+t.batch+'</td><td><input aria-label="'+size(t)+' 分钟" id="m'+i+'" type="number" min="1" max="1440" required value="'+t.minutes+'"></td><td><input aria-label="'+size(t)+' 回算" id="extra'+i+'" type="number" min="0" max="99999999" required value="0"></td></tr>').join('')
 const inputs=Array.from(get('form').querySelectorAll('select,input'))
 function snapshot(){
- return Object.fromEntries(inputs.map(el=>[el.id,Number(el.value)]))
+ return Object.fromEntries(inputs.map(el=>[el.id,el.value===''?null:Number(el.value)]))
 }
 let config=snapshot()
 const value=id=>id==='year'?Number(get('year').value):config[id]
@@ -259,13 +260,23 @@ const holidays=[
 ]
 const holidaySum=fn=>holidays.reduce((s,h)=>s+fn(...h),0)
 const peak=Math.max(...holidays.map(h=>h[3]))
-const sampleMean=holidaySum((_,n,total)=>total)/holidaySum((_,n)=>n)
-const regularDays=365-holidaySum((_,n,total,max,days)=>days)
+const holidayDays=holidaySum((_,n,total,max,days)=>days)
+const holidaySamples=holidaySum((_,n)=>n)
+const sampleMean=holidaySum((_,n,total)=>total)/holidaySamples
 const holidayOrders=holidaySum((_,n,total,max,days)=>total*days/n)
-const normal=()=>value('normal')*10000
-const orders=()=>normal()*regularDays+holidayOrders
-const uplift=()=>orders()/(365*normal())
-// ---- 用固定参考单量换算耗时，避免上调平日单量反而降低计算费 ----
+// ---- 2026 年的 33 个放假日单列。6 个调休上班日归入工作日 ----
+const regular=[
+ ['工作日',11,2666981,297898,248,'normal'],
+ ['普通周六',3,1638749,629126,41,'sat'],
+ ['普通周日',3,1406596,563753,43,'sun']
+]
+for(const [,n,total,,,id] of regular)get(id).placeholder=(total/n/10000).toFixed(2)
+const mean=([,n,total,,,id])=>value(id)==null?total/n:value(id)*10000
+const normal=()=>mean(regular[0])
+const orders=()=>regular.reduce((sum,row)=>sum+row[4]*mean(row),holidayOrders)
+const flatOrders=count=>(365-holidayDays)*count+holidayOrders
+const weekendMean=()=>(mean(regular[1])+mean(regular[2]))/2
+// ---- 固定参考量为 40 万单，按批计算中随单量变化的比例折算耗时 ----
 const hoursFor=(i,count)=>value('m'+i)*value('runs')/60*(1+(count/400000-1)*value('variable')/100)
 const inputGB=(t,count)=>count*value('kb')/1e6*t.scale
 const dec=n=>Number(n.toFixed(2)).toLocaleString('zh-CN',{maximumFractionDigits:2})
@@ -286,13 +297,13 @@ function schedule(t,i){
  if(i===2)return (4800+{基础:990,普及:1980,专业:2980}[t.level]+990*t.packs)*12
  return t.nodes*2500+(t.nodes>1?5000:0)
 }
-function base(t,i,gb,count,seasonal){
+function base(t,i,gb,count){
  const hours=hoursFor(i,normal())
  const batch=t.batch*hoursFor(i,count)*365*value('rate')
  const offline=batch+value('extra'+i)*value('rate')
  const files=archive(gb)
  const cu=value('stream'),control=cu>0&&cu<48?2:0
- const stream=(cu===4?(cu+2)*.36*8760:(cu+control)*168*12)+(cu&&seasonal?value('burst'):0)
+ const stream=(cu===4?(cu+2)*.36*8760:(cu+control)*168*12)+(cu?value('burst'):0)
  const queue=cu?value('queue'):0
  const cos=cu?value('state')*.118*365/30:0
  const rtStorage=cos+[0,200,800][queue]*.35*12
@@ -301,8 +312,8 @@ function base(t,i,gb,count,seasonal){
  return {hours,batch,offline,files,cu,control,stream,cos,rtStorage,other,sum}
 }
 
-function withOlap(t,i,seasonal=true){
- const count=seasonal?orders()/365:normal()
+function withOlap(t,i,annual=orders()){
+ const count=annual/365
  const gb=inputGB(t,count)
  const daily=gb*value('out')/100,volume=daily*365*value('year')
  const unit=value('unit')*12
@@ -313,7 +324,7 @@ function withOlap(t,i,seasonal=true){
  const engine=(service,disk)=>({service,disk,total:service+disk})
  const starrocks=engine(srNodes*unit,(50*srNodes+300+be*per)*12)
  const presto=engine(nodes*unit+480*12,nodes*(50+work)*12+cloud)
- return {...base(t,i,gb,count,seasonal),gb,volume,starrocks,presto}
+ return {...base(t,i,gb,count),gb,volume,starrocks,presto}
 }
 
 // ---- 四个视图共用日增量、年度、调度和 OLAP 选择 ----
@@ -345,26 +356,35 @@ function hero(c){
  const values=series(c),sum=amount(c)
  const bars=values.map((n,i)=>n?'<i style="flex:'+n+';background:'+colors[i]+'"></i>':'').join('')
  const legend=values.map((n,i)=>'<div><small><i style="background:'+colors[i]+'"></i>'+labels[i]+'</small><b>¥'+fmt(n)+'</b></div>').join('')
- return '<section class="panel" aria-live="polite"><div class="hero"><div class="amount"><span class="muted">平日增量 '+daily(tier)+' · 第 '+value('year')+' 年预算</span><strong class="'+(sum>=10000000?'long':'')+'">¥'+fmt(sum)+'</strong><small>'+plans[plan][0]+'调度　/　'+olapNames[engine]+'</small></div><div><div class="rail" aria-hidden="true">'+bars+'</div><div class="legend">'+legend+'</div></div></div>'+headline()+'</section>'
+ return '<section class="panel" aria-live="polite"><div class="hero"><div class="amount"><span class="muted">工作日增量 '+daily(tier)+' · 第 '+value('year')+' 年预算</span><strong class="'+(sum>=10000000?'long':'')+'">¥'+fmt(sum)+'</strong><small>'+plans[plan][0]+'调度　/　'+olapNames[engine]+'</small></div><div><div class="rail" aria-hidden="true">'+bars+'</div><div class="legend">'+legend+'</div></div></div>'+headline()+'</section>'
 }
 function headline(){
- return '<div class="season"><span>平日假设 <b>'+wan(normal())+'单</b></span><span>假期样本日均 <b>'+wan(sampleMean)+'单</b></span><span>基准档全年 <b>'+dec(orders()/1e8)+' 亿单</b></span><a href="#orders">查看订单测算 →</a></div>'
+ return '<div class="season"><span>工作日 <b>'+wan(normal())+'单</b></span><span>周末日均 <b>'+wan(weekendMean())+'单</b></span><span>基准档全年 <b>'+dec(orders()/1e8)+' 亿单</b></span><a href="#orders">查看订单测算 →</a></div>'
 }
 function orderView(costs){
- const c=costs[0],plain=withOlap(tiers[0],0,false)
- const diff=amount(c)-amount(plain),ratio=peak/normal()
+ const c=costs[0],plain=withOlap(tiers[0],0,flatOrders(normal()))
+ const previous=withOlap(tiers[0],0,flatOrders(400000))
+ const diff=amount(c)-amount(plain)
+ const avgHoliday=holidayOrders/holidayDays
+ const cap=Math.max(avgHoliday,...regular.map(mean))
  const peakHours=hoursFor(0,peak)
- intro('文旅订单测算','基准档预计全年 '+dec(orders()/1e8)+' 亿单，日均 '+wan(orders()/365)+'单。较全年按平日计算'+(uplift()>=1?'增加':'减少')+' '+dec(Math.abs(uplift()-1)*100)+'%。')
- const rows=holidays.map(([name,n,total,max,days])=>[name,[n,'<span style="--bar:'+total/n/peak*100+'%">'+dec(total/n/1e4)+'</span>',dec(max/1e4),days,dec(total/n*days/1e4)]])
+ const custom=regular.some(r=>value(r[5])!=null)
+ intro('文旅订单测算','基准档全年约 '+dec(orders()/1e8)+' 亿单，日均 '+wan(orders()/365)+'单。'+(custom?'周末日均设为 ':'周末样本日均 ')+wan(weekendMean())+'单，是工作日的 '+dec(weekendMean()/normal())+' 倍。')
+ const headers=['日期类型','样本天数','测算日均（万单）','样本最高（万单）','全年天数','全年合计（万单）']
+ const row=(name,n,max,days,avg,limit)=>[name,[n,'<span style="--weight:'+avg/limit+'">'+dec(avg/1e4)+'</span>',dec(max/1e4),days,dec(avg*days/1e4)]]
+ const rows=regular.map(r=>row(r[0],r[1],r[3],r[4],mean(r),cap))
+ rows.push(row('节假日',holidaySamples,peak,holidayDays,avgHoliday,cap))
  const compare=(label,x)=>[label,[fmt(x.gb*365),fmt(x.files.total),fmt(x.offline),fmt(x[engine].total),fmt(amount(x))]]
- const growth=[compare('全年按平日',plain),compare('计入节假日',c)]
- return table('六组假期样本','<small>30 天日均 '+wan(sampleMean)+'单 · 2026 年 5 月 2 日达 '+wan(peak)+'单，为平日 '+dec(ratio)+' 倍</small>',
- ['样本','样本天数','日均（万单）','最高（万单）','预算天数','预计合计（万单）'],rows,
- '按<a href="https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html">2026 年放假安排</a>估算。2 月 18 日取春节其余 8 天的均值。中秋 3 天、国庆 7 天均取 2025 年双节日均。其余 '+regularDays+' 天按每天 '+wan(normal())+'单。','holidays')+
- table('假期对基准档的影响','<small>'+olapNames[engine]+' · 第 '+value('year')+' 年预算'+(diff>=0?'增加':'减少')+' ¥'+fmt(Math.abs(diff))+'</small>',
- ['预算口径','年入湖 GB','年末离线 GB','离线计算费','OLAP 年费','总年费'],growth,
- '<span class="tips">每单按 '+value('kb')+' kB 估算，平日 '+daily(0)+'，最高日 '+dec(inputGB(tiers[0],peak))+' GB。次日按 16 CU 串行约需 '+dec(peakHours)+' 小时'+(peakHours>24?'，需扩容或优化批任务':'，请按出表时限压测')+'。<br>'+
- (c.cu?'Oceanus 按 '+c.cu+' CU 常驻，'+(value('burst')?'含节日增配 ¥'+fmt(value('burst')):'未计节日增配')+'。用分钟级事件峰值、积压和延迟验证容量。':'实时未开通。')+'总年费含调度及存储。</span>','impact')
+ const growth=[compare('原估 40 万单/天',previous),compare('周末按工作日',plain),compare('周六、周日分算',c)]
+ return table('全年订单分布','<small>'+(custom?'已应用自定义日均':'常规样本为 2026 年 10 月 30 日至 11 月 15 日')+' · 周末占全年订单 '+dec((orders()-holidayOrders-regular[0][4]*normal())/orders()*100)+'%</small>',headers,rows,
+ '按<a href="https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html">2026 年放假安排</a>分组。补班 6 天归入工作日，放假 33 天单列。样本仅含 3 个普通周末，未校正寒暑假和淡旺季。','days')+
+ table('周末对基准档的影响','<small>'+olapNames[engine]+' · 第 '+value('year')+' 年单独计算周末后'+(diff>=0?'增加':'减少')+' ¥'+fmt(Math.abs(diff))+'</small>',
+ ['非假日估算方式','年入湖 GB','年末离线 GB','离线计算费','OLAP 年费','总年费'],growth,
+ '<span class="tips">三种方案的节假日单量相同。每单按 '+value('kb')+' kB 估算。按 16 CU 串行计算，周六和周日的次日批任务分别约需 '+dec(hoursFor(0,mean(regular[1])))+'、'+dec(hoursFor(0,mean(regular[2])))+' 小时。<br>'+
+ '5 月 2 日最高 '+wan(peak)+'单，次日约需 '+dec(peakHours)+' 小时'+(peakHours>24?'，需扩容或优化批任务':'')+'。'+(c.cu?'Oceanus 常驻 '+c.cu+' CU，'+(value('burst')?'已计增配 ¥'+fmt(value('burst')):'未计增配费')+'，按分钟级峰值压测。':'实时未开通。')+'</span>','impact')+
+ '<details id="breakdown"><summary>查看 6 组节假日样本与补算依据</summary>'+
+ table('节假日订单明细','<small>样本日均 '+wan(sampleMean)+'单 · 按假期天数加权后 '+wan(avgHoliday)+'单</small>',headers,holidays.map(([name,n,total,max,days])=>row(name,n,max,days,total/n,peak)),
+ '2 月 18 日取春节其余 8 天均值。中秋 3 天、国庆 7 天均取 2025 年双节日均。','holidays')+'</details>'
 }
 function overview(costs){
  intro('年度费用总览','离线 T+1 扩展各业务域模型并负责历史回算，实时 T+0 按需更新当日指标。')
@@ -372,41 +392,41 @@ function overview(costs){
  const c=costs[tier]
  const rt=c.cu?'实时 '+c.cu+' CU，全天运行':'实时未开通'
  return hero(c)+table('不同规模的年费','<small>选中一行查看费用构成 · 元 / 年</small>',
- ['平日增量','合计','全年日均 GB','离线数仓','实时数仓','调度及其他','业务 OLAP','合计'],rows,
- '各档均含假期增量。离线每天 '+value('runs')+' 次，'+rt+'。两者均含存储费。业务结果按入湖量的 '+value('out')+'% 估算。','overviewTable')+
- '<details><summary>查看平日增量 '+daily(tier)+' 的计算与存储明细</summary><div class="scroll"><table><thead><tr><th>项目</th><th>计算或服务费</th><th>存储费</th><th>合计</th></tr></thead><tbody>'+
+ ['工作日增量','合计','全年日均 GB','离线数仓','实时数仓','调度及其他','业务 OLAP','合计'],rows,
+ '各档均计入周末和假期。离线每天 '+value('runs')+' 次，'+rt+'。两者均含存储费。业务结果按入湖量的 '+value('out')+'% 估算。','overviewTable')+
+ '<details><summary>查看工作日增量 '+daily(tier)+' 的计算与存储明细</summary><div class="scroll"><table><thead><tr><th>项目</th><th>计算或服务费</th><th>存储费</th><th>合计</th></tr></thead><tbody>'+
  [['离线 · DLC Spark',c.offline,c.files.cost],['实时 · Oceanus',c.stream,c.rtStorage],[olapNames[engine],c[engine].service,c[engine].disk],['调度及其他',c.other,0]].map(([s,x,y])=>'<tr><th>'+s+'</th><td>'+fmt(x)+'</td><td>'+fmt(y)+'</td><td>'+fmt(x+y)+'</td></tr>').join('')+
  '</tbody></table></div><p>离线和实时计算单价均不含持久存储。汇总采用未取整金额，显示值可能相差 1 元。</p></details>'
 }
 function schedules(costs){
  intro('离线调度选型','三种方案均含采集。选中方案后，总览同步更新。')
  const rows=plans.map(([name,tool],i)=>[name,[tool,...tiers.map(t=>fmt(schedule(t,i)))],'data-plan="'+i+'"',i===plan])
- return table('调度与采集年费','<small>按平日增量分档 · 元 / 年</small>',['方案','组件',...tiers.map((_,i)=>daily(i))],rows,
+ return table('调度与采集年费','<small>按工作日增量分档 · 元 / 年</small>',['方案','组件',...tiers.map((_,i)=>daily(i))],rows,
  '自建与开源共用相同服务器规格。自研调度的研发和维护人力另计。WeData 包含产品版本、调度和集成资源。','choices')+
  table('离线计算与调度合计','<small>'+plans[plan][0]+'调度 · 每天 '+value('runs')+' 次</small>',
- ['平日增量','平日等效时长','批计算','历史回算','调度与采集','合计'],
+ ['工作日增量','工作日等效时长','批计算','历史回算','调度与采集','合计'],
  costs.map((c,i)=>[daily(i),[Number(c.hours.toFixed(2))+' 小时',...money([c.batch,c.offline-c.batch,schedule(tiers[i],plan),c.offline+schedule(tiers[i],plan)])]]),
  '批计算的 '+value('variable')+'% 随单量变化，余下部分按固定用量计费。历史回算单列，存储费见存储归档。')
 }
 function storage(costs){
  intro('存储与归档','离线历史全量保留，归档只改变计价。实时检查点用于作业恢复。')
  return table('各层存储年费','<small>'+olapNames[engine]+' · 元 / 年</small>',
- ['平日增量','离线湖表','实时状态与队列盘','OLAP 存储','合计'],
+ ['工作日增量','离线湖表','实时状态与队列盘','OLAP 存储','合计'],
  costs.map((c,i)=>[daily(i),money([c.files.cost,c.rtStorage,c[engine].disk,c.files.cost+c.rtStorage+c[engine].disk])]),
  '以上费用已计入总览。标准存储 0.118 元/GB/月，归档 0.034 元，深度归档 0.012 元。')+
  table('离线历史数据','<small>'+(value('cold')?'近 '+value('hot')+' 天在线，更早分区 '+value('share')+'% '+(value('cold')===.034?'归档':'深度归档'):'所有分区在线')+'</small>',
- ['平日增量','年末在线 GB','年末归档 GB','全部在线年费','所选年费','节省'],
+ ['工作日增量','年末在线 GB','年末归档 GB','全部在线年费','所选年费','节省'],
  costs.map(({files:f},i)=>[daily(i),money([f.online,f.cold,f.standard,f.cost,f.standard-f.cost])]),
  '按第 '+value('year')+' 年的平均占用收费。归档数据需先恢复再重算，取回费另计。')
 }
 function olap(costs){
  intro('业务 OLAP 选型','离线和实时共同发布一份业务结果，选中的引擎计入总预算。')
  const toggle='<div class="switch">'+Object.entries(olapNames).map(([k,v])=>'<button data-engine="'+k+'" aria-pressed="'+(engine===k)+'">'+v+'</button>').join('')+'</div>'
- return table('两种方案的数仓总价',toggle,['平日增量','基础数仓','含 StarRocks','含 Presto / Trino'],
+ return table('两种方案的数仓总价',toggle,['工作日增量','基础数仓','含 StarRocks','含 Presto / Trino'],
  costs.map((c,i)=>[daily(i),money([c.sum,c.sum+c.starrocks.total,c.sum+c.presto.total])]),
  '绿色列为当前方案总价。节点数量与价格为估算，需压测和询价。',engine==='starrocks'?'prices-sr':'prices-tr')+
  table(olapNames[engine]+' 年费','<small>仅业务查询层 · 元 / 年</small>',
- ['平日增量','年末业务量 GB','计算及服务','存储','OLAP 合计'],
+ ['工作日增量','年末业务量 GB','计算及服务','存储','OLAP 合计'],
  costs.map((c,i)=>[daily(i),money([c.volume,c[engine].service,c[engine].disk,c[engine].total])]),
  engine==='starrocks'?'业务结果直接写入 StarRocks，按三副本与预购 SSD 估算。':'业务结果存入 COS 上的 Iceberg 表，Trino 查询。存储费含工作盘、系统盘和结果文件。')
 }
