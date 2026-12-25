@@ -1,502 +1,270 @@
 <!doctype html>
 <!--
-[INPUT]: 工作日、周六、周日和节假日订单汇总、2026 年日历、单条入湖量（每单一条，默认 1.5 KB，上限 3 KB）、腾讯云单价、业务结果占比和后端磁盘预留量。
-[OUTPUT]: 按日期类型估算订单和批计算。分开测算入湖量、查询结果量和预购盘年费。
-[POS]: 数据方案单文件简报。五个视图共用一份计算结果，参数仅在本页生效。
+[INPUT]: 文旅订单样本和腾讯云广州首年预算基准。年费以元计，按未取整金额合计。
+[OUTPUT]: 一页展示建议方案、首年费用、替代方案和决策事项。测算依据仅在屏幕展开。
+[POS]: 数据方案的独立汇报页。主文静态可读，浏览器直接打印同版横向 A4。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>文旅数仓预算 · 腾讯云广州</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文旅数仓建设方案 · 首年预算</title>
 <style>
 *{box-sizing:border-box}
-:root{--ink:#172d36;--muted:#576c78;--line:#dee6ea;--jade:#067568;--mint:#e6f6f2;--paper:#fff;--bg:#f5f8fa}
-body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
-button,select,input{font:inherit;color:inherit;background:white;border:1px solid #cedbdf;border-radius:8px;padding:8px 14px}
-button,select,summary{cursor:pointer}
-button:hover,select:hover{border-color:var(--jade)}
-button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #4ab9aa;outline-offset:2px}
-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600}
-button.primary{background:var(--jade);color:white;border-color:transparent}
-button.primary:hover{background:#055f54}
-a{color:var(--jade);text-underline-offset:4px}
-h1,h2,p{margin:0}
-h1{font-size:29px;line-height:1.35;letter-spacing:-.6px}
-h2{font-size:17px}
-p,small,.muted{color:var(--muted)}
-small{font-size:13px}
-.wrap{width:min(1080px,92%);margin:auto}
-.flex,nav,header .wrap,.brand,.tools,.legend,.rail,.actions{display:flex;align-items:center}
-.flex,footer .wrap,.actions{justify-content:space-between;gap:14px}
-header{background:white;border-bottom:1px solid var(--line)}
-header .wrap{gap:40px;min-height:70px}
-.brand{gap:10px;font-size:19px;font-weight:700;white-space:nowrap}
-nav{gap:30px}
-nav a{display:block;text-decoration:none;color:var(--muted);padding:23px 2px 20px;border-bottom:3px solid transparent}
-nav a[aria-current],nav a:hover{color:var(--jade);border-color:var(--jade)}
-nav a[aria-current]{font-weight:700}
-.region{margin-left:auto;color:var(--muted);font-size:13px}
-.intro{margin:34px 0 22px}
-.intro p{margin-top:7px}
-.tools{gap:10px;flex-shrink:0}
-.panel{background:var(--paper);border:1px solid var(--line);border-radius:15px;overflow:hidden;margin-bottom:18px}
-.hero{padding:24px 30px;display:grid;grid-template-columns:31% 1fr;gap:36px;align-items:center}
-.amount{border-right:1px solid var(--line);padding-right:14px}
-.amount strong{display:block;font-weight:650;letter-spacing:-1.5px;font-size:clamp(30px,3.6vw,44px);line-height:1.35;margin:4px 0 9px}
-.amount strong.long{font-size:30px}
-.amount small{display:block}
-.rail{height:13px;border-radius:5px;overflow:hidden;gap:2px;margin-bottom:17px;background:#f6f8f8}
-.rail i{display:block;height:100%;transition:flex .2s}
-.legend{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.legend small{display:flex;align-items:center;gap:7px}
-.legend i{display:inline-block;width:9px;height:9px;border-radius:3px}
-.legend b{font-size:18px;display:block;margin-top:3px;font-weight:600}
-.caption{padding:21px 28px 18px}
-.scroll{overflow:auto}
-table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px;white-space:nowrap}
-th,td{padding:15px 14px;text-align:right;border-bottom:1px solid #e8eef0}
-th:first-child,td:first-child{text-align:left;padding-left:28px}
-th:last-child,td:last-child{padding-right:28px;font-weight:650}
-thead th{font-weight:500;background:#f5f8fa;color:#516774;font-size:13px;padding-top:11px;padding-bottom:11px}
-tbody tr:last-child>*{border-bottom:0}
-tbody th{font-weight:600}
-tbody tr[data-tier],tbody tr[data-plan]{cursor:pointer}
-tbody tr:hover>*{background:#f5faf9}
-tbody tr.chosen>*{background:var(--mint);color:#075d54}
-tr.chosen>*:last-child{font-size:16px}
-#choices :is(td,th):nth-child(2){text-align:left}
-#prices-sr tr>*:nth-child(3),#prices-tr tr>*:nth-child(4){color:var(--jade);background:var(--mint);font-weight:650}
-[id^=prices-] tr>*:last-child{font-weight:500}
-.pick{background:transparent;border:0;padding:0;color:inherit;gap:10px}
-.pick:before{content:"";width:12px;height:12px;border-radius:50%;border:1px solid #9fb1b9;background:white}
-.pick[aria-pressed=true]:before{border-color:var(--jade);box-shadow:inset 0 0 0 3px white;background:var(--jade)}
-.note{padding:15px 28px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
-.switch{display:flex;gap:3px;background:#eef3f4;padding:4px;border-radius:9px}
-.switch button{font-size:13px;background:transparent;border:0;padding:5px 12px;font-weight:500;color:var(--muted)}
-.switch button[aria-pressed=true]{color:var(--jade);background:white;box-shadow:0 1px 4px #1539471a;font-weight:650}
-.season{padding:13px 28px;background:#f4fbf9;border-top:1px solid #ddede8;display:flex;gap:10px 28px;align-items:center;flex-wrap:wrap}
-.season b{color:var(--jade);font-weight:600}
-.season a{margin-left:auto;text-decoration:none;font-weight:600}
-:is(#days,#holidays) td{padding-block:10px}
-:is(#days,#holidays) th[scope=row]{padding-block:10px}
-:is(#days,#holidays) td span{display:block;position:relative;font-weight:600;color:var(--jade)}
-#impact tbody tr:last-child>*{color:var(--jade);font-weight:600;background:var(--mint)}
-.tips{line-height:1.9}
-#days td span:before,#holidays td span:before{content:"";position:absolute;top:50%;left:0;transform:translateY(-50%);height:7px;border-radius:3px;width:calc((100% - 62px) * var(--weight));background:#65b9a7}
-#breakdown .panel{margin:12px 0 0}#breakdown .caption{padding:14px 22px}
-details{border-top:1px solid var(--line);padding:13px 0}
-summary{color:var(--muted);font-weight:600}
-details p{font-size:13px;margin:9px 0}
-footer{color:var(--muted);font-size:13px;padding:0 0 24px}
-.ghost{border:0;background:transparent;color:var(--jade);padding:5px;font-size:13px}
-dialog{width:min(640px,96vw);max-height:92dvh;border:0;padding:0;border-radius:16px;color:inherit;box-shadow:0 14px 65px #11293733}
-dialog::backdrop{background:#0c283d66}
+:root{--ink:#142f41;--sub:#516778;--muted:#647582;--line:#dce5e9;--teal:#076e66;--page:#f1f5f7}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 "Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,p,dl,dt,dd,ul{margin:0}
+h1,h2,h3,strong,b,th{font-weight:650}
+h1{font-size:24px;letter-spacing:.02em}
+h2{font-size:18px}
+button,a{font:inherit;color:var(--teal)}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;font-size:14px;white-space:nowrap;border:1px solid #cfdce0;background:white;border-radius:7px;padding:8px 14px}
+button:hover{background:#edf6f4}
+button.ink{background:var(--ink);border-color:var(--ink);color:white}
+button.ink:hover{background:#235069}
+button:focus-visible,a:focus-visible{outline:3px solid #29a68e;outline-offset:3px}
+button svg,.icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+main{width:min(1180px,94%);background:white;margin:clamp(12px,3vh,40px) auto;padding:29px 38px 23px;border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 30px #19344609}
+header,.brand,.actions,.lead,.heading,.choice,.decision,.metrics,footer{display:flex;align-items:center}
+header,.heading,.choice,footer{justify-content:space-between}
+.brand{gap:12px}
+.brand>svg{width:34px;height:34px}
+.region{font-size:14px;color:var(--sub);border-left:1px solid #c9d6da;padding-left:16px;margin-left:4px}
+.actions{gap:10px}
+.lead{margin:22px 0 0;isolation:isolate;position:relative;overflow:hidden;padding:26px 35px 28px;justify-content:space-between;background:linear-gradient(110deg,#102f44 0%,#133e4f 66%,#0b5056);border-radius:12px;color:white}
+.contour{position:absolute;width:55%;height:100%;top:0;left:30%;z-index:-1}
+.kicker{font-size:14px;letter-spacing:.07em;color:#9ee4d7;font-weight:600}
+.lead h2{font-size:clamp(24px,2.5vw,31px);line-height:1.35;margin:5px 0 8px;letter-spacing:.005em}
+.lead p{font-size:15px;color:#e1edf1}
+.price{white-space:nowrap;padding-left:32px;border-left:1px solid #ffffff38;min-width:27%}
+.price strong{display:block;font-size:60px;line-height:1.15;letter-spacing:-2px;margin-top:2px;font-weight:650}
+.price span{font-size:19px;letter-spacing:0;margin-left:10px}
+.metrics{justify-content:space-evenly;gap:10px;padding:19px 0;border-bottom:1px solid var(--line)}
+.metrics div{display:flex;align-items:baseline;justify-content:center;gap:10px;flex:1}
+.metrics div+div{border-left:1px solid var(--line)}
+.metrics dt{font-size:14px;color:var(--sub)}
+.metrics dd{font-size:18px;font-weight:600}
+.grid{display:grid;grid-template-columns:minmax(0,1.48fr) minmax(0,1fr);gap:32px;margin:26px 0}
+.alt{border-left:1px solid var(--line);padding-left:32px;display:flex;flex-direction:column}
+.heading{gap:10px;align-items:baseline}
+.heading small{color:var(--sub);font-size:13px}
+.costs{display:flex;flex-direction:column}
+.rail{height:11px;display:flex;gap:3px;border-radius:3px;overflow:hidden;margin:18px 0 10px}
+.rail i{background:var(--tone);flex:var(--weight)}
+.query{--tone:#117c74;--weight:77.3}
+.live{--tone:#4d83bd;--weight:15.7}
+.batch{--tone:#dfad4f;--weight:4.9}
+.ops{--tone:#8e9fb3;--weight:2.1}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+th,td{padding:13px 0;vertical-align:middle}
+tr+tr{border-top:1px solid #e7edf0}
+th{white-space:nowrap}
+th i{display:inline-block;width:10px;height:10px;background:var(--tone);border-radius:3px;margin-right:10px}
+td{color:var(--sub)}
+td:nth-child(2){padding-inline:8px}
+td:nth-child(3){text-align:right;font-weight:650;font-size:16px;color:var(--ink);white-space:nowrap}
+td:last-child{width:12%;text-align:right;font-size:13px;padding-left:10px}
+.alt ul{padding:0;list-style:none;flex:1;display:grid;grid-template-rows:repeat(3,1fr)}
+.alt li{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:12px 0}
+.alt li+li{border-top:1px solid #e7edf0}
+.choice{gap:8px;font-size:15px;font-weight:600}
+.choice b{font-size:16px;white-space:nowrap}
+.alt p{color:var(--sub);font-size:14px}
+.decision{background:#edf7f4;border-left:4px solid var(--teal);padding:16px 21px;gap:20px;border-radius:0 8px 8px 0}
+.decision h2{color:#09675d;font-size:16px;white-space:nowrap}
+.decision p{font-size:15px;color:#20483f}
+footer{margin-top:15px;gap:15px;font-size:13px;color:var(--sub)}
+footer span:last-child{white-space:nowrap}
+dialog{color:var(--ink);width:min(610px,94vw);border:0;box-shadow:0 22px 70px #102f4433;border-radius:14px;max-height:90dvh;padding:0}
+dialog::backdrop{background:#0f293c66}
+dialog .heading{position:sticky;top:0;background:white;align-items:center;padding:15px 24px;border-bottom:1px solid var(--line)}
+dialog button{padding:5px 12px}
+.detail{padding:5px 24px 22px;font-size:14px;color:var(--sub)}
+.detail h3{margin:16px 0 4px;color:var(--ink);font-size:15px}
+.detail p+p{margin-top:5px}
+.refs{display:flex;flex-wrap:wrap;gap:6px 19px;padding-top:15px;margin-top:18px;border-top:1px solid var(--line)}
 body:has(dialog[open]){overflow:hidden}
-form{display:flex;flex-direction:column;max-height:92dvh}
-form .flex,.actions{padding:14px 22px;border-bottom:1px solid var(--line)}
-.actions{border-top:1px solid var(--line);border-bottom:0}
-.edit{overflow:auto;padding:4px 23px 20px}
-.edit h3{font-size:15px;margin:18px 0 9px}
-.fields{display:grid;grid-template-columns:1fr 1fr;gap:9px 14px}
-label{display:block;font-size:13px;color:var(--muted)}
-label input,label select,td input{width:100%;display:block;color:var(--ink);padding:7px;margin-top:3px;min-width:0}
-.edit table{white-space:normal;font-size:13px}
-.edit table :is(td,th){padding:4px 8px;text-align:left}
-.edit :is(td,th):first-child{white-space:nowrap}
-.edit td input{min-width:60px;margin:0}
-.edit p{font-size:12px;margin-top:7px}
-[hidden]{display:none!important}
-@media(max-width:900px){
-header .wrap{gap:24px}nav{gap:14px}.hero{gap:20px;padding:22px}.legend b{font-size:15px}
-th,td{padding:14px 9px}.caption,.note,.sub{padding:16px 18px}
-main table tr>:first-child{position:sticky;left:0;background:white;padding-left:16px;box-shadow:1px 0 #e4ecef}
-main table thead tr>:first-child{background:#f5f8fa}
-main tbody tr.chosen>:first-child{background:var(--mint)}
+@media screen and (max-height:830px) and (min-width:961px){
+ main{margin:10px auto;padding:20px 30px 17px}
+ .lead{margin-top:16px;padding-block:20px}
+ .metrics{padding-block:14px}
+ .grid{margin:20px 0;gap:24px}
+ .alt{padding-left:24px}
+ .decision{padding-block:13px}
+ footer{margin-top:11px}
+ th,td,.alt li{padding-block:11px}
 }
-@media(max-width:740px){
-header .wrap{display:grid;grid-template-columns:1fr auto;padding-top:12px;gap:2px}
-nav{grid-row:2;grid-column:1/-1;justify-content:space-between;font-size:13px;gap:3px}
-.season{display:grid;grid-template-columns:1fr 1fr;padding:12px 16px;gap:6px 8px;font-size:12px}
-.season a{margin:0}#days td span:before,#holidays td span:before{display:none}
-.season span:nth-child(3){grid-row:2}
-nav a{padding:11px 1px 10px}.brand{font-size:17px}
-.intro{margin:20px 0 15px;align-items:flex-start;flex-direction:column;gap:12px}
-h1{font-size:23px}.intro p{font-size:13px}.tools{width:100%;justify-content:space-between}
-.hero{display:block;padding:18px}.amount{border:0;padding:0 0 18px}.amount strong{font-size:36px}
-.legend{grid-template-columns:1fr 1fr;gap:10px 18px}.legend div{display:flex;justify-content:space-between;align-items:center;gap:3px;flex-wrap:wrap}.legend b{margin:0}
-.rail{margin-bottom:12px}.legend small,.caption small{font-size:12px}.caption{flex-wrap:wrap;gap:8px}h2{font-size:16px}
-main table{font-size:13px}main th:last-child,main td:last-child{padding-right:14px}
-#overviewTable th:nth-child(n+3),#overviewTable td:nth-child(n+3){display:none}
-#overviewTable th:nth-child(2),#overviewTable td:nth-child(2){padding-right:18px;font-weight:650}
-#overviewTable{white-space:normal}
-:is(#days,#holidays) tr>:is(:nth-child(2),:nth-child(5),:nth-child(6)),#impact tr>:is(:nth-child(4),:nth-child(5)){display:none}
-:is(#days,#holidays) th,#impact th{white-space:normal}
-:is(#days,#holidays) td:nth-child(4){padding-right:16px;font-weight:600}
-:is(#days,#holidays) td span{padding-right:0}
-#impact tr>:is(th,td),:is(#days,#holidays) tr>:is(th,td){font-size:12px;padding-inline:6px}
-#impact tr>:first-child,:is(#days,#holidays) tr>:first-child{padding-left:11px}
-#impact tr>:last-child,:is(#days,#holidays) td:nth-child(4){padding-right:12px}
-.edit{padding:0 13px 12px}.actions{padding:12px 14px}.actions button{padding:7px 11px}
-footer .flex{flex-wrap:wrap;gap:6px}.switch button{padding:6px 9px}
+@media screen and (max-width:1060px){
+ main{width:97%;padding-inline:24px}
+ .metrics div{gap:7px}
+ .metrics dd{font-size:16px}
+ .grid{gap:20px}
+ .alt{padding-left:20px}
+ .choice,.alt p{font-size:14px}
 }
-@media(max-width:370px){nav{font-size:12px}.region{font-size:12px}.season{font-size:11px;padding-inline:12px}}
-@media screen and (max-width:740px){
- [id^=prices-] tr>:is(th,td){padding:11px 5px;font-size:12px;white-space:normal}
- #resultCosts,#resultCosts tbody{display:block}
- #resultCosts thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
- #resultCosts tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 6px;padding:10px 14px 14px;border-top:1px solid var(--line)}
- #resultCosts tbody tr>*{padding:0;border:0;background:none;text-align:left;position:static;box-shadow:none}
- #resultCosts tbody th{grid-column:1/-1;color:var(--jade)}
- #resultCosts tbody th:before{content:"工作日增量 "}
- #resultCosts td:before{content:attr(data-label);display:block;color:var(--muted);font-weight:400;font-size:11px}
+@media screen and (max-width:960px){
+ main{width:100%;margin:0;border:0;border-radius:0;padding:22px}
+ .grid{grid-template-columns:1fr;gap:19px;margin:23px 0}
+ .alt{border:0;border-top:1px solid var(--line);padding:19px 0 0}
+ .lead{padding:24px}
+ .price{padding-left:20px}
+ .price strong{font-size:48px}
+ .region{display:none}
+ .metrics{display:grid;grid-template-columns:1fr 1fr;gap:16px 0}
+ .metrics div+div{border:0}
+ .metrics div:nth-child(even){border-left:1px solid var(--line)}
+ .alt ul{grid-template-rows:auto}
+ .alt li:last-child{padding-bottom:0}
+ .decision{align-items:flex-start}
+ footer{align-items:flex-start;flex-direction:column;gap:5px}
 }
-@media(min-width:741px){
-#overviewTable tr>:nth-child(2){display:none}
+@media screen and (max-width:680px){
+ main{padding:17px 16px}
+ .brand{gap:7px}
+ .brand>svg{width:25px;height:25px}
+ h1{font-size:19px}
+ h2{font-size:17px}
+ .actions{gap:6px}
+ .actions button{padding:7px;font-size:12px}
+ .actions svg{display:none}
+ .lead{flex-direction:column;align-items:flex-start;gap:15px;padding:20px;margin-top:17px}
+ .lead h2{font-size:clamp(19px,5.5vw,24px);margin:3px 0 6px}
+ .lead p,.kicker,.heading small{font-size:13px}
+ .price{width:100%;border:0;border-top:1px solid #ffffff38;padding:11px 0 0;display:flex;align-items:center;justify-content:space-between;gap:6px}
+ .price strong{font-size:39px;letter-spacing:-1px}
+ .price span{font-size:15px;margin-left:6px}
+ .contour{left:40%;width:75%;opacity:.5}
+ .metrics{padding:14px 0;gap:11px 0}
+ .metrics div{flex-direction:column;gap:0;align-items:center}
+ .metrics dt{font-size:12px}
+ .metrics dd{font-size:17px}
+ table,tbody{display:block}
+ tr{display:grid;grid-template-columns:auto 1fr 51px;align-items:center;gap:2px 0;padding:11px 0}
+ th,td{padding:0}
+ td:nth-child(2){grid-row:2;grid-column:1/-1;padding-left:20px;font-size:13px}
+ td:nth-child(3){font-size:15px}
+ td:last-child{width:auto;padding-left:6px}
+ .rail{margin:12px 0 5px}
+ .decision{display:block;padding:13px 15px}
+ .decision p{margin-top:4px;font-size:14px}
+ .alt p{font-size:13px}
+ footer{font-size:12px}
+}
+@media screen and (max-width:390px){
+ .brand>svg{display:none}
+ h1{font-size:17px}
+ .actions button{padding:6px}
+ .price strong{font-size:32px}
+ .heading small{font-size:12px}
 }
 @page{size:A4 landscape;margin:12mm}
 @media print{
-body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}.wrap{width:100%}header .wrap{min-height:42px}
-nav,.tools button,footer button,.switch button[aria-pressed=false],details:not([open]),dialog{display:none!important}
-.intro{margin:18px 0}.panel{break-inside:avoid}.scroll{overflow:visible}th,td{padding:6px 8px;font-size:12px}.hero{padding:15px}.amount strong{font-size:30px}
- .caption,.note{padding:10px 16px}.panel{margin-bottom:11px}.intro{margin:12px 0}h1{font-size:23px}
- .switch button{padding:2px 8px}h2{font-size:15px}header .wrap{min-height:36px}.brand{font-size:16px}
- footer{padding-bottom:0}footer,small,.note{font-size:12px}table tr.chosen>*:last-child{font-size:13px}
- #overviewTable tr>:nth-child(2){display:none}
- .season{padding:7px 14px}.season a{display:none}:is(#days,#holidays) tr>*{padding-block:4px!important}.tips{line-height:1.6}
+ *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ body{background:#fff;overflow:visible!important}
+ main{width:100%;padding:0;margin:0;border:0;box-shadow:none}
+ dialog,.actions{display:none!important}
+ .lead{margin-top:19px;padding:24px 30px}
+ .grid{margin:25px 0;gap:25px}
+ .alt{padding-left:25px}
+ td,th{padding-block:13px}
+ .decision{padding-block:16px}
 }
 </style>
 </head>
 <body>
-<header><div class="wrap">
-<div class="brand"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32"><path fill="#073e48" d="M1 22 16 14 31 22 16 30Z"/><path fill="#44bfad" stroke="white" stroke-width="1.4" d="M0 16 16 7 32 16 16 25Z"/><path fill="#08796e" stroke="white" stroke-width="1.4" d="M0 10 16 1 32 10 16 19Z"/></svg>数仓预算</div>
-<nav aria-label="预算视图"><a href="#overview">费用总览</a><a href="#orders">订单测算</a><a href="#schedule">离线调度</a><a href="#storage">存储归档</a><a href="#olap">OLAP 选型</a></nav>
-<span class="region">腾讯云 · 广州</span>
-</div></header>
-<main class="wrap">
-<div class="intro flex"><div><h1 id="title"></h1><p id="intro"></p></div>
-<div class="tools">
-<select aria-label="预算年度" id="year"><option value="1">第 1 年</option><option value="2">第 2 年</option><option value="3">第 3 年</option><option value="5">第 5 年</option></select>
-<button class="primary" id="open"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 4h14M1 12h14"/><circle cx="5" cy="4" r="2" fill="#067568"/><circle cx="11" cy="12" r="2" fill="#067568"/></svg>调整参数</button>
-</div></div>
-<div id="content"></div>
-<footer>
-<details><summary>计费依据与估算范围</summary>
-<p>实时与离线需求按 2∶8 规划，费用按用量计算。离线按批次和历史回算计费，实时按需开通、全天运行。两种计算费均不含持久存储。历史冷分区需要恢复后才能回算，恢复费用另计。</p>
-<p>批任务按串行估算，任务间挂起。若任务重叠或未及时挂起，请按账单 CU 小时修正。<a href="https://cloud.tencent.com/product/events/2618">部分地域调价公告</a>提到上浮 60%，适用时改填 0.56。广州成交价待核。</p>
-
-
-<p>Oceanus 广州包月 168 元/CU，计算不足 48 CU 时另收 2 管理 CU。按量每 CU 每小时 0.36 元，另计 2 管理 CU。作业常驻 8,760 小时，按实际并发和状态调整。若未开通，按未创建集群估算。</p>
-<p>检查点、程序包和恢复状态保存在 COS，按标准存储 0.118 元/GB/月估算。恢复所需的状态可跨天，不承担历史加工。若选 CKafka，带宽费并入其他，队列盘并入实时存储。按单可用区专业版估算，按事件峰值和回放要求选配。</p>
-<p>自建与开源按 1、1、3、6 台服务器，每台 2,500 元/年。后两档另加 5,000 元高可用元库和负载均衡。WeData 每月按专业版 4,800 元、调度 990 / 990 / 1,980 / 2,980 元，另配 1 / 1 / 2 / 4 个 990 元离线集成包。</p>
-<p>四档工作日增量按基准的 1、4、20、120 倍设置。各档使用相同的周末和假期增幅。每档从空仓起步，按同一季节分布逐年累计。以全年日均量近似容量变化。按日均量乘物理倍数估算离线原始层、模型、指标和快照，默认 2.5 倍。常用维度、重算频繁的模型不归档。年费按年度平均在线和归档容量计算。每月暂列 1,000 万次标准请求，日志备份每年 1,200 元。未含存量迁移、恢复取回与异地容灾费用。</p>
-
-<p>原始明细和加工中间表保留在离线仓。业务查询层只保留发布后的指标和汇总表。T+0 更新当日结果，T+1 用日结结果覆盖同日暂估值。历史结果持续在线。两种查询方案暂按累计入湖量的 10% 测算单份结果，实际比例取决于汇总粒度、索引和物化视图。</p>
-<p>两种 <a href="https://cloud.tencent.com/document/product/589/88533">EMR 集群</a>均按 16 核 64 GB 每台每月默认 1,589.76 元、系统盘 50 GiB 和 SSD 每 GiB 每月 1 元粗估。云资源规格和价格待压测与询价。</p>
-<p>StarRocks 以 3 台前端和 3 / 3 / 6 / 12 台后端估算。每台前端配 100 GiB 数据盘。后端按三副本、70% 目标使用率测算，单台按 100 GiB 向上取整。每台默认预留 500 GiB，可按报价修改。预留量是预算假设。沿用 1 GB 约占 1 GiB 的保守估算。用 <a href="https://docs.starrocks.io/zh/docs/sql-reference/sql-statements/Database/SHOW_DATA/">SHOW DATA</a> 校准时，先按各表副本数折回单份容量。</p>
-<p>Trino 按 6 / 6 / 8 / 12 台节点估算。每台工作盘 200 / 200 / 400 / 800 GiB。元数据库按 480 元/月预留，业务结果另存一份 COS。两种引擎均按全年常驻。</p>
-
-<p>腾讯云计费依据 <a href="https://cloud.tencent.com/document/product/1342/123190">DLC 分层归档</a> <a href="https://cloud.tencent.com/document/product/849/48298">检查点</a> <a href="https://cloud.tencent.com/document/product/436/50201">COS</a>
-<a href="https://cloud.tencent.com/document/product/1342/50371">DLC</a>
-<a href="https://cloud.tencent.com/document/product/849/82419">Oceanus</a>
-<a href="https://cloud.tencent.com/document/product/597/127047">CKafka</a>
-<a href="https://cloud.tencent.com/document/product/1267/76048">WeData 版本</a>
-<a href="https://cloud.tencent.com/document/product/1267/76053">调度资源</a>
-<a href="https://cloud.tencent.com/document/product/1267/76052">集成资源</a>
- <a href="https://cloud.tencent.com/document/product/362/2413">云硬盘</a> <a href="https://buy.cloud.tencent.com/price/emr">EMR</a></p>
-</details>
-<div class="flex"><span>人民币 · 仅估算云资源，不含人力。采购以实际报价为准。</span><button id="print" class="ghost">打印当前页</button></div>
-</footer>
-</main>
-<dialog id="settings" aria-labelledby="settingsTitle">
-<form id="form">
-<div class="flex"><h2 id="settingsTitle">调整预算参数</h2><button type="button" id="cancel" class="ghost">取消</button></div>
-<div class="edit">
-<h3>文旅基准 · 订单与入湖量</h3>
-<div class="fields"><label>工作日（万单 / 天）<input id="normal" type="number" min="0.1" max="1000" step="any"></label><label>周六（万单 / 天）<input id="sat" type="number" min="0.1" max="1000" step="any"></label><label>周日（万单 / 天）<input id="sun" type="number" min="0.1" max="1000" step="any"></label><label>单条入湖量（KB / 条）<input id="kb" type="number" min="0.01" max="3" step="any" required value="1.5"></label></div>
-<p>订单留空时使用样本均值。按每单一条数据估算，每条默认 1.5 KB，上限 3 KB。1 KB 按 1,000 字节计算。</p>
-<h3>离线计算 · T+1</h3>
-<div class="fields"><label>每天批次<select id="runs"><option value="1">1 次</option><option value="2">2 次</option><option value="3" selected>3 次</option></select></label><label>DLC 元/CU/时<input type="number" id="rate" required min="0.01" max="10" value="0.35" step="any"></label></div>
-<table aria-label="四档数据量的离线用量"><thead><tr><th>规模</th><th>离线 CU</th><th>参考分钟 / 次</th><th>回算 CU 时 / 年</th></tr></thead><tbody id="timing"></tbody></table>
-<div class="fields"><label>随单量变化的批计算占比 %<input id="variable" type="number" min="0" max="100" required value="100"></label></div>
-<p>参考耗时按基准 40 万单及各档倍数设置。日批 CU 小时默认随单量等比变化。固定开销占一半时填 50。</p>
-<h3>实时计算 · T+0</h3>
-<div class="fields"><label>当日实时<select id="stream"><option value="0">未开通</option><option value="4">按量 4 CU</option><option value="12" selected>包月 12 CU</option><option value="18">包月 18 CU</option><option value="30">包月 30 CU</option><option value="48">包月 48 CU</option><option value="72">包月 72 CU</option></select></label><label>实时检查点 GB<input id="state" type="number" required min="0" max="1000000" value="100"></label><label>实时队列<select id="queue"><option value="0">直连</option><option value="1">20 MB/s · 200 GB</option><option value="2">60 MB/s · 800 GB</option></select></label></div>
-<div class="fields"><label>周末及假期增配（元 / 年）<input id="burst" type="number" min="0" max="99999999" required value="0"></label></div>
-<p>根据峰值压测和报价填增配费。默认只计常驻规格。</p>
-<h3>历史存储 · 全量保留</h3>
-<div class="fields"><label>离线物理倍数<input id="factor" type="number" min="0.1" max="20" step="any" required value="2.5"></label><label>在线期<select id="hot"><option value="30">30 天</option><option value="90" selected>90 天</option><option value="180">180 天</option><option value="365">365 天</option></select></label><label>更早分区<select id="cold"><option value="0">全部在线</option><option value="0.034" selected>按需归档</option><option value="0.012">深度归档</option></select></label><label>旧分区可归档比例 %<input id="share" type="number" min="0" max="100" value="70" required></label></div>
-<h3>业务查询 · OLAP</h3>
-<div class="fields"><label>业务结果占入湖量（%）<input id="out" type="number" min="0.01" max="500" step="any" required value="10"></label><label>单节点月费（元）<input id="unit" type="number" step="any" required min="1" max="100000" value="1589.76"></label></div>
-<p>结果占比 = 同期业务结果单副本容量 ÷ 原始入湖量。默认 10% 仅供估算，两种查询方案共用。</p>
-<div class="fields"><label>StarRocks 后端预留盘（GiB / 台）<input id="reserve" type="number" min="100" step="100" max="100000" required value="500"></label></div>
-<p>每台按预留量和实际测算需求中的较大值计费。盘规格及节点单价需询价。改动仅在当前页面生效。</p>
+<main>
+<header>
+ <div class="brand">
+  <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M1 21 16 13 31 21 16 29Z" fill="#143849"/><path d="M1 15 16 7 31 15 16 23Z" fill="#1b827b" stroke="white" stroke-width="1.6"/><path d="M1 9 16 1 31 9 16 17Z" fill="#61c6b0" stroke="white" stroke-width="1.6"/></svg>
+  <h1>文旅数仓建设方案</h1><span class="region">腾讯云 · 广州</span>
+ </div>
+ <div class="actions">
+  <button type="button" id="basis" aria-haspopup="dialog" aria-controls="notes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H5V3zM14 3v6h5M9 13h6m-6 4h6"/></svg>测算依据</button>
+  <button type="button" id="print"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h.5"/></svg>打印</button>
+ </div>
+</header>
+<section class="lead" aria-label="建议方案与预算">
+ <svg class="contour" aria-hidden="true" viewBox="0 0 520 160" preserveAspectRatio="none" fill="none">
+  <defs>
+   <linearGradient id="fade"><stop stop-color="#59c6b4" stop-opacity="0"/><stop offset=".62" stop-color="#59c6b4" stop-opacity=".4"/><stop offset="1" stop-color="#59c6b4" stop-opacity="0"/></linearGradient>
+   <path id="ridge" stroke="url(#fade)" stroke-width="1" d="M0 187 C115 181 150 97 221 118 S325 59 338 21 S410 -24 520 -64"/>
+   <g id="lines"><use href="#ridge"/><use href="#ridge" y="9"/><use href="#ridge" y="18"/><use href="#ridge" y="27"/><use href="#ridge" y="36"/></g>
+  </defs>
+  <use href="#lines" y="-45"/><use href="#lines"/><use href="#lines" y="45"/><use href="#lines" y="90"/>
+ </svg>
+ <div>
+  <div class="kicker">推荐方案</div>
+  <h2>开源调度 + StarRocks</h2>
+  <p>离线承担约八成需求。经营看板当天实时更新，次日按日结数据核准。</p>
+ </div>
+ <div class="price"><div class="kicker">首年云资源预算</div><strong>18.06<span>万元</span></strong></div>
+</section>
+<dl class="metrics" aria-label="首年业务规模">
+ <div><dt>预计全年订单</dt><dd>1.51 亿单</dd></div>
+ <div><dt>假期单日最高</dt><dd>266.21 万单</dd></div>
+ <div><dt>年末离线存储</dt><dd>568 GB</dd></div>
+ <div><dt>业务结果量</dt><dd>22.7 GB</dd></div>
+</dl>
+<div class="grid">
+ <section class="costs">
+  <div class="heading"><h2>首年费用构成</h2><small>合计 180,619 元</small></div>
+  <div class="rail" aria-hidden="true"><i class="query"></i><i class="live"></i><i class="batch"></i><i class="ops"></i></div>
+  <table aria-label="云资源年费明细及占比">
+   <tbody>
+    <tr class="query"><th scope="row"><i></i>查询集群</th><td>StarRocks 节点与磁盘，按月计费</td><td>139,663 元</td><td>77.3%</td></tr>
+    <tr class="live"><th scope="row"><i></i>实时数仓</th><td>Oceanus 全天更新当日指标</td><td>28,368 元</td><td>15.7%</td></tr>
+    <tr class="batch"><th scope="row"><i></i>离线数仓</th><td>DLC 次日核算，保留全量历史</td><td>8,768 元</td><td>4.9%</td></tr>
+    <tr class="ops"><th scope="row"><i></i>调度与运维</th><td>DolphinScheduler 编排任务</td><td>3,820 元</td><td>2.1%</td></tr>
+   </tbody>
+  </table>
+ </section>
+ <section class="alt">
+  <div class="heading"><h2>备选方案</h2><small>仅替换一项 · 首年总额</small></div>
+  <ul>
+   <li><div class="choice">改用腾讯云 WeData<b>25.95 万元</b></div><p>腾讯云托管调度，首年多支出 7.89 万元。</p></li>
+   <li><div class="choice">自研调度系统<b>18.06 万元</b></div><p>云资源费持平，需另计研发和维护人力。</p></li>
+   <li><div class="choice">改用 Presto / Trino<b>17.92 万元</b></div><p>首年节省 1,424 元，需验证看板并发性能。</p></li>
+  </ul>
+ </section>
 </div>
-<div class="actions"><button class="ghost" type="reset">恢复默认参数</button><button class="primary" type="submit">应用参数</button></div>
-</form>
+<section class="decision">
+ <h2>提请决策</h2>
+ <p>假期峰值次日，三批任务串行预计需 26.6 小时。建议批准压测和询价，核实出表时限与扩容费用后再采购。</p>
+</section>
+<footer><span>预算含计算与存储，不含人力、迁移及节假日临时扩容。实际采购以腾讯云报价为准。</span><span>按 2026 年日历测算</span></footer>
+</main>
+<dialog id="notes" aria-labelledby="notes-title">
+ <form method="dialog" class="heading"><h2 id="notes-title">测算依据</h2><button autofocus>关闭</button></form>
+ <div class="detail">
+  <h3>订单与存储</h3>
+  <p>按 17 天常规样本和 30 天假期样本估算。工作日、周六、周日和假期分别计 248、41、43 和 33 天。普通周末仅有 3 组样本，未单独校正寒暑假。</p>
+  <p>每单一条、每条 1.5 KB，全年原始数据约 227 GB。离线各层合计按 2.5 倍估算，90 天前的分区按 70% 归档。业务汇总结果暂按原始量的 10% 估算，次日日结覆盖当日暂估值。</p>
+  <h3>计算与调度</h3>
+  <p>离线每天最多 3 批。按 16 个计算单元、40 万单每批 80 分钟线性估算，峰值日 266.21 万单对应次日 26.6 小时，需压测验证。</p>
+  <p>离线计算 8,476 元，存储 292 元。实时按 12 个计算单元全天运行，计算及管理费 28,224 元，状态存储约 144 元。</p>
+  <p>开源调度和采集服务器按 2,500 元计，另列请求、日志及备份 1,320 元。自研沿用同等资源。WeData 版本、调度和集成资源合计 81,360 元。</p>
+  <h3>查询集群与扩容</h3>
+  <p>StarRocks 集群全年运行，按资源计费，不另收每次查询费。6 台节点的 CPU 和内存按每台每月 1,589.76 元估算，全年约 114,463 元。系统盘和数据盘另计 25,200 元。</p>
+  <p>业务结果三副本约 68 GB。后端按 3 台各预购 500 GiB 数据盘估算。若每台可改用 100 GiB 且压测通过，预计可再省 1.44 万元。备选 Trino 按 6 台节点和 COS 结果表估算。两种方案都需验证高峰并发。</p>
+  <p>若数据量增至 4 倍且实时和查询规格不变，按日批每次 100 分钟估算，首年约 18.36 万元。新增资源需另行报价。</p>
+  <div class="refs" aria-label="参考资料">
+   <a href="https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html">放假安排</a>
+   <a href="https://cloud.tencent.com/document/product/1342/50371">DLC</a>
+   <a href="https://cloud.tencent.com/document/product/849/82419">Oceanus</a>
+   <a href="https://cloud.tencent.com/document/product/1267/76048">WeData</a>
+   <a href="https://cloud.tencent.com/document/product/589/19098">集群计费</a>
+   <a href="https://buy.cloud.tencent.com/price/emr">EMR 询价</a>
+  </div>
+ </div>
 </dialog>
 <script>
-
-const get=id=>document.getElementById(id)
-const fmt=n=>Math.round(n).toLocaleString('zh-CN')
-const plans=[
- ['自建','自研调度引擎 + SeaTunnel'],
- ['开源','DolphinScheduler + SeaTunnel'],
- ['腾讯云','WeData 专业版 + 执行资源']
-]
-const tiers=[
- {scale:1,batch:16,minutes:80,nodes:1,level:'基础',packs:1},
- {scale:4,batch:16,minutes:100,nodes:1,level:'基础',packs:1},
- {scale:20,batch:32,minutes:120,nodes:3,level:'普及',packs:2},
- {scale:120,batch:64,minutes:240,nodes:6,level:'专业',packs:4}
-]
-
-const size=t=>t.scale===1?'基准':t.scale+' 倍'
-let plan=1,engine='starrocks',tier=0,view='overview'
-get('timing').innerHTML=tiers.map((t,i)=>'<tr><th scope="row">'+size(t)+'</th><td>'+t.batch+'</td><td><input aria-label="'+size(t)+' 分钟" id="m'+i+'" type="number" min="1" max="1440" required value="'+t.minutes+'"></td><td><input aria-label="'+size(t)+' 回算" id="extra'+i+'" type="number" min="0" max="99999999" required value="0"></td></tr>').join('')
-const inputs=Array.from(get('form').querySelectorAll('select,input'))
-function snapshot(){
- return Object.fromEntries(inputs.map(el=>[el.id,el.value===''?null:Number(el.value)]))
+const notes=document.getElementById('notes')
+document.getElementById('basis').onclick=()=>{
+ notes.showModal()
+ notes.scrollTop=0
 }
-let config=snapshot()
-const value=id=>id==='year'?Number(get('year').value):config[id]
-// ---- 每组只保留样本天数、合计、单日最高和预算天数 ----
-const holidays=[
- ['2026 元旦',3,2125474,856581,3],
- ['2026 春节',8,12267914,2425069,9],
- ['2026 清明',3,3924575,1608185,3],
- ['2026 劳动节',5,10338664,2662064,5],
- ['2026 端午',3,2510318,1019671,3],
- ['2025 国庆·中秋',8,12778729,2534269,10]
-]
-const holidaySum=fn=>holidays.reduce((s,h)=>s+fn(...h),0)
-const peak=Math.max(...holidays.map(h=>h[3]))
-const holidayDays=holidaySum((_,n,total,max,days)=>days)
-const holidaySamples=holidaySum((_,n)=>n)
-const sampleMean=holidaySum((_,n,total)=>total)/holidaySamples
-const holidayOrders=holidaySum((_,n,total,max,days)=>total*days/n)
-// ---- 2026 年的 33 个放假日单列。6 个调休上班日归入工作日 ----
-const regular=[
- ['工作日',11,2666981,297898,248,'normal'],
- ['普通周六',3,1638749,629126,41,'sat'],
- ['普通周日',3,1406596,563753,43,'sun']
-]
-for(const [,n,total,,,id] of regular)get(id).placeholder=(total/n/10000).toFixed(2)
-const mean=([,n,total,,,id])=>value(id)==null?total/n:value(id)*10000
-const normal=()=>mean(regular[0])
-const orders=()=>regular.reduce((sum,row)=>sum+row[4]*mean(row),holidayOrders)
-const flatOrders=count=>(365-holidayDays)*count+holidayOrders
-const weekendMean=()=>(mean(regular[1])+mean(regular[2]))/2
-// ---- 固定参考量为 40 万单，按批计算中随单量变化的比例折算耗时 ----
-const hoursFor=(i,count)=>value('m'+i)*value('runs')/60*(1+(count/400000-1)*value('variable')/100)
-const inputGB=(t,count)=>count*value('kb')/1e6*t.scale
-const dec=n=>Number(n.toFixed(2)).toLocaleString('zh-CN',{maximumFractionDigits:2})
-const wan=n=>dec(n/10000)+' 万'
-// ---- 冷分区只转存，不淘汰。积分计算每个预算年度的平均占用 ----
-function archive(gb){
- const end=365*value('year'),start=end-365,daily=gb*value('factor')
- const coldRate=value('cold'),fraction=coldRate?value('share')/100:0
- const eligible=day=>Math.max(0,day-value('hot'))
- const total=daily*end,cold=daily*fraction*eligible(end)
- const avgCold=daily*fraction*(eligible(end)**2-eligible(start)**2)/730
- const avgTotal=daily*(end-182.5)
- const standard=avgTotal*.118*365/30
- const cost=((avgTotal-avgCold)*.118+avgCold*coldRate)*365/30
- return {total,online:total-cold,cold,standard,cost}
-}
-function schedule(t,i){
- if(i===2)return (4800+{基础:990,普及:1980,专业:2980}[t.level]+990*t.packs)*12
- return t.nodes*2500+(t.nodes>1?5000:0)
-}
-function base(t,i,gb,count){
- const hours=hoursFor(i,normal())
- const batch=t.batch*hoursFor(i,count)*365*value('rate')
- const offline=batch+value('extra'+i)*value('rate')
- const files=archive(gb)
- const cu=value('stream'),control=cu>0&&cu<48?2:0
- const stream=(cu===4?(cu+2)*.36*8760:(cu+control)*168*12)+(cu?value('burst'):0)
- const queue=cu?value('queue'):0
- const cos=cu?value('state')*.118*365/30:0
- const rtStorage=cos+[0,200,800][queue]*.35*12
- const other=schedule(t,plan)+[0,890,2290][queue]*12+120+1200
- const sum=offline+stream+files.cost+rtStorage+other
- return {hours,batch,offline,files,cu,control,stream,cos,rtStorage,other,sum}
-}
-
-function withOlap(t,i,annual=orders()){
- const count=annual/365
- const gb=inputGB(t,count)
- // ---- 查询层只计单份业务结果，次日日结覆盖实时暂估 ----
- const raw=gb*365*value('year')
- const volume=raw*value('out')/100
- const replicaGB=volume*3
- const unit=value('unit')*12
- const be=[3,3,6,12][i],srNodes=3+be
- const per=Math.max(value('reserve'),Math.ceil(replicaGB/.7/be/100)*100)
- const nodes=[6,6,8,12][i],work=[200,200,400,800][i]
- const cloud=volume*(1-.5/value('year'))*.118*365/30
- const engine=(service,disk)=>({service,disk,total:service+disk})
- const starrocks=engine(srNodes*unit,(50*srNodes+300+be*per)*12)
- const presto=engine(nodes*unit+480*12,nodes*(50+work)*12+cloud)
- return {...base(t,i,gb,count),gb,raw,volume,starrocks:{...starrocks,be,per,replicaGB},presto}
-}
-
-// ---- 四个视图共用日增量、年度、调度和 OLAP 选择 ----
-const olapNames={starrocks:'StarRocks',presto:'Presto / Trino'}
-const daily=i=>dec(inputGB(tiers[i],normal()))+' GB'
-const amount=c=>c.sum+c[engine].total
-const money=list=>list.map(fmt)
-function series(c){
- return [c.offline+c.files.cost,c.stream+c.rtStorage,c.other,c[engine].total]
-}
-function intro(title,desc){
- get('title').textContent=title
- get('intro').textContent=desc
-}
-function pick(label,selected){
- return '<button class="pick" aria-pressed="'+selected+'">'+label+'</button>'
-}
-function table(title,info,headers,rows,note,id=''){
- const head=headers.map(h=>'<th scope="col">'+h+'</th>').join('')
- const body=rows.map(([key,cells,action='',selected=false])=>{
-  const first=action?pick(key,selected):key
-  return '<tr '+action+' class="'+(selected?'chosen':'')+'"><th scope="row">'+first+'</th>'+cells.map((x,i)=>'<td'+(id==='resultCosts'?' data-label="'+headers[i+1]+'"':'')+'>'+x+'</td>').join('')+'</tr>'
- }).join('')
- return '<section class="panel"><div class="caption flex"><h2>'+title+'</h2>'+info+'</div><div class="scroll"><table id="'+id+'" aria-label="'+title+'"><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div><p class="note">'+note+'</p></section>'
-}
-function hero(c){
- const colors=['#077c70','#618ce0','#e9b44d','#233e56']
- const labels=['离线数仓','实时数仓','调度及其他','业务 OLAP']
- const values=series(c),sum=amount(c)
- const bars=values.map((n,i)=>n?'<i style="flex:'+n+';background:'+colors[i]+'"></i>':'').join('')
- const legend=values.map((n,i)=>'<div><small><i style="background:'+colors[i]+'"></i>'+labels[i]+'</small><b>¥'+fmt(n)+'</b></div>').join('')
- return '<section class="panel" aria-live="polite"><div class="hero"><div class="amount"><span class="muted">工作日增量 '+daily(tier)+' · 第 '+value('year')+' 年预算</span><strong class="'+(sum>=10000000?'long':'')+'">¥'+fmt(sum)+'</strong><small>'+plans[plan][0]+'调度　/　'+olapNames[engine]+'</small></div><div><div class="rail" aria-hidden="true">'+bars+'</div><div class="legend">'+legend+'</div></div></div>'+headline()+'</section>'
-}
-function headline(){
- return '<div class="season"><span>工作日 <b>'+wan(normal())+'单</b></span><span>周末日均 <b>'+wan(weekendMean())+'单</b></span><span>基准档全年 <b>'+dec(orders()/1e8)+' 亿单</b></span><a href="#orders">查看订单测算 →</a></div>'
-}
-function orderView(costs){
- const c=costs[0],plain=withOlap(tiers[0],0,flatOrders(normal()))
- const previous=withOlap(tiers[0],0,flatOrders(400000))
- const diff=amount(c)-amount(plain)
- const avgHoliday=holidayOrders/holidayDays
- const cap=Math.max(avgHoliday,...regular.map(mean))
- const peakHours=hoursFor(0,peak)
- const custom=regular.some(r=>value(r[5])!=null)
- intro('文旅订单测算','基准档全年约 '+dec(orders()/1e8)+' 亿单，日均 '+wan(orders()/365)+'单。'+(custom?'周末日均设为 ':'周末样本日均 ')+wan(weekendMean())+'单，是工作日的 '+dec(weekendMean()/normal())+' 倍。')
- const headers=['日期类型','样本天数','测算日均（万单）','样本最高（万单）','全年天数','全年合计（万单）']
- const row=(name,n,max,days,avg,limit)=>[name,[n,'<span style="--weight:'+avg/limit+'">'+dec(avg/1e4)+'</span>',dec(max/1e4),days,dec(avg*days/1e4)]]
- const rows=regular.map(r=>row(r[0],r[1],r[3],r[4],mean(r),cap))
- rows.push(row('节假日',holidaySamples,peak,holidayDays,avgHoliday,cap))
- const compare=(label,x)=>[label,[fmt(x.gb*365),fmt(x.files.total),fmt(x.offline),fmt(x[engine].total),fmt(amount(x))]]
- const growth=[compare('原估 40 万单/天',previous),compare('周末按工作日',plain),compare('周六、周日分算',c)]
- return table('全年订单分布','<small>'+(custom?'已应用自定义日均':'常规样本为 2026 年 10 月 30 日至 11 月 15 日')+' · 周末占全年订单 '+dec((orders()-holidayOrders-regular[0][4]*normal())/orders()*100)+'%</small>',headers,rows,
- '按<a href="https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html">2026 年放假安排</a>分组。补班 6 天归入工作日，放假 33 天单列。样本仅含 3 个普通周末，未校正寒暑假和淡旺季。','days')+
- table('周末对基准档的影响','<small>'+olapNames[engine]+' · 第 '+value('year')+' 年单独计算周末后'+(diff>=0?'增加':'减少')+' ¥'+fmt(Math.abs(diff))+'</small>',
- ['非假日估算方式','年入湖 GB','年末离线 GB','离线计算费','OLAP 年费','总年费'],growth,
- '<span class="tips">三种方案的节假日单量相同。每条按 '+value('kb')+' KB 估算。按 16 CU 串行计算，周六和周日的次日批任务分别约需 '+dec(hoursFor(0,mean(regular[1])))+'、'+dec(hoursFor(0,mean(regular[2])))+' 小时。<br>'+
- '5 月 2 日最高 '+wan(peak)+'单，次日约需 '+dec(peakHours)+' 小时'+(peakHours>24?'，需扩容或优化批任务':'')+'。'+(c.cu?'Oceanus 常驻 '+c.cu+' CU，'+(value('burst')?'已计增配 ¥'+fmt(value('burst')):'未计增配费')+'，按分钟级峰值压测。':'实时未开通。')+'</span>','impact')+
- '<details id="breakdown"><summary>查看 6 组节假日样本与补算依据</summary>'+
- table('节假日订单明细','<small>样本日均 '+wan(sampleMean)+'单 · 按假期天数加权后 '+wan(avgHoliday)+'单</small>',headers,holidays.map(([name,n,total,max,days])=>row(name,n,max,days,total/n,peak)),
- '2 月 18 日取春节其余 8 天均值。中秋 3 天、国庆 7 天均取 2025 年双节日均。','holidays')+'</details>'
-}
-function overview(costs){
- intro('年度费用总览','离线 T+1 扩展各业务域模型并负责历史回算，实时 T+0 按需更新当日指标。')
- const rows=costs.map((c,i)=>[daily(i),[fmt(amount(c)),dec(c.gb),...money([...series(c),amount(c)])],'data-tier="'+i+'"',tier===i])
- const c=costs[tier]
- const rt=c.cu?'实时 '+c.cu+' CU，全天运行':'实时未开通'
- return hero(c)+table('不同规模的年费','<small>选中一行查看费用构成 · 元 / 年</small>',
- ['工作日增量','合计','全年日均 GB','离线数仓','实时数仓','调度及其他','业务 OLAP','合计'],rows,
- '每条按 '+value('kb')+' KB 入湖，已计入周末和假期。离线每天 '+value('runs')+' 次，'+rt+'。两者均含存储费。业务汇总表暂按入湖量的 '+value('out')+'% 估算。','overviewTable')+
- '<details><summary>查看工作日增量 '+daily(tier)+' 的计算与存储明细</summary><div class="scroll"><table><thead><tr><th>项目</th><th>计算或服务费</th><th>存储费</th><th>合计</th></tr></thead><tbody>'+
- [['离线 · DLC Spark',c.offline,c.files.cost],['实时 · Oceanus',c.stream,c.rtStorage],[olapNames[engine],c[engine].service,c[engine].disk],['调度及其他',c.other,0]].map(([s,x,y])=>'<tr><th>'+s+'</th><td>'+fmt(x)+'</td><td>'+fmt(y)+'</td><td>'+fmt(x+y)+'</td></tr>').join('')+
- '</tbody></table></div><p>离线和实时计算单价均不含持久存储。汇总采用未取整金额，显示值可能相差 1 元。</p></details>'
-}
-function schedules(costs){
- intro('离线调度选型','三种方案均含采集。选中方案后，总览同步更新。')
- const rows=plans.map(([name,tool],i)=>[name,[tool,...tiers.map(t=>fmt(schedule(t,i)))],'data-plan="'+i+'"',i===plan])
- return table('调度与采集年费','<small>按工作日增量分档 · 元 / 年</small>',['方案','组件',...tiers.map((_,i)=>daily(i))],rows,
- '自建与开源共用相同服务器规格。自研调度的研发和维护人力另计。WeData 包含产品版本、调度和集成资源。','choices')+
- table('离线计算与调度合计','<small>'+plans[plan][0]+'调度 · 每天 '+value('runs')+' 次</small>',
- ['工作日增量','工作日等效时长','批计算','历史回算','调度与采集','合计'],
- costs.map((c,i)=>[daily(i),[Number(c.hours.toFixed(2))+' 小时',...money([c.batch,c.offline-c.batch,schedule(tiers[i],plan),c.offline+schedule(tiers[i],plan)])]]),
- '批计算的 '+value('variable')+'% 随单量变化，余下部分按固定用量计费。历史回算单列，存储费见存储归档。')
-}
-function storage(costs){
- intro('存储与归档','离线历史全量保留，归档只改变计价。实时检查点用于作业恢复。')
- return table('各层存储年费','<small>'+olapNames[engine]+' · 元 / 年</small>',
- ['工作日增量','离线湖表','实时状态与队列盘','OLAP 存储','合计'],
- costs.map((c,i)=>[daily(i),money([c.files.cost,c.rtStorage,c[engine].disk,c.files.cost+c.rtStorage+c[engine].disk])]),
- '以上费用已计入总览。标准存储 0.118 元/GB/月，归档 0.034 元，深度归档 0.012 元。')+
- table('离线历史数据','<small>'+(value('cold')?'近 '+value('hot')+' 天在线，更早分区 '+value('share')+'% '+(value('cold')===.034?'归档':'深度归档'):'所有分区在线')+'</small>',
- ['工作日增量','年末在线 GB','年末归档 GB','全部在线年费','所选年费','节省'],
- costs.map(({files:f},i)=>[daily(i),money([f.online,f.cold,f.standard,f.cost,f.standard-f.cost])]),
- '按第 '+value('year')+' 年的平均占用收费。归档数据需先恢复再重算，取回费另计。')
-}
-function olap(costs){
- intro('业务 OLAP 选型','查询层仅保留业务结果。T+0 更新当日指标，T+1 日结后覆盖同日暂估值。')
- const sr=engine==='starrocks'
- const first=costs[0].starrocks
- const note=sr?'基准档三副本合计 '+dec(first.replicaGB)+' GB。后端盘按台数 × 单台容量列示，每台预留 '+fmt(value('reserve'))+' GiB，按需加盘。存储费还含前端数据盘和系统盘。':'Trino 查询 COS 上的 Iceberg 结果表。存储费含结果文件、工作盘和系统盘。'
- const toggle='<div class="switch">'+Object.entries(olapNames).map(([k,v])=>'<button data-engine="'+k+'" aria-pressed="'+(engine===k)+'">'+v+'</button>').join('')+'</div>'
- return table('两种方案的数仓总价',toggle,['工作日增量','基础数仓','含 StarRocks','含 Presto / Trino'],
- costs.map((c,i)=>[daily(i),money([c.sum,c.sum+c.starrocks.total,c.sum+c.presto.total])]),
- '绿色列为当前方案总价。节点数量与价格为估算，需压测和询价。',engine==='starrocks'?'prices-sr':'prices-tr')+
- table(olapNames[engine]+' 容量与年费','<small>年末单份结果按累计入湖量的 '+value('out')+'% 估算 · 元 / 年</small>',
- ['工作日增量','累计入湖 GB','业务结果 GB',...(sr?['后端盘 GiB']:[]),'计算及服务','存储','OLAP 合计'],
- costs.map((c,i)=>[daily(i),[dec(c.raw),dec(c.volume),...(sr?[c.starrocks.be+' × '+fmt(c.starrocks.per)]:[]),...money([c[engine].service,c[engine].disk,c[engine].total])]]),
- note,'resultCosts')
-}
-function render(){
- document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))
- get('content').innerHTML=({overview,orders:orderView,schedule:schedules,storage,olap})[view](tiers.map((t,i)=>withOlap(t,i)))
-}
-function route(){
- const key=location.hash.slice(1)
- if(key==='presto'||key==='starrocks')engine=key
- view=['presto','starrocks','olap'].includes(key)?'olap':['orders','schedule','storage'].includes(key)?key:'overview'
- render()
-}
-get('content').onclick=e=>{
- const el=e.target.closest('[data-tier],[data-plan],[data-engine]')
- if(!el)return
- const scroll=el.closest('.panel').querySelector('.scroll').scrollLeft
- const {tier:i,plan:p,engine:k}=el.dataset
- if(i!=null)tier=Number(i)
- if(p!=null)plan=Number(p)
- if(k)engine=k
- render()
- const active=get('content').querySelector('[aria-pressed=true]')
- active.focus({preventScroll:true})
- active.closest('.panel').querySelector('.scroll').scrollLeft=scroll
-}
-get('year').onchange=render
-get('print').onclick=()=>window.print()
-const modal=get('settings')
-function validate(){
- const draft=snapshot()
- get('hot').disabled=get('share').disabled=!draft.cold
- get('state').disabled=get('burst').disabled=get('queue').disabled=!draft.stream
- tiers.forEach((t,i)=>get('m'+i).setCustomValidity(draft['m'+i]*draft.runs>1440?'每天运行时长不能超过 24 小时':''))
-}
-get('open').onclick=()=>{
- inputs.forEach(el=>el.value=config[el.id])
- validate()
- modal.showModal()
- modal.querySelector('.edit').scrollTop=0
-}
-get('cancel').onclick=()=>modal.close()
-get('form').oninput=validate
-get('form').onreset=()=>setTimeout(validate,0)
-get('form').onsubmit=e=>{
- e.preventDefault()
- config=snapshot()
- modal.close()
- render()
-}
-window.addEventListener('hashchange',route)
-route()
+document.getElementById('print').onclick=()=>window.print()
 </script>
 </body>
 </html>
