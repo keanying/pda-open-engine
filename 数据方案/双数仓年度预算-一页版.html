@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-[INPUT]: 工作日、周六、周日和节假日订单汇总、2026 年日历、单均入湖量（默认 2.5 KB，上限 3 KB）、腾讯云单价和资源配置。
+[INPUT]: 工作日、周六、周日和节假日订单汇总、2026 年日历、单条入湖量（每单一条，默认 1.5 KB，上限 3 KB）、腾讯云单价和资源配置。
 [OUTPUT]: 按日期类型估算订单、批计算与容量，对比四档规模的年度费用。
 [POS]: 数据方案单文件简报。五个视图共用一份计算结果，参数仅在本页生效。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -204,8 +204,8 @@ nav,.tools button,footer button,.switch button[aria-pressed=false],details:not([
 <div class="flex"><h2 id="settingsTitle">调整预算参数</h2><button type="button" id="cancel" class="ghost">取消</button></div>
 <div class="edit">
 <h3>文旅基准 · 订单与入湖量</h3>
-<div class="fields"><label>工作日（万单 / 天）<input id="normal" type="number" min="0.1" max="1000" step="any"></label><label>周六（万单 / 天）<input id="sat" type="number" min="0.1" max="1000" step="any"></label><label>周日（万单 / 天）<input id="sun" type="number" min="0.1" max="1000" step="any"></label><label>单均入湖量（KB / 单）<input id="kb" type="number" min="0.01" max="3" step="any" required value="2.5"></label></div>
-<p>订单留空时使用样本均值。单均入湖量含关联数据，默认 2.5 KB，上限 3 KB。1 KB 按 1,000 字节计算。</p>
+<div class="fields"><label>工作日（万单 / 天）<input id="normal" type="number" min="0.1" max="1000" step="any"></label><label>周六（万单 / 天）<input id="sat" type="number" min="0.1" max="1000" step="any"></label><label>周日（万单 / 天）<input id="sun" type="number" min="0.1" max="1000" step="any"></label><label>单条入湖量（KB / 条）<input id="kb" type="number" min="0.01" max="3" step="any" required value="1.5"></label></div>
+<p>订单留空时使用样本均值。按每单一条数据估算，每条默认 1.5 KB，上限 3 KB。1 KB 按 1,000 字节计算。</p>
 <h3>离线计算 · T+1</h3>
 <div class="fields"><label>每天批次<select id="runs"><option value="1">1 次</option><option value="2">2 次</option><option value="3" selected>3 次</option></select></label><label>DLC 元/CU/时<input type="number" id="rate" required min="0.01" max="10" value="0.35" step="any"></label></div>
 <table aria-label="四档数据量的离线用量"><thead><tr><th>规模</th><th>离线 CU</th><th>参考分钟 / 次</th><th>回算 CU 时 / 年</th></tr></thead><tbody id="timing"></tbody></table>
@@ -380,7 +380,7 @@ function orderView(costs){
  '按<a href="https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html">2026 年放假安排</a>分组。补班 6 天归入工作日，放假 33 天单列。样本仅含 3 个普通周末，未校正寒暑假和淡旺季。','days')+
  table('周末对基准档的影响','<small>'+olapNames[engine]+' · 第 '+value('year')+' 年单独计算周末后'+(diff>=0?'增加':'减少')+' ¥'+fmt(Math.abs(diff))+'</small>',
  ['非假日估算方式','年入湖 GB','年末离线 GB','离线计算费','OLAP 年费','总年费'],growth,
- '<span class="tips">三种方案的节假日单量相同。每单按 '+value('kb')+' KB 估算。按 16 CU 串行计算，周六和周日的次日批任务分别约需 '+dec(hoursFor(0,mean(regular[1])))+'、'+dec(hoursFor(0,mean(regular[2])))+' 小时。<br>'+
+ '<span class="tips">三种方案的节假日单量相同。每条按 '+value('kb')+' KB 估算。按 16 CU 串行计算，周六和周日的次日批任务分别约需 '+dec(hoursFor(0,mean(regular[1])))+'、'+dec(hoursFor(0,mean(regular[2])))+' 小时。<br>'+
  '5 月 2 日最高 '+wan(peak)+'单，次日约需 '+dec(peakHours)+' 小时'+(peakHours>24?'，需扩容或优化批任务':'')+'。'+(c.cu?'Oceanus 常驻 '+c.cu+' CU，'+(value('burst')?'已计增配 ¥'+fmt(value('burst')):'未计增配费')+'，按分钟级峰值压测。':'实时未开通。')+'</span>','impact')+
  '<details id="breakdown"><summary>查看 6 组节假日样本与补算依据</summary>'+
  table('节假日订单明细','<small>样本日均 '+wan(sampleMean)+'单 · 按假期天数加权后 '+wan(avgHoliday)+'单</small>',headers,holidays.map(([name,n,total,max,days])=>row(name,n,max,days,total/n,peak)),
@@ -393,7 +393,7 @@ function overview(costs){
  const rt=c.cu?'实时 '+c.cu+' CU，全天运行':'实时未开通'
  return hero(c)+table('不同规模的年费','<small>选中一行查看费用构成 · 元 / 年</small>',
  ['工作日增量','合计','全年日均 GB','离线数仓','实时数仓','调度及其他','业务 OLAP','合计'],rows,
- '每单按 '+value('kb')+' KB 入湖，已计入周末和假期。离线每天 '+value('runs')+' 次，'+rt+'。两者均含存储费。业务结果按入湖量的 '+value('out')+'% 估算。','overviewTable')+
+ '每条按 '+value('kb')+' KB 入湖，已计入周末和假期。离线每天 '+value('runs')+' 次，'+rt+'。两者均含存储费。业务结果按入湖量的 '+value('out')+'% 估算。','overviewTable')+
  '<details><summary>查看工作日增量 '+daily(tier)+' 的计算与存储明细</summary><div class="scroll"><table><thead><tr><th>项目</th><th>计算或服务费</th><th>存储费</th><th>合计</th></tr></thead><tbody>'+
  [['离线 · DLC Spark',c.offline,c.files.cost],['实时 · Oceanus',c.stream,c.rtStorage],[olapNames[engine],c[engine].service,c[engine].disk],['调度及其他',c.other,0]].map(([s,x,y])=>'<tr><th>'+s+'</th><td>'+fmt(x)+'</td><td>'+fmt(y)+'</td><td>'+fmt(x+y)+'</td></tr>').join('')+
  '</tbody></table></div><p>离线和实时计算单价均不含持久存储。汇总采用未取整金额，显示值可能相差 1 元。</p></details>'
