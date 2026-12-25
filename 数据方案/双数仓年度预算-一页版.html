@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
-[INPUT]: 工作日、周六、周日和节假日订单汇总、2026 年日历、单条入湖量（每单一条，默认 1.5 KB，上限 3 KB）、腾讯云单价和资源配置。
-[OUTPUT]: 按日期类型估算订单、批计算与容量，对比四档规模的年度费用。
+[INPUT]: 工作日、周六、周日和节假日订单汇总、2026 年日历、单条入湖量（每单一条，默认 1.5 KB，上限 3 KB）、腾讯云单价、业务结果占比和后端磁盘预留量。
+[OUTPUT]: 按日期类型估算订单和批计算。分开测算入湖量、查询结果量和预购盘年费。
 [POS]: 数据方案单文件简报。五个视图共用一份计算结果，参数仅在本页生效。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -142,6 +142,16 @@ main table{font-size:13px}main th:last-child,main td:last-child{padding-right:14
 footer .flex{flex-wrap:wrap;gap:6px}.switch button{padding:6px 9px}
 }
 @media(max-width:370px){nav{font-size:12px}.region{font-size:12px}.season{font-size:11px;padding-inline:12px}}
+@media screen and (max-width:740px){
+ [id^=prices-] tr>:is(th,td){padding:11px 5px;font-size:12px;white-space:normal}
+ #resultCosts,#resultCosts tbody{display:block}
+ #resultCosts thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #resultCosts tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 6px;padding:10px 14px 14px;border-top:1px solid var(--line)}
+ #resultCosts tbody tr>*{padding:0;border:0;background:none;text-align:left;position:static;box-shadow:none}
+ #resultCosts tbody th{grid-column:1/-1;color:var(--jade)}
+ #resultCosts tbody th:before{content:"工作日增量 "}
+ #resultCosts td:before{content:attr(data-label);display:block;color:var(--muted);font-weight:400;font-size:11px}
+}
 @media(min-width:741px){
 #overviewTable tr>:nth-child(2){display:none}
 }
@@ -182,9 +192,9 @@ nav,.tools button,footer button,.switch button[aria-pressed=false],details:not([
 <p>自建与开源按 1、1、3、6 台服务器，每台 2,500 元/年。后两档另加 5,000 元高可用元库和负载均衡。WeData 每月按专业版 4,800 元、调度 990 / 990 / 1,980 / 2,980 元，另配 1 / 1 / 2 / 4 个 990 元离线集成包。</p>
 <p>四档工作日增量按基准的 1、4、20、120 倍设置。各档使用相同的周末和假期增幅。每档从空仓起步，按同一季节分布逐年累计。以全年日均量近似容量变化。按日均量乘物理倍数估算离线原始层、模型、指标和快照，默认 2.5 倍。常用维度、重算频繁的模型不归档。年费按年度平均在线和归档容量计算。每月暂列 1,000 万次标准请求，日志备份每年 1,200 元。未含存量迁移、恢复取回与异地容灾费用。</p>
 
-<p>业务结果与离线加工数据分开计价。结果默认按原始日增量一倍保守估算，全历史在线供业务查询。实际应替换为发布后的汇总量。日批修订覆盖当天暂估结果，不重复新增一份。实际账单以合同及用量为准。</p>
+<p>原始明细和加工中间表保留在离线仓。业务查询层只保留发布后的指标和汇总表。T+0 更新当日结果，T+1 用日结结果覆盖同日暂估值。历史结果持续在线。两种查询方案暂按累计入湖量的 10% 测算单份结果，实际比例取决于汇总粒度、索引和物化视图。</p>
 <p>两种 <a href="https://cloud.tencent.com/document/product/589/88533">EMR 集群</a>均按 16 核 64 GB 每台每月默认 1,589.76 元、系统盘 50 GiB 和 SSD 每 GiB 每月 1 元粗估。云资源规格和价格待压测与询价。</p>
-<p>StarRocks 以 3 台前端和 3 / 3 / 6 / 12 台后端估算。每台前端配 100 GiB 数据盘。后端三副本按 70% 使用率预购，单台至少 500 GiB，按 100 GiB 向上取整。大容量需拆盘或扩容。预算按 1 GB 约占 1 GiB 估算。</p>
+<p>StarRocks 以 3 台前端和 3 / 3 / 6 / 12 台后端估算。每台前端配 100 GiB 数据盘。后端按三副本、70% 目标使用率测算，单台按 100 GiB 向上取整。每台默认预留 500 GiB，可按报价修改。预留量是预算假设。沿用 1 GB 约占 1 GiB 的保守估算。用 <a href="https://docs.starrocks.io/zh/docs/sql-reference/sql-statements/Database/SHOW_DATA/">SHOW DATA</a> 校准时，先按各表副本数折回单份容量。</p>
 <p>Trino 按 6 / 6 / 8 / 12 台节点估算。每台工作盘 200 / 200 / 400 / 800 GiB。元数据库按 480 元/月预留，业务结果另存一份 COS。两种引擎均按全年常驻。</p>
 
 <p>腾讯云计费依据 <a href="https://cloud.tencent.com/document/product/1342/123190">DLC 分层归档</a> <a href="https://cloud.tencent.com/document/product/849/48298">检查点</a> <a href="https://cloud.tencent.com/document/product/436/50201">COS</a>
@@ -218,8 +228,10 @@ nav,.tools button,footer button,.switch button[aria-pressed=false],details:not([
 <h3>历史存储 · 全量保留</h3>
 <div class="fields"><label>离线物理倍数<input id="factor" type="number" min="0.1" max="20" step="any" required value="2.5"></label><label>在线期<select id="hot"><option value="30">30 天</option><option value="90" selected>90 天</option><option value="180">180 天</option><option value="365">365 天</option></select></label><label>更早分区<select id="cold"><option value="0">全部在线</option><option value="0.034" selected>按需归档</option><option value="0.012">深度归档</option></select></label><label>旧分区可归档比例 %<input id="share" type="number" min="0" max="100" value="70" required></label></div>
 <h3>业务查询 · OLAP</h3>
-<div class="fields"><label>业务结果量占全量 %<input id="out" type="number" min="0.1" max="500" step="any" required value="100"></label><label>单节点月费（元）<input id="unit" type="number" step="any" required min="1" max="100000" value="1589.76"></label></div>
-<p>节点单价为历史估值，正式报价可直接替换。所有改动只在当前页面生效。</p>
+<div class="fields"><label>业务结果占入湖量（%）<input id="out" type="number" min="0.01" max="500" step="any" required value="10"></label><label>单节点月费（元）<input id="unit" type="number" step="any" required min="1" max="100000" value="1589.76"></label></div>
+<p>结果占比 = 同期业务结果单副本容量 ÷ 原始入湖量。默认 10% 仅供估算，两种查询方案共用。</p>
+<div class="fields"><label>StarRocks 后端预留盘（GiB / 台）<input id="reserve" type="number" min="100" step="100" max="100000" required value="500"></label></div>
+<p>每台按预留量和实际测算需求中的较大值计费。盘规格及节点单价需询价。改动仅在当前页面生效。</p>
 </div>
 <div class="actions"><button class="ghost" type="reset">恢复默认参数</button><button class="primary" type="submit">应用参数</button></div>
 </form>
@@ -315,16 +327,19 @@ function base(t,i,gb,count){
 function withOlap(t,i,annual=orders()){
  const count=annual/365
  const gb=inputGB(t,count)
- const daily=gb*value('out')/100,volume=daily*365*value('year')
+ // ---- 查询层只计单份业务结果，次日日结覆盖实时暂估 ----
+ const raw=gb*365*value('year')
+ const volume=raw*value('out')/100
+ const replicaGB=volume*3
  const unit=value('unit')*12
  const be=[3,3,6,12][i],srNodes=3+be
- const per=Math.max(500,Math.ceil(volume*3/.7/be/100)*100)
+ const per=Math.max(value('reserve'),Math.ceil(replicaGB/.7/be/100)*100)
  const nodes=[6,6,8,12][i],work=[200,200,400,800][i]
- const cloud=(volume-182.5*daily)*.118*365/30
+ const cloud=volume*(1-.5/value('year'))*.118*365/30
  const engine=(service,disk)=>({service,disk,total:service+disk})
  const starrocks=engine(srNodes*unit,(50*srNodes+300+be*per)*12)
  const presto=engine(nodes*unit+480*12,nodes*(50+work)*12+cloud)
- return {...base(t,i,gb,count),gb,volume,starrocks,presto}
+ return {...base(t,i,gb,count),gb,raw,volume,starrocks:{...starrocks,be,per,replicaGB},presto}
 }
 
 // ---- 四个视图共用日增量、年度、调度和 OLAP 选择 ----
@@ -346,7 +361,7 @@ function table(title,info,headers,rows,note,id=''){
  const head=headers.map(h=>'<th scope="col">'+h+'</th>').join('')
  const body=rows.map(([key,cells,action='',selected=false])=>{
   const first=action?pick(key,selected):key
-  return '<tr '+action+' class="'+(selected?'chosen':'')+'"><th scope="row">'+first+'</th>'+cells.map(x=>'<td>'+x+'</td>').join('')+'</tr>'
+  return '<tr '+action+' class="'+(selected?'chosen':'')+'"><th scope="row">'+first+'</th>'+cells.map((x,i)=>'<td'+(id==='resultCosts'?' data-label="'+headers[i+1]+'"':'')+'>'+x+'</td>').join('')+'</tr>'
  }).join('')
  return '<section class="panel"><div class="caption flex"><h2>'+title+'</h2>'+info+'</div><div class="scroll"><table id="'+id+'" aria-label="'+title+'"><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div><p class="note">'+note+'</p></section>'
 }
@@ -393,7 +408,7 @@ function overview(costs){
  const rt=c.cu?'实时 '+c.cu+' CU，全天运行':'实时未开通'
  return hero(c)+table('不同规模的年费','<small>选中一行查看费用构成 · 元 / 年</small>',
  ['工作日增量','合计','全年日均 GB','离线数仓','实时数仓','调度及其他','业务 OLAP','合计'],rows,
- '每条按 '+value('kb')+' KB 入湖，已计入周末和假期。离线每天 '+value('runs')+' 次，'+rt+'。两者均含存储费。业务结果按入湖量的 '+value('out')+'% 估算。','overviewTable')+
+ '每条按 '+value('kb')+' KB 入湖，已计入周末和假期。离线每天 '+value('runs')+' 次，'+rt+'。两者均含存储费。业务汇总表暂按入湖量的 '+value('out')+'% 估算。','overviewTable')+
  '<details><summary>查看工作日增量 '+daily(tier)+' 的计算与存储明细</summary><div class="scroll"><table><thead><tr><th>项目</th><th>计算或服务费</th><th>存储费</th><th>合计</th></tr></thead><tbody>'+
  [['离线 · DLC Spark',c.offline,c.files.cost],['实时 · Oceanus',c.stream,c.rtStorage],[olapNames[engine],c[engine].service,c[engine].disk],['调度及其他',c.other,0]].map(([s,x,y])=>'<tr><th>'+s+'</th><td>'+fmt(x)+'</td><td>'+fmt(y)+'</td><td>'+fmt(x+y)+'</td></tr>').join('')+
  '</tbody></table></div><p>离线和实时计算单价均不含持久存储。汇总采用未取整金额，显示值可能相差 1 元。</p></details>'
@@ -420,15 +435,18 @@ function storage(costs){
  '按第 '+value('year')+' 年的平均占用收费。归档数据需先恢复再重算，取回费另计。')
 }
 function olap(costs){
- intro('业务 OLAP 选型','离线和实时共同发布一份业务结果，选中的引擎计入总预算。')
+ intro('业务 OLAP 选型','查询层仅保留业务结果。T+0 更新当日指标，T+1 日结后覆盖同日暂估值。')
+ const sr=engine==='starrocks'
+ const first=costs[0].starrocks
+ const note=sr?'基准档三副本合计 '+dec(first.replicaGB)+' GB。后端盘按台数 × 单台容量列示，每台预留 '+fmt(value('reserve'))+' GiB，按需加盘。存储费还含前端数据盘和系统盘。':'Trino 查询 COS 上的 Iceberg 结果表。存储费含结果文件、工作盘和系统盘。'
  const toggle='<div class="switch">'+Object.entries(olapNames).map(([k,v])=>'<button data-engine="'+k+'" aria-pressed="'+(engine===k)+'">'+v+'</button>').join('')+'</div>'
  return table('两种方案的数仓总价',toggle,['工作日增量','基础数仓','含 StarRocks','含 Presto / Trino'],
  costs.map((c,i)=>[daily(i),money([c.sum,c.sum+c.starrocks.total,c.sum+c.presto.total])]),
  '绿色列为当前方案总价。节点数量与价格为估算，需压测和询价。',engine==='starrocks'?'prices-sr':'prices-tr')+
- table(olapNames[engine]+' 年费','<small>仅业务查询层 · 元 / 年</small>',
- ['工作日增量','年末业务量 GB','计算及服务','存储','OLAP 合计'],
- costs.map((c,i)=>[daily(i),money([c.volume,c[engine].service,c[engine].disk,c[engine].total])]),
- engine==='starrocks'?'业务结果直接写入 StarRocks，按三副本与预购 SSD 估算。':'业务结果存入 COS 上的 Iceberg 表，Trino 查询。存储费含工作盘、系统盘和结果文件。')
+ table(olapNames[engine]+' 容量与年费','<small>年末单份结果按累计入湖量的 '+value('out')+'% 估算 · 元 / 年</small>',
+ ['工作日增量','累计入湖 GB','业务结果 GB',...(sr?['后端盘 GiB']:[]),'计算及服务','存储','OLAP 合计'],
+ costs.map((c,i)=>[daily(i),[dec(c.raw),dec(c.volume),...(sr?[c.starrocks.be+' × '+fmt(c.starrocks.per)]:[]),...money([c[engine].service,c[engine].disk,c[engine].total])]]),
+ note,'resultCosts')
 }
 function render(){
  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))
