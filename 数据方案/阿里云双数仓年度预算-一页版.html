@@ -1,0 +1,420 @@
+<!doctype html>
+<!--
+[INPUT]: 文旅订单样本和阿里云华南 1 公布单价及项目预留额。年费以元计，按未取整金额合计。
+[OUTPUT]: 采购与使用分表汇总。测算依据按基础参数、采购公式、使用公式逐行核算。
+[POS]: 数据方案的阿里云独立汇报页。主表打印一页 A4，按需附三页测算依据。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阿里云 · 深圳｜文旅数仓首年成本预算</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142f41;--sub:#516778;--muted:#647582;--line:#dce5e9;--teal:#076e66;--page:#f1f5f7}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 "Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}
+h1,h2,h3,strong,b,th{font-weight:650}
+h1{font-size:24px;letter-spacing:.02em}
+h2{font-size:18px}
+button,a{font:inherit;color:var(--teal)}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;font-size:14px;white-space:nowrap;border:1px solid #cfdce0;background:white;border-radius:7px;padding:8px 14px}
+button:hover{background:#edf6f4}
+button.ink{background:var(--ink);border-color:var(--ink);color:white}
+button.ink:hover{background:#235069}
+button:focus-visible,a:focus-visible{outline:3px solid #29a68e;outline-offset:3px}
+button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+main{width:min(1100px,95%);background:white;margin:clamp(12px,3vh,40px) auto;padding:26px 32px 20px;border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 30px #19344609}
+header,.brand,.actions,.heading,.band,.total{display:flex;align-items:center}
+header,.heading,.total{justify-content:space-between}
+.brand{gap:12px}
+.brand>svg{width:34px;height:34px}
+.region{font-size:14px;color:#9e430b;font-weight:600;border-left:1px solid #c9d6da;padding-left:16px;margin-left:4px}
+.actions{gap:10px}
+section{--accent:#09685f;--light:#e8f5f1;margin-top:23px}
+section.usage{--accent:#265680;--light:#eaf2fa}
+.band{background:var(--light);color:var(--accent);padding:11px 18px;border-radius:7px;gap:14px}
+.band h2{display:flex;align-items:center;gap:11px;line-height:1.3;font-size:19px}
+.band h2 span{font:600 15px/1.4 "Segoe UI",sans-serif;letter-spacing:.04em}
+.band p{font-size:14px}
+.band strong{margin-left:auto;font-size:21px;white-space:nowrap;line-height:1.35}
+strong small{font-size:14px;font-weight:500;margin-left:5px}
+main table{width:100%;border-spacing:0;border-collapse:collapse;text-align:left;font-size:14px;table-layout:fixed}
+main col:nth-child(1){width:21%}
+main col:nth-child(2){width:25%}
+main col:nth-child(3){width:38%}
+main col:nth-child(4){width:16%}
+main th,main td{padding:10px 8px;border-bottom:1px solid #e4ebee;vertical-align:middle}
+main tr>:first-child{padding-left:18px}
+main tr>:last-child{padding-right:18px;text-align:right;white-space:nowrap}
+main thead th{font-size:13px;font-weight:500;color:#627586;padding-block:9px}
+main tbody td{color:#425a69}
+main tbody td:last-child{color:var(--ink);font-size:15px;font-weight:650}
+main tbody tr:hover{background:#f8fafb}
+.total{margin-top:22px;padding:14px 18px;border-radius:8px;color:white;background:#13394b;gap:16px}
+.total h2{font-size:19px}
+.total p{color:#d1e5ea;font-size:14px;margin-right:auto}
+.total strong{font-size:29px;line-height:1.25;white-space:nowrap}
+footer{color:var(--sub);font-size:13px;margin:13px 0 0;line-height:1.55}
+@media screen and (max-height:845px) and (min-width:801px){
+ main{padding:17px 24px 13px;margin:10px auto}
+ section,.total{margin-top:15px}
+ .band{padding-block:8px}
+ main th,main td,main thead th{padding-block:7px}
+ .total{padding-block:11px}
+ footer{margin-top:10px}
+}
+@media screen and (max-width:960px){
+ main{width:100%;margin:0;padding-inline:18px;border:0;border-radius:0;box-shadow:none}
+ main table{font-size:13px}
+ .band{gap:10px}
+ .band p{font-size:13px}
+ main col:nth-child(1){width:22%}
+ main col:nth-child(2){width:24%}
+ main tr>:first-child{padding-left:12px}
+ main tr>:last-child{padding-right:12px}
+}
+@media screen and (max-width:800px){
+ main{padding:18px 15px}
+ .brand{gap:8px}
+ .brand>svg{width:27px;height:27px}
+ .brand{display:grid;grid-template-columns:auto 1fr;gap:1px 8px}
+ .brand>svg{grid-row:1/3}
+ .region{border:0;padding:0;margin:0;font-size:12px}
+ .region,h1{grid-column:2}
+ h1{font-size:20px}
+ section,.total{margin-top:17px}
+ .actions{gap:6px}
+ .actions button{padding:7px 8px;font-size:12px}
+ .actions svg{display:none}
+ .band{display:grid;grid-template-columns:auto 1fr;padding:11px 13px;gap:4px 8px}
+ .band h2,.total h2{font-size:17px}
+ .band h2{gap:8px}
+ .band p{grid-column:1/-1;grid-row:2;font-size:13px}
+ .band strong{grid-column:2;grid-row:1;font-size:18px}
+ main table,main tbody{display:block}
+ main thead{position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px}
+ main colgroup{display:none}
+ main tbody tr{display:grid;grid-template-columns:1fr auto;align-items:center;border-bottom:1px solid var(--line);gap:2px 10px;padding:11px 12px}
+ main tbody tr>*:is(th,td),main tbody tr>:first-child,main tbody tr>:last-child{padding:0;border:0}
+ main tbody th{font-size:14px}
+ main tbody td:last-child{grid-column:2;grid-row:1;font-size:15px}
+ main tbody td:last-child:after{content:" 元";font-weight:400;font-size:12px}
+ main tbody td:not(:last-child){grid-column:1/-1}
+ main tbody td:nth-child(3){color:var(--muted)}
+ .total{padding:12px 13px;display:grid;grid-template-columns:auto 1fr;gap:3px 8px}
+ .total strong{grid-column:2;grid-row:1;font-size:23px;justify-self:end}
+ .total p{grid-column:1/-1;font-size:13px}
+ footer{font-size:12px}
+ .heading{gap:8px}
+}
+@media screen and (max-width:510px){
+ .brand{display:block}
+ .brand>svg{display:none}
+ h1{font-size:18px}
+}
+@media screen and (max-width:365px){
+ h1{font-size:16px}
+ .actions button{padding:5px}
+ main{padding-inline:10px}
+}
+@page{size:A4 landscape;margin:11mm 13mm}
+@media print{
+ *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ body{background:white;overflow:visible!important}
+ main{width:100%;margin:0;padding:0;border:0;box-shadow:none}
+ dialog,.actions{display:none!important}
+ section,.total{margin-top:18px}
+ .band{padding-block:10px}
+ main th,main td{padding-block:9px}
+ .total{padding-block:13px}
+ footer{margin-top:11px}
+}
+
+/* ---- 测算依据与附页打印 ---- */
+body:has(dialog[open]){overflow:hidden}
+dialog{width:min(1030px,96vw);height:min(850px,96dvh);max-width:none;max-height:none;border:0;border-radius:14px;padding:0;box-shadow:0 24px 90px #102f4433;color:var(--ink)}
+dialog::backdrop{background:#0b253b75}
+dialog[open]{display:flex;flex-direction:column}
+.heading{padding:19px 26px 13px;gap:12px}
+.heading h2{font-size:21px}
+.heading form{display:flex;gap:9px}
+.heading button{padding:6px 12px;font-size:13px}
+nav{display:flex;gap:26px;border-bottom:1px solid var(--line);padding:0 26px}
+nav button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;margin-bottom:-1px;padding:10px 2px 12px;font-size:15px;color:var(--sub)}
+nav button[aria-selected=true]{font-weight:650;color:var(--teal);border-color:var(--teal)}
+nav button:hover{background:transparent;color:var(--teal)}
+nav button:focus-visible{outline-offset:-3px}
+#sheets{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;flex:1}
+.sheet{padding:17px 18px 18px 26px;font-size:14px;color:var(--sub)}
+.sheet:focus-visible{outline:2px solid var(--teal);outline-offset:-4px}
+.sheet h3,.sheet .note{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
+.sheet h3{color:var(--ink);margin-bottom:9px;font-size:16px}
+.sheet h3:not(:first-of-type){margin-top:18px}
+.sheet h3 small{font-size:13px;font-weight:400;color:var(--sub)}
+.sheet h2,#appendix{display:none}
+.calc{width:100%;border-spacing:0;table-layout:fixed;border:1px solid var(--line);border-radius:8px;overflow:hidden;text-align:left}
+.calc th,.calc td{padding:9px 13px;line-height:1.48;overflow-wrap:anywhere}
+.calc thead{color:var(--sub);background:#f3f6f8;font-size:13px}
+.calc thead th{font-weight:500}
+.calc tr>:first-child{width:20%}
+.calc tr>:last-child{text-align:right;width:18%;white-space:nowrap}
+.calc.four tr>:nth-child(2){width:26%}
+.calc tbody th,.calc tbody td:last-child{color:var(--ink);font-weight:600}
+.calc tbody tr+tr>*{border-top:1px solid #e6ecef}
+.calc tbody tr:hover{background:#f6fafb}
+.calc tfoot{background:#e9f6f2;color:#08665d;font-weight:600}
+.calc tfoot tr>*{border-top:1px solid #d6e9e4}
+.calc .math{color:#294859;font-variant-numeric:tabular-nums}
+.sheet .note{display:block;margin-top:9px;font-size:13px;line-height:1.65}
+.sheet .tip{background:#eff5fb;color:#254e73;padding:10px 14px;border-radius:6px}
+.sheet a{text-underline-offset:3px}
+.refs{display:flex;flex-wrap:wrap;gap:4px 17px;align-items:baseline;font-size:13px;margin-top:13px}
+dialog footer{padding:12px 26px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);margin:0;background:#f6f9fb;gap:8px}
+dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
+@media screen and (min-width:801px) and (max-height:890px){
+ .heading{padding:12px 22px 7px}
+ .sheet{padding:12px 17px 13px 22px}
+ .calc th,.calc td{padding-block:5px}
+ .sheet h3 small{font-size:12.5px}
+ .calc .math{letter-spacing:-.01em}
+ .sheet h3:not(:first-of-type){margin-top:13px}
+ .sheet h3{margin-bottom:6px}
+ .sheet .note{margin-top:7px;line-height:1.5}
+ .sheet .tip{padding:7px 12px}
+ .refs{margin-top:10px}
+ dialog footer{padding:9px 22px}
+}
+@media screen and (max-width:800px){
+ dialog{width:100%;height:100dvh;border-radius:0}
+ .heading{padding:13px 13px 6px}
+ .heading h2{font-size:18px}
+ .heading button{padding:5px 8px;font-size:12px}
+ nav{padding:0 14px;gap:24px}
+ nav button{font-size:14px}
+ .sheet{padding:14px 13px}
+ #sheets{scrollbar-gutter:auto}
+ .sheet h3{display:block;font-size:15px}
+ .sheet h3 small{display:block;font-size:12px;margin-top:3px}
+ .calc,.calc tbody,.calc tfoot{display:block}
+ .calc thead{position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px}
+ .calc tr{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:4px 8px;padding:10px 12px}
+ .calc tr>:is(th,td){width:auto!important;padding:0;border:0!important}
+ .calc tbody tr+tr,.calc tfoot{border-top:1px solid var(--line)}
+ .calc tr>:last-child{grid-column:2;grid-row:1;font-size:14px}
+ .calc tr>td:not(:last-child){grid-column:1/-1;font-size:13px}
+ .calc.four tbody td:nth-child(2){color:var(--muted);font-size:12px}
+ .calc .math:before{content:"计算式　";font-size:12px;color:var(--teal)}
+ .sheet .note{font-size:12px}
+ dialog footer{padding:9px 13px;flex-wrap:wrap;font-size:12px}
+ dialog footer b{font-size:14px}
+}
+@media print{
+ body:has(dialog[open]){overflow:visible}
+ dialog[open]{display:none!important}
+ #appendix:not(:empty){display:block}
+ #appendix .sheet{break-before:page;display:block;padding:0;font-size:14px}
+ .sheet h2{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #12685d;padding-bottom:8px;margin:0 0 12px;font-size:21px}
+ .sheet h2 small{font-weight:400;font-size:13px;color:var(--sub)}
+ .sheet h3:not(:first-of-type){margin-top:12px}
+ .sheet h3{margin-bottom:6px}
+ .calc th,.calc td{padding:6px 12px}
+ .sheet .note{margin-top:7px;line-height:1.5}
+ .sheet .tip{padding:7px 12px}
+ .refs{margin-top:9px}
+}
+
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="brand">
+  <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M1 21 16 13 31 21 16 29Z" fill="#143849"/><path d="M1 15 16 7 31 15 16 23Z" fill="#ce510a" stroke="white" stroke-width="1.6"/><path d="M1 9 16 1 31 9 16 17Z" fill="#ff9652" stroke="white" stroke-width="1.6"/></svg>
+  <h1>文旅数仓首年成本预算</h1><span class="region">阿里云 · 深圳</span>
+ </div>
+ <div class="actions">
+  <button type="button" id="basis" aria-haspopup="dialog" aria-controls="notes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H5V3zM14 3v6h5M9 13h6m-6 4h6"/></svg>测算依据</button>
+  <button type="button" id="print" class="ink"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h.5"/></svg>打印</button>
+ </div>
+</header>
+<section aria-labelledby="purchase-title">
+ <div class="band">
+  <h2 id="purchase-title"><span>01</span>采购成本</h2>
+  <p>按 12 个月估算，未计折扣</p>
+  <strong>235,204<small>元</small></strong>
+ </div>
+ <table aria-labelledby="purchase-title">
+  <colgroup><col><col><col><col></colgroup>
+  <thead><tr><th scope="col">采购项目</th><th scope="col">用途</th><th scope="col">采购规格及计价依据</th><th scope="col">首年金额（元）</th></tr></thead>
+  <tbody>
+   <tr><th scope="row">StarRocks 计算</th><td>业务看板和报表查询</td><td>96 CU × 157 元/CU/月 × 12 个月</td><td>180,864</td></tr>
+   <tr><th scope="row">StarRocks 云盘</th><td>存放元数据和加工结果</td><td>1,800 GB × 1 元/GB/月 × 12 个月</td><td>21,600</td></tr>
+   <tr><th scope="row">Flink 实时计算</th><td>T+0 当日指标，7×24 小时</td><td>14 CU × 180 元/CU/月 × 12 个月</td><td>30,240</td></tr>
+   <tr><th scope="row">ECS 调度服务器</th><td>开源任务调度与数据采集</td><td>1 台含系统盘，预留 2,500 元/年</td><td>2,500</td></tr>
+  </tbody>
+ </table>
+</section>
+<section class="usage" aria-labelledby="usage-title">
+ <div class="band">
+  <h2 id="usage-title"><span>02</span>使用成本</h2>
+  <p>按全年约 1.51 亿单、每天最多 3 批估算</p>
+  <strong>9,753<small>元</small></strong>
+ </div>
+ <table aria-labelledby="usage-title">
+  <colgroup><col><col><col><col></colgroup>
+  <thead><tr><th scope="col">使用项目</th><th scope="col">用途</th><th scope="col">用量及计价依据</th><th scope="col">首年金额（元）</th></tr></thead>
+  <tbody>
+   <tr><th scope="row">Spark 离线计算</th><td>T+1 日结及历史加工</td><td>约 24,218 CU 小时 × 0.33 元/CU 小时</td><td>7,992</td></tr>
+   <tr><th scope="row">OSS 离线存储</th><td>全量保存历史数据</td><td>年末约 568 GB，标准与归档分层计费</td><td>295</td></tr>
+   <tr><th scope="row">OSS 实时状态存储</th><td>保存 Flink 检查点和快照</td><td>100 GB × 0.12 元/GB/月 × 365 ÷ 30</td><td>146</td></tr>
+   <tr><th scope="row">存储请求及运维</th><td>文件读写、日志与备份</td><td>请求费 120 元，日志与备份预留 1,200 元</td><td>1,320</td></tr>
+  </tbody>
+ </table>
+</section>
+<div class="total"><h2>首年合计</h2><p>采购成本 235,204 元 ＋ 使用成本 9,753 元</p><strong>244,957<small>元</small></strong></div>
+<footer>CU 为计算单元。StarRocks 费用已含集群内业务查询。预算不含人力、迁移、归档取回和临时扩容，实际以询价及账单为准。</footer>
+</main>
+
+<dialog id="notes" aria-labelledby="notes-title">
+ <div class="heading">
+  <h2 id="notes-title">测算依据</h2>
+  <form method="dialog"><button type="button" id="include">打印汇总和依据</button><button autofocus>关闭</button></form>
+ </div>
+ <nav role="tablist" aria-label="测算明细">
+  <button type="button" id="tab-base" role="tab" aria-selected="true" aria-controls="base">基础参数</button>
+  <button type="button" id="tab-buy" role="tab" aria-selected="false" aria-controls="buy" tabindex="-1">采购公式</button>
+  <button type="button" id="tab-use" role="tab" aria-selected="false" aria-controls="use" tabindex="-1">使用公式</button>
+ </nav>
+ <div id="sheets">
+
+<article class="sheet" role="tabpanel" id="base" aria-labelledby="tab-base" tabindex="0">
+<h2>测算依据 · 基础参数<small>阿里云深圳　／　附表 1</small></h2>
+<h3>全年订单量<small>各类订单量 ＝ 样本合计 ÷ 样本天数 × 全年对应天数</small></h3>
+<table class="calc four">
+<thead><tr><th scope="col">日期类型</th><th scope="col">样本与假设</th><th scope="col">计算式</th><th scope="col">预计订单量（单）</th></tr></thead>
+<tbody>
+<tr><th scope="row">工作日</th><td>11 天样本，全年 248 天</td><td class="math">2,666,981 ÷ 11 × 248 天</td><td>60,128,299</td></tr>
+<tr><th scope="row">普通周六</th><td>3 天样本，全年 41 天</td><td class="math">1,638,749 ÷ 3 × 41 天</td><td>22,396,236</td></tr>
+<tr><th scope="row">普通周日</th><td>3 天样本，全年 43 天</td><td class="math">1,406,596 ÷ 3 × 43 天</td><td>20,161,209</td></tr>
+<tr><th scope="row">节假日</th><td>22 天实测，11 天补算</td><td class="math">31,166,945 ＋ 1,533,489.25 ＋ 15,973,411.25</td><td>48,673,846</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">全年合计</th><td colspan="2">248 ＋ 41 ＋ 43 ＋ 33 ＝ 365 天</td><td>151,359,590</td></tr></tfoot>
+</table>
+<p class="note">补算春节 1 天，用其余 8 天均值，即 12,267,914 ÷ 8。中秋和国庆共 10 天，用 2025 年双节日均量，即 12,778,729 ÷ 8 × 10。<br>常规样本取自 2026 年 10 月 30 日至 11 月 15 日，仅覆盖 3 个周末。补班日归入工作日，未额外校正寒暑假。</p>
+<h3>首年数据量<small>每单 1 条，按 1.5 KB 估算，1 GB ＝ 1,000,000 KB</small></h3>
+<table class="calc four">
+<thead><tr><th scope="col">数据层</th><th scope="col">基础参数</th><th scope="col">计算式</th><th scope="col">年末容量</th></tr></thead>
+<tbody>
+<tr><th scope="row">原始入湖</th><td>每单 1.5 KB</td><td class="math">151,359,590 × 1.5 ÷ 1,000,000</td><td>227.04 GB</td></tr>
+<tr><th scope="row">离线数仓</th><td>含原始数据、模型及快照</td><td class="math">227.04 × 2.5（估算系数）</td><td>567.60 GB</td></tr>
+<tr><th scope="row">业务结果</th><td>按原始入湖量的 10% 估算</td><td class="math">227.04 × 10%</td><td>22.70 GB</td></tr>
+<tr><th scope="row">StarRocks 三副本</th><td>每份结果保存 3 个副本</td><td class="math">227.04 × 10% × 3</td><td>68.11 GB</td></tr>
+</tbody>
+</table>
+<p class="note tip">离线约占需求的 80%，由 Spark 做 T+1 日结和历史重算。实时约占 20%，Flink 只更新当天指标。两者按实际资源计费。<br>StarRocks 只存加工结果。次日按业务日期用离线结果覆盖实时值，避免重复统计。三副本用量与采购盘容量分开核算。</p>
+<div class="refs">数据来源　业务订单样本<a target="_blank" rel="noopener" href="https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html">2026 年放假安排</a><a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/import-overview" target="_blank" rel="noopener">StarRocks 数据导入</a><a href="https://help.aliyun.com/zh/emr/emr-serverless-spark/developer-reference/api-emr-serverless-spark-2023-08-08-startjobrun" target="_blank" rel="noopener">Spark 任务提交</a></div>
+</article>
+<article class="sheet" role="tabpanel" id="buy" aria-labelledby="tab-buy" tabindex="0" hidden>
+<h2>测算依据 · 采购公式<small>阿里云深圳　／　附表 2</small></h2>
+<h3>固定资源年费<small>StarRocks 选 EMR Serverless 存算一体标准版，Flink 选 x86 单可用区</small></h3>
+<table class="calc four">
+<thead><tr><th scope="col">采购项目</th><th scope="col">规格及数量</th><th scope="col">计价公式（元）</th><th scope="col">首年金额（元）</th></tr></thead>
+<tbody>
+<tr><th scope="row">StarRocks 计算</th><td>前端、后端各 3 台，每台 16 CU</td><td class="math">6 × 16 CU × 157 元/CU/月 × 12 个月</td><td>180,864.00</td></tr>
+<tr><th scope="row">StarRocks 云盘</th><td>ESSD PL1 数据盘<br>前端 100 GB/台，后端 500 GB/台</td><td class="math">（100 ＋ 500）× 3 ＝ 1,800 GB<br>1,800 GB × 1 元/GB/月 × 12 个月</td><td>21,600.00</td></tr>
+<tr><th scope="row">Flink 实时计算</th><td>作业 12 CU，管控 2 CU</td><td class="math">（12 ＋ 2）CU × 180 元/CU/月 × 12 个月</td><td>30,240.00</td></tr>
+<tr><th scope="row">ECS 调度服务器</th><td>单机 4 核 8 GB，含系统盘</td><td class="math">1 台 × 2,500 元/台/年（预算预留）</td><td>2,500.00</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">采购小计</th><td colspan="2">180,864 ＋ 21,600 ＋ 30,240 ＋ 2,500</td><td>235,204.00</td></tr></tfoot>
+</table>
+<p class="note">StarRocks 每台 16 核、64 GiB。集群按计算和数据盘收费，使用内置域名负载均衡。Flink 的恢复数据另存 OSS。<br>ECS 上由 DolphinScheduler 调度 SeaTunnel 采集并提交 Spark 作业。假设可内网直连数据源，未计 Kafka 或调度高可用。</p>
+<h3>StarRocks 选型对比<small>其余年费 ＝ 30,240 ＋ 2,500 ＋ 9,753 ＝ 42,493 元</small></h3>
+<table class="calc four">
+<thead><tr><th scope="col">方案</th><th scope="col">每台前端 / 后端规格</th><th scope="col">StarRocks 年费（元）</th><th scope="col">全方案首年（元）</th></tr></thead>
+<tbody>
+<tr><th scope="row">对照配置 · 首页</th><td>16 / 16 CU，100 / 500 GB</td><td class="math">（96 × 157 ＋ 1,800）× 12 ＝ 202,464</td><td>244,957</td></tr>
+<tr><th scope="row">缩小前端和磁盘</th><td>8 / 16 CU，100 / 100 GB</td><td class="math">（72 × 157 ＋ 600）× 12 ＝ 142,848</td><td>185,341</td></tr>
+<tr><th scope="row">小规格压测</th><td>8 / 8 CU，100 / 100 GB</td><td class="math">（48 × 157 ＋ 600）× 12 ＝ 97,632</td><td>140,125</td></tr>
+</tbody>
+</table>
+<p class="note tip">三档均保留 3 个前端和 3 个后端。建议先测小规格，验证节假日看板并发、查询耗时和写入延迟。若达标，每年可少支出 104,832 元。</p>
+<div class="refs">阿里云文档<a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/billable-items/" target="_blank" rel="noopener">StarRocks 单价</a><a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/product-overview/subscription" target="_blank" rel="noopener">计费示例</a><a href="https://help.aliyun.com/zh/emr/emr-serverless-starrocks/instance-specification-planning-and-suggestions" target="_blank" rel="noopener">规格建议</a><a href="https://help.aliyun.com/zh/flink/realtime-flink/product-overview/subscription" target="_blank" rel="noopener">Flink 单价</a><a href="https://help.aliyun.com/zh/flink/realtime-flink/getting-started/activate-fully-managed-flink" target="_blank" rel="noopener">Flink 存储</a><a href="https://help.aliyun.com/zh/ecs/subscription" target="_blank" rel="noopener">ECS 计费</a></div>
+</article>
+<article class="sheet" role="tabpanel" id="use" aria-labelledby="tab-use" tabindex="0" hidden>
+<h2>测算依据 · 使用公式<small>阿里云深圳　／　附表 3</small></h2>
+<h3>年度使用成本<small>EMR Serverless Spark 按量付费。OSS 选本地冗余，按月单价 ÷ 30 × 365 天折算</small></h3>
+<table class="calc four">
+<thead><tr><th scope="col">使用项目</th><th scope="col">计费参数</th><th scope="col">计价公式（元）</th><th scope="col">首年金额（元）</th></tr></thead>
+<tbody>
+<tr><th scope="row">Spark 离线计算</th><td>0.33 元/CU 小时，核存比 1∶4</td><td class="math">24,217.5344 × 0.33</td><td>7,991.79</td></tr>
+<tr><th scope="row">OSS 离线存储</th><td>标准 0.12，归档 0.033<br>单位为元/GB/月</td><td class="math">（171.03 × 0.12 ＋ 112.77 × 0.033）<br>× 365 ÷ 30</td><td>294.98</td></tr>
+<tr><th scope="row">OSS 实时状态存储</th><td>标准存储，平均占用 100 GB</td><td class="math">100 × 0.12 × 365 ÷ 30</td><td>146.00</td></tr>
+<tr><th scope="row">标准读写及运维</th><td>日志与备份预留 100 元/月</td><td class="math">（1,000 万次 × 0.01 元/万次 ＋ 100）× 12</td><td>1,320.00</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">使用小计</th><td colspan="2">7,991.79 ＋ 294.98 ＋ 146.00 ＋ 1,320.00 ≈ 9,753 元</td><td>9,752.77</td></tr></tfoot>
+</table>
+<h3>离线用量如何得出<small>从空仓起算，全年均匀入库。每天按上限 3 批估算，单批含启动时间</small></h3>
+<table class="calc four">
+<thead><tr><th scope="col">用量</th><th scope="col">基础参数</th><th scope="col">计算式</th><th scope="col">计算结果</th></tr></thead>
+<tbody>
+<tr><th scope="row">全年离线计算</th><td>40 万单每批 80 分钟，16 CU</td><td class="math">151,359,590 ÷ 400,000 × 80 ÷ 60 × 3 × 16</td><td>24,217.53 CU 小时</td></tr>
+<tr><th scope="row">年均总容量</th><td>年末 567.60 GB</td><td class="math">567.60 ÷ 2</td><td>283.80 GB</td></tr>
+<tr><th scope="row">年均归档容量</th><td>90 天后，按 70% 转归档</td><td class="math">283.80 × 70% ×（275 ÷ 365）²</td><td>112.77 GB</td></tr>
+<tr><th scope="row">年均标准容量</th><td>总容量扣除归档容量</td><td class="math">283.80 − 112.77</td><td>171.03 GB</td></tr>
+</tbody>
+</table>
+<p class="note">OSS 存离线数据，DLF 仅作目录。可归档 275 天，容量与时长各折算一次。归档至少保留 60 天，首年可省约 119 元，取回另计。<br>若首年订单增加 50%，仅离线计算和存储同比增长。首年合计约 244,957 ＋（7,992 ＋ 295）× 50% ≈ 24.91 万元。</p>
+<p class="note tip">峰值 2,662,064 单，次日三批串行约需 2,662,064 ÷ 400,000 × 80 × 3 ÷ 60 ≈ 26.6 小时。需压测并行或扩容，确认能按时完成日结。</p>
+<div class="refs">阿里云文档<a href="https://help.aliyun.com/zh/emr/emr-serverless-spark/product-overview/charge-by-volume" target="_blank" rel="noopener">Spark 单价</a><a href="https://help.aliyun.com/zh/emr/emr-serverless-spark/getting-started/create-a-workspace" target="_blank" rel="noopener">工作空间</a><a href="https://help.aliyun.com/zh/dlf/dlf-2-0/product-overview/billing-overview" target="_blank" rel="noopener">DLF 计费</a><a href="https://help.aliyun.com/zh/oss/storage-fees" target="_blank" rel="noopener">OSS 存储</a><a href="https://help.aliyun.com/zh/well-architected/cost-pillar" target="_blank" rel="noopener">分层单价</a><a href="https://help.aliyun.com/zh/oss/billing-examples" target="_blank" rel="noopener">请求示例</a></div>
+</article>
+ </div>
+ <footer><span>按原始精度计算，首页金额四舍五入到元。</span><b>首年合计 244,957 元</b></footer>
+</dialog>
+<div id="appendix" aria-hidden="true"></div>
+<script>
+const notes=document.getElementById('notes')
+const sheets=document.getElementById('sheets')
+const tabs=Array.from(notes.querySelectorAll('[role=tab]'))
+function selectPage(target){
+ for(const tab of tabs){
+  const current=tab===target
+  tab.tabIndex=current?0:-1
+  tab.setAttribute('aria-selected',String(current))
+  document.getElementById(tab.getAttribute('aria-controls')).hidden=!current
+ }
+ sheets.scrollTop=0
+}
+for(const [index,tab] of tabs.entries()){
+ tab.onclick=()=>selectPage(tab)
+ tab.onkeydown=event=>{
+  const next={ArrowRight:index+1,ArrowLeft:index-1,Home:0,End:tabs.length-1}[event.key]
+  if(next===undefined)return
+  event.preventDefault()
+  const target=tabs[(next+tabs.length)%tabs.length]
+  selectPage(target)
+  target.focus()
+ }
+}
+document.getElementById('basis').onclick=()=>{
+ selectPage(tabs[0])
+ notes.showModal()
+ tabs[0].focus()
+}
+document.getElementById('print').onclick=()=>window.print()
+// ---- 打印明细时复用屏幕中的三个表页，首页仍单独打印 ----
+const appendix=document.getElementById('appendix')
+document.getElementById('include').onclick=()=>{
+ const pages=Array.from(sheets.children,page=>{
+  const copy=page.cloneNode(true)
+  for(const key of ['hidden','id','tabindex','role','aria-labelledby'])copy.removeAttribute(key)
+  return copy
+ })
+ appendix.replaceChildren(...pages)
+ window.print()
+}
+window.addEventListener('afterprint',()=>appendix.replaceChildren())
+</script>
+</body>
+</html>

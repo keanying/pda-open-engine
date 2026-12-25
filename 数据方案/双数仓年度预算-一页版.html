@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
 [INPUT]: 文旅订单样本和腾讯云广州首年预算基准。年费以元计，按未取整金额合计。
-[OUTPUT]: 先列固定采购，再列按量使用与运维预留。每项只计一次，最后合计首年预算。
-[POS]: 数据方案的独立汇报页。主文静态可读，浏览器直接打印同版横向 A4。
+[OUTPUT]: 采购与使用分表汇总。测算依据按基础参数、采购公式、使用公式逐行核算。
+[POS]: 数据方案的独立汇报页。主表打印一页 A4，按需附三页测算依据。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <html lang="zh-CN">
@@ -40,49 +40,40 @@ section.usage{--accent:#265680;--light:#eaf2fa}
 .band p{font-size:14px}
 .band strong{margin-left:auto;font-size:21px;white-space:nowrap;line-height:1.35}
 strong small{font-size:14px;font-weight:500;margin-left:5px}
-table{width:100%;border-spacing:0;border-collapse:collapse;text-align:left;font-size:14px;table-layout:fixed}
-col:nth-child(1){width:21%}
-col:nth-child(2){width:25%}
-col:nth-child(3){width:38%}
-col:nth-child(4){width:16%}
-th,td{padding:10px 8px;border-bottom:1px solid #e4ebee;vertical-align:middle}
-tr>:first-child{padding-left:18px}
-tr>:last-child{padding-right:18px;text-align:right;white-space:nowrap}
-thead th{font-size:13px;font-weight:500;color:#627586;padding-block:9px}
-tbody td{color:#425a69}
-tbody td:last-child{color:var(--ink);font-size:15px;font-weight:650}
-tbody tr:hover{background:#f8fafb}
+main table{width:100%;border-spacing:0;border-collapse:collapse;text-align:left;font-size:14px;table-layout:fixed}
+main col:nth-child(1){width:21%}
+main col:nth-child(2){width:25%}
+main col:nth-child(3){width:38%}
+main col:nth-child(4){width:16%}
+main th,main td{padding:10px 8px;border-bottom:1px solid #e4ebee;vertical-align:middle}
+main tr>:first-child{padding-left:18px}
+main tr>:last-child{padding-right:18px;text-align:right;white-space:nowrap}
+main thead th{font-size:13px;font-weight:500;color:#627586;padding-block:9px}
+main tbody td{color:#425a69}
+main tbody td:last-child{color:var(--ink);font-size:15px;font-weight:650}
+main tbody tr:hover{background:#f8fafb}
 .total{margin-top:22px;padding:14px 18px;border-radius:8px;color:white;background:#13394b;gap:16px}
 .total h2{font-size:19px}
 .total p{color:#d1e5ea;font-size:14px;margin-right:auto}
 .total strong{font-size:29px;line-height:1.25;white-space:nowrap}
 footer{color:var(--sub);font-size:13px;margin:13px 0 0;line-height:1.55}
-dialog{color:var(--ink);width:min(610px,94vw);border:0;box-shadow:0 22px 70px #102f4433;border-radius:14px;max-height:90dvh;padding:0}
-dialog::backdrop{background:#0f293c66}
-dialog .heading{position:sticky;top:0;background:white;align-items:center;padding:15px 24px;border-bottom:1px solid var(--line)}
-dialog button{padding:5px 12px}
-.detail{padding:5px 24px 22px;font-size:14px;color:var(--sub)}
-.detail h3{margin:16px 0 4px;color:var(--ink);font-size:15px}
-.detail p+p{margin-top:5px}
-.refs{display:flex;flex-wrap:wrap;gap:6px 19px;padding-top:15px;margin-top:18px;border-top:1px solid var(--line)}
-body:has(dialog[open]){overflow:hidden}
 @media screen and (max-height:845px) and (min-width:801px){
  main{padding:17px 24px 13px;margin:10px auto}
  section,.total{margin-top:15px}
  .band{padding-block:8px}
- th,td,thead th{padding-block:7px}
+ main th,main td,main thead th{padding-block:7px}
  .total{padding-block:11px}
  footer{margin-top:10px}
 }
 @media screen and (max-width:960px){
  main{width:100%;margin:0;padding-inline:18px;border:0;border-radius:0;box-shadow:none}
- table{font-size:13px}
+ main table{font-size:13px}
  .band{gap:10px}
  .band p{font-size:13px}
- col:nth-child(1){width:22%}
- col:nth-child(2){width:24%}
- tr>:first-child{padding-left:12px}
- tr>:last-child{padding-right:12px}
+ main col:nth-child(1){width:22%}
+ main col:nth-child(2){width:24%}
+ main tr>:first-child{padding-left:12px}
+ main tr>:last-child{padding-right:12px}
 }
 @media screen and (max-width:800px){
  main{padding:18px 15px}
@@ -99,16 +90,16 @@ body:has(dialog[open]){overflow:hidden}
  .band h2{gap:8px}
  .band p{grid-column:1/-1;grid-row:2;font-size:13px}
  .band strong{grid-column:2;grid-row:1;font-size:18px}
- table,tbody{display:block}
- thead{position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px}
- colgroup{display:none}
- tbody tr{display:grid;grid-template-columns:1fr auto;align-items:center;border-bottom:1px solid var(--line);gap:2px 10px;padding:11px 12px}
- tbody tr>*:is(th,td),tbody tr>:first-child,tbody tr>:last-child{padding:0;border:0}
- tbody th{font-size:14px}
- tbody td:last-child{grid-column:2;grid-row:1;font-size:15px}
- tbody td:last-child:after{content:" 元";font-weight:400;font-size:12px}
- tbody td:not(:last-child){grid-column:1/-1}
- tbody td:nth-child(3){color:var(--muted)}
+ main table,main tbody{display:block}
+ main thead{position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px}
+ main colgroup{display:none}
+ main tbody tr{display:grid;grid-template-columns:1fr auto;align-items:center;border-bottom:1px solid var(--line);gap:2px 10px;padding:11px 12px}
+ main tbody tr>*:is(th,td),main tbody tr>:first-child,main tbody tr>:last-child{padding:0;border:0}
+ main tbody th{font-size:14px}
+ main tbody td:last-child{grid-column:2;grid-row:1;font-size:15px}
+ main tbody td:last-child:after{content:" 元";font-weight:400;font-size:12px}
+ main tbody td:not(:last-child){grid-column:1/-1}
+ main tbody td:nth-child(3){color:var(--muted)}
  .total{padding:12px 13px;display:grid;grid-template-columns:auto 1fr;gap:3px 8px}
  .total strong{grid-column:2;grid-row:1;font-size:23px;justify-self:end}
  .total p{grid-column:1/-1;font-size:13px}
@@ -132,10 +123,102 @@ body:has(dialog[open]){overflow:hidden}
  dialog,.actions{display:none!important}
  section,.total{margin-top:18px}
  .band{padding-block:10px}
- th,td{padding-block:9px}
+ main th,main td{padding-block:9px}
  .total{padding-block:13px}
  footer{margin-top:11px}
 }
+
+/* ---- 测算依据与附页打印 ---- */
+body:has(dialog[open]){overflow:hidden}
+dialog{width:min(1030px,96vw);height:min(820px,95dvh);max-width:none;max-height:none;border:0;border-radius:14px;padding:0;box-shadow:0 24px 90px #102f4433;color:var(--ink)}
+dialog::backdrop{background:#0b253b75}
+dialog[open]{display:flex;flex-direction:column}
+.heading{padding:19px 26px 13px;gap:12px}
+.heading h2{font-size:21px}
+.heading form{display:flex;gap:9px}
+.heading button{padding:6px 12px;font-size:13px}
+nav{display:flex;gap:26px;border-bottom:1px solid var(--line);padding:0 26px}
+nav button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;margin-bottom:-1px;padding:10px 2px 12px;font-size:15px;color:var(--sub)}
+nav button[aria-selected=true]{font-weight:650;color:var(--teal);border-color:var(--teal)}
+nav button:hover{background:transparent;color:var(--teal)}
+nav button:focus-visible{outline-offset:-3px}
+#sheets{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;flex:1}
+.sheet{padding:17px 18px 18px 26px;font-size:14px;color:var(--sub)}
+.sheet:focus-visible{outline:2px solid var(--teal);outline-offset:-4px}
+.sheet h3,.sheet .note{display:flex;gap:10px;align-items:baseline;justify-content:space-between}
+.sheet h3{color:var(--ink);margin-bottom:9px;font-size:16px}
+.sheet h3:not(:first-of-type){margin-top:18px}
+.sheet h3 small{font-size:13px;font-weight:400;color:var(--sub)}
+.sheet h2,#appendix{display:none}
+.calc{width:100%;border-spacing:0;table-layout:fixed;border:1px solid var(--line);border-radius:8px;overflow:hidden;text-align:left}
+.calc th,.calc td{padding:9px 13px;line-height:1.48;overflow-wrap:anywhere}
+.calc thead{color:var(--sub);background:#f3f6f8;font-size:13px}
+.calc thead th{font-weight:500}
+.calc tr>:first-child{width:20%}
+.calc tr>:last-child{text-align:right;width:18%;white-space:nowrap}
+.calc.four tr>:nth-child(2){width:26%}
+.calc tbody th,.calc tbody td:last-child{color:var(--ink);font-weight:600}
+.calc tbody tr+tr>*{border-top:1px solid #e6ecef}
+.calc tbody tr:hover{background:#f6fafb}
+.calc tfoot{background:#e9f6f2;color:#08665d;font-weight:600}
+.calc tfoot tr>*{border-top:1px solid #d6e9e4}
+.calc .math{color:#294859;font-variant-numeric:tabular-nums}
+.sheet .note{display:block;margin-top:9px;font-size:13px;line-height:1.65}
+.sheet .tip{background:#eff5fb;color:#254e73;padding:10px 14px;border-radius:6px}
+.sheet a{text-underline-offset:3px}
+.refs{display:flex;flex-wrap:wrap;gap:4px 17px;align-items:baseline;font-size:13px;margin-top:13px}
+dialog footer{padding:12px 26px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);margin:0;background:#f6f9fb;gap:8px}
+dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
+@media screen and (min-width:801px) and (max-height:890px){
+ .heading{padding:12px 22px 7px}
+ .sheet{padding:12px 17px 13px 22px}
+ .calc th,.calc td{padding-block:6px}
+ .sheet h3:not(:first-of-type){margin-top:13px}
+ .sheet h3{margin-bottom:6px}
+ .sheet .note{margin-top:7px;line-height:1.5}
+ .sheet .tip{padding:7px 12px}
+ .refs{margin-top:10px}
+ dialog footer{padding:9px 22px}
+}
+@media screen and (max-width:800px){
+ dialog{width:100%;height:100dvh;border-radius:0}
+ .heading{padding:13px 13px 6px}
+ .heading h2{font-size:18px}
+ .heading button{padding:5px 8px;font-size:12px}
+ nav{padding:0 14px;gap:24px}
+ nav button{font-size:14px}
+ .sheet{padding:14px 13px}
+ #sheets{scrollbar-gutter:auto}
+ .sheet h3{display:block;font-size:15px}
+ .sheet h3 small{display:block;font-size:12px;margin-top:3px}
+ .calc,.calc tbody,.calc tfoot{display:block}
+ .calc thead{position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px}
+ .calc tr{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:4px 8px;padding:10px 12px}
+ .calc tr>:is(th,td){width:auto!important;padding:0;border:0!important}
+ .calc tbody tr+tr,.calc tfoot{border-top:1px solid var(--line)}
+ .calc tr>:last-child{grid-column:2;grid-row:1;font-size:14px}
+ .calc tr>td:not(:last-child){grid-column:1/-1;font-size:13px}
+ .calc.four tbody td:nth-child(2){color:var(--muted);font-size:12px}
+ .calc .math:before{content:"计算式　";font-size:12px;color:var(--teal)}
+ .sheet .note{font-size:12px}
+ dialog footer{padding:9px 13px;flex-wrap:wrap;font-size:12px}
+ dialog footer b{font-size:14px}
+}
+@media print{
+ body:has(dialog[open]){overflow:visible}
+ dialog[open]{display:none!important}
+ #appendix:not(:empty){display:block}
+ #appendix .sheet{break-before:page;display:block;padding:0;font-size:14px}
+ .sheet h2{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #12685d;padding-bottom:8px;margin:0 0 12px;font-size:21px}
+ .sheet h2 small{font-weight:400;font-size:13px;color:var(--sub)}
+ .sheet h3:not(:first-of-type){margin-top:12px}
+ .sheet h3{margin-bottom:6px}
+ .calc th,.calc td{padding:6px 12px}
+ .sheet .note{margin-top:7px;line-height:1.5}
+ .sheet .tip{padding:7px 12px}
+ .refs{margin-top:9px}
+}
+
 </style>
 </head>
 <body>
@@ -187,35 +270,146 @@ body:has(dialog[open]){overflow:hidden}
 <div class="total"><h2>首年合计</h2><p>采购成本 170,387 元 ＋ 使用成本 10,232 元</p><strong>180,619<small>元</small></strong></div>
 <footer>CU 为计算单元。StarRocks 查询不按次收费。预算不含人力、迁移及节假日临时扩容，采购以实际报价为准。</footer>
 </main>
+
 <dialog id="notes" aria-labelledby="notes-title">
- <form method="dialog" class="heading"><h2 id="notes-title">测算依据</h2><button autofocus>关闭</button></form>
- <div class="detail">
-  <h3>01　采购成本</h3>
-  <p>StarRocks 按 3 台前端、3 台后端各 16 核 64 GB 估算。6 块系统盘各 50 GiB，前端数据盘各 100 GiB，后端数据盘各 500 GiB，共 2,100 GiB。</p>
-  <p>业务查询只保留加工结果，单份约 22.7 GB，按原始量的 10% 估算。磁盘按预购容量收费。</p>
-  <p>CU 指计算单元。Oceanus 按 12 个作业单元和 2 个管理单元全年运行。调度服务器部署 DolphinScheduler 和 SeaTunnel。</p>
-  <h3>02　使用成本</h3>
-  <p>按 17 天常规样本、30 天假期样本和 2026 年日历估算。工作日、周六、周日和假期分别计 248、41、43、33 天。</p>
-  <p>每单一条，每条 1.5 KB。全年约 227 GB 原始数据，离线各层总量按 2.5 倍估算。近 90 天在线，更早的分区按 70% 归档。实时状态单独存入 COS。</p>
-  <p>DLC 按 16 CU、每天 3 批、40 万单每批 80 分钟折算。假期峰值 266.21 万单对应次日三批串行约 26.6 小时，扩容费用需压测后确定。</p>
-  <p>存储请求按每月 1,000 万次估算。日志与备份按每月 100 元预留。金额按未取整用量计算。</p>
-  <div class="refs" aria-label="参考资料">
-   <a href="https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html">放假安排</a>
-   <a href="https://cloud.tencent.com/document/product/1342/50371">DLC</a>
-   <a href="https://cloud.tencent.com/document/product/849/82419">Oceanus</a>
-   <a href="https://cloud.tencent.com/document/product/436/50201">COS</a>
-   <a href="https://cloud.tencent.com/document/product/589/19098">集群计费</a>
-   <a href="https://buy.cloud.tencent.com/price/emr">EMR 询价</a>
-  </div>
+ <div class="heading">
+  <h2 id="notes-title">测算依据</h2>
+  <form method="dialog"><button type="button" id="include">打印汇总和依据</button><button autofocus>关闭</button></form>
  </div>
+ <nav role="tablist" aria-label="测算明细">
+  <button type="button" id="tab-base" role="tab" aria-selected="true" aria-controls="base">基础参数</button>
+  <button type="button" id="tab-buy" role="tab" aria-selected="false" aria-controls="buy" tabindex="-1">采购公式</button>
+  <button type="button" id="tab-use" role="tab" aria-selected="false" aria-controls="use" tabindex="-1">使用公式</button>
+ </nav>
+ <div id="sheets">
+
+<article class="sheet" role="tabpanel" id="base" aria-labelledby="tab-base" tabindex="0">
+<h2>测算依据 · 基础参数<small>腾讯云广州　／　附表 1</small></h2>
+<h3>全年订单量<small>各类订单量 ＝ 样本合计 ÷ 样本天数 × 全年对应天数</small></h3>
+<table class="calc four">
+<thead><tr><th scope="col">日期类型</th><th scope="col">样本与假设</th><th scope="col">计算式</th><th scope="col">预计订单量（单）</th></tr></thead>
+<tbody>
+<tr><th scope="row">工作日</th><td>11 天样本，全年 248 天</td><td class="math">2,666,981 ÷ 11 × 248 天</td><td>60,128,299</td></tr>
+<tr><th scope="row">普通周六</th><td>3 天样本，全年 41 天</td><td class="math">1,638,749 ÷ 3 × 41 天</td><td>22,396,236</td></tr>
+<tr><th scope="row">普通周日</th><td>3 天样本，全年 43 天</td><td class="math">1,406,596 ÷ 3 × 43 天</td><td>20,161,209</td></tr>
+<tr><th scope="row">节假日</th><td>22 天实测，11 天补算</td><td class="math">31,166,945 ＋ 1,533,489.25 ＋ 15,973,411.25</td><td>48,673,846</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">全年合计</th><td colspan="2">248 ＋ 41 ＋ 43 ＋ 33 ＝ 365 天</td><td>151,359,590</td></tr></tfoot>
+</table>
+<p class="note">补算春节 1 天，用其余 8 天均值，即 12,267,914 ÷ 8。中秋和国庆共 10 天，用 2025 年双节日均量，即 12,778,729 ÷ 8 × 10。<br>常规样本取自 2026 年 10 月 30 日至 11 月 15 日，仅覆盖 3 个周末。补班日归入工作日，未额外校正寒暑假。</p>
+<h3>首年数据量<small>每单 1 条，按 1.5 KB 估算，1 GB ＝ 1,000,000 KB</small></h3>
+<table class="calc four">
+<thead><tr><th scope="col">数据层</th><th scope="col">基础参数</th><th scope="col">计算式</th><th scope="col">年末容量</th></tr></thead>
+<tbody>
+<tr><th scope="row">原始入湖</th><td>每单 1.5 KB</td><td class="math">151,359,590 × 1.5 ÷ 1,000,000</td><td>227.04 GB</td></tr>
+<tr><th scope="row">离线数仓</th><td>原始数据、模型及快照</td><td class="math">227.04 × 2.5 倍</td><td>567.60 GB</td></tr>
+<tr><th scope="row">业务结果</th><td>按原始入湖量的 10% 估算</td><td class="math">227.04 × 10%</td><td>22.70 GB</td></tr>
+<tr><th scope="row">StarRocks 三副本</th><td>每份结果保存 3 个副本</td><td class="math">227.04 × 10% × 3</td><td>68.11 GB</td></tr>
+</tbody>
+</table>
+<p class="note tip">实时更新当日指标，次日日结后覆盖同日暂估值。业务查询层只保留加工结果，三副本占用量和预购磁盘容量分开计算。</p>
+<div class="refs">数据来源　业务订单样本<a target="_blank" rel="noopener" href="https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html">2026 年放假安排</a></div>
+</article>
+<article class="sheet" role="tabpanel" id="buy" aria-labelledby="tab-buy" tabindex="0" hidden>
+<h2>测算依据 · 采购公式<small>腾讯云广州　／　附表 2</small></h2>
+<h3>固定资源年费<small>月单价 × 数量 × 12 个月，按年报价的资源直接计入</small></h3>
+<table class="calc four">
+<thead><tr><th scope="col">采购项目</th><th scope="col">规格及数量</th><th scope="col">计价公式（元）</th><th scope="col">首年金额（元）</th></tr></thead>
+<tbody>
+<tr><th scope="row">StarRocks 服务器</th><td>前端 3 台 ＋ 后端 3 台</td><td class="math">1,589.76 元/台/月 × 6 台 × 12 个月</td><td>114,462.72</td></tr>
+<tr><th scope="row">StarRocks 云硬盘</th><td>预购 2,100 GiB，明细见下表</td><td class="math">1 元/GiB/月 × 2,100 GiB × 12 个月</td><td>25,200.00</td></tr>
+<tr><th scope="row">Oceanus 实时计算</th><td>作业 12 CU ＋ 管理 2 CU</td><td class="math">168 元/CU/月 × 14 CU × 12 个月</td><td>28,224.00</td></tr>
+<tr><th scope="row">调度服务器</th><td>开源调度与采集共用 1 台</td><td class="math">2,500 元/台/年 × 1 台</td><td>2,500.00</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">采购小计</th><td colspan="2">114,462.72 ＋ 25,200 ＋ 28,224 ＋ 2,500 ≈ 170,387 元</td><td>170,386.72</td></tr></tfoot>
+</table>
+<p class="note">StarRocks 每台按 16 核、64 GB 估算，节点价格仅计 CPU 和内存。CU 为计算单元。Oceanus 按 7×24 小时运行。调度服务器运行 DolphinScheduler 和 SeaTunnel。</p>
+<h3>预购云硬盘容量<small>服务器和磁盘按配置计费，查询不另按次数收费</small></h3>
+<table class="calc four">
+<thead><tr><th scope="col">磁盘类型</th><th scope="col">单台容量</th><th scope="col">计算式</th><th scope="col">合计容量</th></tr></thead>
+<tbody>
+<tr><th scope="row">系统盘</th><td>所有节点各 50 GiB</td><td class="math">6 台 × 50 GiB</td><td>300 GiB</td></tr>
+<tr><th scope="row">前端数据盘</th><td>每台 100 GiB</td><td class="math">3 台 × 100 GiB</td><td>300 GiB</td></tr>
+<tr><th scope="row">后端数据盘</th><td>每台预留 500 GiB</td><td class="math">3 台 × 500 GiB</td><td>1,500 GiB</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">合计</th><td colspan="2">300 ＋ 300 ＋ 1,500</td><td>2,100 GiB</td></tr></tfoot>
+</table>
+<p class="note tip">每台预留 500 GiB 是预算假设。若每台后端改为 100 GiB 且压测通过，全年预计少支出（500 − 100）× 3 × 1 × 12 ＝ 14,400 元。</p>
+<div class="refs">价格参考<a href="https://cloud.tencent.com/document/product/849/82419" target="_blank" rel="noopener">Oceanus</a><a href="https://cloud.tencent.com/document/product/589/19098" target="_blank" rel="noopener">EMR 计费</a><a href="https://buy.cloud.tencent.com/price/emr" target="_blank" rel="noopener">EMR 询价</a>节点及磁盘单价需询价确认。</div>
+</article>
+<article class="sheet" role="tabpanel" id="use" aria-labelledby="tab-use" tabindex="0" hidden>
+<h2>测算依据 · 使用公式<small>腾讯云广州　／　附表 3</small></h2>
+<h3>年度使用成本<small>存储按天计费，月单价除以 30 后乘 365 天</small></h3>
+<table class="calc four">
+<thead><tr><th scope="col">使用项目</th><th scope="col">计费参数</th><th scope="col">计价公式（元）</th><th scope="col">首年金额（元）</th></tr></thead>
+<tbody>
+<tr><th scope="row">DLC 离线计算</th><td>0.35 元/CU 小时</td><td class="math">24,217.53 × 0.35</td><td>8,476.14</td></tr>
+<tr><th scope="row">DLC 离线存储</th><td>在线 0.118、归档 0.034<br>单位为元/GB/月</td><td class="math">（171.03 × 0.118 ＋ 112.77 × 0.034）<br>× 365 ÷ 30</td><td>292.19</td></tr>
+<tr><th scope="row">COS 实时状态存储</th><td>100 GB，0.118 元/GB/月</td><td class="math">100 × 0.118 × 365 ÷ 30</td><td>143.57</td></tr>
+<tr><th scope="row">存储请求及运维</th><td>每月 1,000 万次请求，<br>日志和备份预留 100 元/月</td><td class="math">（1,000 万次 × 0.01 元/万次 ＋ 100 元）× 12</td><td>1,320.00</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">使用小计</th><td colspan="2">8,476.14 ＋ 292.19 ＋ 143.57 ＋ 1,320.00 ≈ 10,232 元</td><td>10,231.90</td></tr></tfoot>
+</table>
+<h3>离线用量如何得出<small>首年从空仓开始，容量按全年均匀增长估算</small></h3>
+<table class="calc four">
+<thead><tr><th scope="col">用量</th><th scope="col">基础参数</th><th scope="col">计算式</th><th scope="col">计算结果</th></tr></thead>
+<tbody>
+<tr><th scope="row">全年离线计算</th><td>40 万单每批 80 分钟<br>每天 3 批，每批 16 CU</td><td class="math">151,359,590 ÷ 400,000 × 80 ÷ 60 × 3 × 16</td><td>24,217.53 CU 小时</td></tr>
+<tr><th scope="row">年均总容量</th><td>年末 567.60 GB</td><td class="math">567.60 ÷ 2</td><td>283.80 GB</td></tr>
+<tr><th scope="row">年均归档容量</th><td>保留 90 天后，70% 归档</td><td class="math">283.80 × 70% ×（275 ÷ 365）²</td><td>112.77 GB</td></tr>
+<tr><th scope="row">年均在线容量</th><td>扣除年均归档容量</td><td class="math">283.80 − 112.77</td><td>171.03 GB</td></tr>
+</tbody>
+</table>
+<p class="note">首年可归档天数为 365 − 90 ＝ 275 天。归档量从零增长，年末容量和计费时长各折算一次 275 ÷ 365。</p>
+<p class="note tip">峰值日 2,662,064 单，次日按相同规格串行执行 3 批，预计用时 2,662,064 ÷ 400,000 × 80 × 3 ÷ 60 ≈ 26.6 小时。临时扩容另计。</p>
+<div class="refs">价格参考<a href="https://cloud.tencent.com/document/product/1342/50371" target="_blank" rel="noopener">DLC</a><a href="https://cloud.tencent.com/document/product/436/50201" target="_blank" rel="noopener">COS</a><a href="https://cloud.tencent.com/product/events/2618" target="_blank" rel="noopener">调价公告</a>DLC 按原预算单价测算，广州实际报价待确认。</div>
+</article>
+ </div>
+ <footer><span>按原始精度计算，首页金额四舍五入到元。</span><b>首年合计 180,619 元</b></footer>
 </dialog>
+<div id="appendix" aria-hidden="true"></div>
 <script>
 const notes=document.getElementById('notes')
+const sheets=document.getElementById('sheets')
+const tabs=Array.from(notes.querySelectorAll('[role=tab]'))
+function selectPage(target){
+ for(const tab of tabs){
+  const current=tab===target
+  tab.tabIndex=current?0:-1
+  tab.setAttribute('aria-selected',String(current))
+  document.getElementById(tab.getAttribute('aria-controls')).hidden=!current
+ }
+ sheets.scrollTop=0
+}
+for(const [index,tab] of tabs.entries()){
+ tab.onclick=()=>selectPage(tab)
+ tab.onkeydown=event=>{
+  const next={ArrowRight:index+1,ArrowLeft:index-1,Home:0,End:tabs.length-1}[event.key]
+  if(next===undefined)return
+  event.preventDefault()
+  const target=tabs[(next+tabs.length)%tabs.length]
+  selectPage(target)
+  target.focus()
+ }
+}
 document.getElementById('basis').onclick=()=>{
+ selectPage(tabs[0])
  notes.showModal()
- notes.scrollTop=0
+ tabs[0].focus()
 }
 document.getElementById('print').onclick=()=>window.print()
+// ---- 打印明细时复用屏幕中的三个表页，首页仍单独打印 ----
+const appendix=document.getElementById('appendix')
+document.getElementById('include').onclick=()=>{
+ const pages=Array.from(sheets.children,page=>{
+  const copy=page.cloneNode(true)
+  for(const key of ['hidden','id','tabindex','role','aria-labelledby'])copy.removeAttribute(key)
+  return copy
+ })
+ appendix.replaceChildren(...pages)
+ window.print()
+}
+window.addEventListener('afterprint',()=>appendix.replaceChildren())
 </script>
 </body>
 </html>
