@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
-[INPUT]: 广州云资源单价、流批规格、批次数和存储保留期。
-[OUTPUT]: 汇总离线、实时、存储与业务 OLAP 年费。两套 OLAP 方案择一计入。
+[INPUT]: 广州云单价、批处理时长、实时作业规格和历史归档策略。
+[OUTPUT]: 按年度估算 T+1 全历史、T+0 当日指标与统一 OLAP 的计算和存储费。
 [POS]: 三个菜单共享业务结果量和保留期。引擎页比较相同业务范围的费用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -30,7 +30,7 @@ th:first-child,.methods :is(th,td):nth-child(2){text-align:left}
 .methods :is(th,td):nth-child(n+3){width:13%}
 .costs tr>*:nth-child(2){background:#f0f8ff;color:#255e8b}
 .costs tr>*:nth-child(3){background:#f5f7fd;color:#464f86}
-.costs tr>*:nth-child(6){background:var(--green);font-weight:700;color:var(--teal)}
+.costs tr>*:last-child{background:var(--green);font-weight:700;color:var(--teal)}
 .costs small{font-size:12px;display:block;font-weight:400;color:var(--muted)}
 nav{background:#edf3f6;border-radius:6px;padding:3px;gap:1px;justify-content:flex-start}
 button{border:0;border-radius:4px;color:#365267;padding:6px 14px;background:transparent;font:inherit;font-size:14px;cursor:pointer}
@@ -87,6 +87,14 @@ td,th{padding:3px 6px}input,select,td input{padding:0;border:0;appearance:none;w
 input,td input{width:65px}.costs th,.costs td{padding-left:3px;padding-right:3px}input::-webkit-inner-spin-button{display:none}.methods :is(th,td):nth-child(n+3){width:auto}.costs small{font-size:10px}p{margin:4px 0}button.reset,.mobile{display:none}
 aside{font-size:12px;margin:6px 0;padding:6px}footer{padding-top:5px}
 }
+.intro{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+.intro div{background:#eaf3fa;border-left:3px solid #255e8b;padding:11px 15px;font-size:14px}
+.intro div+div{background:#e6f6f1;border-color:var(--teal)}
+.intro b{display:block;margin-bottom:4px}
+.measure{font-size:14px;font-weight:500}
+.controls{gap:10px 16px}
+@media screen and (max-width:740px){.intro{grid-template-columns:1fr}}
+@media print{.intro{margin:5px 0}.intro div{font-size:11px;padding:4px 8px}.measure{font-size:11px}.controls{gap:8px}td,th{padding:3px 4px}input,td input{width:54px}h2{font-size:14px}}
 </style></head>
 <body><main>
 <header><b>PDA　/　腾讯云广州</b><span>预算估算 · 元 / 年 · 不含人力</span></header>
@@ -96,31 +104,43 @@ aside{font-size:12px;margin:6px 0;padding:6px}footer{padding-top:5px}
 <p class="mobile">表格可左右滑动。切换菜单保留当前设置。</p>
 <p id="err" role="alert"></p>
 <section id="overview">
-<h1>离线与实时数仓年度费用（含 OLAP）</h1>
-<p>实时结果持续写入，离线批次补齐并校正。相同业务键和统计周期只保留一份有效结果，业务报表和看板统一从 OLAP 查询。</p>
+<h1>离线与实时数仓年度费用</h1>
+<div class="intro">
+<div><b>离线 T+1　｜　全业务、全历史</b>每天接收全部增量，按业务和数据域提前建设模型与指标。昨天及更早的补数、重算和口径修订全部交给 DLC Spark。</div>
+<div><b>实时 T+0　｜　当天、按需开发</b>Oceanus 全天只算已提出需求的当日指标。次日由离线核准后替换暂估值。历史查询读取已发布结果。</div>
+</div>
+<p>实时是当天数据的子集。原先的 20% 只作实时覆盖参考，离线仍覆盖 100%。同一指标按业务键和日期发布一次。</p>
 <div class="controls">
+<label>预算年度<select id="year"><option value="1">第 1 年</option><option value="2">第 2 年</option><option value="3">第 3 年</option><option value="5">第 5 年</option></select></label>
 <label>每天批次<select id="runs"><option value="1">1 次</option><option value="2">2 次</option><option value="3" selected>3 次</option></select></label>
-<label>统一保留<select id="keep"><option value="90">90 天</option><option value="180">180 天</option><option value="365" selected>365 天</option><option value="730">730 天</option></select></label>
+<label>当日实时<select id="stream"><option value="0">未开通</option><option value="4">按量 4 CU</option><option value="12" selected>包月 12 CU</option><option value="18">包月 18 CU</option><option value="30">包月 30 CU</option><option value="48">包月 48 CU</option><option value="72">包月 72 CU</option></select></label>
 <label>业务 OLAP<select id="engine"><option value="starrocks">StarRocks</option><option value="presto">Presto / Trino</option></select></label>
 <button class="reset" type="button">恢复默认</button>
 </div>
-<div class="heading"><h2>01　数仓与业务查询总费用</h2>
+<div class="heading"><h2>01　年度费用 <span id="period" class="measure"></span></h2>
 <nav id="schedule" aria-label="切换调度方式"><button aria-pressed="false">自建</button><button aria-pressed="true">开源</button><button aria-pressed="false">腾讯云</button></nav></div>
 <div class="frame"><table class="costs" aria-label="年度总费用">
-<thead><tr><th>总日增量</th><th>离线 80%<small>批计算＋调度采集</small></th><th>实时 20%<small>7×24 小时＋带宽</small></th><th>基础存储及运维</th><th>业务 OLAP<small id="choice"></small></th><th>首年合计</th><th>稳态年费</th></tr></thead>
+<thead><tr><th>总日增量</th><th>离线计算<small>DLC Spark</small></th><th>实时计算<small>Oceanus</small></th><th>离线存储<small>在线＋归档</small></th><th>实时存储<small>COS＋队列盘</small></th><th>调度及其他<small>采集、请求、运维</small></th><th>业务 OLAP<small id="choice"></small></th><th>年度合计</th></tr></thead>
 <tbody id="costs"></tbody></table></div>
 <aside id="result" aria-live="polite"></aside>
-<div class="heading"><h2>02　存储成本</h2><small>首年从空仓开始，稳态指达到保留期后持续运行一年</small></div>
-<div class="frame"><table class="focus" aria-label="存储容量和成本">
-<thead><tr><th>总日增量</th><th>年末湖表 GB</th><th>湖表、暂存及请求</th><th>队列磁盘</th><th>OLAP 存储</th><th>首年存储</th><th>稳态存储</th></tr></thead>
+<p>两项计算费均不含持久存储。OLAP 列已含业务结果的计算和存储。调度及其他含每年 120 元请求、1,200 元日志与备份。归档取回、恢复副本费用另计。</p>
+<div class="heading"><h2>02　离线全量保留，冷数据可归档</h2><small>归档不删除数据，历史容量逐年累计</small></div>
+<div class="controls">
+<label>在线期<select id="hot"><option value="30">30 天</option><option value="90" selected>90 天</option><option value="180">180 天</option><option value="365">365 天</option></select></label>
+<label>更早分区<select id="cold"><option value="0">全部在线</option><option value="0.034" selected>按需归档</option><option value="0.012">深度归档</option></select></label>
+<label>旧分区可归档比例 %<input id="share" type="number" min="0" max="100" value="70" required></label>
+</div>
+<div class="frame"><table class="focus" aria-label="全历史分层存储">
+<thead><tr><th>总日增量</th><th>年末总量 GB</th><th>在线 GB</th><th>已归档 GB</th><th>全在线年费</th><th>所选年费</th><th>当年节省</th></tr></thead>
 <tbody id="storage"></tbody></table></div>
-<p>基础存储包含加工湖表、暂存、请求和队列磁盘。业务结果单独留存。日志与备份另预留 1,200 元/年。存储费已计入第一张表，无需再加。</p>
-<div class="heading"><h2>03　离线批次与实时资源</h2><small>每档单次时长可改，含启动、执行和释放前空闲时间</small></div>
-<div class="frame"><table aria-label="批次和计算资源">
-<thead><tr><th>总日增量</th><th>离线 CU</th><th>分钟 / 次</th><th>小时 / 日</th><th>离线计算费</th><th>实时 CU＋管理</th><th>实时计算费</th><th>队列带宽费</th></tr></thead>
+<p>广州 DLC 原生 Iceberg 分区表每 GB 每月标准 0.118 元、归档 0.034 元、深度归档 0.012 元。归档最低计费 90 天，深度归档 180 天。常用历史分区保持在线，冷分区需先恢复再用离线引擎回算。</p>
+<div class="heading"><h2>03　实时常驻和离线扩展</h2><small>当天数据量影响实时规格，历史积累不自动增加 Oceanus 费用</small></div>
+<p id="rt"></p>
+<div class="frame"><table aria-label="离线计算">
+<thead><tr><th>日增全量</th><th>离线 CU</th><th>分钟 / 次</th><th>小时 / 日</th><th>日批年费</th><th>另计回算 CU时/年</th><th>离线计算合计</th></tr></thead>
 <tbody id="runtime"></tbody></table></div>
 <p id="freq"></p>
-<div class="heading"><h2>04　离线调度与采集</h2><small>已计入离线费用，勿重复相加</small></div>
+<div class="heading"><h2>04　离线调度与采集</h2><small>已计入调度及其他</small></div>
 <div class="frame">
 <table class="methods" aria-label="离线调度及采集资源年费">
 <thead><tr><th>调度方式</th><th>组件与实施方式</th><th>2.5 GB / 日</th><th>10 GB / 日</th><th>50 GB / 日</th><th>300 GB / 日</th></tr></thead>
@@ -128,38 +148,43 @@ aside{font-size:12px;margin:6px 0;padding:6px}footer{padding-top:5px}
 </table>
 </div>
 <p>自建和开源使用相同的服务器配置，差别在研发和维护工作量。腾讯云费用含 WeData 专业版、调度与离线集成。各方案均不含人力。</p>
-<details><summary>查看云单价和扩容假设</summary>
-<label>加工湖表倍数<input id="factor" type="number" min="0.1" max="20" step="any" required value="2.5"></label>　<label>DLC 元/CU/时<input type="number" id="rate" required min="0.01" max="10" value="0.35" step="any"></label>
+<details><summary>调整存储、实时队列与扩容假设</summary>
+<label>离线物理倍数<input id="factor" type="number" min="0.1" max="20" step="any" required value="2.5"></label>　<label>DLC 元/CU/时<input type="number" id="rate" required min="0.01" max="10" value="0.35" step="any"></label>
 <p>批任务按串行估算，任务间挂起。若任务重叠或未及时挂起，请按账单 CU 小时修正。<a href="https://cloud.tencent.com/product/events/2618">部分地域调价公告</a>提到上浮 60%，适用时改填 0.56。广州成交价待核。</p>
-<p>Oceanus 计算与管理每 CU 每月 168 元，计算达到 48 CU 免 2 管理 CU。包月单价乘 12，不再乘运行小时。前两档直连，后两档按需要回放预留 CKafka，单可用区、三副本保留三天，带宽 20 / 60 MB/s，磁盘 200 / 800 GB。</p>
+<label>实时检查点 GB<input id="state" type="number" required min="0" max="1000000" value="100"></label>
+<label>实时队列<select id="queue"><option value="0">直连</option><option value="1">20 MB/s · 200 GB</option><option value="2">60 MB/s · 800 GB</option></select></label>
+<p>Oceanus 广州包月 168 元/CU，计算不足 48 CU 时另收 2 管理 CU。按量每 CU 每小时 0.36 元，另计 2 管理 CU。作业常驻 8,760 小时，按实际并发和状态调整。若未开通，按未创建集群估算。</p>
+<p>检查点、程序包和恢复状态保存在 COS，按标准存储 0.118 元/GB/月估算。恢复所需的状态可跨天，不承担历史加工。若选 CKafka，带宽费并入其他，队列盘并入实时存储。按单可用区专业版估算，按事件峰值和回放要求选配。</p>
 <p>自建与开源按 1、1、3、6 台服务器，每台 2,500 元/年。后两档另加 5,000 元高可用元库和负载均衡。WeData 每月按专业版 4,800 元、调度 990 / 990 / 1,980 / 2,980 元，另配 1 / 1 / 2 / 4 个 990 元离线集成包。</p>
-<p>加工湖表含分层与快照，不含 OLAP 结果。标准存储按 0.118 元/GB/月，另计 100 GB 暂存及每月 1,000 万次请求。每档全年日增量不变，容量线性增长至保留上限，按 365 天估算。各项独立取整。规格与日志备份费是预算假设，需用峰值压测确认。实时包月覆盖全年 8,760 小时。不含历史迁移和异地容灾。</p>
-<p>业务结果留存量按总日增量 × 保留天数估算，不重复累计日批和实时覆盖记录。两种集群均按 16 核 64 GB 每台每月 1,589.76 元、系统盘 50 GiB 和 SSD 每 GiB 每月 1 元粗估。云资源规格和价格待压测与询价。</p>
+<p>每档从空仓起步，每年 365 天。按总日增量乘物理倍数估算离线原始层、模型、指标和快照，默认 2.5 倍。常用维度、重算频繁的模型不归档。年费按年度平均在线和归档容量计算。每月暂列 1,000 万次标准请求，日志备份每年 1,200 元。未含存量迁移、恢复取回与异地容灾费用。</p>
+<label>业务结果量占全量 %<input id="out" type="number" min="0.1" max="500" step="any" required value="100"></label>
+<p>业务结果与离线加工数据分开计价。结果默认按原始日增量一倍保守估算，全历史在线供业务查询。实际应替换为发布后的汇总量。日批修订覆盖当天暂估结果，不重复新增一份。实际账单以合同及用量为准。</p>
+<p>两种集群均按 16 核 64 GB 每台每月 1,589.76 元、系统盘 50 GiB 和 SSD 每 GiB 每月 1 元粗估。云资源规格和价格待压测与询价。</p>
 <p>StarRocks 以 3 台前端和 3 / 3 / 6 / 12 台后端估算。每台前端配 100 GiB 数据盘。后端三副本按 70% 使用率预购，单台至少 500 GiB，按 100 GiB 向上取整。大容量需拆盘或扩容。预算按 1 GB 约占 1 GiB 估算。</p>
 <p>Trino 按 6 / 6 / 8 / 12 台节点估算。每台工作盘 200 / 200 / 400 / 800 GiB。元数据库按 480 元/月预留，业务结果另存一份 COS。两种引擎均按全年常驻。</p>
 </details></section>
 <section hidden id="starrocks">
 <h1>StarRocks · 业务 OLAP</h1>
-<p>离线报表和实时看板共用一套 StarRocks。实时更新当天数据，日批按相同业务键校正，业务直接查结果表。</p>
+<p>离线报表和实时看板共用一套 StarRocks。实时仅更新当天，历史重算一律由离线引擎完成，业务直接查结果表。</p>
 <div class="heading"><h2>离线与实时结果统一留存</h2><small class="period"></small></div>
 <div class="frame"><table class="focus" aria-label="StarRocks 年费">
-<thead><tr><th>总日增量</th><th>业务结果留存量</th><th>计算与服务</th><th>存储</th><th>OLAP 年费</th><th>数仓首年总计</th></tr></thead>
+<thead><tr><th>总日增量</th><th>业务结果留存量</th><th>计算与服务</th><th>存储</th><th>OLAP 年费</th><th>数仓年度总计</th></tr></thead>
 <tbody id="starrocksCost"></tbody></table></div>
 <aside id="starrocksText"></aside>
 <p>结果存入 <a href="https://docs.starrocks.io/zh/docs/table_design/table_types/primary_key_table/">StarRocks 主键表</a>，按三副本和预购 SSD 估算，适合高频看板。</p>
 </section>
 <section hidden id="presto">
 <h1>Presto / Trino · 业务 OLAP</h1>
-<p>离线和实时结果共同写入 COS 上的 Iceberg 业务表。Trino 负责查询，业务从同一张结果表读取最新数据。</p>
+<p>T+0 当日指标和 T+1 离线定稿按业务日写入 COS 上的 Iceberg 业务表。Trino 负责查询，业务从同一张结果表读取最新数据。</p>
 <div class="heading"><h2>离线与实时结果统一留存</h2><small class="period"></small></div>
 <div class="frame"><table class="focus" aria-label="Presto / Trino 年费">
-<thead><tr><th>总日增量</th><th>业务结果留存量</th><th>计算与服务</th><th>存储</th><th>OLAP 年费</th><th>数仓首年总计</th></tr></thead>
+<thead><tr><th>总日增量</th><th>业务结果留存量</th><th>计算与服务</th><th>存储</th><th>OLAP 年费</th><th>数仓年度总计</th></tr></thead>
 <tbody id="prestoCost"></tbody></table></div>
 <aside id="prestoText"></aside>
 <p><a href="https://cloud.tencent.com/document/product/1342/106013">DLC Presto 已停止新购</a>，按 EMR Trino 估算。<a href="https://trino.io/docs/current/connector/iceberg.html">Iceberg 数据文件</a>按实际容量收费，查询时效取决于提交频率。</p>
 </section>
-<p id="pricing" hidden>按两路合并去重后的业务结果日增量约等于原始日增量估算。两套方案择一计费。节点价格由<a href="https://cloud.tencent.com/document/product/589/88533">历史示例</a>推算，<a href="https://cloud.tencent.com/document/product/362/2413">云盘</a>按配置容量计费，实际以报价为准。</p>
-<footer>腾讯云计费依据 <a href="https://cloud.tencent.com/document/product/436/50201">COS</a>
+<p id="pricing" hidden>离线保留全部历史，OLAP 仅按对外发布的业务结果计费。大规模场景需按单盘和节点上限重新询价。两套方案择一计费。节点价格由<a href="https://cloud.tencent.com/document/product/589/88533">历史示例</a>推算，<a href="https://cloud.tencent.com/document/product/362/2413">云盘</a>按配置容量计费，实际以报价为准。</p>
+<footer>腾讯云计费依据 <a href="https://cloud.tencent.com/document/product/1342/123190">DLC 分层归档</a> <a href="https://cloud.tencent.com/document/product/849/48298">检查点</a> <a href="https://cloud.tencent.com/document/product/436/50201">COS</a>
 <a href="https://cloud.tencent.com/document/product/1342/50371">DLC</a>
 <a href="https://cloud.tencent.com/document/product/849/82419">Oceanus</a>
 <a href="https://cloud.tencent.com/document/product/597/127047">CKafka</a>
@@ -178,10 +203,10 @@ const plans=[
  ['腾讯云','WeData 专业版 + 执行资源']
 ]
 const tiers=[
- {gb:2.5,batch:16,minutes:80,stream:12,nodes:1,level:'基础',packs:1},
- {gb:10,batch:16,minutes:100,stream:18,nodes:1,level:'基础',packs:1},
- {gb:50,batch:32,minutes:120,stream:30,nodes:3,level:'普及',packs:2,band:20,disk:200},
- {gb:300,batch:64,minutes:240,stream:72,nodes:6,level:'专业',packs:4,band:60,disk:800}
+ {gb:2.5,batch:16,minutes:80,nodes:1,level:'基础',packs:1},
+ {gb:10,batch:16,minutes:100,nodes:1,level:'基础',packs:1},
+ {gb:50,batch:32,minutes:120,nodes:3,level:'普及',packs:2},
+ {gb:300,batch:64,minutes:240,nodes:6,level:'专业',packs:4}
 ]
 const value=id=>Number(get(id).value)
 const row=(label,cells)=>'<tr><th scope="row">'+label+'</th>'+cells.map(s=>'<td>'+s+'</td>').join('')+'</tr>'
@@ -190,11 +215,17 @@ const money=values=>values.map(fmt)
 const small=s=>'<small>'+s+'</small>'
 const buttons=document.querySelectorAll('#schedule button')
 let plan=1
-// ---- 计算空仓增长至保留上限的平均容量 ----
-function lake(gb,factor=value("factor")){
- const days=value('keep'),grow=Math.min(days,365)
- const daily=gb*factor,annual=.118*365/30
- return {end:daily*grow,first:daily*grow*(1-grow/730)*annual,steady:daily*days*annual}
+// ---- 冷分区只转存，不淘汰。积分计算每个预算年度的平均占用 ----
+function archive(gb){
+ const end=365*value('year'),start=end-365,daily=gb*value('factor')
+ const coldRate=value('cold'),fraction=coldRate?value('share')/100:0
+ const eligible=day=>Math.max(0,day-value('hot'))
+ const total=daily*end,cold=daily*fraction*eligible(end)
+ const avgCold=daily*fraction*(eligible(end)**2-eligible(start)**2)/730
+ const avgTotal=daily*(end-182.5)
+ const standard=avgTotal*.118*365/30
+ const cost=((avgTotal-avgCold)*.118+avgCold*coldRate)*365/30
+ return {total,online:total-cold,cold,standard,cost}
 }
 function schedule(t,i){
  if(i===2)return (4800+{基础:990,普及:1980,专业:2980}[t.level]+990*t.packs)*12
@@ -203,21 +234,21 @@ function schedule(t,i){
 function base(t,i){
  const hours=value('m'+i)*value('runs')/60
  const batch=t.batch*hours*365*value('rate')
- const control=t.stream<48?2:0
- const stream=(t.stream+control)*168*12
- const bandwidth=t.band?({20:890,60:2290}[t.band]*12):0
- const disk=(t.disk||0)*.35*12
- const files=lake(t.gb)
- const cos=100*.118*365/30+1000*.01*12
- const storage=files.first+cos+disk
- const stable=files.steady+cos+disk
- const offline=batch+schedule(t,plan),realtime=stream+bandwidth
- const first=offline+realtime+storage+1200
- return {hours,batch,control,stream,bandwidth,disk,files,cos,storage,stable,offline,realtime,first,steady:first+stable-storage}
+ const offline=batch+value('extra'+i)*value('rate')
+ const files=archive(t.gb)
+ const cu=value('stream'),control=cu>0&&cu<48?2:0
+ const stream=cu===4?(cu+2)*.36*8760:(cu+control)*168*12
+ const queue=cu?value('queue'):0
+ const cos=cu?value('state')*.118*365/30:0
+ const rtStorage=cos+[0,200,800][queue]*.35*12
+ const other=schedule(t,plan)+[0,890,2290][queue]*12+120+1200
+ const sum=offline+stream+files.cost+rtStorage+other
+ return {hours,batch,offline,files,cu,control,stream,cos,rtStorage,other,sum}
 }
 function renderBase(costs){
  const type=get('engine').value
  const name=get('engine').selectedOptions[0].textContent
+ get('period').textContent='· 第 '+value('year')+' 年，非累计'
  get('choice').textContent=name
  buttons.forEach((btn,i)=>{
   btn.setAttribute('aria-pressed',String(i===plan))
@@ -228,51 +259,50 @@ function renderBase(costs){
   const cells=get('runtime').rows[i].cells
   cells[3].textContent=Number(c.hours.toFixed(2))
   cells[4].textContent=fmt(c.batch)
-  cells[5].textContent=t.stream+' + '+c.control
-  cells[6].textContent=fmt(c.stream)
-  cells[7].textContent=fmt(c.bandwidth)
-  return row(label(t),[fmt(c.offline)+small(t.gb*4/5+' GB / 日'),fmt(c.realtime)+small(t.gb/5+' GB / 日'),...money([c.storage+1200,q.first,c.first+q.first,c.steady+q.steady])])
+  cells[6].textContent=fmt(c.offline)
+  return row(label(t),money([c.offline,c.stream,c.files.cost,c.rtStorage,c.other,q.total,c.sum+q.total]))
  }).join('')
- get('storage').innerHTML=costs.map((c,i)=>row(label(tiers[i]),money([c.files.end,c.files.first+c.cos,c.disk,c[type].disk,c.storage+c[type].disk,c.stable+c[type].steadyDisk]))).join('')
+ get('storage').innerHTML=costs.map(({files:f},i)=>row(label(tiers[i]),money([f.total,f.online,f.cold,f.standard,f.cost,f.standard-f.cost]))).join('')
  const a=costs[0]
- get('result').innerHTML=plans[plan][0]+'调度 · '+name+' · 保留 '+value('keep')+' 天。日增 2.5 GB 时，基础数仓 '+fmt(a.first)+' 元，业务 OLAP '+fmt(a[type].first)+' 元，首年合计 <strong>'+wan(a.first+a[type].first)+'</strong>。'
- get('freq').textContent='按日增 2.5 GB、每次 '+value('m0')+' 分钟估算，每天 1 / 2 / 3 次的离线计算年费分别为 '+[1,2,3].map(n=>n*value('m0')>1440?'超过 24 小时':fmt(a.batch*n/value('runs'))+' 元').join(' / ')+'。'
+ get('result').innerHTML='日增 2.5 GB · '+plans[plan][0]+'调度　基础数仓 '+fmt(a.sum)+' 元 ＋ '+name+' '+fmt(a[type].total)+' 元 ＝ <strong>'+fmt(a.sum+a[type].total)+' 元/年</strong>。'
+ get('rt').textContent=a.cu?'Oceanus 运行 7×24 小时，'+a.cu+' 计算 CU + '+a.control+' 管理 CU，每年 '+fmt(a.stream)+' 元。COS 检查点等按 '+value('state')+' GB 预留，每年约 '+fmt(a.cos)+' 元。各档暂用相同实时规格，随新增需求和峰值调整。':'未开通实时集群，本次只计离线与业务查询。'
+ get('freq').textContent='模型和指标增加时，可调整每次时长。新增历史回算只计入离线。每天 1 / 2 / 3 次时，第一档日批计算费分别为 '+[1,2,3].map(n=>n*value('m0')>1440?'超时':fmt(a.batch*n/value('runs'))+' 元').join(' / ')+'。'
 }
-// ---- 两种后端使用同一份流批合并结果量，计算资源与存储分别计价 ----
-function olap(service,disk,steadyDisk=disk){
- return {service,disk,steadyDisk,first:service+disk,steady:service+steadyDisk}
-}
+// ---- 业务结果按同一发布量分别估算预购盘和按量存储 ----
 function withOlap(t,i){
- const days=value('keep'),volume=t.gb*days
+ const daily=t.gb*value('out')/100,volume=daily*365*value('year')
  const unit=397.44*4*12
  const be=[3,3,6,12][i],srNodes=3+be
  const per=Math.max(500,Math.ceil(volume*3/.7/be/100)*100)
- const starrocks=olap(srNodes*unit,(50*srNodes+300+be*per)*12)
  const nodes=[6,6,8,12][i],work=[200,200,400,800][i]
- const cloud=lake(t.gb,1),disk=nodes*(50+work)*12
- const presto=olap(nodes*unit+480*12,disk+cloud.first,disk+cloud.steady)
+ const cloud=(volume-182.5*daily)*.118*365/30
+ const engine=(service,disk)=>({service,disk,total:service+disk})
+ const starrocks=engine(srNodes*unit,(50*srNodes+300+be*per)*12)
+ const presto=engine(nodes*unit+480*12,nodes*(50+work)*12+cloud)
  return {...base(t,i),volume,starrocks,presto}
 }
 function renderOlap(costs,type){
  get(type+'Cost').innerHTML=costs.map((c,i)=>{
   const q=c[type]
-  return row(label(tiers[i]),[c.volume.toLocaleString('zh-CN')+' GB',...money([q.service,q.disk,q.first,c.first+q.first])])
+  return row(label(tiers[i]),[c.volume.toLocaleString('zh-CN')+' GB',...money([q.service,q.disk,q.total,c.sum+q.total])])
  }).join('')
- const first=costs[0]
- get(type+'Text').textContent='日增 2.5 GB 时，OLAP 首年约 '+wan(first[type].first)+'，含离线和实时的数仓首年合计约 '+wan(first.first+first[type].first)+'。'
+ const a=costs[0],q=a[type]
+ get(type+'Text').textContent='日增 2.5 GB 时，业务 OLAP 约 '+wan(q.total)+'，含离线和实时的数仓合计约 '+wan(a.sum+q.total)+'。'
 }
 function render(){
- const bad=Array.from(document.querySelectorAll('input')).find(x=>!x.validity.valid||x.id.startsWith('m')&&x.valueAsNumber*value('runs')>1440)
+ get('share').disabled=get('hot').disabled=!value('cold')
+ get('queue').disabled=get('state').disabled=!value('stream')
+ const bad=Array.from(document.querySelectorAll('input')).find(x=>!x.disabled&&!x.validity.valid||x.id.startsWith('m')&&x.valueAsNumber*value('runs')>1440)
  get('err').textContent=bad?'请检查'+({overview:'数仓总览',presto:'Presto / Trino',starrocks:'StarRocks'})[bad.closest('section').id]+'的输入。每天总时长最多 24 小时。暂保留上次有效结果。':''
  if(bad)return
  const costs=tiers.map(withOlap)
  renderBase(costs)
  renderOlap(costs,'starrocks')
  renderOlap(costs,'presto')
- document.querySelectorAll('.period').forEach(el=>el.textContent=plans[plan][0]+'调度 · 保留 '+value('keep')+' 天 · 首年估算')
+ document.querySelectorAll('.period').forEach(el=>el.textContent=plans[plan][0]+'调度 · 第 '+value('year')+' 年')
 }
 get('plans').innerHTML=plans.map(([name,tool],i)=>row(name,[tool,...tiers.map(t=>fmt(schedule(t,i)))])).join('')
-get('runtime').innerHTML=tiers.map((t,i)=>row(label(t),[t.batch,'<input id="m'+i+'" aria-label="'+label(t)+' 每批分钟" type="number" required min="1" max="1440" value="'+t.minutes+'">','','','','',''])).join('')
+get('runtime').innerHTML=tiers.map((t,i)=>row(label(t),[t.batch,'<input id="m'+i+'" aria-label="'+label(t)+' 每批分钟" type="number" required min="1" max="1440" value="'+t.minutes+'">','','','<input id="extra'+i+'" aria-label="'+label(t)+' 每年历史回算 CU 时" type="number" required min="0" max="99999999" value="0">',''])).join('')
 buttons.forEach((btn,i)=>btn.onclick=()=>{plan=i;render()})
 document.querySelectorAll('input,select').forEach(el=>el.oninput=render)
 document.querySelectorAll('.reset').forEach(btn=>btn.onclick=()=>{
