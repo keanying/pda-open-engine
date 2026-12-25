@@ -1,0 +1,111 @@
+<!doctype html>
+<!--
+[INPUT]: 日增 2.5 GB，实时占 20%，离线占 80%。
+[OUTPUT]: 对比三种调度方式的首年云资源费。
+[POS]: 数据方案目录内的独立简报，可离线打开。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>离线与实时数仓年度预算 · 腾讯云广州</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#122e42;--soft:#456070;--teal:#006e63;--green:#dff3ed;--gray:#eff4f6;--gold:#945118;--rule:#d4e1e5}
+body{margin:0;background:#dfe8ec;color:var(--ink);font:14px/1.66 "Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+section,nav{width:794px;max-width:100%;background:white;margin:24px auto;box-shadow:0 10px 25px #2342}
+section{min-height:1121px;padding:36px 45px 28px;display:flex;flex-direction:column}
+section:before{content:"";height:5px;background:linear-gradient(90deg,var(--teal) 20%,#122e42 20%);display:block}
+header,footer{display:flex;align-items:center;justify-content:space-between;color:var(--soft);font-size:12px;letter-spacing:1px}
+header{padding:12px 0 22px}
+footer{margin-top:auto;padding-top:14px;border-top:1px solid var(--rule);letter-spacing:.3px}
+header b{font-size:13px;color:var(--teal)}
+h1,h2,h3,p{margin:0}
+h1,h2{font-size:30px;line-height:1.35;letter-spacing:-.6px;margin:0 0 12px}
+h1{font-size:34px}
+h3{font-size:17px;margin:21px 0 8px;line-height:1.45}
+p{margin:6px 0 9px}
+.lead{color:var(--soft);font-size:15px;margin:0 0 12px}
+.hero{background:var(--ink);padding:20px 22px;color:white;margin:4px 0 10px}
+.hero b{color:#89e7d5}
+.hero h3{margin:0 0 6px;font-size:19px}
+.hero p{margin:0;color:#e8f3f5}
+.grid,.kpi,.dual{display:grid;gap:12px}
+.kpi{grid-template-columns:repeat(3,1fr);margin:8px 0 0}
+.kpi>div{background:var(--gray);padding:14px 14px 11px;font-size:13px}
+.kpi strong{display:block;font-size:26px;line-height:1.5;color:var(--teal)}
+.dual{grid-template-columns:1fr 1fr}
+.dual>div{background:var(--gray);padding:14px 16px}
+.dual h3{margin:0 0 7px;font-size:16px;color:var(--teal)}
+small,.note{display:block;color:var(--soft);font-size:12px;line-height:1.65}
+.note{margin:7px 0 10px}
+aside{background:var(--green);border-left:4px solid var(--teal);padding:12px 16px;margin:13px 0}
+aside b,td b,a{color:var(--teal)}
+.warn{border-color:#c78343;background:#fff3e4}
+.warn b{color:var(--gold)}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.56}
+td,th{border-bottom:1px solid var(--rule);text-align:left;padding:8px 7px}
+th{font-weight:600;background:#edf3f5;font-size:12.5px;color:#365266}
+td:first-child{font-weight:600}
+.num th:not(:first-child),.num td:not(:first-child){text-align:right;white-space:nowrap}
+tr.chosen td,.sum td{background:#e6f6f1;color:var(--teal);font-weight:bold}
+tr{break-inside:avoid}
+.tight td{padding:6px 7px}
+.row{display:grid;grid-template-columns:145px 1fr 90px;align-items:center;margin:9px 0;font-size:13px;gap:10px}
+.row>div{background:var(--gray);display:flex;height:14px;border-radius:2px;overflow:hidden}
+i{display:inline-block}
+.annual{background:#0a7e70}.labor{background:#e3a25b}
+.row strong{text-align:right}
+.legend{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--soft)}
+.legend i{width:12px;height:12px}
+a{text-underline-offset:3px}
+.refs{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;font-size:12.5px}
+nav{padding:19px 23px}
+button,input{font:inherit;border-radius:4px;padding:5px 10px;border:1px solid #b8cace;color:var(--ink)}
+button{cursor:pointer;background:white}
+button.main{background:var(--teal);color:white;border-color:var(--teal)}
+summary{cursor:pointer;font-size:15px;font-weight:bold;color:var(--teal)}
+label{font-size:12px;color:var(--soft)}
+input{display:block;width:100%;font-size:14px;background:white}
+.grid{grid-template-columns:repeat(4,1fr);margin:10px 0}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+#alert{color:#973d20}
+#alert:empty{display:none}
+body.invalid main{opacity:.4}
+@media screen and (max-width:740px){section,nav{margin:12px auto;min-height:auto;padding:18px 14px}h1,h2{font-size:24px}.grid{grid-template-columns:1fr 1fr}.dual,.kpi,.refs{grid-template-columns:1fr}.box{overflow:auto}.box table{min-width:615px}.row{grid-template-columns:120px 1fr 72px;font-size:12px}header,footer{font-size:10px;letter-spacing:0}footer{margin-top:22px}}
+@page{size:A4;margin:0}
+@media print{body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}nav{display:none}section{width:210mm;min-height:296mm;margin:0;padding:10mm 12mm 8mm;box-shadow:none;break-after:page}section:last-child{break-after:auto}}
+td:first-child,th{white-space:nowrap}
+@media print{
+header{padding:10px 0 16px}h3{margin:15px 0 6px}p{margin:5px 0 7px}
+.lead{margin-bottom:9px}aside{padding:11px 15px;margin:10px 0}
+td,th{padding:7px}section:first-child .row{margin:4px 0;line-height:1.52}
+section:first-child .hero{padding:14px 18px;margin-bottom:4px}
+section:first-child .kpi>div{padding:9px 13px}
+section:first-child td,section:first-child th,section:nth-child(5) td,section:nth-child(5) th{padding:5px 7px}
+section:first-child .note{margin:6px 0 3px}
+section:nth-child(5) .tight td{padding:5px 7px}
+section:nth-child(6) td{padding:9px 7px}
+}
+section:first-child td,section:first-child th{padding:10px 8px;font-size:14px}body{font-size:16px}h3{margin:20px 0 9px;font-size:19px}section:first-child .hero{margin:15px 0 8px;padding:24px}header{margin-bottom:6px}h1{font-size:35px}.note{font-size:13px}aside{margin:16px 0;padding:12px}td:nth-child(2){font-weight:bold;color:#006e63;white-space:nowrap}@media screen and (max-width:660px){
+body{font-size:15px}section{padding:18px;margin:0}h1{font-size:26px;text-wrap:balance}header{padding-bottom:12px}section:first-child .hero{padding:17px}h3{font-size:17px}
+table,tbody{display:block}tr{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:11px 10px;border-bottom:1px solid var(--rule)}section:first-child td,section:first-child th{border:0;padding:0;white-space:normal}td:last-child{grid-column:1/-1;font-size:13px!important;color:var(--soft);font-weight:400}th:last-child{display:none}tr:has(th){background:var(--gray)}footer{flex-wrap:wrap;gap:8px}footer span:last-child{display:none}}
+</style></head><body>
+<section><header><b>PDA　 /　 预算简报</b><span>腾讯云广州　·　人民币</span></header>
+<h1>离线与实时数仓，<wbr>首年预算约 5 万元</h1>
+<p class="lead">按每天新增 2.5 GB 估算，实时 20%（0.5 GB），离线 80%（2 GB）。</p>
+<div class="hero"><h3>建议先用开源调度，暂缓自研</h3><p>先用 DolphinScheduler 自带的界面安排离线任务。等团队需要在 PDA 内统一审批和发布时，再接入现有平台。实时任务由 Oceanus 持续运行。</p></div>
+<h3>三种调度方式怎么选</h3>
+<table><tr><th>调度方式</th><th>首年云资源费</th><th>适用情况</th></tr>
+<tr class="chosen"><td>直接用开源调度</td><td>约 4.2 万元</td><td>先跑通数据，能接受单机短时中断。</td></tr>
+<tr><td>自研界面＋开源调度</td><td>约 4.2 万元</td><td>需要统一入口和审批，另计开发人力。</td></tr>
+<tr><td>腾讯云 WeData 托管</td><td>约 12.1 万元</td><td>运维人手有限，希望减少自建工作。</td></tr></table>
+<p class="note">每行均含离线、实时、存储和调度费用。前两种共用相同的单机配置。</p>
+<h3>推荐方案的 4.2 万元花在哪里</h3>
+<table>
+<tr><td>实时计算</td><td>约 2.82 万元</td><td>Oceanus Flink，12 CU 包月</td></tr>
+<tr><td>离线计算</td><td>约 0.82 万元</td><td>DLC Spark，16 CU 每天运行 4 小时</td></tr>
+<tr><td>采集和调度</td><td>约 0.25 万元</td><td>单机运行 SeaTunnel 和 DolphinScheduler</td></tr>
+<tr><td>存储和运维</td><td>约 0.31 万元</td><td>湖表、COS、日志和备份</td></tr>
+</table>
+<aside><b>预算建议</b>　首年按 5 万元申请，留出约 8,000 元应对用量波动。若日报不能因单机故障中断，调度改用高可用部署，建议按 6 万元申请。</aside>
+<p class="note">假设复用现有数据库，从空仓起步。未含研发及运维人力、新购数据库和异地容灾。服务器与备份为估算，采购以实际报价为准。</p>
+<footer><span>计价参考　<a href="https://cloud.tencent.com/document/product/849/82419">Oceanus</a>　<a href="https://cloud.tencent.com/document/product/1342/50371">DLC</a>　<a href="https://cloud.tencent.com/document/product/1267/47989">WeData</a></span><span>年度预算　 /　 01</span></footer></section></body></html>
