@@ -21,8 +21,9 @@ InfoTip.vue 提供标题旁的提示图标，悬停或聚焦时显示页面说�
 ## business/ 业务组件，页面按需导入
 DataList.vue 按列定义渲染 Semi 风格列表：状态标签、头像、空状态、贴底分页、操作收纳和确认；名称点击、新增和行操作（onAction）可由父组件接管，可按 scope 限定行、覆盖弹窗下拉选项（options）和单元格展示（display）、高亮当前行（active）、名称后红色异常标记（flagFor）、按行给出操作（actionsFor）、隐藏新增按钮（creatable）、在工具栏插槽加按钮；标签定义页接收「从字段新建标签」的预填。
 SourceExplorer.vue 数据源浏览小窗：数据源列表 → 该源的数据模型 → DDL（可复制）/ 数据阅览（含标签列）/ 下游依赖 / 指标；新增数据源后自动打开。
-ApiDetail.vue PDD API 详情抽屉：API ID、数据来源、请求参数（默认参数 + 类型 / 可为空 / 映射）、返回字段、标准输出与错误码；编辑（ApiEditor）、调试（ApiDebug）、订阅 / 取消订阅、接口文档。
-ApiEditor.vue 新建 / 编辑 API 弹窗：① 数据来源（数据标签跨模型组合并配关联键 / 数据模型可视化多模型关联 / 自定义 SQL 占位符与识别参数）② 请求参数（GET / POST，默认 apiId、page、pageSize，类型、可为空、映射字段与运算符）③ 返回与分页（分页开关、返回字段、标准输出预览）；保存草稿或保存并上线。
+ApiDetail.vue 展示 API ID、关联条件、嵌套参数路径、映射、返回结构和错误码。提供编辑、调试、订阅和文档入口。
+ApiEditor.vue 配置标签、模型和 SQL 来源。每个关联独立编辑多组 ON 条件。请求页预览 POST JSON，返回页预览分页和输出。保存草稿或上线前校验各页配置。
+ApiParamRows.vue 在 ApiEditor 请求表中递归渲染对象与对象数组。编辑每层参数的类型、可为空、说明和映射，支持折叠、增删子参数和选择数组元素类型。
 ApiDebug.vue API 调试弹窗：自动填入全局 API Key、apiId 和默认参数（POST JSON / GET 参数表），发送后显示标准输出、code 与耗时，可复制 curl；未建 Key、未上线、未订阅时给出提示与入口。
 ApiKeyDialog.vue 全局 API Key 弹窗：创建、脱敏显示、复制、重新生成（旧 Key 失效）。
 SearchResults.vue 资产表格：点击行打开详情（模型 → ModelDetail，字段 → 所在模型并定位字段，标签 → TagDetail，API → ApiDetail），行内主操作、申请权限和收藏，共享收藏和贴底分页；全局搜索时显示可清除的关键词。

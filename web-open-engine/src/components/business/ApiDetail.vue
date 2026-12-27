@@ -1,6 +1,6 @@
 <!--
-[INPUT]: row API 行的值数组（按名称找到完整行）；mock/apiService 的规格、订阅与默认参数。
-[OUTPUT]: API 详情抽屉：API ID、数据来源（标签 / 模型 / 自定义 SQL）、请求参数（默认参数 apiId / page / pageSize + 业务参数的类型、是否可为空、映射字段）、返回字段、分页与标准输出结构、错误码；操作：编辑（ApiEditor）、调试（ApiDebug）、订阅 / 取消订阅（已上线时）、接口文档。
+[INPUT]: API 行、apiService 的多条件关联和订阅信息、apiParams 的嵌套参数路径。
+[OUTPUT]: API 详情展示每组关联条件、各级参数及其字段映射、返回结构和错误码，提供订阅、编辑、调试和文档入口。
 [POS]: PDD API 目录、数据资产点击 API 时打开；编辑和调试弹窗在本组件内打开。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,7 +8,8 @@
 import {ref,computed,onMounted,onUnmounted} from 'vue'
 import {list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
-import {apiSpecOf,subscribed,subscribe,DEFAULT_PARAMS,CODES,SCHEMA_VERSION} from '../../mock/apiService'
+import {apiSpecOf,subscribed,subscribe,DEFAULT_PARAMS,CODES,SCHEMA_VERSION,joinText} from '../../mock/apiService'
+import {paramRows} from '../../mock/apiParams'
 import ApiEditor from './ApiEditor.vue'
 import ApiDebug from './ApiDebug.vue'
 import {ui,go} from '../../store/workspace'
@@ -23,6 +24,7 @@ function toggleSub(){subscribe(spec.value.id,!sub.value);sub.value=!sub.value}
 const editing=ref(false),debugging=ref(false)
 function docs(){ui.endpoint=v.value;ui.path=v.value[1];ui.method=v.value[2];go('documentation')}
 const fixed=computed(()=>DEFAULT_PARAMS.filter(p=>!p.paging||spec.value.paging))
+const params=computed(()=>paramRows(spec.value.params))
 const envelope=computed(()=>JSON.stringify({traceId:'weq3qw3r32ff32e321de32d32d',code:0,msg:'成功',schemaVersion:SCHEMA_VERSION,data:[Object.fromEntries(spec.value.fields.slice(0,3).map(f=>[f.name,'…']))],...(spec.value.paging?{page:1,pageSize:50}:{})},null,2))
 const esc=e=>{if(e.key==='Escape'&&!editing.value&&!debugging.value)emit('close')}
 onMounted(()=>addEventListener('keydown',esc))
@@ -48,16 +50,22 @@ onUnmounted(()=>removeEventListener('keydown',esc))
    <div class="flex-1 overflow-y-auto p-5 space-y-6 text-sm">
     <section>
      <h3 class="drawer-h">数据来源</h3>
-     <p v-if="spec.source.kind==='tag'">标签 <b>{{spec.source.tags.join('、')}}</b>，主模型「{{spec.source.models[0]}}」<template v-for="j in spec.source.joins" :key="j.model">；关联「{{j.model}}」ON {{j.left}} = {{j.right}}</template></p>
-     <p v-else-if="spec.source.kind==='model'">模型「{{spec.source.models[0]}}」<template v-for="j in spec.source.joins" :key="j.model"> LEFT JOIN「{{j.model}}」ON {{j.left}} = {{j.right}}</template></p>
+     <p v-if="spec.source.kind==='tag'">标签 <b>{{spec.source.tags.join('、')}}</b>，主模型「{{spec.source.models[0]}}」<template v-for="j in spec.source.joins" :key="j.model">；关联「{{j.model}}」ON {{joinText(j)}}</template></p>
+     <p v-else-if="spec.source.kind==='model'">模型「{{spec.source.models[0]}}」<template v-for="j in spec.source.joins" :key="j.model"> LEFT JOIN「{{j.model}}」ON {{joinText(j)}}</template></p>
      <pre v-else class="sql-block !text-xs">{{spec.source.sql}}</pre>
     </section>
-    <section>
+    <section class="overflow-x-auto">
      <h3 class="drawer-h">请求参数 <span class="font-normal text-slate-400">{{spec.method==='POST'?'JSON 请求体':'查询字符串'}}</span></h3>
      <table class="semi-table w-full"><thead><tr><th class="text-left">参数名</th><th class="text-left">类型</th><th class="text-left">可为空</th><th class="text-left">映射</th><th class="text-left">说明</th></tr></thead>
       <tbody>
        <tr v-for="p in fixed" :key="p.name" class="text-slate-500"><td class="font-mono">{{p.name}}</td><td class="font-mono">{{p.type}}</td><td>{{p.nullable?'是':'否'}}</td><td>—</td><td>{{p.desc}}</td></tr>
-       <tr v-for="p in spec.params" :key="p.name"><td class="font-mono text-slate-900">{{p.name}}</td><td><span class="pill font-mono">{{p.type}}</span></td><td :class="p.nullable?'text-slate-400':'text-coral-500'">{{p.nullable?'是':'否'}}</td><td class="font-mono text-xs">{{p.field?p.field+' '+(p.op||'='):spec.source.kind==='sql'?':'+p.name:'—'}}</td><td>{{p.desc}}</td></tr>
+       <tr v-for="p in params" :key="p.path">
+        <td class="font-mono break-all text-slate-900">{{p.path}}</td>
+        <td><span class="pill font-mono">{{p.label}}</span></td>
+        <td :class="p.nullable?'text-slate-400':'text-coral-500'">{{p.nullable?'是':'否'}}</td>
+        <td class="font-mono text-xs">{{spec.source.kind==='sql'?':'+p.path:p.field?p.field+' '+(p.type==='array'?(p.op==='!='?'NOT IN':'IN'):p.op):'—'}}</td>
+        <td>{{p.desc}}</td>
+       </tr>
       </tbody>
      </table>
     </section>

@@ -1,7 +1,6 @@
 <!--
-[INPUT]: ui.endpoint 当前 API（缺省为第一个已上线 API）；ledger 的 API 列表；mock/apiService 的规格、默认参数、错误码、sampleArgs、curlOf。
-[OUTPUT]: 接口文档：左侧 API 切换与目录，右侧按规格自动生成——概述（API ID、数据来源、分页）、调用方式与认证（全局 API Key + 订阅）、请求参数（默认参数 + 业务参数的类型、可为空）、
-         请求示例（curl，POST 为 JSON、GET 为查询参数）、标准输出示例、错误码；可复制 curl、下载 OpenAPI、打开调试弹窗。
+[INPUT]: 当前 API 行、apiService 的规格与示例、apiParams 的参数路径和 OpenAPI 结构。
+[OUTPUT]: 按接口定义展示多条件关联、嵌套请求参数、curl、标准输出和错误码。下载的 OpenAPI 保留数组元素和各层必填字段。
 [POS]: PDD 运行与治理 · 接口文档；API 详情的「接口文档」跳到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,7 +10,8 @@ import ApiDebug from '../../components/business/ApiDebug.vue'
 import {download,list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 import {ui} from '../../store/workspace'
-import {apiSpecOf,DEFAULT_PARAMS,CODES,SCHEMA_VERSION,sampleArgs,curlOf} from '../../mock/apiService'
+import {apiSpecOf,DEFAULT_PARAMS,CODES,SCHEMA_VERSION,sampleArgs,curlOf,joinText} from '../../mock/apiService'
+import {objectSchema,paramRows} from '../../mock/apiParams'
 const rows=list('endpoints',resources.endpoints.seed)
 const sections=['概述','调用方式','请求参数','请求示例','标准输出','错误码']
 const pick=ref((ui.endpoint&&rows.find(r=>r.values[0]===ui.endpoint[0]))?.id||(rows.find(r=>r.values[4]==='已发布')||rows[0]).id)
@@ -19,19 +19,19 @@ const row=computed(()=>rows.find(r=>r.id===pick.value)||rows[0])
 const spec=computed(()=>apiSpecOf(row.value))
 const SRC={tag:'数据标签',model:'数据模型',sql:'自定义 SQL'}
 const params=computed(()=>[...DEFAULT_PARAMS.filter(p=>!p.paging||spec.value.paging),...spec.value.params])
-const curl=computed(()=>curlOf({apiKey:'<API Key>',method:spec.value.method,path:row.value.values[1],args:sampleArgs(spec.value)}))
+const rowsOfParams=computed(()=>paramRows(params.value))
+const args=computed(()=>sampleArgs(spec.value))
+const curl=computed(()=>curlOf({apiKey:'<API Key>',method:spec.value.method,path:row.value.values[1],args:args.value}))
 const sample=computed(()=>JSON.stringify({traceId:'weq3qw3r32ff32e321de32d32d',code:0,msg:'成功',schemaVersion:SCHEMA_VERSION,data:[Object.fromEntries(spec.value.fields.map(f=>[f.name,'…']))],...(spec.value.paging?{page:1,pageSize:50}:{})},null,2))
 const active=ref(0),copied=ref(''),debugging=ref(false)
 function jump(i){active.value=i;document.getElementById('chapter-'+i)?.scrollIntoView({behavior:'smooth'})}
 function copy(what,text){navigator.clipboard?.writeText(text);copied.value=what;setTimeout(()=>copied.value='',1500)}
-const T={string:'string',number:'number',bool:'boolean',array:'array',object:'object'}
 function save(){
  const [title,path,method]=row.value.values
- const props=Object.fromEntries(params.value.map(p=>[p.name,{type:T[p.type],description:p.desc,nullable:p.nullable}]))
- const required=params.value.filter(p=>!p.nullable).map(p=>p.name)
+ const schema=objectSchema(params.value)
  const operation={summary:title,operationId:spec.value.id,security:[{apiKey:[]}],responses:{200:{description:'标准输出',content:{'application/json':{example:JSON.parse(sample.value)}}}}}
- if(method==='POST')operation.requestBody={content:{'application/json':{schema:{type:'object',properties:props,required}}}}
- else operation.parameters=params.value.map(p=>({name:p.name,in:'query',required:!p.nullable,schema:{type:T[p.type]},description:p.desc}))
+ if(method==='POST')operation.requestBody={required:true,content:{'application/json':{schema,example:args.value}}}
+ else operation.parameters=params.value.map(p=>({name:p.name,in:'query',required:!p.nullable,schema:schema.properties[p.name],description:p.desc}))
  download('openapi.json',JSON.stringify({openapi:'3.0.3',info:{title,version:row.value.values[3]},components:{securitySchemes:{apiKey:{type:'apiKey',in:'header',name:'X-API-Key'}}},paths:{[path]:{[method.toLowerCase()]:operation}}},null,2))
 }
 </script>
@@ -61,6 +61,7 @@ function save(){
    <section>
     <h3 id="chapter-0" class="doc-h">概述</h3>
     <dl class="mt-2 grid grid-cols-[6rem_minmax(0,1fr)] gap-y-1.5 text-sm"><dt class="text-slate-400">数据来源</dt><dd>{{SRC[spec.source.kind]}}<template v-if="spec.source.kind==='tag'"> · {{spec.source.tags.join('、')}}</template><template v-else-if="spec.source.kind==='model'"> · {{[spec.source.models[0],...spec.source.joins.map(j=>j.model)].join(' + ')}}</template></dd>
+     <template v-for="j in spec.source.joins" :key="j.model"><dt class="text-slate-400">关联条件</dt><dd class="break-words">{{j.model}} <code>ON {{joinText(j)}}</code></dd></template>
      <dt class="text-slate-400">分页</dt><dd>{{spec.paging?'开启，默认 page=1、pageSize=50（最大 500）':'关闭，一次返回全部数据'}}</dd>
      <dt class="text-slate-400">返回字段</dt><dd class="font-mono text-xs leading-6">{{spec.fields.map(f=>f.name).join(', ')}}</dd></dl>
    </section>
@@ -76,7 +77,7 @@ function save(){
     <h3 id="chapter-2" class="doc-h">请求参数</h3>
     <div class="mt-2 overflow-x-auto"><table class="semi-table w-full text-sm">
      <thead><tr><th class="text-left">参数</th><th class="text-left">类型</th><th class="text-left">可为空</th><th class="text-left">说明</th></tr></thead>
-     <tbody><tr v-for="p in params" :key="p.name"><td class="font-mono">{{p.name}}</td><td><span class="pill font-mono">{{p.type}}</span></td><td :class="p.nullable?'text-slate-400':'text-coral-500'">{{p.nullable?'是':'否，空值和空字符串返回 4001'}}</td><td class="text-slate-600">{{p.desc}}</td></tr></tbody>
+      <tbody><tr v-for="p in rowsOfParams" :key="p.path"><td class="font-mono break-all">{{p.path}}</td><td><span class="pill font-mono">{{p.label}}</span></td><td :class="p.nullable?'text-slate-400':'text-coral-500'">{{p.nullable?'是':'否，空值返回 4001'}}</td><td class="text-slate-600">{{p.desc}}</td></tr></tbody>
     </table></div>
    </section>
    <section>

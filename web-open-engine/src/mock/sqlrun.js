@@ -1,7 +1,7 @@
 /**
  * [INPUT]: mock/catalog 的模型、字段与样例行；用户输入的 SQL 或自然语言需求。
- * [OUTPUT]: runSql 在模型样例行上执行只读 SQL（SELECT 列 / 聚合 FROM 表 [WHERE] [GROUP BY] [ORDER BY] [LIMIT]），返回列、行和查询日志；highlight 把 SQL 转成带语法着色的 HTML；assist 模拟 AI 辅助查询：从需求识别指标、维度、条件和 TopN 写出 SQL，需求不清楚时追问，可在上一轮基础上继续修改。
- * [POS]: PDQ 即席查询与查询历史使用；只在浏览器里模拟，不连接数据库，也不调用外部模型。
+ * [OUTPUT]: runSql 在模型样例行上执行只读 SQL（SELECT 列 / 聚合 FROM 表 [WHERE，含 IN / NOT IN 列表] [GROUP BY] [ORDER BY] [LIMIT]），返回列、行和查询日志；highlight 把 SQL 转成带语法着色的 HTML；assist 模拟 AI 辅助查询：从需求识别指标、维度、条件和 TopN 写出 SQL，需求不清楚时追问，可在上一轮基础上继续修改。
+ * [POS]: PDQ 即席查询、查询历史和 PDD 的模拟 SQL API 共用；只在浏览器里模拟，不连接数据库，也不调用外部模型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {models,modelSpec,M} from './catalog.js'
@@ -29,9 +29,15 @@ function table(t){
 }
 const splitTop=s=>{const out=[];let d=0,cur='',q=false;for(const c of s){if(c==="'")q=!q;if(!q&&c==='(')d++;if(!q&&c===')')d--;if(!q&&d===0&&c===','){out.push(cur.trim());cur=''}else cur+=c};if(cur.trim())out.push(cur.trim());return out}
 function cond(c,get){
+ const membership=c.match(/^(\w+)\s+(NOT\s+)?IN\s*\((.+)\)$/i)
+ if(membership){
+  const [,field,negate,items]=membership
+  const found=splitTop(items).some(value=>cond(field+' = '+value,get))
+  return negate?!found:found
+ }
  const m=c.match(/^(\w+)\s*(!=|<>|>=|<=|=|>|<|\s+LIKE\s+)\s*(.+)$/i)
  if(!m)throw new Error('无法识别的条件：'+c)
- const [,f,opRaw,raw]=m,op=opRaw.trim().toUpperCase(),v=raw.trim().replace(/^'|'$/g,''),x=get(f)
+ const [,f,opRaw,raw]=m,op=opRaw.trim().toUpperCase(),v=raw.trim().replace(/^'|'$/g,'').replace(/''/g,"'"),x=get(f)
  if(x===undefined)throw new Error('字段不存在：'+f)
  if(op==='LIKE')return new RegExp('^'+v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/%/g,'.*')+'$','i').test(x)
  const a=num(x),b=num(v),both=a!=null&&b!=null
@@ -48,7 +54,7 @@ export function runSql(sql,{user='林晓'}={}){
  const clean=(sql||'').replace(/--[^\n]*/g,'').replace(/\s+/g,' ').trim().replace(/;$/,'')
  if(!clean)return fail('SQL 为空')
  if(!/^select\b/i.test(clean))return fail('只支持只读查询（SELECT），已拒绝执行')
- const m=clean.replace(/\b\w+\.(\w+)/g,'$1').match(/^select (.+?) from (\w+)(?: (?:as )?(?!where\b|group\b|order\b|limit\b)\w+)?(?: where (.+?))?(?: group by (.+?))?(?: order by (.+?))?(?: limit (\d+))?$/i)
+ const m=clean.replace(/'(?:''|[^'])*'|\b[A-Za-z_]\w*\.([A-Za-z_]\w*)/g,(token,field)=>field||token).match(/^select (.+?) from (\w+)(?: (?:as )?(?!where\b|group\b|order\b|limit\b)\w+)?(?: where (.+?))?(?: group by (.+?))?(?: order by (.+?))?(?: limit (\d+))?$/i)
  if(!m)return fail('语法解析失败：支持 SELECT … FROM 表 [WHERE] [GROUP BY] [ORDER BY] [LIMIT]')
  const [,sel,tname,where,group,order,limit]=m
  const t=table(tname)

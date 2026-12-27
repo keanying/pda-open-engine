@@ -32,7 +32,7 @@ endpoints.vue API 目录（PDD 服务目录唯一入口）：左侧多级目录�
 subscriptions.vue 订阅管理：「已上线 API | 我的订阅」，按 API ID / 名称查询，订阅 / 取消订阅、调试、详情；页头管理全局 API Key。
 governance.vue 用 DataList 展示 PDD 的服务治理。
 monitoring.vue 用 DataList 展示 PDD 的调用监控。
-documentation.vue 接口文档：按 API 规格生成概述、调用方式、请求参数、curl 示例、标准输出、错误码，下载 OpenAPI，打开调试。
+documentation.vue 按 API 规格展示关联条件、各层请求参数、curl、标准输出和错误码。OpenAPI 下载保留数组类型、子字段和必填列表，支持打开调试。
 
 ## pds/ PDS 安全中心，15 页
 review.vue 用 Records 展示 PDS 的安全中心。
