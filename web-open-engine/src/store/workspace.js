@@ -19,7 +19,8 @@ export const ui=reactive({
  method:"POST",jump:go,keyword:'',type:'全部',level:'',tag:'全部',recent:'全部',sql,asset:'',
  owner:'',domains:[],access:'全部',applicant:'用户',scope:'华东区 · 全部门店',
  format:'CSV',fields:['门店','支付日期','支付人数','店长手机号'],exportReason:'',reason:'',period:'30 日',years:1,operations:['查询'],plainFields:[],exportPlain:[],records:mock.list(),
- search(){go('search')},
+ // 统一搜索已去掉：搜索落到数据资产（关键词经 ui.keyword 传过去）
+ search(){go('catalog')},
  save(data){this.records=mock.save(data)}
 })
 

@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 关键词、类型、等级和演示资产。
 [OUTPUT]: 资产表格：点击行打开详情（模型看字段与数据阅览，字段定位到所在模型，标签看口径与血缘，API 看请求与返回），行内主操作、申请权限和收藏，按表格宽度隐藏次要列，分页贴底。
-[POS]: 数据资产、我的资产和统一搜索共用，传递查询上下文。
+[POS]: 数据资产、我的资产共用（types 限定类型、groups 限定数据域范围），传递查询上下文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -13,15 +13,16 @@ import {fieldModel} from '../../mock/catalog'
 import {mock} from '../../mock/mock'
 import {resources} from '../../mock/resources'
 import {ui,go,startFlow} from '../../store/workspace'
-const props=defineProps({groups:Array,tab:String,domain:String,kind:String,query:String})
+// types 限定资产类型（数据资产页只看模型和标签）
+const props=defineProps({groups:Array,tab:String,domain:String,kind:String,query:String,types:Array})
 const emit=defineEmits(['reset'])
-// 清空筛选：统一搜索清空全局条件，目录页交给父组件清空自己的筛选
+// 清空筛选：交给父组件（数据资产 / 我的资产）清空自己的筛选；无 tab 时清空全局条件
 function reset(){if(props.tab)return emit('reset');Object.assign(ui,{type:'全部',keyword:'',level:'',domains:[],owner:'',access:'全部'})}
 const page=ref(1),size=ref(10)
 const favorites=ref(JSON.parse(localStorage.getItem('pda.favorites')||'[]'))
 function favorite(x){favorites.value=favorites.value.includes(x.name)?favorites.value.filter(n=>n!==x.name):[...favorites.value,x.name];localStorage.setItem('pda.favorites',JSON.stringify(favorites.value))}
 const results=computed(()=>props.tab?mock.search(props.query,props.kind,'').filter(x=>
- props.groups.includes(x.domain)&&(!props.domain||x.domain===props.domain)&&({'已收藏':favorites.value.includes(x.name),'我负责的':x.owner==='林晓','我创建的':x.owner==='林晓'&&x.type!=='字段','已获权':x.level==='F1'||ui.records.some(r=>r.name===x.name&&r.status==='已通过')}[props.tab]??true)
+ (!props.types||props.types.includes(x.type))&&(!props.groups||props.groups.includes(x.domain))&&(!props.domain||x.domain===props.domain)&&({'已收藏':favorites.value.includes(x.name),'我负责的':x.owner==='林晓','我创建的':x.owner==='林晓'&&x.type!=='字段','已获权':x.level==='F1'||ui.records.some(r=>r.name===x.name&&r.status==='已通过')}[props.tab]??true)
  ):mock.search(ui.keyword,ui.type,ui.level).filter(x=>
  (!ui.domains.length||ui.domains.includes(x.domain))&&x.owner.includes(ui.owner.trim())&&(ui.access==='全部'||x.access===ui.access)))
 watch(results,()=>page.value=1)

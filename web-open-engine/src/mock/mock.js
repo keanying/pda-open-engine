@@ -6,6 +6,7 @@
  */
 import {resources} from './resources.js'
 import {list,commit} from '../store/ledger.js'
+import {tagDomain} from './catalog.js'
 const examples = [
  ['支付金额合计','标签','TAG_PAY_AMT_SUM','F2','支付成功订单的实付金额合计，不含退款冲减。'],
  ['订单明细模型','模型','dwd_order_detail','F2','订单编号、门店、支付时间、支付金额及订单状态。'],
@@ -34,7 +35,7 @@ function assets(){
    const sample=examples.find(e=>e.name===name)
    const level=key==='definition'?v[4]:key==='models'?v[5]:'F2'
    result.push({name,type,values:v,code:v[1],level,
-    domain:key==='models'?(v[7]==='待确认'||!v[4]?'未划分':v[4]):sample?.domain||'订单数据域',owner:key==='endpoints'?v[5]:sample?.owner||'林晓',
+    domain:key==='models'?(v[7]==='待确认'||!v[4]?'未划分':v[4]):key==='definition'?tagDomain(name)||'未划分':sample?.domain||'订单数据域',owner:key==='endpoints'?v[5]:sample?.owner||'林晓',
     access:level==='F1'?'可直接使用':sample?.access==='审批中'?'审批中':'需申请',
     description:key==='definition'?v[5]:key==='models'?'物理表模型 · '+v[2]+'.'+v[1]:v[2]+' '+v[1]})
   }

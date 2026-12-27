@@ -23,7 +23,7 @@ test('列表字段与样例列数一致',()=>{
   config.seed.forEach(row=>assert.equal(row.length,config.columns.length,key))
  }
 })
-test('新增、编辑、删除同步到统一搜索与本地存储',()=>{
+test('新增、编辑、删除同步到资产检索与本地存储',()=>{
  const rows=list('definition',resources.definition.seed)
  const initial=rows.length
  const row={id:999,values:['验收指标','TEST','基础','门店','F1','样例','已发布']}

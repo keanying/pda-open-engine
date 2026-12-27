@@ -1,12 +1,13 @@
 <!--
 [INPUT]: 轮换占位文字列表。
 [OUTPUT]: 消散式搜索框：占位文字定时轮换，提交时输入文字化为粒子散开，随后抛出 submit。
-[POS]: App 顶栏全局搜索使用；Ctrl+K 通过 focus() 聚焦。
+[POS]: App 顶栏全局搜索（kbd 显示 Ctrl K，通过 focus() 聚焦）、数据资产与我的资产的搜索框使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,onMounted,onUnmounted,ref} from 'vue'
-const props=defineProps({placeholders:{type:Array,default:()=>['搜索']},label:{type:String,default:'搜索'}})
+// kbd：是否显示 Ctrl K 提示（只有顶栏全局搜索绑定了快捷键）
+const props=defineProps({placeholders:{type:Array,default:()=>['搜索']},label:{type:String,default:'搜索'},kbd:{type:Boolean,default:false}})
 const emit=defineEmits(['submit'])
 const text=ref(''),index=ref(0),vanishing=ref(false),input=ref(),canvas=ref()
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
@@ -73,7 +74,7 @@ defineExpose({focus:()=>input.value?.focus()})
  <div v-if="!text&&!vanishing" class="vi-placeholder" aria-hidden="true">
   <Transition name="vi-ph" mode="out-in"><span :key="index" class="block truncate">{{placeholders[index]}}</span></Transition>
  </div>
- <kbd v-if="!text" class="vi-kbd">Ctrl K</kbd>
+ <kbd v-if="kbd&&!text" class="vi-kbd">Ctrl K</kbd>
  <button type="submit" class="vi-submit" :class="{ready}" :disabled="!ready" aria-label="搜索"><i aria-hidden="true" class="fa-solid fa-arrow-right"></i></button>
 </form>
 </template>

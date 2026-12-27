@@ -1,7 +1,7 @@
 <!--
 [INPUT]: v-model 选中值、可选项、占位文字。
 [OUTPUT]: 带搜索的下拉选择：输入过滤选项，键盘上下选择、回车确认、Esc 关闭，可清除；选项可带头像。
-[POS]: 统一搜索「负责人」等需要从较多人员或对象中选一个的筛选项。
+[POS]: 「负责人」等需要从较多人员或对象中选一个的筛选项。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>

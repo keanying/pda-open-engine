@@ -3,11 +3,10 @@
 
 按路由分组分目录，文件名即路由标识，App.vue 按 pages/<分组小写>/<路由>.vue 加载。
 
-## pda/ PDA 平台入口，8 页
+## pda/ PDA 平台入口，7 页
 home.vue 渲染 PDA 的工作台。
-search.vue 统一搜索：横幅内搜索框和类型页签，左侧按「业务域 › 数据域」、等级、权限状态和负责人（带搜索的下拉）筛选，结果为表格，点击行打开对应详情。
-catalog.vue 用 SearchResults 表格展示 PDA 的数据资产，点击模型看字段与数据阅览。
-assets.vue 用 SearchResults 表格展示 PDA 的我的资产。
+catalog.vue 数据资产：分类页签（全部 | 数据模型 | 数据指标（标签）），Dropdown 按业务域 / 数据域（多级）筛选，VanishingInput 搜索；「全部」同时返回模型和指标；顶栏全局搜索也落到这里。
+assets.vue 我的资产：归属页签（我创建的 / 我负责的 / 已获权 / 已收藏）、Dropdown 选类型、VanishingInput 搜索，排布与数据资产一致。
 tasks.vue 用 TaskList 展示 PDA 的任务中心，点击任务在右侧看执行日志。
 messages.vue 消息中心：点击消息弹窗看正文并标为已读，按消息类型给出操作。
 approvals.vue 用 Records 展示 PDA 的审批中心，点击申请看审批流程节点。

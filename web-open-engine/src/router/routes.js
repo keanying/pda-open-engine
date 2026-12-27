@@ -36,11 +36,6 @@ export const routes = [
     "group": "PDS"
   },
   {
-    "page": "search",
-    "title": "统一搜索",
-    "group": "PDA"
-  },
-  {
     "page": "catalog",
     "title": "数据资产",
     "group": "PDA"
@@ -270,11 +265,6 @@ export const menus = {
       "label": "工作台",
       "icon": "fa-solid fa-gauge-high w-4",
       "page": "home"
-    },
-    {
-      "label": "统一搜索",
-      "icon": "fa-solid fa-magnifying-glass w-4",
-      "page": "search"
     },
     {
       "label": "数据资产",
