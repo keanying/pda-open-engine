@@ -13,7 +13,7 @@
 
 **首轮验证**用隔离库跑通 `SELECT 1`、日期维表、依赖它的汇总查询和一次失败重跑。先接 4 个运行接口，再补 5 个引擎和元数据接口。财务核对通过后，才分批迁移。
 
-[打开可搜索的完整接口索引](腾讯云DLC接口索引.html) · [原腾讯云方案](../数据方案/3.0腾讯云方案.html) · [平台模块与授权规则](MODULES.md)
+[打开可搜索的完整接口索引](腾讯云DLC接口索引.html) · [原腾讯云方案](3.0腾讯云方案.html) · [平台模块与授权规则](../docs/MODULES.md)
 
 ## 1. 哪些留在我们这里
 
@@ -362,7 +362,7 @@ LIMIT 1200
 
 ## 7. 用仓库现有 SQL 验收
 
-[日期维表 SQL](../数据方案/sql/dim_opr_date_f.sql) 含 `INSERT OVERWRITE TABLE dim.dim_opr_date_f`，会覆盖整张表。只在副本里改写目标为 `pda_poc.dim_opr_date_f`。先按列顺序和类型准备隔离表，测试身份禁止写入正式库。保留原文件。
+[日期维表 SQL](sql/dim_opr_date_f.sql) 含 `INSERT OVERWRITE TABLE dim.dim_opr_date_f`，会覆盖整张表。只在副本里改写目标为 `pda_poc.dim_opr_date_f`。先按列顺序和类型准备隔离表，测试身份禁止写入正式库。保留原文件。
 
 | 步骤 | 测试 | 通过标准 |
 |---|---|---|
