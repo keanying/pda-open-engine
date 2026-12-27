@@ -1,14 +1,15 @@
 <!--
-[INPUT]: API 行、apiService 的多条件关联和订阅信息、apiParams 的嵌套参数路径。
+[INPUT]: CodeBlock 渲染代码。API 行、apiService 的多条件关联和订阅信息、apiParams 的嵌套参数路径。
 [OUTPUT]: API 详情展示每组关联条件、各级参数及其字段映射、返回结构和错误码，提供订阅、编辑、调试和文档入口。
 [POS]: PDD API 目录、数据资产点击 API 时打开；编辑和调试弹窗在本组件内打开。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import CodeBlock from './CodeBlock.vue'
 import {ref,computed,onMounted,onUnmounted} from 'vue'
 import {list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
-import {apiSpecOf,subscribed,subscribe,DEFAULT_PARAMS,CODES,SCHEMA_VERSION,joinText} from '../../mock/apiService'
+import {apiSpecOf,sampleArgs,subscribed,subscribe,DEFAULT_PARAMS,CODES,SCHEMA_VERSION,joinText} from '../../mock/apiService'
 import {paramRows} from '../../mock/apiParams'
 import ApiEditor from './ApiEditor.vue'
 import ApiDebug from './ApiDebug.vue'
@@ -52,7 +53,7 @@ onUnmounted(()=>removeEventListener('keydown',esc))
      <h3 class="drawer-h">数据来源</h3>
      <p v-if="spec.source.kind==='tag'">标签 <b>{{spec.source.tags.join('、')}}</b>，主模型「{{spec.source.models[0]}}」<template v-for="j in spec.source.joins" :key="j.model">；关联「{{j.model}}」ON {{joinText(j)}}</template></p>
      <p v-else-if="spec.source.kind==='model'">模型「{{spec.source.models[0]}}」<template v-for="j in spec.source.joins" :key="j.model"> LEFT JOIN「{{j.model}}」ON {{joinText(j)}}</template></p>
-     <pre v-else class="sql-block !text-xs">{{spec.source.sql}}</pre>
+     <CodeBlock v-else class="sql-block !text-xs" :text="spec.source.sql"/>
     </section>
     <section class="overflow-x-auto">
      <h3 class="drawer-h">请求参数 <span class="font-normal text-slate-400">{{spec.method==='POST'?'JSON 请求体':'查询字符串'}}</span></h3>
@@ -68,6 +69,10 @@ onUnmounted(()=>removeEventListener('keydown',esc))
        </tr>
       </tbody>
      </table>
+     <details v-if="spec.method==='POST'" class="mt-2">
+      <summary class="cursor-pointer text-brand-600 text-xs">请求体示例</summary>
+      <CodeBlock language="json" class="sql-block mt-2 !text-xs" :text="JSON.stringify(sampleArgs(spec),null,2)"/>
+     </details>
     </section>
     <section>
      <h3 class="drawer-h">返回字段 <span class="font-normal text-slate-400">{{spec.fields.length}} · {{spec.paging?'分页':'不分页'}}</span></h3>
@@ -75,7 +80,7 @@ onUnmounted(()=>removeEventListener('keydown',esc))
     </section>
     <section>
      <h3 class="drawer-h">标准输出</h3>
-     <pre class="sql-block !text-xs">{{envelope}}</pre>
+     <CodeBlock class="sql-block !text-xs" language="json" :text="envelope"/>
      <div class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-500"><span v-for="(m,c) in CODES" :key="c"><code class="text-slate-700">{{c}}</code> {{m}}</span></div>
     </section>
    </div>

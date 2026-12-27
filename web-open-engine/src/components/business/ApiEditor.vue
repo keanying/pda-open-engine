@@ -1,5 +1,5 @@
 <!--
-[INPUT]: row 和 preset 指定编辑行或创建来源。apiService 提供规格和预览，apiParams 校验参数树，catalog 提供模型和标签。
+[INPUT]: CodeBlock 渲染代码。row 和 preset 指定编辑行或创建来源。apiService 提供规格和预览，apiParams 校验参数树，catalog 提供模型和标签。
 [OUTPUT]: 新建 / 编辑 API 弹窗（Semi Modal，三个页签逐步填写）：
  ① 数据来源：多模型和跨模型标签共用 ON 条件列表，条件以 AND 组合。自定义 SQL 支持识别占位符。
  ② 请求参数：GET 采用简单类型，POST 支持对象、基础类型数组和对象数组。ApiParamRows 递归编辑子参数，按配置展示 JSON 示例。
@@ -9,6 +9,7 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import CodeBlock from './CodeBlock.vue'
 import {ref,reactive,computed,onMounted,watch} from 'vue'
 import SqlEditor from './SqlEditor.vue'
 import ApiParamRows from './ApiParamRows.vue'
@@ -122,7 +123,7 @@ onMounted(()=>dialog.value.showModal())
   <header class="semi-modal-h !pb-3">
    <h2 class="whitespace-nowrap">{{editing?'编辑 API':'新建 API'}}</h2>
    <span class="pill font-mono !bg-slate-100 !text-slate-600">{{old?.id||draftId}}</span>
-   <span class="hidden md:inline text-xs text-slate-500">选择数据来源、配置请求参数和返回，标准输出结构统一</span>
+   <InfoTip text="选择数据来源，配置请求参数和返回字段。接口使用统一输出结构。"/>
    <button type="button" class="op-icon ml-auto" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
   </header>
   <div class="api-basics px-6 grid gap-3 items-end">
@@ -141,7 +142,7 @@ onMounted(()=>dialog.value.showModal())
      </button>
     </div>
     <template v-if="form.kind==='tag'">
-     <div class="text-sm">选择标签<span class="text-xs text-slate-400 ml-2">可跨模型组合；第一个标签所在的模型为主模型</span></div>
+     <div class="text-sm">选择标签<InfoTip text="可跨模型组合。第一个标签所在的模型为主模型。"/></div>
      <div class="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3 max-h-48 overflow-y-auto rounded-lg border border-slate-100 p-2">
       <label v-for="t in tagPool" :key="t.id" class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 text-sm"><input v-model="form.tags" type="checkbox" :value="t.values[0]"><span class="truncate">{{t.values[0]}}</span><small class="ml-auto text-11 text-slate-400 truncate">{{t.values[3]}}</small></label>
      </div>
@@ -149,7 +150,7 @@ onMounted(()=>dialog.value.showModal())
     <label v-else-if="form.kind==='model'" class="block text-sm">主模型<select v-model="form.models[0]" class="field max-w-md" aria-label="主模型" @change="changeMain"><option v-for="m in pool" :key="m">{{m}}</option></select></label>
     <template v-else>
      <div class="flex flex-wrap items-center gap-2 text-sm">查询 SQL
-      <span class="text-xs text-slate-500">使用 <code>:参数名</code>、<code>:filters.storeId</code> 或 <code>IN (:ids)</code>。每个可选条件单独写一行。</span>
+      <InfoTip text="支持 :参数名、:filters.storeId 或 IN (:ids)。每个可选条件单独写一行。"/>
       <button type="button" class="op ml-auto text-xs" @click="addSqlParams(form.sql,form.params);tab='params'">识别参数</button>
      </div>
      <div class="h-56"><SqlEditor v-model="form.sql" label="API 查询 SQL"/></div>
@@ -157,7 +158,7 @@ onMounted(()=>dialog.value.showModal())
     <section v-if="form.kind==='model'||(form.kind==='tag'&&form.joins.length)" class="space-y-2 text-sm" aria-label="关联模型">
      <div class="flex flex-wrap items-center gap-2">
       <b class="font-medium">{{form.kind==='tag'?'关联键':'关联模型'}}</b>
-      <span class="text-xs text-slate-500">主模型「{{form.models[0]}}」与关联模型的所有条件须同时满足</span>
+      <InfoTip :text="'主模型「'+form.models[0]+'」与关联模型的所有条件须同时满足。'"/>
       <button v-if="form.kind==='model'" type="button" class="op ml-auto text-xs" :disabled="!availableModels.length" @click="addJoin"><i aria-hidden="true" class="fa-solid fa-plus mr-1"></i>添加关联</button>
      </div>
      <div v-for="(j,i) in form.joins" :key="i" class="join-row rounded-lg border border-slate-200 px-3 py-2.5 flex flex-wrap gap-3 items-start">
@@ -195,13 +196,13 @@ onMounted(()=>dialog.value.showModal())
    <div v-else-if="tab==='params'" id="api-params" class="space-y-3">
     <div class="flex flex-wrap gap-2 items-center text-xs text-slate-500">
      <span class="pill font-mono">{{form.method}}</span>
-     <span v-if="form.method==='GET'">查询参数支持 string、number 和 bool。复杂参数请使用 POST。</span>
-     <span v-else>数组可选元素类型，对象和对象数组可添加子参数。必填参数为空时返回 4001。</span>
+     <InfoTip v-if="form.method==='GET'" text="查询参数支持 string、number 和 bool。复杂参数请使用 POST。"/>
+     <InfoTip v-else text="数组可选元素类型，对象和对象数组可添加子参数。必填参数为空时返回 4001。"/>
      <button v-if="form.method==='POST'" type="button" class="op ml-auto" :aria-expanded="showExample" @click="showExample=!showExample">
       <i aria-hidden="true" class="fa-solid fa-code mr-1"></i>{{showExample?'收起 JSON 示例':'查看 JSON 示例'}}
      </button>
     </div>
-    <pre v-if="showExample&&form.method==='POST'" class="sql-block !text-xs max-h-52 overflow-auto" aria-label="请求体示例">{{example}}</pre>
+    <CodeBlock v-if="showExample&&form.method==='POST'" class="sql-block !text-xs max-h-52 overflow-auto" aria-label="请求体示例" language="json" :text="example"/>
     <table class="semi-table params-table w-full text-sm">
      <thead><tr><th class="w-[22%]">参数名</th><th class="w-[14%]">类型</th><th class="w-[9%]">可为空</th><th v-if="mapFields" class="w-[30%]">映射字段</th><th>说明</th><th class="w-12" aria-label="操作"></th></tr></thead>
      <tbody>
@@ -216,20 +217,21 @@ onMounted(()=>dialog.value.showModal())
    <!-- ③ 返回与分页 -->
    <div v-else id="api-response" class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
     <div class="space-y-3">
-     <label class="flex items-center gap-3 text-sm"><span class="switch"><input v-model="form.paging" type="checkbox" aria-label="分页"><span></span></span>分页<span class="text-xs text-slate-400">{{form.paging?'返回 page / pageSize，默认第 1 页、每页 50 条':'不分页，一次返回全部数据'}}</span></label>
+     <div class="flex items-center gap-1"><label class="flex items-center gap-3 text-sm"><span class="switch"><input v-model="form.paging" type="checkbox" aria-label="分页"><span></span></span>分页</label><InfoTip :text="form.paging?'返回 page / pageSize，默认第 1 页、每页 50 条':'不分页，一次返回全部数据'"/></div>
      <div class="text-sm">返回字段<span class="text-xs text-slate-400 ml-2">{{chosen.length}} / {{allFields.length}}</span></div>
      <div class="rounded-lg border border-slate-100 divide-y divide-slate-100 max-h-80 overflow-y-auto">
       <label v-for="f in allFields" :key="f.name" class="flex items-center gap-2 px-3 py-1.5 text-sm"><input type="checkbox" :checked="chosen.includes(f.name)" @change="form.fields=$event.target.checked?[...chosen,f.name]:chosen.filter(x=>x!==f.name)"><span class="font-mono">{{f.name}}</span><small class="ml-auto text-11 text-slate-400">{{f.from}}</small></label>
      </div>
     </div>
     <div>
-     <div class="text-sm mb-1">标准输出预览<span class="text-xs text-slate-400 ml-2">data 默认为 []，放查询到的数据</span></div>
-     <pre class="sql-block !text-xs max-h-96">{{preview}}</pre>
+     <div class="text-sm mb-1">标准输出预览<InfoTip text="data 存放查询结果，默认为空数组。"/></div>
+     <CodeBlock class="sql-block !text-xs max-h-96" language="json" :text="preview"/>
     </div>
    </div>
   </div>
   <footer class="semi-modal-f !justify-between border-t border-slate-100">
-   <p class="text-xs" :class="tried&&error?'text-rose-600':'text-slate-400'" role="status">{{tried&&error?error:'API Key 创建后对全部 API 生效；上线后订阅即可用 API ID 调用'}}</p>
+   <p v-if="tried&&error" class="text-xs text-rose-600" role="alert">{{error}}</p>
+   <InfoTip v-else text="API Key 创建后对全部 API 生效。上线并订阅后即可用 API ID 调用。"/>
     <div class="flex gap-2 flex-wrap justify-end">
     <button v-if="tab!=='source'" type="button" class="minor" @click="tab=TABS[TABS.findIndex(t=>t[0]===tab)-1][0]">上一步</button>
     <button v-if="tab!=='response'" type="button" class="minor" @click="tab=TABS[TABS.findIndex(t=>t[0]===tab)+1][0]">下一步</button>

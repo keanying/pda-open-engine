@@ -1,9 +1,10 @@
 /**
  * [INPUT]: PDD 的 API 规格、参数树、模型样例和内存存储。
- * [OUTPUT]: 验证多键关联、嵌套请求、字段过滤、接口文档及旧规格兼容性。
+ * [OUTPUT]: 验证多键关联、嵌套请求、字段过滤、接口文档、JSON 高亮及旧规格兼容性。
  * [POS]: 使用 Node 测试框架隔离本地记录，不读取浏览器数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import {highlightJson} from '../src/components/business/highlightJson.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {apiSpecOf,addSqlParams,callApi,createApiKey,fieldsOf,joinError,joinText,previewEnvelope,sampleArgs,saveApi} from '../src/mock/apiService.js'
@@ -159,4 +160,17 @@ test('SQL 识别对象、数组和对象数组，省略可选条件时仍应用�
   const result=send({filters:{stores,minAmt:99.5},items:[{channel:'小程序'}]})
   assert.deepEqual(result.data,[{store_id:'SH001',channel:'小程序'}])
  }
+})
+
+test('请求与响应高亮区分键、转义字符串、负数、布尔值和空值',()=>{
+ const text=JSON.stringify({items:[{name:'门店 "一" <a>&',available:true,amount:-12.5,data:null}]},null,2)
+ const html=highlightJson(text)
+ for(const token of ['tk-f','tk-s','tk-n','tk-k'])assert.ok(html.includes(token))
+ assert.ok(!html.includes('<a>'))
+ assert.equal(html.replace(/<[^>]+>/g,''),text.replace('<a>&','&lt;a&gt;&amp;'))
+})
+
+test('编辑中的 JSON 保留缩进、不完整字段和换行',()=>{
+ const text='{\n  "rows": [1e-5,\n'
+ assert.equal(highlightJson(text).replace(/<[^>]+>/g,''),text)
 })

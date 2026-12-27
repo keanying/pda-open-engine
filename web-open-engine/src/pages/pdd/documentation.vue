@@ -1,10 +1,11 @@
 <!--
-[INPUT]: 当前 API 行、apiService 的规格与示例、apiParams 的参数路径和 OpenAPI 结构。
+[INPUT]: CodeBlock 渲染代码。当前 API 行、apiService 的规格与示例、apiParams 的参数路径和 OpenAPI 结构。
 [OUTPUT]: 按接口定义展示多条件关联、嵌套请求参数、curl、标准输出和错误码。下载的 OpenAPI 保留数组元素和各层必填字段。
 [POS]: PDD 运行与治理 · 接口文档；API 详情的「接口文档」跳到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import CodeBlock from '../../components/business/CodeBlock.vue'
 import {ref,computed} from 'vue'
 import ApiDebug from '../../components/business/ApiDebug.vue'
 import {download,list} from '../../store/ledger'
@@ -82,12 +83,13 @@ function save(){
    </section>
    <section>
     <h3 id="chapter-3" class="doc-h flex items-center">请求示例<button class="minor !h-7 !text-xs ml-auto" @click="copy('curl',curl)">{{copied==='curl'?'已复制':'复制 curl'}}</button></h3>
+     <CodeBlock v-if="spec.method==='POST'" class="sql-block mt-2 !text-xs" language="json" aria-label="请求体 JSON" :text="JSON.stringify(args,null,2)"/>
     <pre class="sql-block mt-2 !text-xs !whitespace-pre-wrap !break-all">{{curl}}</pre>
    </section>
    <section>
-    <h3 id="chapter-4" class="doc-h">标准输出</h3>
-    <p class="mt-1 text-xs text-slate-500">data 默认为 []，放查询到的数据；{{spec.paging?'开启分页时返回 page / pageSize':'未开启分页，不返回 page / pageSize'}}。</p>
-    <pre class="sql-block mt-2 !text-xs">{{sample}}</pre>
+    <h3 id="chapter-4" class="doc-h">标准输出<InfoTip :text="spec.paging ? 'data 默认为空数组。分页时返回 page 和 pageSize。' : 'data 默认为空数组。未开启分页，不返回 page 和 pageSize。'"/></h3>
+
+    <CodeBlock class="sql-block mt-2 !text-xs" language="json" :text="sample"/>
    </section>
    <section>
     <h3 id="chapter-5" class="doc-h">错误码</h3>

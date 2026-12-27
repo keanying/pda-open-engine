@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 模型名称、可选的聚焦字段；mock/catalog 的字段、样例数据、标签与血缘。
+[INPUT]: InfoTip 展示列名操作说明。模型名称、可选的聚焦字段；mock/catalog 的字段、样例数据、标签与血缘。
 [OUTPUT]: 模型内容四个页签：数据阅览（字段列之后附加挂在模型上的标签列，按标签定义用样例数据算出值；列头悬停弹窗展示字段描述和关联标签，来源有变化的列加圆点）、字段（来源新增 / 删除 / 改类型的字段标出，改类型显示原类型）、标签、血缘（可按字段过滤）；可从字段新建标签（TagEditor 弹窗，不跳转）。
 [POS]: 标签目录内嵌展示，ModelDetail 抽屉、数据资产与模型管理点击模型时复用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -52,7 +52,7 @@ onUnmounted(()=>{clearTimeout(timer);removeEventListener('scroll',hide,true)})
   <div role="tablist" class="flex gap-1 rounded-lg bg-slate-100 p-1">
    <button v-for="[k,label] in tabs" :key="k" role="tab" :aria-selected="current===k" class="px-3 py-1 rounded-md text-xs" :class="current===k?'bg-white text-brand-600 font-semibold shadow-sm':'text-slate-500 hover:text-slate-800'" @click.stop="current=k">{{label}}</button>
   </div>
-  <span v-if="current==='data'" class="text-xs text-slate-400">样例 {{spec.rows.length}} 行<template v-if="tagCols.length"> · 含 {{tagCols.length}} 个标签列</template> · 悬停列名查看字段说明</span>
+  <span v-if="current==='data'" class="text-xs text-slate-400">样例 {{spec.rows.length}} 行<template v-if="tagCols.length"> · 含 {{tagCols.length}} 个标签列</template><InfoTip text="悬停列名查看字段说明。"/></span>
   <slot name="actions"/>
  </div>
 

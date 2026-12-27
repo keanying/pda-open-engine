@@ -1,10 +1,11 @@
 <!--
-[INPUT]: 路由、共享工作区和本地 Mock 接口。
+[INPUT]: CodeBlock 渲染代码。路由、共享工作区和本地 Mock 接口。
 [OUTPUT]: 查询预览、草稿编辑和头像打开的记录弹窗。
 [POS]: 集中处理跨模块动作，演示审批仅改变本地记录。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import CodeBlock from '../business/CodeBlock.vue'
 import {ref,watch,computed} from 'vue'
 import {ui,go,startFlow} from '../../store/workspace'
 import Records from '../business/Records.vue'
@@ -188,7 +189,7 @@ defineExpose({records,query,handle,status:()=>open('服务状态')})
    </table>
    <div class="flex flex-wrap gap-2"><button class="primary" @click="jump('export')">申请导出</button><button class="minor" @click.stop="createApi">转为 API 草稿</button><button class="minor" @click="edit('查询方案')">保存方案</button></div>
   </div>
-  <pre v-else class="p-4 bg-slate-900 text-teal-200 rounded-xl overflow-auto">{{JSON.stringify({code:200,data:[{storeId:'SH001',amount:38620}]},null,2)}}</pre>
+  <CodeBlock v-else class="sql-block !text-xs" language="json" :text="JSON.stringify({code:200,data:[{storeId:'SH001',amount:38620}]},null,2)"/>
   <p v-if="notice" role="status" class="mt-2 text-brand-600">{{notice}}</p>
   </template>
  </dialog>

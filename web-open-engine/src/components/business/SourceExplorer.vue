@@ -1,10 +1,11 @@
 <!--
-[INPUT]: source 初始选中的数据源，fresh 是否刚新增；本地数据源列表；mock/catalog 的数据源表、模型规格、标签与被引用关系。
+[INPUT]: CodeBlock 渲染代码。source 初始选中的数据源，fresh 是否刚新增；本地数据源列表；mock/catalog 的数据源表、模型规格、标签与被引用关系。
 [OUTPUT]: 数据源浏览小窗（Semi Modal）：左列数据源（类型、连接状态、模型数，刚新增的标「新增」）；点数据源，中列列出它的数据模型（已建模的表，未建模表只计数）；点模型，右侧四个页签：DDL（按字段生成建表语句，可复制）、数据阅览（样例行，字段列后附加标签列）、下游依赖（标签、API、查询方案）、指标（基于该模型建的标签及状态，可新建）。未选模型时右侧显示数据源概况与被引用清单。
 [POS]: 数据源管理页：新增数据源后自动打开，点列表中的数据源也打开；点下游 / 指标可打开模型详情或标签详情。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import CodeBlock from './CodeBlock.vue'
 import {ref,computed,watch,onMounted} from 'vue'
 import {list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
@@ -46,7 +47,7 @@ const tabs=computed(()=>[['ddl','DDL'],['data','数据阅览'],['down','下游�
  <div class="flex flex-col h-[min(640px,86dvh)]">
   <header class="semi-modal-h !pb-3">
    <h2>{{fresh?'数据源已添加':'数据源浏览'}}</h2>
-   <span class="text-xs text-slate-500">{{fresh?'采集元数据后，表会出现在这里；点数据源查看数据模型，点模型查看 DDL、数据阅览、下游依赖和指标':'点数据源查看数据模型，点模型查看 DDL、数据阅览、下游依赖和指标'}}</span>
+   <InfoTip :text="(fresh?'采集元数据后，表会出现在这里。':'')+'点数据源查看数据模型，点模型查看 DDL、数据阅览、下游依赖和指标。'"/>
    <button type="button" class="op-icon ml-auto" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
   </header>
   <div class="src-x flex-1 min-h-0 grid grid-cols-[13rem_14rem_minmax(0,1fr)] border-t border-slate-100">
@@ -79,7 +80,7 @@ const tabs=computed(()=>[['ddl','DDL'],['data','数据阅览'],['down','下游�
      <div class="flex-1 min-h-0 overflow-auto">
       <div v-if="tab==='ddl'" id="src-ddl" class="relative">
        <button class="minor !h-7 absolute top-2 right-2" @click="copy"><i aria-hidden="true" class="fa-regular text-xs" :class="copied?'fa-circle-check':'fa-copy'"></i>{{copied?'已复制':'复制'}}</button>
-       <pre class="sql-block">{{ddl}}</pre>
+       <CodeBlock class="sql-block" :text="ddl"/>
       </div>
       <table v-else-if="tab==='data'" class="semi-table w-full text-sm">
        <thead><tr><th v-for="f in spec.fields" :key="f.field" class="text-left whitespace-nowrap">{{f.cn}}<code class="block text-10 font-normal text-slate-400">{{f.field}}</code></th><th v-for="t in tagCols" :key="t.name" class="tag-col text-left whitespace-nowrap"><i aria-hidden="true" class="fa-solid fa-tag text-10 mr-1"></i>{{t.name}}</th></tr></thead>

@@ -1,10 +1,12 @@
 <!--
-[INPUT]: row API 行；mock/apiService 的规格、全局 API Key、订阅、callApi、sampleArgs、curlOf。
+[INPUT]: CodeBlock 渲染代码。row API 行；mock/apiService 的规格、全局 API Key、订阅、callApi、sampleArgs、curlOf。
 [OUTPUT]: API 调试弹窗（Semi Modal）：自动填好 apiKey（全局）、apiId 和默认参数格式（POST 为 JSON 请求体，GET 为查询参数表）；修改参数后发送，右侧显示标准输出（code 着色、耗时），可复制整个请求为 curl。未创建 API Key、未上线、未订阅时直接给出提示和处理入口。
 [POS]: PDD API 目录、API 详情的「调试」。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import CodeBlock from './CodeBlock.vue'
+import SqlEditor from './SqlEditor.vue'
 import {ref,computed,onMounted} from 'vue'
 import {apiSpecOf,apiKey,createApiKey,subscribed,subscribe,callApi,sampleArgs,curlOf,BASE_URL,CODES} from '../../mock/apiService'
 const props=defineProps({row:Object})
@@ -40,7 +42,7 @@ onMounted(()=>dialog.value.showModal())
 </script>
 <template>
 <dialog ref="dialog" class="semi-modal w-[1080px]" :aria-label="'调试 '+row.values[0]" @close="emit('close')" @click.stop>
- <div class="flex flex-col h-[min(680px,90dvh)]">
+ <div class="flex flex-col h-[90dvh] lg:h-[min(680px,90dvh)]">
   <header class="semi-modal-h !pb-3">
    <h2>调试 · {{row.values[0]}}</h2>
    <span class="pill font-mono !bg-slate-100 !text-slate-600">{{spec.id}}</span>
@@ -56,11 +58,11 @@ onMounted(()=>dialog.value.showModal())
    <p v-else-if="!online" class="text-xs rounded-md bg-amber-50 text-amber-800 px-3 py-2"><i aria-hidden="true" class="fa-solid fa-circle-info mr-1"></i>API 状态为「{{row.values[4]}}」，上线后才能调用；现在发送会返回 4041。</p>
    <p v-else-if="!sub" class="text-xs rounded-md bg-amber-50 text-amber-800 px-3 py-2"><i aria-hidden="true" class="fa-solid fa-circle-info mr-1"></i>还未订阅这个 API，订阅后才能用 API ID 调用。<button class="op ml-1" @click="doSub">立即订阅</button></p>
   </div>
-  <div class="flex-1 min-h-0 grid gap-4 lg:grid-cols-2 px-6 py-3">
+  <div class="flex-1 min-h-0 grid gap-4 grid-rows-2 lg:grid-rows-1 lg:grid-cols-2 px-6 py-3">
    <section class="flex flex-col min-h-0 gap-2" aria-label="请求">
     <label class="text-sm">X-API-Key<input v-model="key" class="field font-mono" placeholder="pk_…" aria-label="API Key"></label>
-    <div class="text-sm flex items-center">{{method==='POST'?'请求体（JSON）':'查询参数'}}<span class="ml-2 text-xs text-slate-400">已按默认格式填好 apiId{{spec.paging?'、page、pageSize':''}}</span></div>
-    <textarea v-if="method==='POST'" v-model="body" class="debug-body flex-1 min-h-0" spellcheck="false" aria-label="请求体 JSON"></textarea>
+    <div class="text-sm flex items-center">{{method==='POST'?'请求体（JSON）':'查询参数'}}<InfoTip :text="spec.paging ? '已按默认格式填好 apiId、page 和 pageSize。' : '已按默认格式填好 apiId。'"/></div>
+    <SqlEditor v-if="method==='POST'" v-model="body" language="json" label="请求体 JSON" class="flex-1 !min-h-0" @run="!sending && parsed.ok && send()"/>
     <div v-else class="flex-1 min-h-0 overflow-y-auto space-y-1.5">
      <div v-for="(q,i) in query" :key="i" class="flex gap-2"><input v-model="q.k" class="field !mt-0 w-36 font-mono" :aria-label="'参数名 '+(i+1)"><input v-model="q.v" class="field !mt-0 flex-1 font-mono" :aria-label="'参数值 '+(q.k||i+1)"><button class="op-icon" :aria-label="'删除参数 '+(q.k||i+1)" @click="query.splice(i,1)"><i aria-hidden="true" class="fa-regular fa-trash-can"></i></button></div>
      <button class="op text-xs" @click="query.push({k:'',v:''})"><i aria-hidden="true" class="fa-solid fa-plus mr-1"></i>添加参数</button>
@@ -74,7 +76,7 @@ onMounted(()=>dialog.value.showModal())
      <button class="minor !h-7 !text-xs ml-auto" @click="copy('curl',curl)"><i aria-hidden="true" class="fa-regular text-xs" :class="copied==='curl'?'fa-circle-check':'fa-copy'"></i>{{copied==='curl'?'已复制':'复制 curl'}}</button>
     </div>
     <pre v-if="view==='curl'" id="debug-curl" class="sql-block flex-1 min-h-0 !whitespace-pre-wrap !break-all">{{curl}}</pre>
-    <pre v-else-if="res" id="debug-res" class="sql-block flex-1 min-h-0">{{JSON.stringify(res,null,2)}}</pre>
+    <CodeBlock v-else-if="res" id="debug-res" class="sql-block flex-1 min-h-0" language="json" :text="JSON.stringify(res,null,2)"/>
     <EmptyState v-else text="还没有发送" hint="修改参数后点「发送」，这里显示标准输出"/>
    </section>
   </div>

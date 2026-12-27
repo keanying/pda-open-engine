@@ -17,7 +17,7 @@ domains.vue 数据领域由左侧 DomainTree 管理五级目录。右侧切换�
 sources.vue 数据源管理：引用数按实际引用计算，点击数据源打开抽屉看已采集的表（已删除的表标出）和被引用清单。
 models.vue 模型管理：只有物理表模型，即数据源采集到的全部表；同步时按表名匹配预划分为「待确认」，可逐个 / 全部确认或「划分域」改选；同步时表被删标「来源已删除」可归档，字段删改标「来源已变更」可确认变更；按数据域 / 待确认 / 未划分 / 来源异常 / 已归档筛选，点击模型打开 ModelDetail；无发布状态，不提供手工新建。
 tags.vue 标签目录：无页头；左侧可收起的数据目录面板（SideLayout + CatalogTree：业务域分组 → 数据域 → 模型，可搜索），点数据域展开并选中第一个模型，右侧用 ModelView 阅览数据（列头悬停看字段说明），可新建标签。
-definition.vue 标签定义：DataList 列表，来源异常的标签标「暂停计算」，点击标签打开 TagDetail；提交审核、发布、停用在这里完成（原生命周期）。
+definition.vue 叹号展开新建说明。标签定义：DataList 列表，来源异常的标签标「暂停计算」，点击标签打开 TagDetail；提交审核、发布、停用在这里完成（原生命周期）。
 calculation.vue 用 TaskList 展示 PDT 的标签计算，点击任务看执行日志。
 标签预览、质量管理、生命周期、资产血缘不再单设页面：血缘在 ModelView 和 TagDetail 中查看。
 
@@ -32,7 +32,7 @@ endpoints.vue API 目录（PDD 服务目录唯一入口）：左侧多级目录�
 subscriptions.vue 订阅管理：「已上线 API | 我的订阅」，按 API ID / 名称查询，订阅 / 取消订阅、调试、详情；页头管理全局 API Key。
 governance.vue 用 DataList 展示 PDD 的服务治理。
 monitoring.vue 用 DataList 展示 PDD 的调用监控。
-documentation.vue 按 API 规格展示关联条件、各层请求参数、curl、标准输出和错误码。OpenAPI 下载保留数组类型、子字段和必填列表，支持打开调试。
+documentation.vue 高亮 POST 请求体和标准响应。按 API 规格展示关联条件、各层请求参数、curl、标准输出和错误码。OpenAPI 下载保留数组类型、子字段和必填列表，支持打开调试。
 
 ## pds/ PDS 安全中心，15 页
 review.vue 用 Records 展示 PDS 的安全中心。

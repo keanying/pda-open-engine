@@ -1,10 +1,12 @@
 <!--
-[INPUT]: model（挂载模型，可改）、name（编辑已有标签时传入）、field（从字段新建时预填）、mode（sql / visual）；mock/catalog 的模型、字段、标签定义。
+[INPUT]: CodeBlock 渲染代码。model（挂载模型，可改）、name（编辑已有标签时传入）、field（从字段新建时预填）、mode（sql / visual）；mock/catalog 的模型、字段、标签定义。
 [OUTPUT]: 新建 / 编辑标签弹窗（Semi Modal 规格）：基本信息（名称、编码、类型、挂载模型、等级、口径）+ 两种定义方式——SQL 新建（单函数模板或关联其他表模板）、可视化新建（选主模型、可选关联模型与关联键、标签函数、字段、统计粒度、过滤条件（逐条添加：字段下拉 + 运算符 + 值，多条为 AND），实时生成 SQL）；右侧预览前几行样例值；保存后标签挂到模型上，数据阅览中出现该标签列。
 [POS]: 数据领域、标签目录、模型详情、标签定义共用；不再跳转到标签定义页填写。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import CodeBlock from './CodeBlock.vue'
+import SqlEditor from './SqlEditor.vue'
 import {ref,reactive,computed,onMounted,watch} from 'vue'
 import {models,modelRow,modelSpec,tags,tagSpec,specSql,parseSql,saveTag,previewSpec,TAG_FUNCS,maxLevel,M} from '../../mock/catalog'
 const props=defineProps({model:String,name:String,field:String,type:String,mode:{type:String,default:'visual'}})
@@ -84,7 +86,7 @@ onMounted(()=>{dialog.value.showModal();if(form.mode==='sql'&&!form.sql)template
  <form class="flex flex-col max-h-[86dvh]" @submit.prevent="submit">
   <header class="semi-modal-h">
    <h2>{{editing?'编辑标签定义':'新建标签'}}</h2>
-   <span class="text-xs text-slate-500">标签挂在数据模型上，保存后在模型的数据阅览中出现</span>
+   <InfoTip text="标签挂在数据模型上，保存后会出现在该模型的数据阅览中。"/>
    <button type="button" class="op-icon ml-auto" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
   </header>
   <div class="semi-modal-b grid gap-5 lg:grid-cols-[minmax(0,1fr)_17rem] overflow-y-auto">
@@ -111,7 +113,7 @@ onMounted(()=>{dialog.value.showModal();if(form.mode==='sql'&&!form.sql)template
       <label class="text-sm" :class="{'opacity-40':form.fn==='FLAG'}">统计粒度<select v-model="form.grain" class="field" :disabled="form.fn==='FLAG'" aria-label="统计粒度"><option value="">整表</option><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">按 {{f.cn}}</option></select></label>
      </div>
      <div id="tag-conds" class="text-sm">
-      <div class="flex items-center gap-2">过滤条件<span class="text-xs text-slate-400">{{form.fn==='FLAG'?'满足全部条件时为 1':'可选，多条同时满足'}}</span></div>
+      <div class="flex items-center gap-2">过滤条件<InfoTip :text="form.fn==='FLAG'?'满足全部条件时为 1':'可选，多条同时满足'"/></div>
       <div v-for="(c,i) in conds" :key="i" class="cond-row mt-1.5 flex items-center gap-2">
        <span class="w-8 shrink-0 text-center text-xs text-slate-400">{{i?'且':'当'}}</span>
        <select v-model="c.field" class="field !mt-0 flex-[2]" :aria-label="'条件 '+(i+1)+' 字段'"><option value="" disabled>选择字段</option><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select>
@@ -123,14 +125,14 @@ onMounted(()=>{dialog.value.showModal();if(form.mode==='sql'&&!form.sql)template
      </div>
     </div>
     <div v-else id="tag-sql" class="space-y-2">
-     <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">模板<button type="button" class="chip" @click="template('single')">单函数</button><button type="button" class="chip" @click="template('join')">关联其他表</button><span class="ml-auto">须引用 <code>{{table(form.model)}}</code>，输出一个聚合列</span></div>
-     <textarea v-model="form.sql" class="field !h-44 font-mono text-xs leading-5" spellcheck="false" aria-label="标签 SQL"></textarea>
+     <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">模板<button type="button" class="chip" @click="template('single')">单函数</button><button type="button" class="chip" @click="template('join')">关联其他表</button><InfoTip :text="'须引用 '+table(form.model)+'，输出一个聚合列。'"/></div>
+     <div class="h-44"><SqlEditor v-model="form.sql" label="标签 SQL"/></div>
      <p v-if="parsed" class="text-xs text-slate-500">识别为：<b class="text-slate-700">{{TAG_FUNCS.find(f=>f[0]===parsed.fn)?.[1]}}</b> {{parsed.field}}<template v-if="parsed.grain">，按 {{parsed.grain}} 统计</template><template v-if="parsed.filter">，条件 {{parsed.filter}}</template></p>
     </div>
     <label class="block text-sm">业务口径<textarea v-model="form.note" class="field !h-16" placeholder="用业务语言说明这个标签怎么算，如：支付成功订单的实付金额合计，不含退款" aria-label="业务口径"></textarea></label>
    </div>
    <aside class="min-w-0 space-y-3">
-    <div class="rounded-lg bg-slate-50 p-3"><div class="flex items-center text-xs text-slate-500 mb-1.5">生成的 SQL<span class="ml-auto pill">{{level}}</span></div><pre id="tag-sql-preview" class="text-11 leading-5 font-mono text-slate-700 whitespace-pre-wrap break-all">{{sql||'—'}}</pre></div>
+    <div class="rounded-lg bg-slate-50 p-3"><div class="flex items-center text-xs text-slate-500 mb-1.5">生成的 SQL<span class="ml-auto pill">{{level}}</span></div><CodeBlock id="tag-sql-preview" class="text-11 leading-5 font-mono text-slate-700 whitespace-pre-wrap break-all" :text="sql||'—'"/></div>
     <div class="rounded-lg border border-slate-100 p-3">
      <div class="text-xs text-slate-500 mb-1.5">样例预览</div>
      <table v-if="previewValues.length" class="w-full text-xs"><tbody><tr v-for="(r,i) in previewValues.slice(0,4)" :key="i" class="border-t border-slate-100 first:border-0"><td class="py-1 font-mono text-slate-500">{{r.key}}</td><td class="py-1 text-right font-medium tabular-nums">{{r.value}}</td></tr></tbody></table>
