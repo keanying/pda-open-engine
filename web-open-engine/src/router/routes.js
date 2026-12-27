@@ -4,6 +4,8 @@
  * [POS]: 导航、搜索和页面加载共用路由标识。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+// 旧页面标识：PDQ 只保留即席查询、查询历史、导出记录，其他查询页都跳到即席查询
+export const aliases={analysis:'query',sql:'query',modelQuery:'query',visual:'query',aggregate:'query',results:'query',plans:'query',reuse:'query'}
 export const routes = [
   {
     "page": "home",
@@ -16,8 +18,8 @@ export const routes = [
     "group": "PDT"
   },
   {
-    "page": "analysis",
-    "title": "即席分析",
+    "page": "query",
+    "title": "即席查询",
     "group": "PDQ"
   },
   {
@@ -91,48 +93,13 @@ export const routes = [
     "group": "PDT"
   },
   {
-    "page": "sql",
-    "title": "SQL工作台",
-    "group": "PDQ"
-  },
-  {
-    "page": "modelQuery",
-    "title": "模型查询",
-    "group": "PDQ"
-  },
-  {
-    "page": "visual",
-    "title": "可视化查询",
-    "group": "PDQ"
-  },
-  {
-    "page": "aggregate",
-    "title": "聚合分析",
-    "group": "PDQ"
-  },
-  {
-    "page": "results",
-    "title": "结果分析",
-    "group": "PDQ"
-  },
-  {
-    "page": "plans",
-    "title": "查询方案",
-    "group": "PDQ"
-  },
-  {
     "page": "history",
-    "title": "历史与任务",
+    "title": "查询历史",
     "group": "PDQ"
   },
   {
     "page": "export",
-    "title": "数据导出",
-    "group": "PDQ"
-  },
-  {
-    "page": "reuse",
-    "title": "成果复用",
+    "title": "导出记录",
     "group": "PDQ"
   },
   {
@@ -308,7 +275,7 @@ export const menus = {
     },
     {
       "label": "即席分析",
-      "page": "analysis",
+      "page": "query",
       "badge": "PDQ"
     },
     {
@@ -370,60 +337,19 @@ export const menus = {
       "section": "查询"
     },
     {
-      "label": "SQL 工作台",
+      "label": "即席查询",
       "icon": "fa-solid fa-terminal w-4",
-      "page": "sql"
+      "page": "query"
     },
     {
-      "label": "模型查询",
-      "icon": "fa-solid fa-table-cells w-4",
-      "page": "modelQuery"
-    },
-    {
-      "label": "标签查询",
-      "icon": "fa-solid fa-tags w-4",
-      "page": "analysis"
-    },
-    {
-      "label": "可视化查询",
-      "icon": "fa-solid fa-object-group w-4",
-      "page": "visual"
-    },
-    {
-      "section": "分析"
-    },
-    {
-      "label": "聚合分析",
-      "icon": "fa-solid fa-layer-group w-4",
-      "page": "aggregate"
-    },
-    {
-      "label": "结果分析",
-      "icon": "fa-solid fa-chart-column w-4",
-      "page": "results"
-    },
-    {
-      "section": "管理"
-    },
-    {
-      "label": "查询方案",
-      "icon": "fa-regular fa-bookmark w-4",
-      "page": "plans"
-    },
-    {
-      "label": "历史与任务",
+      "label": "查询历史",
       "icon": "fa-solid fa-clock-rotate-left w-4",
       "page": "history"
     },
     {
-      "label": "数据导出",
+      "label": "导出记录",
       "icon": "fa-solid fa-file-export w-4",
       "page": "export"
-    },
-    {
-      "label": "成果复用",
-      "icon": "fa-solid fa-recycle w-4",
-      "page": "reuse"
     }
   ],
   "PDD": [

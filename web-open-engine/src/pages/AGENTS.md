@@ -21,17 +21,10 @@ definition.vue 标签定义：DataList 列表，来源异常的标签标「暂�
 calculation.vue 用 TaskList 展示 PDT 的标签计算，点击任务看执行日志。
 标签预览、质量管理、生命周期、资产血缘不再单设页面：血缘在 ModelView 和 TagDetail 中查看。
 
-## pdq/ PDQ 即席分析，10 页
-analysis.vue 用 Conditions、SideLayout 和 ResultDock 展示 PDQ 的即席分析。
-sql.vue 用 SideLayout 和 ResultDock 渲染 PDQ 的SQL工作台。
-modelQuery.vue 用 Conditions、SideLayout 和 ResultDock 展示 PDQ 的模型查询。
-visual.vue 用 Conditions、SideLayout 和 ResultDock 展示 PDQ 的可视化查询，维度和指标以紧凑勾选标签排列，结果实时预览。
-aggregate.vue 渲染 PDQ 的聚合分析。
-results.vue 渲染 PDQ 的结果分析。
-plans.vue 用 DataList 展示 PDQ 的查询方案。
-history.vue 用 TaskList 展示 PDQ 的历史与任务，点击查询看执行日志。
-export.vue 用 Records 展示 PDQ 的数据导出；脱敏字段可选明文（须已有明文权限），侧栏 ApprovalRule 显示导出审批链。
-reuse.vue 渲染 PDQ 的成果复用：转为 API 草稿或提交为标签草稿（模型只来自数据源采集）。
+## pdq/ PDQ 即席分析，3 页（旧查询页由 routes.js 的 aliases 跳到即席查询）
+query.vue 即席查询：QueryTree 文件夹导航（最多 3 层）、SqlEditor 着色编辑器（高度随结果窗口变化）、AI 辅助查询面板（需求 → SQL，不清楚时追问，可连续修改）；运行后 ResultDock 左边结果、右边查询日志，并写入查询历史；结果可申请导出。
+history.vue 查询历史：执行记录列表，点一条看 SQL、查询日志和结果，可回到即席查询继续编辑。
+export.vue 导出记录：Records 展示导出申请（点名称看审批流程）；「新建导出申请」展开申请表，从即席查询过来时以结果列为输出字段；脱敏字段可选明文（须已有明文权限），侧栏 ApprovalRule。
 
 ## pdd/ PDD 数据服务，12 页
 创建 API 的六个步骤不进侧栏，由 ApiSteps 串成一个流程：source → request → api（含 nested）→ response → debug → release。

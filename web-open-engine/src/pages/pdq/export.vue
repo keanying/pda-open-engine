@@ -1,13 +1,13 @@
 <!--
 [INPUT]: Records 提供共享审批数据和数据导出设计和工作区交互。
-[OUTPUT]: 数据导出页面；脱敏字段可选输出明文（须已有明文查看权限，审批链加超级管理员）；侧栏按等级显示导出审批链。
+[OUTPUT]: 导出记录：默认是导出申请记录表（点申请名称看审批流程，获批后下载）；「新建导出申请」展开申请表，从即席查询「申请导出」过来时自动展开并以查询结果的列为输出字段；脱敏字段可选输出明文（须已有明文查看权限，审批链加超级管理员）；侧栏按等级显示导出审批链。
 [POS]: PDQ 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import Records from '../../components/business/Records.vue'
 import ApprovalRule from '../../components/business/ApprovalRule.vue'
-import {computed} from 'vue'
+import {computed,ref,watch} from 'vue'
 import {go} from '../../store/workspace.js'
 import {hasPlain,assetLevel,maxLevel,fieldLevel} from '../../mock/catalog'
 const plainOn=computed(()=>ui.asset==='平台运营报表'?[]:ui.exportPlain.filter(f=>ui.fields.includes(f)))
@@ -15,24 +15,29 @@ const missing=computed(()=>plainOn.value.filter(f=>!hasPlain(ui.records,f)))
 const level=computed(()=>maxLevel(assetLevel(ui.asset||'门店支付人数趋势'),...plainOn.value.map(fieldLevel)))
 function setPlain(f,on){ui.exportPlain=on?[...new Set([...ui.exportPlain,f])]:ui.exportPlain.filter(x=>x!==f)}
 import { ui } from "../../store/workspace.js"
+// 从即席查询「申请导出」过来：展开申请表，字段取查询结果的列
+const draft=ref(ui.exportDraft||null)
+if(draft.value){ui.fields=[...draft.value.columns];ui.exportDraft=null}
+const form=ref(!!draft.value)
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
-      <PageHeader title="数据导出" desc="确认字段和数据范围后提交审批；获批后生成文件并记录下载。F1 至 F4 均须审批。"/>
-      <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4">
+      <PageHeader title="导出记录" desc="即席查询结果的导出申请都记录在这里，点击申请名称查看审批流程；获批后下载文件。F1 至 F4 均须审批。"><button class="primary" @click.stop="form=!form"><i aria-hidden="true" class="fa-solid text-xs" :class="form?'fa-chevron-up':'fa-plus'"></i>{{form?'收起申请':'新建导出申请'}}</button></PageHeader>
+      <div v-if="form" class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4">
         <section id="apply" class="panel min-w-0 space-y-4">
           <div class="flex flex-wrap items-center gap-3">
             <h2 class="font-semibold text-slate-900">新建导出申请</h2>
             <span class="text-11 px-2 py-0.5 rounded-full bg-brand-50 text-brand-600">来源：{{ui.asset||"门店支付人数趋势"}}</span>
+            <span v-if="draft" class="text-11 text-slate-400">来自即席查询 · {{draft.rows}} 行 · {{draft.columns.length}} 列</span>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
             <div><div class="text-xs text-slate-500 mb-1.5">文件格式</div><div class="flex p-1 rounded-2xl bg-canvas/70"><button v-for="fmt in ['Excel','CSV']" :key="fmt" @click.stop="ui.format=fmt" class="flex-1 h-9 rounded-xl" :class="{'bg-white text-brand-600':ui.format===fmt}">{{fmt}}</button></div></div>
             <div><div class="text-xs text-slate-500 mb-1.5">数据范围</div><div class="h-11 px-4 rounded-2xl bg-canvas/60 flex items-center font-mono text-xs">{{ui.asset==='平台运营报表'?'运营指标快照':'06-01 ~ 06-17 · 华东区'}}</div></div>
-            <div><div class="text-xs text-slate-500 mb-1.5">预计行数</div><div class="h-11 px-4 rounded-2xl bg-canvas/60 flex items-center">{{ui.asset==='平台运营报表'?ui.report?.length:2}} 行</div></div>
+            <div><div class="text-xs text-slate-500 mb-1.5">预计行数</div><div class="h-11 px-4 rounded-2xl bg-canvas/60 flex items-center">{{draft?draft.rows:ui.asset==='平台运营报表'?ui.report?.length:2}} 行</div></div>
           </div>
           <div>
             <div class="text-xs text-slate-500 mb-2">输出字段</div>
-            <p v-if="ui.asset==='平台运营报表'" class="pill">指标、数值、环比</p><div v-else class="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
+            <p v-if="ui.asset==='平台运营报表'" class="pill">指标、数值、环比</p><div v-else-if="draft" class="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm"><label v-for="c in draft.columns" :key="c" class="flex items-center gap-2 p-2.5 rounded-lg bg-brand-50 font-mono"><input type="checkbox" v-model="ui.fields" :value="c">{{c}}<span v-if="/mobile|phone/.test(c)" class="ml-auto text-10 text-violet-700 font-sans">脱敏</span></label></div><div v-else class="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
               <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="门店">门店<span class="ml-auto text-10 font-semibold px-1.5 rounded bg-emerald-100 text-emerald-700">F1</span></label>
               <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="支付日期">支付日期<span class="ml-auto text-10 font-semibold px-1.5 rounded bg-emerald-100 text-emerald-700">F1</span></label>
               <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="支付人数">支付人数<span class="ml-auto text-10 font-semibold px-1.5 rounded bg-sky-100 text-sky-700">F2</span></label>
@@ -57,6 +62,6 @@ import { ui } from "../../store/workspace.js"
           <section class="panel text-xs text-slate-500"><h2 class="font-semibold text-slate-900 text-sm">获批之后</h2><p class="mt-2">PDQ 按批准范围生成文件，进度见任务中心；下载记录写入 PDS 访问审计。批准导出不自动解除字段脱敏。</p></section>
         </aside>
       </div>
-      <section class="panel flex flex-col"><div class="flex items-center gap-4 flex-wrap mb-5"><h1 class="font-semibold text-xl mr-auto">导出记录</h1><a href="#/apply" class="minor">发起权限申请</a><a href="#/export" class="minor">申请导出</a></div><Records scope="export" class="flex-1"/></section>
+      <section id="export-records" class="panel flex flex-col"><Records scope="export" class="flex-1"/></section>
 </main>
 </template>

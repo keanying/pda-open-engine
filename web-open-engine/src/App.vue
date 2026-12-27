@@ -6,7 +6,7 @@
 -->
 <script setup>
 import {computed,defineAsyncComponent,ref,onMounted,onUnmounted,watch} from 'vue'
-import {routes,menus} from './router/routes'
+import {routes,aliases,menus} from './router/routes'
 import {ui,go,flowPages} from './store/workspace'
 import {charts} from './mock/charts'
 import {list} from './store/ledger'
@@ -18,7 +18,8 @@ import VanishingInput from './components/base/VanishingInput.vue'
 const unread=computed(()=>list('messages',resources.messages.seed).filter(r=>r.values[2]==='未读').length)
 const pages=import.meta.glob('./pages/*/*.vue')
 const views=Object.fromEntries(routes.map(({page,group})=>[page,defineAsyncComponent(pages[`./pages/${group.toLowerCase()}/${page}.vue`])]))
-const resolve=()=>routes.find(r=>r.page===location.hash.slice(2))||routes[0]
+// 旧页面标识按 aliases 跳到新页面（如 PDQ 的旧查询页 → 即席查询），并改写地址栏
+const resolve=()=>{const p=location.hash.slice(2),to=aliases[p];if(to)history.replaceState(null,'','#/'+to);return routes.find(r=>r.page===(to||p))||routes[0]}
 const route=ref(resolve()),group=computed(()=>route.value.group)
 const drawer=ref(false), picker=ref(false), search=ref(), actions=ref(), sidebar=ref()
 const collapsed=ref(localStorage.getItem('pda.sidebar')==='mini')

@@ -28,7 +28,7 @@ import { ui } from "../../store/workspace.js"
           <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">1,284</span><span class="text-xs text-slate-500">已发布标签</span></div>
           <div class="mt-1 text-xs text-slate-500 truncate">本周 <span class="text-emerald-600 font-medium">+23</span> · 审核中 8</div>
         </a>
-        <a href="#/analysis" class="panel group hover:ring-brand-200 transition">
+        <a href="#/query" class="panel group hover:ring-brand-200 transition">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-aqua-400 text-white grid place-items-center font-mono font-bold text-10">PDQ</span><span class="font-semibold text-slate-900">即席分析</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
           <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">326</span><span class="text-xs text-slate-500">可查询模型</span></div>
           <div class="mt-1 text-xs text-slate-500 truncate">物理表 214 · SQL 71 · 关联 41 · 运行中 2</div>
