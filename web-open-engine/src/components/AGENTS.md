@@ -8,7 +8,7 @@ UserCell.vue 首字头像加名称。
 EmptyState.vue 空状态插画、说明和下一步提示；列表、申请记录、资产检索和标签目录筛选无结果时提供「清空筛选」。
 VanishingInput.vue 消散式搜索框：占位文字轮换，提交时文字化为粒子散开。
 Drawer.vue 右侧抽屉外框：标题、图标、元信息、可滚动内容和底部操作，Esc 或遮罩关闭。
-dropdown/ Semi 规格下拉菜单：Dropdown（label 插槽 + 菜单，外部点击 / Esc 关闭，方向键移动）、DropdownItem（图标 + 文字、选中、禁用提示、危险项）、DropdownDivider（非全局注册，按需导入）。
+dropdown/ Dropdown 点击展开，点外部或按 Esc 关闭，方向键移动。closeOnLeave 可启用鼠标移出收起。DropdownItem 提供选中、禁用提示和危险项，DropdownDivider 分隔菜单项。
 ContextMenu.vue 右键菜单：在鼠标位置打开、贴边收回视口，菜单项复用 DropdownItem。
 SearchSelect.vue 带搜索的下拉选择：输入过滤、键盘选择、可清除，选项可带头像（非全局注册，按需导入）。
 
