@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 工具类。
- * [OUTPUT]: 全局外观（桌面端内容区左边距与导航外边距一致）、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
+ * [OUTPUT]: 全局外观（桌面端内容区左边距与导航外边距一致）、模态弹窗按视口居中、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、底部固定窗口和窄屏适配。
  * [POS]: 补充设计稿中的公共样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -47,6 +47,8 @@ main#main{max-width:none;width:100%;min-width:0}
 #doc header>div:first-child{min-width:0}
 #doc{overflow-wrap:anywhere}
 dialog{max-height:88dvh;overflow:auto}
+/* 父级 space-y-* 会覆盖弹窗的上下自动外边距。仅模态弹窗固定在视口中心。 */
+dialog:modal{position:fixed;inset:0;margin:auto!important}
 @media(max-width:1023px){
  main#main{padding-inline:12px}
  main .grid[class*="grid-cols-["]{grid-template-columns:minmax(0,1fr)}
