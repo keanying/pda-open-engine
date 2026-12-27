@@ -18,6 +18,6 @@
 sql/dim_opr_date_f.sql 是日期维表的整表覆盖写入语句（Spark SQL），2023-01-01 到 2027-12-31，一天一行。
 sql/dim_opr_date_f_mysql.sql 是同一份数据的 MySQL 8 版，含建表语句，可重复执行。两份数据一致，改动时同步。
 
-指标组合查询与API输出方案.md 记录 PDT 指标定义、PDQ 与 PDD 共同执行规则、存储和验收样例。仅供评审。
+指标组合查询与API输出方案.md 区分五项已确认规则与待评审的执行、存储方案。附可复算样例。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
