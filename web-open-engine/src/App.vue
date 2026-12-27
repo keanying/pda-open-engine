@@ -76,7 +76,7 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
  <div class="shrink-0 fixed top-0 left-0 z-40 h-[100dvh] py-3 pl-3 lg:sticky lg:self-start transition-[width] duration-200"
   :class="[drawer?'block':'hidden lg:block',mini?'w-[calc(76px*var(--z))]':'w-[244px] lg:w-[calc(184px*var(--z))]']">
   <aside id="sidebar" class="flex flex-col h-full rounded-[16px] bg-white shadow-sm ring-1 ring-slate-900/5" :class="{mini}">
-   <a href="#/home" class="flex items-center gap-2.5 h-14 shrink-0 border-b border-slate-100 rounded-t-[16px]" :class="mini?'justify-center':'px-4'" :title="moduleName">
+   <a href="#/home" class="flex items-center gap-2.5 h-14 shrink-0 border-b border-slate-100 rounded-t-[16px]" :class="mini?'justify-center':'px-4'" v-tip="mini?{text:moduleName,place:'right'}:''">
     <span class="grid place-items-center w-8 h-8 shrink-0 rounded-lg bg-brand-500 text-white"><i aria-hidden="true" class="fa-solid fa-cubes-stacked text-sm"></i></span>
     <b v-if="!mini" class="min-w-0 truncate text-15 text-slate-900">{{moduleName}}</b>
    </a>
@@ -101,13 +101,13 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
     <template v-for="m in nav" :key="m.section||m.label">
      <div v-if="m.section&&mini" class="mx-2 my-2.5 border-t border-slate-100"></div>
      <div v-else-if="m.section" class="px-2.5 mt-4 mb-1 text-11 font-medium text-slate-400 first:mt-1">{{m.section}}</div>
-     <a v-else :href="m.page?'#/'+m.page:undefined" @click="drawer=false" :title="mini?m.label:undefined" :aria-current="active===m.page?'page':undefined"
-      class="group relative flex items-center gap-2.5 h-9 rounded-lg" :class="[mini?'justify-center':'px-2.5',active===m.page?'bg-brand-50 text-brand-700 font-medium':'text-slate-600 hover:bg-slate-100 hover:text-slate-900',!m.page?'opacity-50 cursor-not-allowed':'']">
+     <a v-else :href="m.page&&!m.disabled?'#/'+m.page:undefined" :aria-disabled="m.disabled?'true':undefined" @click="drawer=false"  v-tip="mini?{text:m.label+(m.disabled?'（'+m.disabled+'）':''),place:'right'}:m.disabled?{text:'历史功能，计算任务已并入「标签定义」，'+m.disabled,place:'right'}:''" :aria-current="active===m.page?'page':undefined"
+      class="group relative flex items-center gap-2.5 h-9 rounded-lg" :class="[mini?'justify-center':'px-2.5',active===m.page?'bg-brand-50 text-brand-700 font-medium':'text-slate-600 hover:bg-slate-100 hover:text-slate-900',!m.page||m.disabled?'opacity-50 cursor-not-allowed':'']">
       <span v-if="active===m.page" class="absolute top-2 bottom-2 w-[3px] rounded-r bg-brand-500" :class="mini?'-left-2':'-left-3'"></span>
       <i v-if="m.icon" aria-hidden="true" :class="[m.icon,'text-center',active===m.page?'text-brand-500':'text-slate-400 group-hover:text-slate-500']"></i>
       <span v-else class="px-1 py-0.5 rounded text-10 bg-slate-100 font-mono">{{m.badge}}</span>
       <span v-if="!mini" class="truncate">{{m.label}}</span>
-      <small v-if="!m.page&&!mini" class="ml-auto text-slate-400">首版预留</small>
+      <small v-if="(!m.page||m.disabled)&&!mini" class="ml-auto text-slate-400">{{m.disabled||'首版预留'}}</small>
       <template v-else-if="m.icon&&m.badge">
        <span v-if="mini" class="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full bg-coral-500"></span>
        <small v-else class="ml-auto min-w-[1.25rem] px-1.5 rounded-full text-center text-11 leading-5" :class="active===m.page?'bg-brand-100 text-brand-700':'bg-slate-100 text-slate-500'">{{m.page==='review'?pending:m.badge}}</small>
@@ -116,7 +116,7 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
     </template>
    </nav>
    <button type="button" class="hidden lg:flex items-center gap-2.5 h-11 shrink-0 rounded-b-[16px] border-t border-slate-100 text-xs text-slate-500 hover:text-slate-800 hover:bg-slate-50" :class="mini?'justify-center':'px-5'"
-    :title="mini?'展开侧栏':'收起侧栏'" :aria-label="mini?'展开侧栏':'收起侧栏'" @click="collapsed=!collapsed">
+     v-tip="mini?{text:'展开侧栏',place:'right'}:''" :aria-label="mini?'展开侧栏':'收起侧栏'" @click="collapsed=!collapsed">
     <i aria-hidden="true" class="fa-solid" :class="mini?'fa-angles-right':'fa-angles-left'"></i><span v-if="!mini">收起侧栏</span>
    </button>
   </aside>
@@ -127,9 +127,9 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
    <ModuleSwitch class="hidden lg:flex" :group="group" :modules="modules" :description="description"/>
    <VanishingInput ref="search" class="min-w-0 flex-1 lg:flex-none lg:w-[24rem] lg:ml-auto" label="全局搜索" :placeholders="hints" @submit="globalSearch"/>
    <div class="flex items-center gap-1.5">
-    <button class="hidden xl:grid place-items-center rounded-lg w-9 h-9 text-slate-500 hover:bg-white" title="服务状态" aria-label="服务状态" @click="actions.status()"><i aria-hidden="true" class="fa-solid fa-heart-pulse"></i></button>
-    <a href="#/messages" aria-label="消息中心" class="relative w-9 h-9 rounded-lg grid place-items-center text-slate-500 hover:bg-white"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute top-0.5 right-0.5 bg-coral-500 text-10 leading-4 rounded-full text-white px-1" v-if="unread">{{unread}}</span></a>
-    <button @click="actions.records()" class="ml-1 flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-white" title="我的记录" aria-label="我的记录">
+    <button class="hidden xl:grid place-items-center rounded-lg w-9 h-9 text-slate-500 hover:bg-white" v-tip="'服务状态'" aria-label="服务状态" @click="actions.status()"><i aria-hidden="true" class="fa-solid fa-heart-pulse"></i></button>
+    <a href="#/messages" v-tip="'消息中心'" aria-label="消息中心" class="relative w-9 h-9 rounded-lg grid place-items-center text-slate-500 hover:bg-white"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute top-0.5 right-0.5 bg-coral-500 text-10 leading-4 rounded-full text-white px-1" v-if="unread">{{unread}}</span></a>
+    <button @click="actions.records()" class="ml-1 flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-white" v-tip="'我的记录'" aria-label="我的记录">
      <span class="grid place-items-center w-8 h-8 rounded-full bg-brand-100 text-brand-700 text-sm"><i aria-hidden="true" class="fa-solid fa-user"></i></span>
      <span class="hidden md:block text-sm leading-tight">林晓<small class="block text-11 text-slate-500">开发 · 销售数据组</small></span>
     </button>

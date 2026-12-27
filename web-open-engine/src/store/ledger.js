@@ -6,8 +6,8 @@
 */
 import {reactive} from 'vue'
 const cache=reactive({})
-// v6：模型增加来源状态（来源已删除 / 来源已变更 / 已归档），旧版本地记录不再沿用
-const prefix='pda.tables.v6.'
+// v7：数据域可嵌套（增加「上级」列，最多 5 层），标签可单独移动文件夹（tagDirs）；旧版本地记录不再沿用
+const prefix='pda.tables.v7.'
 export function list(key,seed=[]){
  if(!cache[key])cache[key]=JSON.parse(localStorage.getItem(prefix+key)||'null')??seed.map((values,i)=>({id:i+1,values}))
  return cache[key]

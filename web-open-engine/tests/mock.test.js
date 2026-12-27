@@ -1,6 +1,6 @@
 /**
 [INPUT]: Node 测试框架、列表接口与本地查询。。
-[OUTPUT]: 回归验证样例数据、搜索、筛选、权限、审批规则、授权期限、模型预划分和来源变化。
+[OUTPUT]: 回归验证样例数据、搜索、筛选、权限、审批规则、授权期限、模型预划分、来源变化、多级文件夹和标签计算。
 [POS]: 使用进程内存储，测试不修改用户数据。。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 */
@@ -10,7 +10,7 @@ import {preview} from '../src/mock/queries.js'
 import {list,commit} from '../src/store/ledger.js'
 import {resources} from '../src/mock/resources.js'
 import {mock} from '../src/mock/mock.js'
-import {approvalChain,approvalNodes,plainAllowed,hasPlain,addPeriod,expiryState,grant,matchDomain,modelsIn,syncTables,models,M,tagIssue,modelIssue,setSource,modelSpec} from '../src/mock/catalog.js'
+import {approvalChain,approvalNodes,plainAllowed,hasPlain,addPeriod,expiryState,grant,matchDomain,modelsIn,syncTables,models,M,tagIssue,modelIssue,setSource,modelSpec,tagValues,saveTag,specSql,parseSql,flatDomains,domainPath,moveTargets,folderEmpty,moveFolder,renameFolder,moveModel,tagDomain,moveTag} from '../src/mock/catalog.js'
 
 const store=new Map()
 Object.defineProperty(globalThis,'localStorage',{value:{
@@ -33,7 +33,7 @@ test('新增、编辑、删除同步到统一搜索与本地存储',()=>{
  assert.equal(mock.search('验收指标','标签','').length,0)
  assert.equal(mock.search('新名称','标签','').length,1)
  commit('definition',row,true)
- assert.equal(JSON.parse(store.get('pda.tables.v6.definition')).length,initial)
+ assert.equal(JSON.parse(store.get('pda.tables.v7.definition')).length,initial)
  assert.equal(mock.search('新名称','标签','').length,0)
 })
 test('审批记录按编号更新，查询权限改变指标输出',()=>{
@@ -124,4 +124,31 @@ test('来源变化：删表标来源已删除，删改字段只暂停引用它�
  setSource('会员标签旧表','已归档')
  assert.ok(!modelsIn('会员档案域').some(m=>m.values[0]==='会员标签旧表'))
  assert.equal(syncTables().deleted.length,0)
+})
+
+test('多级文件夹：最多 5 层，有内容不能删，更名和移动同步模型与标签',()=>{
+ assert.deepEqual(domainPath('退款子域'),['销售业务域','订单数据域','退款子域'])
+ assert.equal(flatDomains().find(d=>d.name==='退款子域').depth,3)
+ assert.equal(folderEmpty('d:订单数据域'),false)
+ assert.equal(folderEmpty('d:退款子域'),true)
+ assert.ok(!moveTargets('订单数据域').some(t=>t.key==='d:退款子域'),'不能移到自己的下级')
+ moveFolder('退款子域','d:支付数据域')
+ assert.deepEqual(domainPath('退款子域'),['销售业务域','支付数据域','退款子域'])
+ renameFolder('d:支付数据域','支付域')
+ assert.deepEqual(domainPath('退款子域'),['销售业务域','支付域','退款子域'])
+ assert.ok(models().some(m=>m.values[M.domain]==='支付域'))
+ moveTag('复购人数','门店数据域')
+ assert.equal(tagDomain('复购人数'),'门店数据域')
+ renameFolder('d:支付域','支付数据域')
+})
+test('标签计算：可视化与 SQL 定义都能生成口径并在数据阅览中算出样例值',()=>{
+ const v=tagValues('支付金额合计','订单明细模型')
+ assert.equal(v[0],'1,548.00','SH001 两笔成功订单 268 + 1280')
+ assert.equal(v[3],'—','NJ003 只有退款订单')
+ assert.deepEqual(tagValues('大额订单','订单明细模型').slice(0,3),['0','0','1'])
+ assert.deepEqual(parseSql('SELECT store_id, COUNT(DISTINCT member_id) FROM t GROUP BY store_id'),{fn:'COUNT_DISTINCT',field:'member_id',grain:'store_id',filter:''})
+ const spec={mode:'visual',fn:'MAX',field:'goods_cnt',grain:'channel',filter:''}
+ assert.match(specSql(spec,'订单明细模型'),/SELECT channel, MAX\(goods_cnt\) AS tag_value\nFROM dwd_order_detail\nGROUP BY channel/)
+ saveTag(['渠道最大件数','TAG_CH_MAX','统计','订单明细模型','F2','各渠道最大商品件数','草稿'],spec)
+ assert.equal(tagValues('渠道最大件数','订单明细模型')[0],'3.00')
 })

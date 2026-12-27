@@ -7,6 +7,7 @@
 <script setup>
 import {ref,computed} from 'vue'
 import ModelView from './ModelView.vue'
+import TagEditor from './TagEditor.vue'
 import TagDetail from './TagDetail.vue'
 import {modelRow,M,UNASSIGNED,modelIssue,setSource} from '../../mock/catalog'
 import {ui,go,startFlow} from '../../store/workspace'
@@ -18,6 +19,7 @@ const tag=ref('')
 const issue=computed(()=>modelIssue(current.value))
 function archive(){if(window.confirm('归档「'+current.value+'」？模型移出目录，记录保留，依赖它的标签停止计算。')){setSource(current.value,'已归档');emit('close')}}
 function query(){ui.asset=current.value;go('modelQuery')}
+const newTag=ref(false)
 </script>
 <template>
 <Drawer :title="current" :subtitle="row[M.table]" width="min(64rem,96vw)" @close="emit('close')">
@@ -36,8 +38,9 @@ function query(){ui.asset=current.value;go('modelQuery')}
  <template #footer>
   <button class="primary" @click="query">模型查询</button>
   <button class="minor" @click="startFlow('new',{source:'数据模型',name:current+' 接口',asset:current})">创建 API</button>
-  <button class="minor ml-auto" @click="ui.newTag={model:current,field:'',name:''};go('definition')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>新建标签</button>
+  <button class="minor ml-auto" @click="newTag=true"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>新建标签</button>
  </template>
 </Drawer>
+<TagEditor v-if="newTag" :model="current" @close="newTag=false"/>
 <TagDetail v-if="tag" :name="tag" @close="tag=''" @open-model="current=$event;tag=''"/>
 </template>

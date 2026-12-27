@@ -2,7 +2,7 @@
 > L3 | Parent: ../AGENTS.md
 
 ## 入口
-main.js 加载本地字体和图标，注册统一页头、提示图标、侧面板布局、底部结果窗口、Semi 风格基础组件和 v-fill 指令，挂载 Vue。
+main.js 加载本地字体和图标，注册统一页头、提示图标、侧面板布局、底部结果窗口、Semi 风格基础组件和 v-fill、v-tip 指令，挂载 Vue。
 App.vue 管理浅色圆角悬浮可收起侧栏和独立导航；顶栏用 ModuleSwitch 按模块代码切换全部模块（浅色图标条，当前模块展开成靛蓝胶囊，悬停显示模块名），侧栏标题显示当前模块名，用 VanishingInput 做消散式全局搜索并提供全局搜索；负责异步页面和图表生命周期。按路由分组从 pages/<模块>/ 异步加载页面。
 
 ## styles/ 全局样式
@@ -13,15 +13,16 @@ routes.js 定义模块分组、导航和路由标识。
 
 ## store/ 跨页面状态
 workspace.js 保存跨页面选择，调用 mock.js 读写演示记录；保存 PDD 创建 API 流程状态（新建 / 编辑、已到达步骤），startFlow 进入流程并记录引用资产与所属目录；apiDirs 保存 API 目录树（路径表示层级），dirTree 按先序展开。
-ledger.js 同步响应式列表和浏览器存储（键前缀 pda.tables.v6.），生成下载文件。
+ledger.js 同步响应式列表和浏览器存储（键前缀 pda.tables.v7.），生成下载文件。
 
 ## directives/ 指令
 fill.js v-fill 让桌面端左侧面板从当前位置延伸到视口底部。
+tip.js v-tip 深色气泡提示（Semi Tooltip 规格），侧栏收起时的菜单名、顶栏图标按钮共用，和顶部模块切换的悬停气泡一致。
 
 ## mock/ 演示数据
 mock.js 提供浏览器端检索、固定查询结果和本地记录接口。
 resources.js 定义 30 个列表的字段、动作和初始样例（模型只有物理表模型，列为表名、数据源、业务域、数据域、等级、字段数、划分状态、来源状态；数据域带表名匹配）。
-catalog.js 业务域 → 数据域树、数据源的表与被引用关系、模型字段与样例数据、标签引用字段、任务日志、审批规则（approvalChain：按申请类型、数据等级和是否明文生成审批链；maskedFields / hasPlain：脱敏字段与明文权限；addPeriod / expiryState / grant：授权期限与续期；matchDomain / syncTables：按数据域表名匹配预划分模型，同步时比对删表与结构变化；tagIssue / modelIssue / setSource：来源异常的影响与处理）与节点、消息正文。
+catalog.js 业务域 → 多级数据域文件夹（最多 5 层；移动、更名、内容为空才可删除；模型 / 标签归属）、标签规格与计算（TAG_FUNCS、specSql、parseSql、evalSpec / tagValues、saveTag）、数据源的表与被引用关系、模型字段与样例数据、标签引用字段、任务日志、审批规则（approvalChain：按申请类型、数据等级和是否明文生成审批链；maskedFields / hasPlain：脱敏字段与明文权限；addPeriod / expiryState / grant：授权期限与续期；matchDomain / syncTables：按数据域表名匹配预划分模型，同步时比对删表与结构变化；tagIssue / modelIssue / setSource：来源异常的影响与处理）与节点、消息正文。
 apis.js 按接口路径提供请求参数、请求头和返回字段（含来源指标）。
 queries.js 按字段和条件筛选订单样例，计算分组结果。
 charts.js 按页面提供 Plotly 演示数据和布局（运营、聚合、结果、监控、告警）。

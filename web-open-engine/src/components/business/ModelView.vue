@@ -1,12 +1,13 @@
 <!--
 [INPUT]: 模型名称、可选的聚焦字段；mock/catalog 的字段、样例数据、标签与血缘。
-[OUTPUT]: 模型内容四个页签：数据阅览（列头悬停弹窗展示字段描述和关联标签，来源有变化的列加圆点）、字段（来源新增 / 删除 / 改类型的字段标出，改类型显示原类型）、标签、血缘（可按字段过滤）；可从字段新建标签。
+[OUTPUT]: 模型内容四个页签：数据阅览（字段列之后附加挂在模型上的标签列，按标签定义用样例数据算出值；列头悬停弹窗展示字段描述和关联标签，来源有变化的列加圆点）、字段（来源新增 / 删除 / 改类型的字段标出，改类型显示原类型）、标签、血缘（可按字段过滤）；可从字段新建标签（TagEditor 弹窗，不跳转）。
 [POS]: 标签目录内嵌展示，ModelDetail 抽屉、数据资产与模型管理点击模型时复用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {ref,computed,watch,nextTick,onMounted,onUnmounted} from 'vue'
-import {modelRow,modelSpec,tagsOf,fieldTags,tagFields,M,UNASSIGNED,sourceRefs} from '../../mock/catalog'
+import {modelRow,modelSpec,tagsOf,fieldTags,tagFields,tagValues,M,UNASSIGNED,sourceRefs} from '../../mock/catalog'
+import TagEditor from './TagEditor.vue'
 import {ui,go} from '../../store/workspace'
 const props=defineProps({model:String,field:String,tab:{type:String,default:'data'}})
 const emit=defineEmits(['open-tag'])
@@ -16,8 +17,12 @@ const tags=computed(()=>tagsOf(props.model))
 const current=ref(props.tab),focus=ref(props.field||'')
 watch(()=>[props.model,props.field,props.tab],()=>{current.value=props.tab;focus.value=props.field||''})
 const tabs=computed(()=>[['data','数据阅览'],['fields','字段 '+spec.value.fields.length],['tags','标签 '+tags.value.length],['lineage','血缘']])
-// 新建标签：带上模型和字段，进入标签定义的新建弹窗
-function create(field){tip.value=null;ui.newTag={model:props.model,field:field?.field||'',name:field?field.cn:''};go('definition')}
+// 新建标签：在弹窗中填写（带上模型和字段），不跳转标签定义页
+const editor=ref(null)
+function create(field){tip.value=null;editor.value={model:props.model,field:field?.field||''}}
+// 数据阅览：挂在模型上的标签作为附加列，按定义用样例数据算出值
+const tagCols=computed(()=>tags.value.map(t=>({name:t.values[0],code:t.values[1],values:tagValues(t.values[0],props.model)})).filter(t=>t.values))
+defineExpose({create})
 function lineage(f){focus.value=f;current.value='lineage'}
 const downstream=computed(()=>tags.value.filter(t=>!focus.value||tagFields(t.values[0]).includes(focus.value)))
 const services=computed(()=>sourceRefs(row.value[M.source]).filter(r=>r.kind==='API'||r.kind==='查询方案'))
@@ -47,7 +52,7 @@ onUnmounted(()=>{clearTimeout(timer);removeEventListener('scroll',hide,true)})
   <div role="tablist" class="flex gap-1 rounded-lg bg-slate-100 p-1">
    <button v-for="[k,label] in tabs" :key="k" role="tab" :aria-selected="current===k" class="px-3 py-1 rounded-md text-xs" :class="current===k?'bg-white text-brand-600 font-semibold shadow-sm':'text-slate-500 hover:text-slate-800'" @click.stop="current=k">{{label}}</button>
   </div>
-  <span v-if="current==='data'" class="text-xs text-slate-400">样例 {{spec.rows.length}} 行 · 悬停列名查看字段说明</span>
+  <span v-if="current==='data'" class="text-xs text-slate-400">样例 {{spec.rows.length}} 行<template v-if="tagCols.length"> · 含 {{tagCols.length}} 个标签列</template> · 悬停列名查看字段说明</span>
   <slot name="actions"/>
  </div>
 
@@ -57,8 +62,10 @@ onUnmounted(()=>{clearTimeout(timer);removeEventListener('scroll',hide,true)})
    <thead><tr><th v-for="f in spec.fields" :key="f.field" class="text-left whitespace-nowrap" :class="{'!bg-brand-50':focus===f.field}" tabindex="0" @mouseenter="enter(f,$event)" @mouseleave="leave" @focus="enter(f,$event)" @blur="leave">
     <span class="inline-flex items-center gap-1 cursor-help border-b border-dashed border-slate-300">{{f.cn}}<i v-if="f.tag" aria-hidden="true" class="fa-solid fa-tag text-10 text-brand-500" title="已有基础标签"></i><i v-if="f.change" aria-hidden="true" class="fa-solid fa-circle text-[6px]" :class="f.change==='新增'?'text-emerald-500':'text-rose-500'" :title="'来源字段'+f.change"></i></span>
     <code class="block text-10 font-normal text-slate-400">{{f.field}}</code>
+   </th><th v-for="t in tagCols" :key="'t'+t.name" class="tag-col text-left whitespace-nowrap cursor-pointer" :title="'标签 '+t.name+'，点击查看'" @click.stop="emit('open-tag',t.name)">
+    <span class="inline-flex items-center gap-1 text-brand-700"><i aria-hidden="true" class="fa-solid fa-tag text-10"></i>{{t.name}}</span><code class="block text-10 font-normal text-brand-400">{{t.code}}</code>
    </th></tr></thead>
-   <tbody><tr v-for="(r,i) in spec.rows" :key="i"><td v-for="(v,j) in r" :key="j" class="whitespace-nowrap" :class="{'font-mono text-xs':/^[A-Z]{1,2}\d/.test(v),'text-right tabular-nums':/^[\d,.]+$/.test(v)}">{{v||'—'}}</td></tr></tbody>
+   <tbody><tr v-for="(r,i) in spec.rows" :key="i"><td v-for="(v,j) in r" :key="j" class="whitespace-nowrap" :class="{'font-mono text-xs':/^[A-Z]{1,2}\d/.test(v),'text-right tabular-nums':/^[\d,.]+$/.test(v)}">{{v||'—'}}</td><td v-for="t in tagCols" :key="'t'+t.name" class="tag-col whitespace-nowrap text-right tabular-nums">{{t.values[i]}}</td></tr></tbody>
   </table>
  </div>
 
@@ -123,5 +130,6 @@ onUnmounted(()=>{clearTimeout(timer);removeEventListener('scroll',hide,true)})
    <div class="mt-3 flex gap-2"><button class="minor" @click.stop="lineage(tip.f.field);tip=null">看血缘</button><button class="primary" @click.stop="create(tip.f)"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>用此字段新建标签</button></div>
   </div>
  </Teleport>
+ <TagEditor v-if="editor" v-bind="editor" @close="editor=null"/>
 </div>
 </template>

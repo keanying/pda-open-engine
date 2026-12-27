@@ -1,12 +1,13 @@
 <!--
 [INPUT]: 标签名称；本地标签列表与 mock/catalog 的引用字段。
-[OUTPUT]: 标签详情抽屉：来源模型异常时顶部提示暂停计算原因；口径、计算规则、引用字段、血缘、版本记录；按状态提供提交审核 / 发布 / 停用 / 重新启用，以及用标签分析、创建 API、编辑定义。
+[OUTPUT]: 标签详情抽屉：「编辑定义」就地弹出 TagEditor；来源模型异常时顶部提示暂停计算原因；口径、计算规则、引用字段、血缘、版本记录；按状态提供提交审核 / 发布 / 停用 / 重新启用，以及用标签分析、创建 API、编辑定义。
 [POS]: 标签目录、标签定义、模型详情和统一搜索点击标签时打开；标签状态变更（原生命周期）在这里完成。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {computed} from 'vue'
+import {computed,ref} from 'vue'
 import {list,commit} from '../../store/ledger'
+import TagEditor from './TagEditor.vue'
 import {resources} from '../../mock/resources'
 import {tagFields,modelRow,M,tagIssue} from '../../mock/catalog'
 import {ui,go,startFlow} from '../../store/workspace'
@@ -28,7 +29,9 @@ const sql=computed(()=>{
 const flow={草稿:[['提交审核','审核中']],审核中:[['通过并发布','已发布'],['退回草稿','草稿']],已发布:[['停用','已停用']],已停用:[['重新启用','已发布']]}
 function change(to){commit('definition',{...row.value,values:v.value.map((x,i)=>i===6?to:x)})}
 function analyse(){ui.metrics=[props.name];ui.asset=props.name;go('analysis')}
-function edit(){ui.editTag=row.value?.id;go('definition')}
+// 编辑定义：就地弹出 TagEditor，不跳转标签定义页
+const editing=ref(false)
+function edit(){editing.value=true}
 </script>
 <template>
 <Drawer :title="v[0]" :subtitle="v[1]" width="44rem" @close="emit('close')">
@@ -69,4 +72,5 @@ function edit(){ui.editTag=row.value?.id;go('definition')}
   <button class="minor ml-auto" @click="edit">编辑定义</button>
  </template>
 </Drawer>
+<TagEditor v-if="editing" :name="v[0]" @close="editing=false"/>
 </template>

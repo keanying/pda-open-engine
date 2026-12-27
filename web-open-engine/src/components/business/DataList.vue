@@ -52,10 +52,6 @@ function variants(label){
  if(label==='类型')return [...new Set(props.seed.map(r=>r[props.columns.indexOf(label)]))]
  return choices[label]
 }
-function createAs(type){
- show('新增')
- draft.value.values[props.columns.indexOf('类型')]=type
-}
 function readAll(){
  for(const row of [...rows])if(row.values[2]!=='已读')commit(props.source,{...row,values:[...row.values.slice(0,2),'已读']})
 }
@@ -125,21 +121,6 @@ onMounted(()=>{
  document.addEventListener('click',close,true)
  window.addEventListener('scroll',dismiss,true)
  window.addEventListener('resize',dismiss)
- if(props.source==='definition'&&ui.editTag){
-  const tag=rows.find(r=>r.id===ui.editTag)
-  ui.editTag=null
-  if(tag)show('编辑',tag)
- }
- // 从模型字段新建标签：预填模型和名称，基础标签直接对应字段
- if(props.source==='definition'&&ui.newTag){
-  const {model,name,field}=ui.newTag
-  ui.newTag=null
-  show('新增')
-  const v=draft.value.values
-  v[props.columns.indexOf('模型')]=model
-  if(name)v[0]=name
-  if(field){v[props.columns.indexOf('类型')]='基础';v[props.columns.indexOf('口径')]='直接引用字段 '+field}
- }
 })
 onUnmounted(()=>{
  document.removeEventListener('click',close,true)
@@ -150,12 +131,6 @@ defineExpose({show})
 </script>
 <template>
 <section class="panel ledger flex flex-col" :data-source="source">
- <div v-if="source==='definition'" class="grid gap-3 sm:grid-cols-3 xl:grid-cols-5 mb-4">
-  <button v-for="(type,i) in variants('类型')" :key="type" class="text-left bg-slate-50 hover:bg-brand-50 rounded-lg px-3 py-2.5 text-sm" @click.stop="createAs(type)">
-   <i class="fa-solid mr-2 text-brand-500" :class="['fa-table','fa-code','fa-link','fa-filter','fa-tags'][i]"></i>
-   新建{{type}}{{source==='definition'?'标签':''}}
-  </button>
- </div>
  <div class="flex flex-wrap items-center gap-2 mb-3">
   <h2 class="font-semibold text-base text-slate-900 mr-auto">{{title}} <small class="text-xs text-slate-400 font-normal">{{scoped.length}}</small></h2>
   <button v-if="source==='messages'" class="minor" @click.stop="readAll">全部标为已读</button>

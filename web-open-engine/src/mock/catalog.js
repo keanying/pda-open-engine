@@ -10,13 +10,83 @@ import {list,commit} from '../store/ledger.js'
 export const UNASSIGNED='未划分'
 const rows=key=>list(key,resources[key].seed)
 
-// ---------- 业务域 → 数据域 ----------
+// ---------- 业务域 → 数据域文件夹（可嵌套，业务域算第 1 层，最多 MAX_DEPTH 层） ----------
+// 数据域列：数据域、编码、业务域（所在根业务域）、负责人、说明、表名匹配、上级（上级数据域，空为直接挂在业务域下）
+export const MAX_DEPTH=5
+const D={name:0,code:1,business:2,owner:3,note:4,rule:5,parent:6}
+const node=(d,depth)=>({id:d.id,name:d.values[D.name],code:d.values[D.code],business:d.values[D.business],owner:d.values[D.owner],note:d.values[D.note]||'',rule:d.values[D.rule]||'',parent:d.values[D.parent]||'',depth,children:[]})
 export function domainTree(){
  const domains=rows('domains')
- return rows('business').map(b=>({id:b.id,name:b.values[0],code:b.values[1],owner:b.values[2],note:b.values[3]||'',
-  children:domains.filter(d=>d.values[2]===b.values[0]).map(d=>({id:d.id,name:d.values[0],code:d.values[1],business:d.values[2],owner:d.values[3],note:d.values[4]||'',rule:d.values[5]||''}))}))
+ const grow=(business,parent,depth)=>domains.filter(d=>d.values[D.business]===business&&(d.values[D.parent]||'')===parent).map(d=>{const n=node(d,depth);n.children=grow(business,n.name,depth+1);return n})
+ return rows('business').map(b=>({id:b.id,name:b.values[0],code:b.values[1],owner:b.values[2],note:b.values[3]||'',depth:1,children:grow(b.values[0],'',2)}))
 }
-export const businessOf=domain=>rows('domains').find(d=>d.values[0]===domain)?.values[2]||''
+// 所有数据域（先序），可限定业务域；每项带 depth（业务域为 1）
+export function flatDomains(business){
+ const out=[],walk=list=>list.forEach(d=>{out.push(d);walk(d.children)})
+ domainTree().filter(b=>!business||b.name===business).forEach(b=>walk(b.children))
+ return out
+}
+export const findDomain=name=>flatDomains().find(d=>d.name===name)
+export const businessOf=domain=>findDomain(domain)?.business||''
+// 文件夹路径：[业务域, 数据域…]
+export function domainPath(name){
+ const d=findDomain(name); if(!d)return []
+ const up=[]; for(let p=d;p;p=p.parent?findDomain(p.parent):null)up.unshift(p.name)
+ return [d.business,...up]
+}
+// 数据域及其所有下级数据域的名称
+export function subtree(name){const d=findDomain(name);const out=[];const walk=n=>{out.push(n.name);n.children.forEach(walk)};if(d)walk(d);return out}
+const height=n=>1+Math.max(0,...n.children.map(height))
+// 文件夹里的直接内容：下级文件夹、模型、标签（模型和标签都可单独移动到别的文件夹）
+export function folderContent(key){
+ const [k,name]=[key.slice(0,1),key.slice(2)]
+ if(k==='b'){const b=domainTree().find(x=>x.name===name);return {folders:b?.children.length||0,models:0,tags:0}}
+ const d=findDomain(name)
+ return {folders:d?.children.length||0,models:modelsIn(name).length,tags:tagsIn(name).length}
+}
+export const folderEmpty=key=>{const c=folderContent(key);return !c.folders&&!c.models&&!c.tags}
+// 移动文件夹的可选目标：业务域或数据域，排除自身及下级，且移动后不超过 MAX_DEPTH 层
+export function moveTargets(name){
+ const d=findDomain(name); if(!d)return []
+ const own=subtree(name),h=height(d)
+ return [...domainTree().map(b=>({key:'b:'+b.name,label:b.name,depth:1})),...flatDomains().filter(x=>!own.includes(x.name)).map(x=>({key:'d:'+x.name,label:domainPath(x.name).join(' › '),depth:x.depth}))]
+  .filter(t=>t.depth+h<=MAX_DEPTH&&t.key!==(d.parent?'d:'+d.parent:'b:'+d.business))
+}
+const setDomain=(row,i,v)=>commit('domains',{...row,values:Object.assign([...row.values],{[i]:v})})
+export function moveFolder(name,target){
+ const row=rows('domains').find(r=>r.values[D.name]===name); if(!row)return
+ const [k,t]=[target.slice(0,1),target.slice(2)]
+ const business=k==='b'?t:findDomain(t).business
+ const vals=[...row.values];vals[D.business]=business;vals[D.parent]=k==='b'?'':t
+ commit('domains',{...row,values:vals})
+ // 下级文件夹和其中的模型跟着换业务域
+ for(const n of subtree(name)){
+  const r=rows('domains').find(x=>x.values[D.name]===n);if(r&&r.values[D.business]!==business)setDomain(r,D.business,business)
+  for(const m of models().filter(m=>m.values[M.domain]===n))commit('models',{...m,values:m.values.map((x,i)=>i===M.business?business:x)})
+ }
+}
+// 更名：同步下级文件夹的「上级」、模型和标签的归属；业务域更名同步其下数据域和模型
+export function renameFolder(key,to){
+ const [k,from]=[key.slice(0,1),key.slice(2)]
+ if(k==='b'){
+  const b=rows('business').find(r=>r.values[0]===from);if(!b)return
+  commit('business',{...b,values:b.values.map((x,i)=>i?x:to)})
+  for(const r of rows('domains').filter(r=>r.values[D.business]===from))setDomain(r,D.business,to)
+  for(const m of models().filter(m=>m.values[M.business]===from))commit('models',{...m,values:m.values.map((x,i)=>i===M.business?to:x)})
+  return
+ }
+ const row=rows('domains').find(r=>r.values[D.name]===from);if(!row)return
+ setDomain(row,D.name,to)
+ for(const r of rows('domains').filter(r=>r.values[D.parent]===from))setDomain(r,D.parent,to)
+ for(const m of models().filter(m=>m.values[M.domain]===from))commit('models',{...m,values:m.values.map((x,i)=>i===M.domain?to:x)})
+ for(const t of list('tagDirs',[]).filter(t=>t.values[1]===from))commit('tagDirs',{...t,values:[t.values[0],to]})
+}
+// 移动模型 / 标签到别的数据域
+export function moveModel(name,domain){const m=modelRow(name);if(m)commit('models',{...m,values:m.values.map((x,i)=>i===M.domain?domain:i===M.business?businessOf(domain):i===M.assign?'已确认':x)})}
+export function moveTag(name,domain){
+ const old=list('tagDirs',[]).find(t=>t.values[0]===name)
+ commit('tagDirs',{id:old?.id||Date.now(),values:[name,domain]})
+}
 
 // ---------- 模型：列顺序见 resources.models.columns ----------
 // 模型、表名、数据源、业务域、数据域、等级、字段数（模型只有物理表模型，每张表一个）
@@ -32,9 +102,9 @@ export const modelsIn=domain=>models().filter(m=>m.values[M.domain]===domain&&co
 const glob=p=>new RegExp('^'+p.trim().replace(/[.+?^${}()|[\]\\]/g,'\\$&').replace(/\*/g,'.*')+'$','i')
 export function matchDomain(table){
  let best=null
- for(const b of domainTree())for(const d of b.children)for(const p of (d.rule||'').split(/[,，\s]+/).filter(Boolean)){
+ for(const d of flatDomains())for(const p of (d.rule||'').split(/[,，\s]+/).filter(Boolean)){
   const len=p.replace(/\*/g,'').length
-  if(glob(p).test(table)&&(!best||len>best.len))best={business:b.name,domain:d.name,pattern:p,len}
+  if(glob(p).test(table)&&(!best||len>best.len))best={business:d.business,domain:d.name,pattern:p,len}
  }
  return best
 }
@@ -65,7 +135,7 @@ export function modelIssue(name){
  const m=modelRow(name),st=m?.values[M.src]
  if(!m||!SRC_BAD.includes(st))return null
  const d=st==='来源已变更'?DRIFT[m.values[M.table]]:null
- const owner=domainTree().flatMap(b=>b.children).find(x=>x.name===m.values[M.domain])?.owner||'王振宇'
+ const owner=findDomain(m.values[M.domain])?.owner||'王振宇'
  const paused=tagsOf(name).filter(t=>tagIssue(t.values[0])).map(t=>t.values[0])
  return {state:st,table:m.values[M.table],source:m.values[M.source],changes:d?[...d.added.map(f=>['新增',f[0]+' '+f[2],'已自动同步']),...d.removed.map(f=>['删除',f,'']),...d.retyped.map(([f,a,b])=>['改类型',f+' '+a+' → '+b,''])]:[],
   paused,consumers:consumers[name]||[],owner,notified:[owner+'（数据负责人）',...(paused.length||(consumers[name]||[]).length?['林晓（下游负责人）']:[])]}
@@ -95,6 +165,9 @@ export function syncTables(){
 export const tags=()=>rows('definition')
 // 标签列：标签、编码、类型、模型、等级、口径、状态
 export const tagsOf=model=>tags().filter(t=>t.values[3]===model)
+// 标签所在文件夹：单独移动过的按 tagDirs，否则跟随来源模型的数据域
+export const tagDomain=name=>list('tagDirs',[]).find(t=>t.values[0]===name)?.values[1]||modelRow(tags().find(t=>t.values[0]===name)?.values[3]||'')?.values[M.domain]||''
+export const tagsIn=domain=>tags().filter(t=>tagDomain(t.values[0])===domain)
 
 // 字段：字段名、中文名、类型、说明；样例数据按字段顺序
 const specs={
@@ -179,7 +252,87 @@ const tagFieldMap={
  支付金额合计:['pay_amt','pay_status','pay_time'],支付人数:['member_id','pay_status'],客单价:['pay_amt','member_id','pay_status'],
  大额订单:['pay_amt'],复购人数:['member_id','pay_time'],单笔实付金额:['pay_amt']
 }
-export const tagFields=name=>tagFieldMap[name]||[]
+export const tagFields=name=>tagSpec(name)?.fields||tagFieldMap[name]||[]
+// ---------- 标签定义（挂在模型上）：SQL 新建或可视化新建 ----------
+// spec：{mode:'sql'|'visual', fn, field, grain, filter, join:{model,key,on}, sql, fields}
+// fn：SUM / COUNT / COUNT_DISTINCT / AVG / MAX / MIN / FLAG（条件标记，满足过滤条件为 1）
+export const TAG_FUNCS=[['SUM','求和'],['COUNT','计数'],['COUNT_DISTINCT','去重计数'],['AVG','平均值'],['MAX','最大值'],['MIN','最小值'],['FLAG','条件标记']]
+const seedSpecs={
+ 支付金额合计:{mode:'visual',fn:'SUM',field:'pay_amt',grain:'store_id',filter:"pay_status = 'SUCCESS'"},
+ 支付人数:{mode:'visual',fn:'COUNT_DISTINCT',field:'member_id',grain:'store_id',filter:"pay_status = 'SUCCESS'"},
+ 客单价:{mode:'visual',fn:'AVG',field:'pay_amt',grain:'store_id',filter:"pay_status = 'SUCCESS'"},
+ 大额订单:{mode:'visual',fn:'FLAG',field:'pay_amt',grain:'',filter:'pay_amt >= 1000'},
+ 复购人数:{mode:'sql',sql:"SELECT store_id, COUNT(DISTINCT member_id) AS repurchase_users\nFROM dwd_order_detail\nWHERE pay_status = 'SUCCESS'\nGROUP BY store_id"}
+}
+export function tagSpec(name){const t=tags().find(x=>x.values[0]===name);return t?.spec||seedSpecs[name]||null}
+// 由 spec 生成 SQL（可视化新建时预览，也是保存后的计算口径）
+export function specSql(spec,model){
+ const m=modelRow(model),table=m?.values[M.table]||'table'
+ if(spec.mode==='sql')return spec.sql||''
+ const j=spec.join?.model?modelRow(spec.join.model):null
+ const col=f=>j&&!fieldsOf(model).includes(f)?'b.'+f:(j?'a.':'')+f
+ const expr=spec.fn==='FLAG'?`CASE WHEN ${spec.filter||'1=1'} THEN 1 ELSE 0 END`:spec.fn==='COUNT_DISTINCT'?`COUNT(DISTINCT ${col(spec.field)})`:`${spec.fn}(${col(spec.field)})`
+ const from=j?`${table} a\nLEFT JOIN ${j.values[M.table]} b ON a.${spec.join.key} = b.${spec.join.on}`:table
+ const grain=spec.grain?col(spec.grain):''
+ const where=spec.fn!=='FLAG'&&spec.filter?`\nWHERE ${spec.filter}`:''
+ return `SELECT ${grain?grain+', ':''}${expr} AS tag_value\nFROM ${from}${where}${grain&&spec.fn!=='FLAG'?'\nGROUP BY '+grain:''}`
+}
+const fieldsOf=model=>(specs[modelRow(model)?.values[M.table]]?.fields||[]).map(f=>f[0])
+// 从 SQL 中识别函数、字段和粒度，用于数据阅览计算样例值
+export function parseSql(sql){
+ const fn=sql.match(/\b(SUM|COUNT|AVG|MAX|MIN)\s*\(\s*(DISTINCT\s+)?([\w.]+)\s*\)/i)
+ const grain=sql.match(/GROUP\s+BY\s+([\w.]+)/i)?.[1]?.replace(/^\w+\./,'')||''
+ const filter=sql.match(/WHERE\s+([\s\S]+?)(?:\s+GROUP\s+BY|$)/i)?.[1]?.trim()||''
+ if(!fn)return null
+ return {fn:fn[2]?'COUNT_DISTINCT':fn[1].toUpperCase(),field:fn[3].replace(/^\w+\./,''),grain,filter}
+}
+const num=v=>parseFloat(String(v).replace(/,/g,''))
+// 过滤条件：支持 字段 = 'x' / 字段 >= 1000 等，用 AND 连接
+function passes(filter,get){
+ if(!filter)return true
+ return filter.split(/\s+AND\s+/i).every(c=>{
+  const m=c.match(/([\w.]+)\s*(>=|<=|!=|=|>|<)\s*'?([^']*)'?/);if(!m)return true
+  const [,f,op,v]=m,x=get(f.replace(/^\w+\./,''));if(x===undefined)return true
+  const [a,b]=isNaN(num(v))?[String(x),v]:[num(x),num(v)]
+  return {'=':a==b,'!=':a!=b,'>':a>b,'<':a<b,'>=':a>=b,'<=':a<=b}[op]
+ })
+}
+// 数据阅览里标签列的样例值：按粒度分组计算后回填到每一行（无粒度为整表值，条件标记逐行判断）
+export const tagValues=(name,model)=>evalSpec(tagSpec(name),model)
+// 按定义计算样例值（不写入存储，新建弹窗预览也用它）
+export function evalSpec(raw,model){
+ const s=modelSpec(model);if(!raw||!s.rows.length)return null
+ const spec=raw.mode==='sql'?parseSql(raw.sql||''):raw;if(!spec)return s.rows.map(()=>'—')
+ const idx=Object.fromEntries(s.fields.map((f,i)=>[f.field,i]))
+ // 关联模型：按关联键取对方样例行
+ const j=raw.join?.model?modelSpec(raw.join.model):null
+ const jIdx=j?Object.fromEntries(j.fields.map((f,i)=>[f.field,i])):{}
+ const getter=r=>f=>{if(f in idx)return r[idx[f]];if(j&&f in jIdx){const k=r[idx[raw.join.key]];const o=j.rows.find(x=>x[jIdx[raw.join.on]]===k);return o?o[jIdx[f]]:undefined}}
+ if(spec.fn==='FLAG')return s.rows.map(r=>passes(spec.filter,getter(r))?'1':'0')
+ const groups={}
+ s.rows.forEach(r=>{const g=getter(r);const k=spec.grain?g(spec.grain):'*';if(!passes(spec.filter,g))return;(groups[k]||=[]).push(g(spec.field))})
+ const calc=vals=>{
+  const v=vals.filter(x=>x!==undefined&&x!==''&&x!=='—')
+  if(spec.fn==='COUNT')return String(v.length)
+  if(spec.fn==='COUNT_DISTINCT')return String(new Set(v).size)
+  const n=v.map(num).filter(x=>!isNaN(x));if(!n.length)return '0'
+  const r={SUM:n.reduce((a,b)=>a+b,0),AVG:n.reduce((a,b)=>a+b,0)/n.length,MAX:Math.max(...n),MIN:Math.min(...n)}[spec.fn]
+  return r.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+ }
+ return s.rows.map(r=>{const g=getter(r);const k=spec.grain?g(spec.grain):'*';return groups[k]?calc(groups[k]):'—'})
+}
+// 预览：每行带粒度键（无粒度时用首列）
+export function previewSpec(raw,model){
+ const s=modelSpec(model),vals=evalSpec(raw,model);if(!vals)return []
+ const spec=raw.mode==='sql'?parseSql(raw.sql||''):raw,gi=s.fields.findIndex(f=>f.field===spec?.grain)
+ return s.rows.map((r,i)=>({key:gi>=0?r[gi]:r[0],value:vals[i]}))
+}
+// 保存标签：values 按 definition 列（标签、编码、类型、模型、等级、口径、状态），spec 为定义
+export function saveTag(values,spec,id){
+ const fields=[...new Set([spec.field,spec.grain,...(spec.filter||'').match(/[a-z_]+(?=\s*(>=|<=|!=|=|>|<))/g)||[]].filter(Boolean))]
+ const row={id:id||Date.now(),values,spec:{...spec,fields}}
+ commit('definition',row);return row
+}
 export function fieldTags(model,field){return tags().filter(t=>t.values[3]===model&&tagFields(t.values[0]).includes(field))}
 function fieldTag(model,field){return fieldTags(model,field).find(t=>t.values[2]==='基础')?.values[0]||''}
 

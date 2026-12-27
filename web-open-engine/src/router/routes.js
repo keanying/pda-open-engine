@@ -371,7 +371,8 @@ export const menus = {
     {
       "label": "标签计算",
       "icon": "fa-solid fa-gears w-4",
-      "page": "calculation"
+      "page": "calculation",
+      "disabled": "后期开发"
     }
   ],
   "PDQ": [
