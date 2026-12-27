@@ -7,7 +7,7 @@
 <script setup>
 import {computed,defineAsyncComponent,ref,onMounted,onUnmounted,watch} from 'vue'
 import {routes,aliases,menus} from './router/routes'
-import {ui,go,flowPages} from './store/workspace'
+import {ui,go} from './store/workspace'
 import {charts} from './mock/charts'
 import {list} from './store/ledger'
 import {resources} from './mock/resources'
@@ -28,8 +28,7 @@ watch(collapsed,v=>localStorage.setItem('pda.sidebar',v?'mini':'full'))
 const isModule=m=>m.badge&&!m.icon
 const modules=[{badge:'PDA',label:'数据平台引擎',page:'home'},...menus.PDA.filter(isModule)]
 const nav=computed(()=>group.value==='PDA'?menus.PDA.filter(m=>!isModule(m)&&m.section!=='业务模块'):menus[group.value])
-// 创建流程各步骤不在菜单中，属于「API 目录」
-const active=computed(()=>flowPages.includes(route.value.page)?'endpoints':route.value.page)
+const active=computed(()=>route.value.page)
 const moduleName=computed(()=>menus.PDA.find(m=>m.badge===group.value)?.label||'数据平台引擎')
 const pageName=computed(()=>menus[group.value].find(m=>m.page===route.value.page)?.label||route.value.title)
 const pending=computed(()=>ui.records.filter(r=>r.kind.endsWith('申请')&&r.status==='审批中').length)

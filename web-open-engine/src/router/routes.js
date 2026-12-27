@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 设计稿目录和导航分组。
- * [OUTPUT]: routes 和 menus 定义可达页面；PDD 的创建步骤不进菜单，由 API 创建流程串联。
+ * [OUTPUT]: routes 和 menus 定义可达页面；aliases 把已删除的旧页面（PDQ 旧查询页、PDD 六步创建流程页）跳到现有页面。
  * [POS]: 导航、搜索和页面加载共用路由标识。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-// 旧页面标识：PDQ 只保留即席查询、查询历史、导出记录，其他查询页都跳到即席查询
-export const aliases={analysis:'query',sql:'query',modelQuery:'query',visual:'query',aggregate:'query',results:'query',plans:'query',reuse:'query'}
+// 旧页面标识：PDQ 只保留即席查询、查询历史、导出记录，其他查询页都跳到即席查询；PDD 创建流程页并入 API 目录弹窗
+export const aliases={analysis:'query',sql:'query',modelQuery:'query',visual:'query',aggregate:'query',results:'query',plans:'query',reuse:'query',api:'endpoints',source:'endpoints',request:'endpoints',response:'endpoints',nested:'endpoints',debug:'endpoints',release:'endpoints'}
 export const routes = [
   {
     "page": "home",
@@ -21,16 +21,6 @@ export const routes = [
     "page": "query",
     "title": "即席查询",
     "group": "PDQ"
-  },
-  {
-    "page": "api",
-    "title": "参数编排",
-    "group": "PDD"
-  },
-  {
-    "page": "source",
-    "title": "选择来源",
-    "group": "PDD"
   },
   {
     "page": "review",
@@ -108,26 +98,6 @@ export const routes = [
     "group": "PDD"
   },
   {
-    "page": "request",
-    "title": "请求配置",
-    "group": "PDD"
-  },
-  {
-    "page": "nested",
-    "title": "复杂参数",
-    "group": "PDD"
-  },
-  {
-    "page": "response",
-    "title": "返回配置",
-    "group": "PDD"
-  },
-  {
-    "page": "release",
-    "title": "版本管理",
-    "group": "PDD"
-  },
-  {
     "page": "subscriptions",
     "title": "订阅管理",
     "group": "PDD"
@@ -145,11 +115,6 @@ export const routes = [
   {
     "page": "documentation",
     "title": "接口文档",
-    "group": "PDD"
-  },
-  {
-    "page": "debug",
-    "title": "接口调试",
     "group": "PDD"
   },
   {

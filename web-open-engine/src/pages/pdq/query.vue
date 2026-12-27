@@ -1,6 +1,6 @@
 <!--
 [INPUT]: store/queries 的文件夹与查询任务；mock/sqlrun 的 runSql / assist；ledger 的执行记录（history）；从其他页面带来的 ui.asset / ui.sql。
-[OUTPUT]: 即席查询：左侧文件夹导航（最多 3 层，在文件夹里建查询任务，右键更名 / 删除）；中间语法着色的 SQL 编辑器，高度随底部结果窗口展开、收起变化；右侧可唤起 AI 辅助查询（输入需求 → AI 写出查询逻辑 → 写入编辑器并运行，需求不清楚时追问，可连续修改）；点「运行」后底部结果窗口左边是结果表、右边是查询日志，同时写入查询历史；结果可申请导出。
+[OUTPUT]: 即席查询：左侧文件夹导航（最多 3 层，在文件夹里建查询任务，右键更名 / 删除）；中间语法着色的 SQL 编辑器，高度随底部结果窗口展开、收起变化；「转为 API」带当前 SQL 打开 PDD 新建 API（自定义 SQL）；右侧可唤起 AI 辅助查询（输入需求 → AI 写出查询逻辑 → 写入编辑器并运行，需求不清楚时追问，可连续修改）；点「运行」后底部结果窗口左边是结果表、右边是查询日志，同时写入查询历史；结果可申请导出。
 [POS]: PDQ 的主入口；原 SQL 工作台、模型查询、标签查询、可视化 / 聚合 / 结果分析、查询方案和成果复用都并到这里（旧路由跳到本页）。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -15,7 +15,7 @@ import {models,tags,tagSpec,specSql,M} from '../../mock/catalog'
 import {commit} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 import {list} from '../../store/ledger'
-import {ui,go} from '../../store/workspace'
+import {ui,go,startFlow} from '../../store/workspace'
 const tree=ref()
 const current=ref(tasks()[0]?.id||0)
 const task=computed(()=>tasks().find(t=>t.id===current.value))
@@ -47,6 +47,8 @@ async function run(){
  commit('history',{id:Date.now(),values:[task.value?.values[0]||'未命名查询','SQL',r.ms+'ms',String(r.rows.length),r.ok?'成功':'失败'],sql:sql.value,log:r.log,at:new Date().toLocaleString('zh-CN',{hour12:false}).replace(/^\d+\//,'')})
 }
 function save(){if(task.value)saveTask(task.value.id,sql.value)}
+// 转为 API：带上当前 SQL，到 API 目录打开自定义 SQL 来源的新建弹窗
+function toApi(){ui.sql=sql.value;startFlow('new',{source:'自定义 SQL',asset:task.value?.values[0]||''})}
 // AI 辅助
 const ai=ref(false),ask=ref(''),chat=ref([]),ctx=ref(null),box=ref()
 const scroll=()=>nextTick(()=>{if(box.value)box.value.scrollTop=box.value.scrollHeight})
@@ -78,6 +80,7 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
      <span v-if="dirty" class="pill !bg-amber-50 !text-amber-700">未保存</span>
      <div class="ml-auto flex items-center gap-2">
       <button class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-pressed="ai" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI 辅助</button>
+      <button class="minor !h-8" :disabled="!task||!sql.trim()" title="把当前 SQL 作为自定义 SQL 来源新建 API" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
       <button class="minor !h-8" :disabled="!dirty" @click="save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
       <button class="primary !h-8" :disabled="running||!task" @click="run"><i aria-hidden="true" class="fa-solid text-xs" :class="running?'fa-spinner fa-spin':'fa-play'"></i>运行<kbd class="ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
      </div>

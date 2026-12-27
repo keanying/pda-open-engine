@@ -26,21 +26,13 @@ query.vue 即席查询：QueryTree 文件夹导航（最多 3 层）、SqlEditor
 history.vue 查询历史：执行记录列表，点一条看 SQL、查询日志和结果，可回到即席查询继续编辑。
 export.vue 导出记录：Records 展示导出申请（点名称看审批流程）；「新建导出申请」展开申请表，从即席查询过来时以结果列为输出字段；脱敏字段可选明文（须已有明文权限），侧栏 ApprovalRule。
 
-## pdd/ PDD 数据服务，12 页
-创建 API 的六个步骤不进侧栏，由 ApiSteps 串成一个流程：source → request → api（含 nested）→ response → debug → release。
-新建时逐步推进、已到达步骤可回溯修改；从 API 目录编辑已有 API 时可自由跳转任意步骤。
-endpoints.vue API 目录（PDD 服务目录唯一入口）：左侧多级目录树：标题「+」新建目录，目录悬停「+」新建子目录（最多三级）、删除，可折叠，按目录（含子目录）筛选；「新建 API」带当前目录进入流程；点击接口名称打开 ApiDetail 查看请求参数与返回字段。
-source.vue 流程第 1 步：选择数据来源（只在这里选）、填写接口名称和所属目录，显示引用资产（编辑时来源只读）。API 流程各页不显示顶部「来源资产」条。
-request.vue 流程第 2 步：请求方法、接口路径、服务范围、示例和请求头。
-api.vue 流程第 3 步「参数编排 · 基础参数」。
-nested.vue 流程第 3 步「参数编排 · 复杂参数」。
-response.vue 流程第 4 步：返回配置。
-release.vue 流程第 6 步：版本对比、发布、回滚和下线。
-subscriptions.vue 用 DataList 展示 PDD 的订阅管理。
+## pdd/ PDD 数据服务，5 页
+新建 / 编辑 API 在 API 目录的 ApiEditor 弹窗完成，原六步流程页（source、request、api、nested、response、debug、release）已删除，旧链接经 aliases 跳到 endpoints。
+endpoints.vue API 目录（PDD 服务目录唯一入口）：左侧多级目录树（最多三级，新建 / 子目录 / 删除 / 折叠）；右侧按目录筛选的 API 列表；「新建 API」「配置」打开 ApiEditor，「调试」打开 ApiDebug，页头「API Key」打开 ApiKeyDialog；点名称看 ApiDetail；其他页面经 startFlow 带来的意图在这里打开弹窗。
+subscriptions.vue 订阅管理：「已上线 API | 我的订阅」，按 API ID / 名称查询，订阅 / 取消订阅、调试、详情；页头管理全局 API Key。
 governance.vue 用 DataList 展示 PDD 的服务治理。
 monitoring.vue 用 DataList 展示 PDD 的调用监控。
-documentation.vue 渲染 PDD 的接口文档。
-debug.vue 流程第 5 步：接口调试。
+documentation.vue 接口文档：按 API 规格生成概述、调用方式、请求参数、curl 示例、标准输出、错误码，下载 OpenAPI，打开调试。
 
 ## pds/ PDS 安全中心，15 页
 review.vue 用 Records 展示 PDS 的安全中心。

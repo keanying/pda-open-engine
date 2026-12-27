@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Mock 接口和 SQL 示例。
- * [OUTPUT]: 提供 ui 工作状态、路由跳转、API 目录分组和 API 创建流程状态（新建逐步推进、编辑自由跳转）。
+ * [OUTPUT]: 提供 ui 工作状态、路由跳转、API 目录分组（apiDirs / dirTree）和 startFlow（其他页面发起新建 / 编辑 API 时写入 ui.apiIntent 并跳到 API 目录打开弹窗）。
  * [POS]: 在搜索、查询和申请之间保留用户输入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -24,7 +24,6 @@ export const ui=reactive({
  save(data){this.records=mock.save(data)}
 })
 
-// API 创建/编辑流程：新建时按步骤推进，已到达的步骤可回溯修改；编辑已有 API 时可自由跳转任意步骤
 // API 目录树：目录以路径表示（如「销售服务/门店日报」），map 记录「接口名称 → 目录路径」，保存在浏览器存储
 export const apiDirs=reactive({
  list:['销售服务','销售服务/门店日报','会员服务','商品与订单'],
@@ -45,13 +44,10 @@ export function dirTree(skip=[]){
  walk('',0)
  return out
 }
-export const steps=[['source','选择来源'],['request','请求配置'],['api','参数编排'],['response','返回配置'],['debug','接口调试'],['release','发布']]
-export const flowPages=[...steps.map(([k])=>k),'nested']
-export const flow=reactive({mode:'edit',reach:steps.length-1,source:'标签',name:'门店销售汇总接口',dir:'',...JSON.parse(localStorage.getItem('pda.apiflow')||'{}')})
-watch(flow,v=>localStorage.setItem('pda.apiflow',JSON.stringify(v)),{deep:true})
-// asset：新建时引用的来源资产（从资产、标签或查询方案发起），不传则清空
-export function startFlow(mode,{source='',name='',step,asset='',dir=''}={}){
- Object.assign(flow,{mode,reach:mode==='new'?0:steps.length-1,source,name,dir:dir||apiDirs.map[name]||''})
- if(mode==='new')ui.asset=asset
- go(step||(mode==='new'?'source':'request'))
+// 创建 / 编辑 API：统一在 API 目录的弹窗里完成（ApiEditor），这里只记下意图并跳到 API 目录
+// source：标签 / 模型 / SQL / 查询方案；asset：引用的资产名；name：编辑的 API 名称
+export function startFlow(mode,{source='',name='',asset='',dir=''}={}){
+ ui.apiIntent={mode,kind:/SQL|查询/.test(source)?'sql':/模型/.test(source)?'model':'tag',sql:/SQL|查询/.test(source)?ui.sql||'':'',name,asset:asset||ui.asset||'',dir:dir||apiDirs.map[name]||''}
+ ui.sql=''
+ go('endpoints')
 }

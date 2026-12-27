@@ -9,7 +9,7 @@ import {ref,computed,watch,onMounted,onUnmounted} from 'vue'
 import {resources} from '../../mock/resources'
 import {list,commit} from '../../store/ledger'
 import {ui,go,startFlow} from '../../store/workspace'
-// onOpen / onCreate：父组件接管名称点击和新增（如 API 目录打开详情抽屉、新增进入创建流程）；scope：父组件限定可见行（如按目录）
+// onOpen / onCreate：父组件接管名称点击和新增（如 API 目录打开详情抽屉、新增打开新建弹窗）；scope：父组件限定可见行（如按目录）
 // onAction(动作,行) 返回 true 表示父组件已处理；options 覆盖弹窗下拉选项；display(值数组,列号) 覆盖单元格展示（含等级标签）；active 高亮行名称；creatable=false 隐藏新增按钮（模型只来自数据源采集）；flagFor(值数组) 在名称后显示红色异常标记；actionsFor(值数组) 按行给出操作（模型管理：待确认行多「确认划分」）
 const props=defineProps({source:String,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function,scope:Function,createText:String,onAction:Function,options:Object,display:Function,active:String,creatable:{type:Boolean,default:true},actionsFor:Function,flagFor:Function})
 const rows=list(props.source,props.seed)
@@ -81,10 +81,10 @@ function save(){
  dialog.value.close()
 }
 function use(r,action){
- const route={分析:'analysis',查询:'modelQuery',调试:'debug',文档:'documentation',配置:'request',授权:'modelAccess',申请:'apply',打开:'sql','创建 API':'api'}
+ const route={分析:'analysis',查询:'modelQuery',文档:'documentation',授权:'modelAccess',申请:'apply',打开:'sql'}
  if(props.source==='endpoints'&&['配置','调试'].includes(action)){
   ui.endpoint=r.values;ui.path=r.values[1];ui.method=r.values[2]
-  return startFlow('edit',{name:r.values[0],source:'标签',step:action==='配置'?'request':'debug'})
+  return startFlow('edit',{name:r.values[0]})
  }
  if(action==='创建 API')return startFlow('new',{name:r.values[0]+' 接口',asset:r.values[0]})
  if(route[action]){

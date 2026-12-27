@@ -13,7 +13,7 @@ routes.js 定义模块分组、导航和路由标识；aliases 把旧页面标�
 
 ## store/ 跨页面状态
 queries.js 即席查询的文件夹（最多 3 层）与查询任务，存于本地列表 queryDirs / queryTasks。
-workspace.js 保存跨页面选择，调用 mock.js 读写演示记录；保存 PDD 创建 API 流程状态（新建 / 编辑、已到达步骤），startFlow 进入流程并记录引用资产与所属目录；apiDirs 保存 API 目录树（路径表示层级），dirTree 按先序展开。
+workspace.js 保存跨页面选择，调用 mock.js 读写演示记录；startFlow 记下「新建 / 编辑 API」意图（来源类型、引用资产、目录）并跳到 API 目录，由那里打开 ApiEditor 弹窗；apiDirs 保存 API 目录树（路径表示层级），dirTree 按先序展开。
 ledger.js 同步响应式列表和浏览器存储（键前缀 pda.tables.v7.），生成下载文件。
 
 ## directives/ 指令
@@ -24,7 +24,7 @@ tip.js v-tip 深色气泡提示（Semi Tooltip 规格），侧栏收起时的菜
 mock.js 提供浏览器端检索、固定查询结果和本地记录接口。
 resources.js 定义 30 个列表的字段、动作和初始样例（模型只有物理表模型，列为表名、数据源、业务域、数据域、等级、字段数、划分状态、来源状态；数据域带表名匹配）。
 catalog.js 业务域 → 多级数据域文件夹（最多 5 层；移动、更名、内容为空才可删除；模型 / 标签归属）、标签规格与计算（TAG_FUNCS、specSql、parseSql、evalSpec / tagValues、saveTag）、数据源的表与被引用关系、模型字段与样例数据、标签引用字段、任务日志、审批规则（approvalChain：按申请类型、数据等级和是否明文生成审批链；maskedFields / hasPlain：脱敏字段与明文权限；addPeriod / expiryState / grant：授权期限与续期；matchDomain / syncTables：按数据域表名匹配预划分模型，同步时比对删表与结构变化；tagIssue / modelIssue / setSource：来源异常的影响与处理）与节点、消息正文。
-apis.js 按接口路径提供请求参数、请求头和返回字段（含来源指标）。
+apiService.js PDD API 规格与模拟调用：apiSpecOf 规格（来源 tag / model / sql、方法、参数类型与可为空、分页、返回字段），默认参数 apiId / page / pageSize，saveApi，全局 API Key，订阅，callApi 参数校验与标准输出（traceId / code / msg / schemaVersion / data / page / pageSize），错误码 CODES，curlOf。
 queries.js 按字段和条件筛选订单样例，计算分组结果（顶栏动作的查询预览用）。
 sqlrun.js 即席查询的本地执行：runSql 在模型样例行上执行只读 SQL 并生成查询日志，highlight 语法着色，assist 模拟 AI 辅助查询。
 charts.js 按页面提供 Plotly 演示数据和布局（运营、聚合、结果、监控、告警）。

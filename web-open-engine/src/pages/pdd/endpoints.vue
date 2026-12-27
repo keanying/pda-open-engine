@@ -1,17 +1,21 @@
 <!--
 [INPUT]: resources 提供 API 列与样例，workspace 提供 API 目录树，mock/apis 提供请求与返回规格。
 [OUTPUT]: API 目录：左侧目录树（全部 / 多级目录 / 未分组；标题「+」新建目录，目录悬停「+」新建子目录、删除，点三角或目录文字可展开 / 收起），
-         右侧按目录（含子目录）筛选的 API 列表；新建 API 带上当前目录进入创建流程，点击接口名称查看请求参数与返回字段。
+         右侧按目录（含子目录）筛选的 API 列表；「新建 API」「配置」打开 ApiEditor 弹窗（数据标签 / 数据模型 / 自定义 SQL），「调试」打开 ApiDebug，页头「API Key」管理全局 Key；点击接口名称查看详情。
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {ref,computed,nextTick} from 'vue'
+import {ref,computed,nextTick,watch} from 'vue'
 import DataList from "../../components/business/DataList.vue"
 import ApiDetail from "../../components/business/ApiDetail.vue"
+import ApiEditor from "../../components/business/ApiEditor.vue"
+import ApiDebug from "../../components/business/ApiDebug.vue"
+import ApiKeyDialog from "../../components/business/ApiKeyDialog.vue"
+import {apiKey} from "../../mock/apiService"
 import {resources} from "../../mock/resources"
 import {list} from "../../store/ledger"
-import {apiDirs,dirTree,dirName,startFlow} from "../../store/workspace"
+import {apiDirs,dirTree,dirName,ui} from "../../store/workspace"
 const detail=ref(null)
 const rows=list('endpoints',resources.endpoints.seed)
 const UNGROUPED='__none',MAX_DEPTH=3
@@ -58,11 +62,17 @@ function remove(dir){
  for(const k of Object.keys(apiDirs.map))if(within(dir,apiDirs.map[k]))delete apiDirs.map[k]
  if(current.value!==UNGROUPED&&current.value&&within(dir,current.value))current.value=''
 }
-const create=()=>startFlow('new',{dir:current.value===UNGROUPED?'':current.value})
+// 新建 / 编辑 / 调试都在弹窗里完成
+const editor=ref(null),debug=ref(null),keyOpen=ref(false),hasKey=ref(!!apiKey())
+const create=()=>editor.value={preset:{kind:'tag',dir:current.value===UNGROUPED?'':current.value}}
+const byName=n=>rows.find(r=>r.values[0]===n)
+const onAction=(a,r)=>{if(a==='配置'){editor.value={row:r};return true}if(a==='调试'){debug.value=r;return true}return false}
+// 其他页面「创建 API」「编辑配置」经 startFlow 带过来的意图
+watch(()=>ui.apiIntent,it=>{if(!it)return;ui.apiIntent=null;if(it.mode==='edit'&&byName(it.name))editor.value={row:byName(it.name)};else editor.value={preset:{kind:it.kind,asset:it.asset,dir:it.dir,sql:it.sql}}},{immediate:true})
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="API 目录" desc="按目录管理 API，把标签、模型、SQL 或查询方案发布为可订阅、可监控的 API。首版仅内网提供服务。点击接口名称查看请求参数与返回字段。"/>
+ <PageHeader title="API 目录" desc="基于数据标签、数据模型或自定义 SQL 新建 API；上线并订阅后，用全局 API Key 和 API ID 调用，输出统一的标准结构。首版仅内网提供服务。"><button class="minor" @click.stop="keyOpen=true"><i aria-hidden="true" class="fa-solid fa-key text-xs" :class="hasKey?'text-emerald-500':'text-amber-500'"></i>API Key<span class="text-xs font-normal text-slate-400">{{hasKey?'已创建':'未创建'}}</span></button></PageHeader>
  <SideLayout title="API 分组" width="188px" :count="apiDirs.list.length">
   <template #actions>
    <button class="op-icon" title="新建目录" aria-label="新建目录" @click.stop="add('')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i></button>
@@ -94,8 +104,11 @@ const create=()=>startFlow('new',{dir:current.value===UNGROUPED?'':current.value
      <button class="dir-name text-slate-500" @click="current=UNGROUPED"><i aria-hidden="true" class="fa-regular fa-folder text-slate-300"></i><span class="truncate">未分组</span></button><small>{{count(UNGROUPED)}}</small></div>
    </nav>
   </template>
-  <DataList class="lg:h-full" v-bind="resources.endpoints" :title="title" create-text="新建 API" :scope="scope" :on-open="row=>detail=row" :on-create="create"/>
+  <DataList class="lg:h-full" v-bind="resources.endpoints" :title="title" create-text="新建 API" :scope="scope" :on-open="row=>detail=row" :on-create="create" :on-action="onAction"/>
  </SideLayout>
  <ApiDetail v-if="detail" :row="detail" @close="detail=null"/>
+ <ApiEditor v-if="editor" v-bind="editor" @close="editor=null" @saved="r=>detail=null"/>
+ <ApiDebug v-if="debug" :row="debug" @close="debug=null"/>
+ <ApiKeyDialog v-if="keyOpen" @close="keyOpen=false;hasKey=!!apiKey()"/>
 </main>
 </template>
