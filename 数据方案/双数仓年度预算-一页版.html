@@ -2,7 +2,7 @@
 <!--
 [INPUT]: 文旅订单样本和腾讯云广州首年预算基准。年费以元计，按未取整金额合计。
 [OUTPUT]: 分表列出采购和使用成本。对比自建调度与采购 WeData 的首年总额。采购附表拆分版本费和调度资源费。
-[POS]: 数据方案的独立汇报页。主表打印一页 A4，按需附三页测算依据。
+[POS]: 数据方案的腾讯云独立汇报页。测算依据按基础参数、采购公式和使用公式分栏展示。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <html lang="zh-CN">
@@ -21,17 +21,14 @@ h2{font-size:18px}
 button,a{font:inherit;color:var(--teal)}
 button{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;font-size:14px;white-space:nowrap;border:1px solid #cfdce0;background:white;border-radius:7px;padding:8px 14px}
 button:hover{background:#edf6f4}
-button.ink{background:var(--ink);border-color:var(--ink);color:white}
-button.ink:hover{background:#235069}
 button:focus-visible,a:focus-visible{outline:3px solid #29a68e;outline-offset:3px}
 button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 main{width:min(1100px,95%);background:white;margin:clamp(12px,3vh,40px) auto;padding:26px 32px 20px;border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 30px #19344609}
-header,.brand,.actions,.heading,.band,.total{display:flex;align-items:center}
+header,.brand,.heading,.band,.total{display:flex;align-items:center}
 header,.heading,.total{justify-content:space-between}
 .brand{gap:12px}
 .brand>svg{width:34px;height:34px}
 .region{font-size:14px;color:var(--sub);border-left:1px solid #c9d6da;padding-left:16px;margin-left:4px}
-.actions{gap:10px}
 section{--accent:#09685f;--light:#e8f5f1;margin-top:23px}
 section.usage{--accent:#265680;--light:#eaf2fa}
 .band{background:var(--light);color:var(--accent);padding:11px 18px;border-radius:7px;gap:14px}
@@ -82,9 +79,8 @@ footer{color:var(--sub);font-size:13px;margin:13px 0 0;line-height:1.55}
  .region{display:none}
  h1{font-size:20px}
  section,.total{margin-top:17px}
- .actions{gap:6px}
- .actions button{padding:7px 8px;font-size:12px}
- .actions svg{display:none}
+ #basis{padding:7px 8px;font-size:12px}
+ #basis svg{display:none}
  .band{display:grid;grid-template-columns:auto 1fr;padding:11px 13px;gap:4px 8px}
  .band h2,.total h2{font-size:17px}
  .band h2{gap:8px}
@@ -112,30 +108,17 @@ footer{color:var(--sub);font-size:13px;margin:13px 0 0;line-height:1.55}
 }
 @media screen and (max-width:365px){
  h1{font-size:16px}
- .actions button{padding:5px}
+ #basis{padding:5px}
  main{padding-inline:10px}
 }
-@page{size:A4 landscape;margin:11mm 13mm}
-@media print{
- *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
- body{background:white;overflow:visible!important}
- main{width:100%;margin:0;padding:0;border:0;box-shadow:none}
- dialog,.actions{display:none!important}
- section,.total{margin-top:18px}
- .band{padding-block:10px}
- main th,main td{padding-block:9px}
- .total{padding-block:13px}
- footer{margin-top:11px}
-}
 
-/* ---- 测算依据与附页打印 ---- */
+/* ---- 测算依据 ---- */
 body:has(dialog[open]){overflow:hidden}
 dialog{width:min(1030px,96vw);height:min(820px,95dvh);max-width:none;max-height:none;border:0;border-radius:14px;padding:0;box-shadow:0 24px 90px #102f4433;color:var(--ink)}
 dialog::backdrop{background:#0b253b75}
 dialog[open]{display:flex;flex-direction:column}
 .heading{padding:19px 26px 13px;gap:12px}
 .heading h2{font-size:21px}
-.heading form{display:flex;gap:9px}
 .heading button{padding:6px 12px;font-size:13px}
 nav{display:flex;gap:26px;border-bottom:1px solid var(--line);padding:0 26px}
 nav button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;margin-bottom:-1px;padding:10px 2px 12px;font-size:15px;color:var(--sub)}
@@ -149,7 +132,6 @@ nav button:focus-visible{outline-offset:-3px}
 .sheet h3{color:var(--ink);margin-bottom:9px;font-size:16px}
 .sheet h3:not(:first-of-type){margin-top:18px}
 .sheet h3 small{font-size:13px;font-weight:400;color:var(--sub)}
-.sheet h2,#appendix{display:none}
 .calc{width:100%;border-spacing:0;table-layout:fixed;border:1px solid var(--line);border-radius:8px;overflow:hidden;text-align:left}
 .calc th,.calc td{padding:9px 13px;line-height:1.48;overflow-wrap:anywhere}
 .calc thead{color:var(--sub);background:#f3f6f8;font-size:13px}
@@ -204,20 +186,6 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
  dialog footer{padding:9px 13px;flex-wrap:wrap;font-size:12px}
  dialog footer b{font-size:14px}
 }
-@media print{
- body:has(dialog[open]){overflow:visible}
- dialog[open]{display:none!important}
- #appendix:not(:empty){display:block}
- #appendix .sheet{break-before:page;display:block;padding:0;font-size:14px}
- .sheet h2{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #12685d;padding-bottom:8px;margin:0 0 12px;font-size:21px}
- .sheet h2 small{font-weight:400;font-size:13px;color:var(--sub)}
- .sheet h3:not(:first-of-type){margin-top:12px}
- .sheet h3{margin-bottom:6px}
- .calc th,.calc td{padding:6px 12px}
- .sheet .note{margin-top:7px;line-height:1.5}
- .sheet .tip{padding:7px 12px}
- .refs{margin-top:9px}
-}
 
 /* ---- 两种调度方案共用采集服务器和使用成本 ---- */
 .total+.total{margin-top:5px;background:#e8f5f1;color:#075e55}
@@ -225,13 +193,6 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
 @media screen and (max-width:510px){
  .total h2{font-size:15px}
  .total strong{font-size:20px}
-}
-@media print{
- section,.total{margin-top:12px}
- main th,main td,main thead th{padding-block:7px}
- .total{padding-block:8px}
- #appendix .purchase :is(th,td){padding-block:3px}
- #appendix .purchase h3{margin-block:6px 4px}
 }
 </style>
 </head>
@@ -242,10 +203,7 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
   <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M1 21 16 13 31 21 16 29Z" fill="#143849"/><path d="M1 15 16 7 31 15 16 23Z" fill="#1b827b" stroke="white" stroke-width="1.6"/><path d="M1 9 16 1 31 9 16 17Z" fill="#61c6b0" stroke="white" stroke-width="1.6"/></svg>
   <h1>文旅数仓首年成本预算</h1><span class="region">腾讯云 · 广州</span>
  </div>
- <div class="actions">
-  <button type="button" id="basis" aria-haspopup="dialog" aria-controls="notes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H5V3zM14 3v6h5M9 13h6m-6 4h6"/></svg>测算依据</button>
-  <button type="button" id="print" class="ink"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h.5"/></svg>打印</button>
- </div>
+ <button type="button" id="basis" aria-haspopup="dialog" aria-controls="notes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H5V3zM14 3v6h5M9 13h6m-6 4h6"/></svg>测算依据</button>
 </header>
 <section aria-labelledby="purchase-title">
  <div class="band">
@@ -289,7 +247,7 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
 <dialog id="notes" aria-labelledby="notes-title">
  <div class="heading">
   <h2 id="notes-title">测算依据</h2>
-  <form method="dialog"><button type="button" id="include">打印汇总和依据</button><button autofocus>关闭</button></form>
+  <form method="dialog"><button autofocus>关闭</button></form>
  </div>
  <nav role="tablist" aria-label="测算明细">
   <button type="button" id="tab-base" role="tab" aria-selected="true" aria-controls="base">基础参数</button>
@@ -299,7 +257,6 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
  <div id="sheets">
 
 <article class="sheet" role="tabpanel" id="base" aria-labelledby="tab-base" tabindex="0">
-<h2>测算依据 · 基础参数<small>腾讯云广州　／　附表 1</small></h2>
 <h3>全年订单量<small>各类订单量 ＝ 样本合计 ÷ 样本天数 × 全年对应天数</small></h3>
 <table class="calc four">
 <thead><tr><th scope="col">日期类型</th><th scope="col">样本与假设</th><th scope="col">计算式</th><th scope="col">预计订单量（单）</th></tr></thead>
@@ -325,8 +282,7 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
 <p class="note tip">实时更新当日指标，次日日结后覆盖同日暂估值。业务查询层只保留加工结果，三副本占用量和预购磁盘容量分开计算。</p>
 <div class="refs">数据来源　业务订单样本<a target="_blank" rel="noopener" href="https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html">2026 年放假安排</a></div>
 </article>
-<article class="sheet purchase" role="tabpanel" id="buy" aria-labelledby="tab-buy" tabindex="0" hidden>
-<h2>测算依据 · 采购公式<small>腾讯云广州　／　附表 2</small></h2>
+<article class="sheet" role="tabpanel" id="buy" aria-labelledby="tab-buy" tabindex="0" hidden>
 <h3>自建调度方案 · 固定资源年费<small>月单价 × 数量 × 12 个月，按年报价的资源直接计入</small></h3>
 <table class="calc four">
 <thead><tr><th scope="col">采购项目</th><th scope="col">规格及数量</th><th scope="col">计价公式（元）</th><th scope="col">首年金额（元）</th></tr></thead>
@@ -363,7 +319,6 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
 <div class="refs">价格参考<a href="https://cloud.tencent.com/document/product/849/82419" target="_blank" rel="noopener">Oceanus</a><a href="https://cloud.tencent.com/document/product/589/19098" target="_blank" rel="noopener">EMR 计费</a><a href="https://buy.cloud.tencent.com/price/emr" target="_blank" rel="noopener">EMR 询价</a>节点及磁盘单价需询价确认。</div>
 </article>
 <article class="sheet" role="tabpanel" id="use" aria-labelledby="tab-use" tabindex="0" hidden>
-<h2>测算依据 · 使用公式<small>腾讯云广州　／　附表 3</small></h2>
 <h3>年度使用成本<small>存储按天计费，月单价除以 30 后乘 365 天</small></h3>
 <table class="calc four">
 <thead><tr><th scope="col">使用项目</th><th scope="col">计费参数</th><th scope="col">计价公式（元）</th><th scope="col">首年金额（元）</th></tr></thead>
@@ -392,7 +347,6 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
  </div>
  <footer><span>按原始精度计算，首页金额四舍五入到元。</span><b>自建 180,619 元　WeData 250,099 元</b></footer>
 </dialog>
-<div id="appendix" aria-hidden="true"></div>
 <script>
 const notes=document.getElementById('notes')
 const sheets=document.getElementById('sheets')
@@ -422,19 +376,6 @@ document.getElementById('basis').onclick=()=>{
  notes.showModal()
  tabs[0].focus()
 }
-document.getElementById('print').onclick=()=>window.print()
-// ---- 打印明细时复用屏幕中的三个表页，首页仍单独打印 ----
-const appendix=document.getElementById('appendix')
-document.getElementById('include').onclick=()=>{
- const pages=Array.from(sheets.children,page=>{
-  const copy=page.cloneNode(true)
-  for(const key of ['hidden','id','tabindex','role','aria-labelledby'])copy.removeAttribute(key)
-  return copy
- })
- appendix.replaceChildren(...pages)
- window.print()
-}
-window.addEventListener('afterprint',()=>appendix.replaceChildren())
 </script>
 </body>
 </html>
