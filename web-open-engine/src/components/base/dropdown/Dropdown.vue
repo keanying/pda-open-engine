@@ -1,6 +1,6 @@
 <!--
 [INPUT]: tag 和 label 指定触发器。placement 指定对齐方式。默认插槽提供菜单项。
-[OUTPUT]: 点击展开，方向键切换。点选项、点外部或按 Esc 收起。closeOnLeave 启用鼠标移出收起。
+[OUTPUT]: 点击展开，方向键切换。点选项、移出焦点或按 Esc 收起。closeOnLeave 启用鼠标移出收起。
 [POS]: 筛选和新建入口共用。positionPopup 定位顶层菜单。dd-menu 提供统一动效。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -29,6 +29,7 @@ async function toggle(){
 }
 provide('dropdown',{close})
 const outside=e=>{if(open.value&&!root.value?.contains(e.target))close()}
+function blur(e){if(e.relatedTarget&&!root.value.contains(e.relatedTarget))close()}
 function keys(e){
  if(!open.value)return
  if(e.key==='Escape'){e.preventDefault();close();root.value?.querySelector('.dd-trigger')?.focus();return}
@@ -51,7 +52,7 @@ onUnmounted(()=>{
 defineExpose({close})
 </script>
 <template>
-<div ref="root" class="dd relative inline-flex" @keydown="keys" @pointerleave="onLeave" @click.stop>
+<div ref="root" class="dd relative inline-flex" @focusout="blur" @keydown="keys" @pointerleave="onLeave" @click.stop>
  <component :is="tag" type="button" class="dd-trigger" :class="{'minor':tag==='button'}" :disabled="disabled" aria-haspopup="menu" :aria-expanded="open" @click="toggle">
   <slot name="label"/><i aria-hidden="true" class="fa-solid fa-chevron-down text-10 opacity-60 transition-transform" :class="{'rotate-180':open}"></i>
  </component>

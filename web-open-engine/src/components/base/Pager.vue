@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 总条数、当前页、每页条数和可选条数。
+[INPUT]: 总条数、当前页、每页条数和可选条数。v-choice 选择每页条数。
 [OUTPUT]: Semi 风格分页条：总数、页码、上下页和每页条数，位于所在面板底部（面板撑满时贴底）。
 [POS]: 列表、记录表和资产表格共用的分页。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -27,6 +27,6 @@ const items=computed(()=>{
   <button v-else type="button" class="pager-btn" :class="{active:x===page}" :aria-current="x===page?'page':undefined" @click.stop="page=x">{{x}}</button>
  </template>
  <button type="button" class="pager-btn" :disabled="page===last" aria-label="下一页" @click.stop="page++"><i aria-hidden="true" class="fa-solid fa-chevron-right text-10"></i></button>
- <select v-if="sizes?.length" v-model.number="size" aria-label="每页条数" class="control !h-8 ml-2"><option v-for="n in sizes" :key="n" :value="n">{{n}} {{unit}}/页</option></select>
+ <select v-choice v-if="sizes?.length" v-model.number="size" aria-label="每页条数" class="control !h-8 ml-2"><option v-for="n in sizes" :key="n" :value="n">{{n}} {{unit}}/页</option></select>
 </nav>
 </template>

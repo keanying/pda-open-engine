@@ -1,5 +1,5 @@
 <!--
-[INPUT]: ledger 的执行快照、sqlFile 文件头和只读视图、mock/sqlrun 的 runSql 和 QueryResults。
+[INPUT]: ledger 的执行快照、sqlFile 文件头和只读视图、mock/sqlrun 的 runSql 和 QueryResults。v-choice 选择执行状态。
 [OUTPUT]: 预览 SQL 正文并按需展开原文件头。日志与结果沿用即席查询的复制提示。切换记录时重置日志滚动位置。
 [POS]: PDQ 查询历史。另开文件时从历史正文创建新任务，保留原快照。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -48,7 +48,7 @@ function reopen(){
    <div class="flex flex-wrap items-center gap-2 mb-3">
     <h2 class="font-semibold mr-auto">执行记录 <small class="text-xs text-slate-400 font-normal">{{filtered.length}}</small></h2>
     <label class="search-box !w-36"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" placeholder="查询名称" aria-label="搜索查询历史"></label>
-    <select v-model="state" class="control" aria-label="状态"><option value="">全部状态</option><option>成功</option><option>失败</option><option>运行中</option></select>
+    <select v-choice v-model="state" class="control" aria-label="状态"><option value="">全部状态</option><option>成功</option><option>失败</option><option>运行中</option></select>
    </div>
    <div class="overflow-x-auto">
     <table class="semi-table w-full text-sm history-table">

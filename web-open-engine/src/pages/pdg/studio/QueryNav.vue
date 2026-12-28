@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 查询文档、可选的数仓表和 PDA 样例表。
+[INPUT]: 查询文档、可选的数仓表和 PDA 样例表。v-choice 选择查询文件的父目录。
 [OUTPUT]: 浏览查询目录和表结构。独立触发改名与移动，展开保存路径。
 [POS]: 仅读取目录，写入统一交由 queryFiles。表名可以生成独立的预览查询。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -210,7 +210,7 @@ defineExpose({ create: () => show() })
       <template v-else>
         <label>名称<input v-model.trim="name" autofocus maxlength="100" required placeholder="输入名称" /></label>
         <label
-          >保存目录<select v-model="parent" required>
+          >保存目录<select v-choice v-model="parent" required>
             <option v-for="o in options" :key="o.id" :value="o.id">{{ o.label }}</option>
           </select></label
         >

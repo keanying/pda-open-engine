@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 工作区运维记录、开发文档、模拟运行器与调度表单。TaskIcon 区分调度对象。
+[INPUT]: 工作区运维记录、开发文档、模拟运行器与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
 [OUTPUT]: 编辑周期任务，查看模拟运行明细。基线监控复用 Baselines。
 [POS]: 只修改运维版本，不替换用户未提交的开发草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -129,7 +129,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
           ><i class="fa-solid fa-magnifying-glass"></i
           ><input type="search" v-model="query" aria-label="搜索运维记录" placeholder="搜索名称或调度对象"
         /></label>
-        <select class="dg-input" v-model="filter" aria-label="运维状态">
+        <select v-choice class="dg-input" v-model="filter" aria-label="运维状态">
           <option value="">全部状态</option>
           <option v-for="s in options" :key="s">{{ s }}</option>
         </select>
@@ -230,7 +230,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
       </div>
       <div class="dg-bar">
         <input type="search" v-model="detailSearch" placeholder="搜索节点" />
-        <select v-model="detailState">
+        <select v-choice v-model="detailState">
           <option value="">全部状态</option>
           <option v-for="s in ['成功', '失败', '跳过', '已停止']" :key="s">{{ s }}</option></select
         ><span>共 {{ details.length }} 条</span>

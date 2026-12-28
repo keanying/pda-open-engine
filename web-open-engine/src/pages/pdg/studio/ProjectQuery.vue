@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 数据查询文件和参数、数仓字段、PDQ 只读样例查询及共用结果表格。
+[INPUT]: 数据查询文件和参数、数仓字段、PDQ 只读样例查询及共用结果表格。v-choice 选择查询引擎。
 [OUTPUT]: 查询编辑、运行或停止、结果复制和历史重开。
 [POS]: 只读计算留在浏览器。查询文档与历史使用独立的查询版本。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -194,7 +194,7 @@ onBeforeUnmount(() => {
             :schema="schema"
             @change="change({ code: $event })"
           >
-            <select
+            <select v-choice
               class="dg-input engine"
               aria-label="SQL 引擎"
               :value="active.engine"

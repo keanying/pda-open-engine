@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前工作区、可选的工作流或任务、原调度记录。
+[INPUT]: 当前工作区、可选的工作流或任务、原调度记录。v-choice 展开选项。DatePicker 选择运行时间与有效期。
 [OUTPUT]: 编辑调度周期、重试策略、有效时间和并发策略。
 [POS]: 开发和运维共用。先提交未保存的引用，再写入运维版本。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -90,7 +90,13 @@ async function save() {
     <div class="dg-grid">
       <label>调度名称<input v-model.trim="form.name" required maxlength="120" autofocus /></label>
       <label
-        >调度对象<select v-model="form.target" @change="retarget" required>
+        >调度对象<select
+          v-choice
+          data-searchable="按工作流、任务或表名筛选"
+          v-model="form.target"
+          @change="retarget"
+          required
+        >
           <optgroup label="工作流">
             <option v-for="t in doc.flows" :key="t.id" :value="t.id">{{ t.name }}</option>
           </optgroup>
@@ -102,7 +108,7 @@ async function save() {
         </select></label
       >
       <label
-        >调度周期<select v-model="form.cycle">
+        >调度周期<select v-choice v-model="form.cycle">
           <option v-for="(label, id) in cycles" :key="id" :value="id">{{ label }}</option>
         </select></label
       >
@@ -114,29 +120,35 @@ async function save() {
       /></label>
       <div v-else class="flex gap-2">
         <label v-if="form.cycle === 'weekly'" class="flex-1"
-          >星期<select v-model.number="form.weekday">
+          >星期<select v-choice v-model.number="form.weekday">
             <option v-for="(v, i) in '日一二三四五六'" :key="i" :value="i">星期{{ v }}</option>
           </select></label
         >
         <label v-if="form.cycle === 'monthly'" class="flex-1"
           >日期<input type="number" min="1" max="31" required v-model.number="form.monthday"
         /></label>
-        <label class="flex-1">运行时间<input type="time" v-model="form.clock" required /></label>
+        <label class="flex-1"
+          >运行时间<DatePicker type="time" v-model="form.clock" label="运行时间" required
+        /></label>
       </div>
       <label
-        >时区<select v-model="form.timezone">
+        >时区<select v-choice v-model="form.timezone">
           <option v-for="z in zones" :key="z">{{ z }}</option>
         </select></label
       >
       <label
-        >并发策略<select v-model="form.concurrency">
+        >并发策略<select v-choice v-model="form.concurrency">
           <option value="skip">跳过本次</option>
           <option value="queue">排队等候</option>
           <option value="parallel">并行运行</option>
         </select></label
       >
-      <label>生效时间<input type="datetime-local" v-model="form.start" /></label>
-      <label>失效时间<input type="datetime-local" v-model="form.end" /></label>
+      <label
+        >生效时间<DatePicker type="datetime-local" v-model="form.start" label="生效时间" :max="form.end"
+      /></label>
+      <label
+        >失效时间<DatePicker type="datetime-local" v-model="form.end" label="失效时间" :min="form.start"
+      /></label>
     </div>
     <div class="grid grid-cols-3 gap-3">
       <label>重试次数<input type="number" min="0" max="100" required v-model.number="form.retries" /></label>

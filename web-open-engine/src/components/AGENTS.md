@@ -8,10 +8,16 @@ UserCell.vue 首字头像加名称。
 EmptyState.vue 空状态插画、说明和下一步提示；列表、申请记录、资产检索和标签目录筛选无结果时提供「清空筛选」。
 VanishingInput.vue 顶栏与资产筛选使用单行搜索。AI小数用 multiline 发送多行问题。v-model 保存草稿。submit 返回去掉两端空白的文本。focus() 聚焦输入框。
 Drawer.vue 提供右侧抽屉。标题、内容与底部操作分别适配可用高度。Esc 或遮罩关闭。
+PopupPanel.vue 将浮层挂在当前对话框或页面顶层。随视口和控件尺寸变化重排。外部交互与 Esc 关闭。
+SelectPanel.vue 读取 v-choice 控件的选项和分组。过滤长列表，方向键跳过禁用项，确认后触发原生值变更。
+DatePicker.vue 选择日期、时间和日期时间。校验键入格式与范围。日期点选生效，时间需确认。
+CalendarGrid.vue 渲染周一开始的六周日历。支持切换年月和方向键选日。
+TimeColumns.vue 显示时、分和可选的秒。滚动至当前值，按列调整时间。
+calendar.js 校验本地时间字符串。为日历和 PDG 预览提供日期运算和时间分量。
 floating.js 按触发点和视口限制浮层尺寸。positionPopup 决定菜单方向。positionTip 让提示靠边时翻转并对齐箭头。
-dropdown/ Dropdown 在顶层展开菜单。响应窗口缩放、方向键、外部点击和 Esc。closeOnLeave 启用移出收起。DropdownItem 用 v-tip 说明禁用原因。DropdownDivider 分隔选项。
+dropdown/ Dropdown 在顶层展开菜单。响应窗口缩放、方向键、焦点移出、外部点击和 Esc。closeOnLeave 启用移出收起。DropdownItem 用 v-tip 说明禁用原因。DropdownDivider 分隔选项。
 ContextMenu.vue 在鼠标位置展开右键菜单。窗口缩放时重新定位。复用 DropdownItem。
-SearchSelect.vue 带搜索的下拉选择：输入过滤、键盘选择、可清除，选项可带头像（非全局注册，按需导入）。
+SearchSelect.vue 为字符串列表启用 v-choice 搜索。支持人员头像和清除。
 
 ## layout/ 页面骨架，main.js 全局注册
 PageHeader.vue 提供无卡片的统一页头：标题、提示图标中的说明和右侧操作。
@@ -63,6 +69,6 @@ Records.vue 以表格展示申请状态、处理意见和批准后的下载，�
 ModuleIcon.vue 为顶栏和抽屉映射模块图标。PDA 和业务模块共用本地图标字体族。PDK 沿用 Font Awesome。
 ModuleSwitch.vue 用 ModuleIcon 展示已启用模块。选中项显示图标和代码。v-tip 在悬停和键盘聚焦时显示模块名。
 Actions.vue 处理跨模块跳转、查询预览、草稿和头像记录弹窗。
-Status.vue 通过 api.js 读取运行时模块列表并查询各服务的健康状态。 PDG 使用「数据开发」作为离线展示名称。
+Status.vue 通过 store/health.js 检查服务。顶栏心跳反映异常。悬停或聚焦时显示模块详情与刷新入口。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

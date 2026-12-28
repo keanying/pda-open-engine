@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 日期、时间或日期时间参数及本次调度的本地时间。
+ * [INPUT]: 日期、时间或日期时间参数及本次调度的本地时间。calendar.js 校验固定值。
  * [OUTPUT]: 提供可选格式、偏移单位、参数校验和取值。兼容已有业务日表达式。
  * [POS]: 参数预览、模拟运行和数据查询共用换日规则。保存时保留相对值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { normalizeTemporal, nowParts } from '../../../components/base/calendar.js'
+
 const days = { day: '天', week: '周', month: '月' }
 const times = { hour: '小时', minute: '分钟', second: '秒' }
 export const units = { date: days, time: times, 'datetime-local': { ...days, ...times } }
@@ -40,17 +42,14 @@ function shifted(now, n, unit) {
   }
   return d
 }
+function formatParts({ day = '', time = '' }, format) {
+  const [yyyy, MM, dd] = day.split('-')
+  const [HH, mm, ss] = time.split(':')
+  const fields = { yyyy, MM, dd, HH, mm, ss }
+  return format.replace(/yyyy|MM|dd|HH|mm|ss/g, (key) => fields[key])
+}
 function formatDate(date, format) {
-  if (!Number.isFinite(date.getTime())) return ''
-  const fields = {
-    yyyy: date.getFullYear(),
-    MM: date.getMonth() + 1,
-    dd: date.getDate(),
-    HH: date.getHours(),
-    mm: date.getMinutes(),
-    ss: date.getSeconds()
-  }
-  return format.replace(/yyyy|MM|dd|HH|mm|ss/g, (key) => String(fields[key]).padStart(key.length, '0'))
+  return Number.isFinite(date.getTime()) ? formatParts(nowParts(date), format) : ''
 }
 export function resolveDate(value, now = new Date()) {
   return String(value ?? '').replace(/\$\[(yyyy-?MM-?dd)([+-]\d+)?\]/g, (_, format, step) =>
@@ -70,9 +69,11 @@ export function resolveParameter(p, now = new Date()) {
     return formatDate(shifted(now, Number(match[1] || 0), p.unit || defaultUnit(p.type)), format)
   }
   if (!p.format || !p.value) return p.value
-  // 固定值按输入的钟面时间格式化，避免浏览器把纯日期解析成 UTC。
-  const raw = p.type === 'time' ? '2000-01-01T' + p.value : p.type === 'date' ? p.value + 'T00:00' : p.value
-  return formatDate(new Date(raw), format)
+  // 固定值不经浏览器时区转换。夏令时跳过的小时也按用户输入预览。
+  const fixed = normalizeTemporal(p.value, p.type, true)
+  if (!fixed) return ''
+  const [day, time] = fixed.split('T')
+  return formatParts(p.type === 'time' ? { time: fixed } : { day, time }, format)
 }
 export function timeError(p) {
   const value = String(p.value).trim()

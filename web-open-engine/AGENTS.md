@@ -35,6 +35,8 @@ public/ 保存构建产物。
 - 图标操作写明 aria-label，用 `v-tip` 提示用途。结果表优先用 `v-tip.top`。同一按钮只保留一套提示。
 - 普通复制按钮用 CopyButton。表格多种复制范围用 useCopyFeedback。提示只说明操作，不包含数据值或密钥。
 - 可点击固定的说明用 InfoTip。下拉菜单用 Dropdown，右键菜单用 ContextMenu。浮层位置由 floating.js 按视口计算。
+- 单选控件用 `<select v-choice>`。保留 option、optgroup 和原生表单校验。八项起内置搜索。短列表可用 data-searchable 开启搜索。
+- 日期、时间与日期时间用 DatePicker。显式声明 label。用 seconds 保留秒。表单与服务交换本地时间字符串。
 - 其余带交互的浮层沿用 popup-panel 外观。模态弹窗用 `dialog.semi-modal`。避免在页面中单独定义阴影和动效。
 - 检查鼠标悬停、Tab 聚焦、Esc 关闭、滚动和边缘翻转。开启减少动态效果时关闭浮层动效。
 

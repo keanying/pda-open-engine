@@ -1,5 +1,5 @@
 <!--
-[INPUT]: source 指定初始数据源。mock/catalog 提供模型、样例与引用。CodeBlock 和 CopyButton 展示并复制 DDL。
+[INPUT]: source 指定初始数据源。mock/catalog 提供模型、样例与引用。CodeBlock 和 CopyButton 展示并复制 DDL。v-choice 选择数据源和数据模型。
 [OUTPUT]: 选择数据源或模型后先展示数据阅览。随后是 DDL、下游依赖和标签。
 [POS]: 数据源管理页的浏览弹窗。查看详情时 suspended 只收起弹窗，保留当前选择。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -62,12 +62,12 @@ const tabs=computed(()=>[
   </header>
   <div class="grid grid-cols-2 shrink-0 gap-3 px-4 pb-2 text-xs text-slate-500 lg:hidden">
    <label>数据源
-    <select v-model="current" class="field" aria-label="选择数据源">
+    <select v-choice v-model="current" class="field" aria-label="选择数据源">
      <option v-for="s in sources" :key="s.id" :value="s.values[0]">{{s.values[0]}} · {{s.values[1]}} · {{s.values[4]}}</option>
     </select>
    </label>
    <label>数据模型 {{modelled.length}}
-    <select :value="model" @change="selectModel($event.target.value)" :disabled="!modelled.length" class="field" aria-label="选择数据模型">
+    <select v-choice :value="model" @change="selectModel($event.target.value)" :disabled="!modelled.length" class="field" aria-label="选择数据模型">
      <option v-if="!modelled.length" value="">暂无模型</option>
      <option v-for="t in modelled" :key="t.table" :value="t.model">{{t.model}} · {{t.table}}</option>
     </select>

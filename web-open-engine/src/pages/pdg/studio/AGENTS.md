@@ -5,7 +5,7 @@
 
 - ProjectFrame.vue 从服务加载工作区。草稿恢复后挂载页面。
 - client.js 经 api.js 请求工作区、元数据与 JAR。路径使用运行时前缀。
-- session.js 恢复工作区快照，保存开发草稿并显式提交。查询和运维共享存储标识。
+- session.js 恢复工作区快照，保存开发草稿并显式提交。查询和运维共享存储标识。加载错误同步到顶栏。
 - cache.js 用 IndexedDB 储存开发草稿。标签页各自保存撤销记录。
 - history.js 记录修改前后的对象和原序号。连续输入合并为一次撤销。
 - tabs.js 按工作区记忆标签。运维、任务和字段链接可定位文档。
@@ -42,9 +42,9 @@
 - JarEditor.vue 编辑程序包地址、入口类和参数。经工作区接口上传下载。
 - TaskMeta.vue 展示 DDL、字段血缘和质量规则。调度依赖按图标区分所属工作流及上下游任务。支持跨任务定位。
 - lineage.js 从案例表查找规则。直接依赖始终从当前工作流计算。
-- Parameters.vue 在右侧 Dock 交替着色。显示时间预览，叹号提示首个错误。
+- Parameters.vue 在右侧 Dock 交替着色。DatePicker 选择固定时间到秒。保留相对时间、预览和错误提示。
 - parameters.js 校验各行名称和时间参数。转换输入类型和环境变量。
-- timeParams.js 解析固定时间、T 偏移和业务日表达式。预览、查询和模拟运行共用。
+- timeParams.js 解析固定时间、T 偏移和业务日表达式。预览、查询和模拟运行共用。固定值不做时区换算。
 
 ## 查询、运行与运维
 
@@ -56,10 +56,10 @@
 - run.js 推进模拟运行并记录局部运行标记。基线与运维共用实例刷新和写入。
 - RunBar.vue 展示实例进度。点击打开 TaskLog 日志弹窗。支持停止和定位运行对象。
 - schedule.js 筛选周期对象。生成和校验五段 Cron。
-- ScheduleDialog.vue 编辑周期、时间、重试和并发设置。保存前检查开发内容。
+- ScheduleDialog.vue 用 DatePicker 选择运行时间和生效区间。编辑周期、重试和并发设置。保存前检查开发内容。
 - Operations.vue 显示调度对象图标。编辑周期任务，检索实例并定位任务。在基线监控中复用 Baselines。
 - Baselines.vue 展示基线、保障对象图标与告警。启停规则并记录本次告警确认。
-- BaselineDialog.vue 选择保障对象、时间、负责人和告警规则。保存到运维版本。
+- BaselineDialog.vue 按名称和表名搜索保障对象。选择每日保障时分、负责人和告警规则。保存到运维版本。
 - baseline.js 校验基线。按本地日期和最近完整模拟实例判断状态与告警。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

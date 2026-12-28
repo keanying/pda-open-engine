@@ -1,11 +1,11 @@
 <!--
-[INPUT]: 当前基线、开发对象与运维快照。
+[INPUT]: 当前基线、开发对象与运维快照。v-choice 筛选保障对象，DatePicker 选择保障时间。
 [OUTPUT]: 保存保障对象、每日截止时间、负责人和页面告警规则。
 [POS]: 只写运维版本。草稿中的新对象需先在数据开发提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { doc, project, uid, describe, notify } from './session'
 import { updateOps } from './run'
 import { events, checkBaseline } from './baseline'
@@ -15,7 +15,6 @@ const props = defineProps({ item: Object })
 const emit = defineEmits(['close'])
 const busy = ref(false)
 const error = ref('')
-const search = ref('')
 const form = reactive({
   id: uid(),
   name: '',
@@ -27,10 +26,6 @@ const form = reactive({
   ...props.item,
   events: [...(props.item?.events || ['late', 'failed'])]
 })
-const matches = (t) =>
-  t.id === form.target || [t.name, t.table].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())
-const flows = computed(() => doc.value.flows.filter(matches))
-const tasks = computed(() => doc.value.tasks.filter(matches))
 async function save() {
   if (busy.value) return
   const ops = project.value.ops
@@ -66,19 +61,25 @@ async function save() {
     </div>
     <div class="grid gap-2">
       <label for="dg-target">保障对象</label>
-      <input v-model="search" type="search" aria-label="筛选保障对象" placeholder="按工作流、任务或表名筛选" />
-      <select id="dg-target" v-model="form.target" required aria-label="保障对象">
+      <select
+        v-choice
+        data-searchable="按工作流、任务或表名筛选"
+        id="dg-target"
+        v-model="form.target"
+        required
+        aria-label="保障对象"
+      >
         <option disabled value="">选择一个工作流或任务</option>
-        <optgroup v-if="flows.length" label="工作流">
-          <option v-for="f in flows" :key="f.id" :value="f.id">{{ f.name }}</option>
+        <optgroup v-if="doc.flows.length" label="工作流">
+          <option v-for="f in doc.flows" :key="f.id" :value="f.id">{{ f.name }}</option>
         </optgroup>
-        <optgroup v-if="tasks.length" label="任务">
-          <option v-for="t in tasks" :key="t.id" :value="t.id">{{ t.name }} {{ t.table }}</option>
+        <optgroup v-if="doc.tasks.length" label="任务">
+          <option v-for="t in doc.tasks" :key="t.id" :value="t.id">{{ t.name }} {{ t.table }}</option>
         </optgroup>
       </select>
     </div>
     <div class="dg-grid">
-      <label>每日保障时间<input type="time" v-model="form.time" required /></label>
+      <label>每日保障时间<DatePicker type="time" v-model="form.time" label="每日保障时间" required /></label>
       <label class="inline self-end pb-2"><input type="checkbox" v-model="form.enabled" />启用基线</label>
     </div>
     <fieldset class="grid gap-3 border-t pt-3">

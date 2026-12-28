@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 运维基线、运行实例和本地时钟。TaskIcon 区分保障对象。
+[INPUT]: 运维基线、运行实例和本地时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
 [OUTPUT]: 查询基线，查看并确认当前告警，启停、编辑和删除配置。
 [POS]: 数据基线与运维监控共用。告警确认按日期、触发条件与失败实例隔离。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -117,7 +117,7 @@ function saved(changed) {
         ><i class="fa-solid fa-magnifying-glass"></i>
         <input type="search" v-model="query" aria-label="搜索基线" placeholder="基线、保障对象或负责人" />
       </label>
-      <select class="dg-input" v-model="filter" aria-label="基线状态">
+      <select v-choice class="dg-input" v-model="filter" aria-label="基线状态">
         <option value="">全部状态</option>
         <option value="alerts">待确认告警</option>
         <option value="enabled">已启用</option>

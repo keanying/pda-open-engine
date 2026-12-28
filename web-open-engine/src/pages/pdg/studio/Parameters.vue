@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 任务、工作流或查询参数。parameters 校验每行。timeParams 提供时间格式和预览。
+[INPUT]: 任务、工作流或查询参数。parameters 校验每行。timeParams 提供时间格式和预览。v-choice 列出格式。DatePicker 编辑固定时间。
 [OUTPUT]: 逐行编辑固定值和相对时间。查询页接收参数副本。其他更改写入开发草稿。
 [POS]: 开发和查询的右栏。收展状态交由 Dock 保存。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -105,6 +105,7 @@ async function add() {
             v-tip="p.name"
           />
           <select
+            v-choice
             class="dg-input"
             :aria-label="'参数类型 ' + (i + 1)"
             :value="p.type"
@@ -114,6 +115,7 @@ async function add() {
           </select>
           <div v-if="isTemporal(p.type)" class="temporal">
             <select
+              v-choice
               class="dg-input"
               :aria-label="'取值方式 ' + (i + 1)"
               :value="p.relative ? 'relative' : 'fixed'"
@@ -123,6 +125,7 @@ async function add() {
               <option value="relative">相对</option>
             </select>
             <select
+              v-choice
               class="dg-input"
               :aria-label="'时间格式 ' + (i + 1)"
               :value="p.format || ''"
@@ -135,13 +138,21 @@ async function add() {
               <input
                 class="dg-input"
                 :aria-label="'参数值 ' + (i + 1)"
-                :type="p.relative ? 'text' : p.type"
+                v-if="p.relative"
                 :value="p.value"
-                :step="p.relative ? undefined : 1"
                 placeholder="T-1 / T+1"
                 @input="change(i, 'value', $event.target.value)"
               />
+              <DatePicker
+                v-else
+                :type="p.type"
+                seconds
+                :label="'参数值 ' + (i + 1)"
+                :model-value="p.value"
+                @update:model-value="change(i, 'value', $event)"
+              />
               <select
+                v-choice
                 v-if="p.relative"
                 class="dg-input"
                 :aria-label="'偏移单位 ' + (i + 1)"
@@ -156,6 +167,7 @@ async function add() {
             >
           </div>
           <select
+            v-choice
             v-else-if="p.type === 'boolean'"
             class="dg-input"
             :aria-label="'参数值 ' + (i + 1)"

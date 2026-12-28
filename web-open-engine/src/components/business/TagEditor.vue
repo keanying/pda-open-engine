@@ -1,5 +1,5 @@
 <!--
-[INPUT]: model 和 field 预填挂载模型与字段。name 选择已有标签。mode 指定定义方式。
+[INPUT]: model 和 field 预填挂载模型与字段。name 选择已有标签。mode 指定定义方式。v-choice 选择模型、关联键和标签规则。
 [OUTPUT]: 显示挂载模型的划分状态。SQL 草稿保存在本地。正式提交前校验定义。
 [POS]: 数据源浏览、数据领域、标签目录、模型详情和标签定义共用。CodeBlock 渲染预览。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -113,12 +113,12 @@ onMounted(()=>dialog.value.showModal())
      <label class="text-sm">标签名称<span class="text-coral-500">*</span><input v-model="form.name" class="field" placeholder="如：门店支付金额" aria-label="标签名称"></label>
      <label class="text-sm">编码<input v-model="form.code" class="field font-mono" placeholder="留空自动生成" aria-label="编码"></label>
      <label class="text-sm">挂载模型<span class="text-coral-500">*</span>
-      <select v-model="form.model" class="field" aria-label="挂载模型">
+      <select v-choice v-model="form.model" class="field" aria-label="挂载模型">
        <option v-if="pendingModel" :value="pendingModel[M.name]">{{pendingModel[M.name]}} · {{pendingModel[M.table]}}（{{pendingModel[M.src]==='已归档'?'已归档':pendingModel[M.assign]}}）</option>
        <option v-for="m in pool" :key="m.id" :value="m.values[M.name]">{{m.values[M.name]}} · {{m.values[M.table]}}</option>
       </select>
      </label>
-     <label class="text-sm">类型<select v-model="form.type" class="field" aria-label="类型"><option v-for="t in TYPES" :key="t">{{t}}</option></select></label>
+     <label class="text-sm">类型<select v-choice v-model="form.type" class="field" aria-label="类型"><option v-for="t in TYPES" :key="t">{{t}}</option></select></label>
     </div>
     <div class="semi-tabs" role="tablist" aria-label="定义方式">
      <button type="button" role="tab" :aria-selected="form.mode==='visual'" :class="{on:form.mode==='visual'}" @click="form.mode='visual'"><i aria-hidden="true" class="fa-solid fa-sliders"></i>可视化新建</button>
@@ -126,21 +126,21 @@ onMounted(()=>dialog.value.showModal())
     </div>
     <div v-if="form.mode==='visual'" id="tag-visual" class="space-y-3">
      <div class="grid gap-3 sm:grid-cols-3">
-      <label class="text-sm">关联模型<select v-model="form.join.model" class="field" aria-label="关联模型"><option value="">不关联</option><option v-for="m in pool.filter(x=>x.values[0]!==form.model)" :key="m.id" :value="m.values[0]">{{m.values[0]}}</option></select></label>
-      <label class="text-sm" :class="{'opacity-40':!form.join.model}">主模型关联键<select v-model="form.join.key" class="field" :disabled="!form.join.model" aria-label="主模型关联键"><option value="">选择字段</option><option v-for="f in mainFields" :key="f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select></label>
-      <label class="text-sm" :class="{'opacity-40':!form.join.model}">关联模型关联键<select v-model="form.join.on" class="field" :disabled="!form.join.model" aria-label="关联模型关联键"><option value="">选择字段</option><option v-for="f in joinFields" :key="f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select></label>
+      <label class="text-sm">关联模型<select v-choice v-model="form.join.model" class="field" aria-label="关联模型"><option value="">不关联</option><option v-for="m in pool.filter(x=>x.values[0]!==form.model)" :key="m.id" :value="m.values[0]">{{m.values[0]}}</option></select></label>
+      <label class="text-sm" :class="{'opacity-40':!form.join.model}">主模型关联键<select v-choice v-model="form.join.key" class="field" :disabled="!form.join.model" aria-label="主模型关联键"><option value="">选择字段</option><option v-for="f in mainFields" :key="f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select></label>
+      <label class="text-sm" :class="{'opacity-40':!form.join.model}">关联模型关联键<select v-choice v-model="form.join.on" class="field" :disabled="!form.join.model" aria-label="关联模型关联键"><option value="">选择字段</option><option v-for="f in joinFields" :key="f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select></label>
      </div>
      <div class="grid gap-3 sm:grid-cols-3">
-      <label class="text-sm">标签函数<select v-model="form.fn" class="field" aria-label="标签函数"><option v-for="[k,l] in TAG_FUNCS" :key="k" :value="k">{{l}} {{k==='FLAG'?'':k.replace('_',' ')}}</option></select></label>
-      <label class="text-sm">字段<select v-model="form.field" class="field" aria-label="字段"><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">{{f.cn}} {{f.field}}{{f.from!==form.model?' · '+f.from:''}}</option></select></label>
-      <label class="text-sm" :class="{'opacity-40':form.fn==='FLAG'}">统计粒度<select v-model="form.grain" class="field" :disabled="form.fn==='FLAG'" aria-label="统计粒度"><option value="">整表</option><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">按 {{f.cn}}</option></select></label>
+      <label class="text-sm">标签函数<select v-choice v-model="form.fn" class="field" aria-label="标签函数"><option v-for="[k,l] in TAG_FUNCS" :key="k" :value="k">{{l}} {{k==='FLAG'?'':k.replace('_',' ')}}</option></select></label>
+      <label class="text-sm">字段<select v-choice v-model="form.field" class="field" aria-label="字段"><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">{{f.cn}} {{f.field}}{{f.from!==form.model?' · '+f.from:''}}</option></select></label>
+      <label class="text-sm" :class="{'opacity-40':form.fn==='FLAG'}">统计粒度<select v-choice v-model="form.grain" class="field" :disabled="form.fn==='FLAG'" aria-label="统计粒度"><option value="">整表</option><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">按 {{f.cn}}</option></select></label>
      </div>
      <div id="tag-conds" class="text-sm">
       <div class="flex items-center gap-2">过滤条件<InfoTip :text="form.fn==='FLAG'?'满足全部条件时为 1':'可选，多条同时满足'"/></div>
       <div v-for="(c,i) in conds" :key="i" class="cond-row mt-1.5 flex items-center gap-2">
        <span class="w-8 shrink-0 text-center text-xs text-slate-400">{{i?'且':'当'}}</span>
-       <select v-model="c.field" class="field !mt-0 flex-[2]" :aria-label="'条件 '+(i+1)+' 字段'"><option value="" disabled>选择字段</option><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select>
-       <select v-model="c.op" class="field !mt-0 w-20 shrink-0 font-mono" :aria-label="'条件 '+(i+1)+' 运算符'"><option v-for="o in OPS" :key="o">{{o}}</option></select>
+       <select v-choice v-model="c.field" class="field !mt-0 flex-[2]" :aria-label="'条件 '+(i+1)+' 字段'"><option value="" disabled>选择字段</option><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select>
+       <select v-choice v-model="c.op" class="field !mt-0 w-20 shrink-0 font-mono" :aria-label="'条件 '+(i+1)+' 运算符'"><option v-for="o in OPS" :key="o">{{o}}</option></select>
        <input v-model="c.value" class="field !mt-0 flex-[2]" placeholder="输入值，如 SUCCESS 或 1000" :aria-label="'条件 '+(i+1)+' 值'">
        <button type="button" class="op-icon shrink-0" :aria-label="'删除条件 '+(i+1)" @click="conds.splice(i,1)"><i aria-hidden="true" class="fa-regular fa-trash-can"></i></button>
       </div>
