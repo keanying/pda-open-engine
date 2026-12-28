@@ -35,4 +35,6 @@ go.work.sum
 # .idea/
 # .vscode/
 /web-open-engine/node_modules/
+.pnpm-store/
+pnpm-debug.log*
 /web-open-engine/public/dist/

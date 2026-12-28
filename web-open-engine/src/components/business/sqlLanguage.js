@@ -1,7 +1,7 @@
 /**
  * [INPUT]: PDQ 下发的词条、SQL 原文和光标位置。
  * [OUTPUT]: compileCatalog 构建词表索引。highlightSQL 着色。suggestSQL 计算候选和替换范围。completeSQL 计算插入文本与光标。
- * [POS]: SQL 预览、编辑和 AI 辅助共用词法区分。词表不包含在前端构建产物中。
+ * [POS]: SQL 预览、编辑器和 AI小数共用着色规则。词表由 PDQ 下发。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export function compileCatalog(terms){

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: v-tip 操作提示。v-model 当前查询任务 id；store/queries 的文件夹与查询任务。
+[INPUT]: v-tip 操作提示。store/queries 读写文件。editorSave 识别保存快捷键。
 [OUTPUT]: 即席查询的文件夹导航：文件夹最多 3 层（可折叠，点文字也可展开 / 收起），查询任务为叶子；悬停文件夹出现「+」（新建查询 / 新建子文件夹，第 3 层不能再建子文件夹）；右键文件夹：新建查询 / 新建子文件夹 / 更名 / 删除（有内容时置灰）；右键查询：更名 / 删除。更名、新建都在行内输入，回车确认、Esc 取消。
 [POS]: PDQ 即席查询左侧面板；和 PDT 数据领域的 DomainTree 同一套交互。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,6 +7,7 @@
 <script setup>
 import {ref,computed,nextTick} from 'vue'
 import {queryTree,dirEmpty,addDir,renameDir,removeDir,addTask,renameTask,removeTask,MAX_QUERY_DEPTH} from '../../store/queries'
+import {handleSaveShortcut} from '../../store/editorSave'
 import ContextMenu from '../base/ContextMenu.vue'
 import DropdownItem from '../base/dropdown/DropdownItem.vue'
 import DropdownDivider from '../base/dropdown/DropdownDivider.vue'
@@ -52,7 +53,7 @@ const isRename=row=>editing.value&&((editing.value.rename==='dir'&&row.type==='d
 defineExpose({add})
 </script>
 <template>
-<nav class="dir-tree" aria-label="查询文件夹" @click.stop>
+<nav class="dir-tree" aria-label="查询文件夹" @click.stop @keydown="editing&&handleSaveShortcut($event,confirm)">
  <template v-for="row in rows" :key="row.key">
   <!-- 新建（行内输入） -->
   <form v-if="row.type==='new'" class="dir-row is-edit" :style="{paddingLeft:row.depth*14-6+'px'}" @submit.prevent="confirm">

@@ -4,7 +4,7 @@
  ① 数据来源：多模型和跨模型标签共用 ON 条件列表，条件以 AND 组合。自定义 SQL 支持识别占位符。
  ② 请求参数：GET 采用简单类型，POST 支持对象、基础类型数组和对象数组。ApiParamRows 递归编辑子参数，按配置展示 JSON 示例。
  ③ 返回与分页：分页开关、返回字段，按标准输出结构 {traceId, code, msg, schemaVersion, data, page, pageSize} 预览。
- 保存为草稿或保存并上线。窄屏或低矮视口改为表单整体滚动，底部保留操作栏。
+ 自定义 SQL 写入本地草稿。底部按钮校验并写入接口。窄屏和低矮窗口保留底部操作栏。
 [POS]: PDD API 目录的新建 / 编辑入口；其他页面的「创建 API」经 startFlow 进到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -12,6 +12,8 @@
 import CodeBlock from './CodeBlock.vue'
 import {ref,reactive,computed,onMounted,watch} from 'vue'
 import SqlEditor from './SqlEditor.vue'
+import ScriptDraftStatus from './ScriptDraftStatus.vue'
+import {useScriptDraft} from '../../store/scriptDraft'
 import ApiParamRows from './ApiParamRows.vue'
 import {apiSpecOf,fieldsOf,saveApi,newApiId,DEFAULT_PARAMS,previewEnvelope,activeFields,joinError,sampleArgs,addSqlParams} from '../../mock/apiService'
 import {copyParams,newParam,paramError} from '../../mock/apiParams'
@@ -26,6 +28,7 @@ const pool=computed(()=>models().filter(m=>m.values[M.domain]&&m.values[M.assign
 const tagPool=computed(()=>tags().filter(t=>pool.value.includes(t.values[3])))
 const presetKind=props.preset?.kind||'tag'
 const form=reactive({
+ apiId:old?.id||newApiId(),
  name:props.row?.values[0]||(props.preset?.asset?props.preset.asset+'接口':''),
  path:props.row?.values[1]||'/api/v1/',
  method:props.row?.values[2]||'POST',
@@ -39,6 +42,8 @@ const form=reactive({
  paging:old?old.paging:true,
  fields:old?.fields.map(f=>f.name)??null,
 })
+const identity=editing?['api',props.row.id]:['api','new',presetKind,props.preset?.dir||'',props.preset?.asset||'']
+const draft=useScriptDraft(form,'kind',dialog,identity)
 const tab=ref('source')
 const TABS=[['source','① 数据来源'],['params','② 请求参数'],['response','③ 返回与分页']]
 const KINDS=[['tag','数据标签','fa-tags','不同模型的标签组合成一个 API'],['model','数据模型','fa-table','单模型，或多个模型关联'],['sql','自定义 SQL','fa-code','开发者写 SQL 作为逻辑']]
@@ -87,11 +92,10 @@ const paramIssue=computed(()=>paramError(form.params,{
 }))
 const fixed=computed(()=>DEFAULT_PARAMS.filter(p=>!p.paging||form.paging))
 const spec=computed(()=>({
- id:old?.id||draftId,method:form.method,source:source.value,params:copyParams(form.params),
+ id:form.apiId,method:form.method,source:source.value,params:copyParams(form.params),
  paging:form.paging,fields:allFields.value.filter(f=>chosen.value.includes(f.name))
 }))
 const example=computed(()=>JSON.stringify(sampleArgs(spec.value),null,2))
-const draftId=newApiId()
 const preview=computed(()=>{try{return JSON.stringify(previewEnvelope(spec.value),null,2)}catch(e){return '// '+e.message}})
 const sourceIssue=computed(()=>{
  if(!form.name.trim())return '请填写 API 名称'
@@ -113,17 +117,19 @@ function submit(status){
  }
  const row=saveApi({name:form.name.trim(),path:form.path.trim(),method:form.method,spec:spec.value,status},props.row?.id)
  if(form.dir)apiDirs.map[row.values[0]]=form.dir;else delete apiDirs.map[row.values[0]]
+ draft.clear()
  emit('saved',row);dialog.value.close()
 }
 onMounted(()=>dialog.value.showModal())
 </script>
 <template>
-<dialog ref="dialog" class="semi-modal work-modal api-editor" :aria-label="editing?'编辑 API':'新建 API'" @close="emit('close')" @click.stop>
+<dialog ref="dialog" class="semi-modal work-modal api-editor" :aria-label="editing?'编辑 API':'新建 API'" @close="draft.flush()?emit('close'):dialog.showModal()" @click.stop>
  <form class="work-body" @submit.prevent="submit('已发布')">
   <header class="semi-modal-h !pb-3">
    <h2 tabindex="-1" autofocus class="whitespace-nowrap">{{editing?'编辑 API':'新建 API'}}</h2>
-   <span class="pill font-mono !bg-slate-100 !text-slate-600">{{old?.id||draftId}}</span>
+   <span class="pill font-mono !bg-slate-100 !text-slate-600">{{form.apiId}}</span>
    <InfoTip text="选择数据来源，配置请求参数和返回字段。接口使用统一输出结构。"/>
+   <ScriptDraftStatus v-if="form.kind==='sql'" :draft="draft" @discard="dialog.close()"/>
    <button type="button" class="op-icon ml-auto" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
   </header>
   <div class="api-basics px-6 grid gap-3 items-end">

@@ -1,12 +1,13 @@
 /**
- * [INPUT]: PDQ 词表、SQL 补全与着色、结果复制工具和 Vue 作用域。
- * [OUTPUT]: 验证补全、着色、表格转义以及剪贴板写入成功、失败和过期反馈。
+ * [INPUT]: PDQ 词表、SQL 补全、SQL 与 JSON 着色、结果复制工具和 Vue 作用域。
+ * [OUTPUT]: 验证补全、引号原文、着色、表格转义及剪贴板成功、失败和过期反馈。
  * [POS]: 使用内存写入函数验证复制行为，测试不访问系统剪贴板。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {compileCatalog,suggestSQL,completeSQL,highlightSQL} from '../src/components/business/sqlLanguage.js'
+import {highlightJson} from '../src/components/business/highlightJson.js'
 import {effectScope} from 'vue'
 import {toTSV,useCopyFeedback} from '../src/components/business/resultCopy.js'
 
@@ -65,6 +66,20 @@ test('高亮保留空白、未闭合内容和转义字符，不插入 HTML',()=>
  assert.doesNotMatch(result,/<img>|<b>/)
  assert.equal(result.match(/class="tk-k"/g).length,1)
  assert.equal(result.replace(/<\/?span[^>]*>/g,'').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&'),source)
+})
+
+test('SQL 高亮逐字保留双引号、转义、空字符串和中英文标点',()=>{
+ const quoted=['"order_id"','"门店"','"a""b"','"a\\"b"','""',"''","'“中文”与＂全角＂'",'`字段`','"未闭合']
+ for(const text of quoted){
+  assert.equal(highlightSQL(text,catalog),'<span class="tk-s">'+text+'</span>')
+ }
+})
+
+test('JSON 请求体的键、值和转义双引号在高亮后保持原文',()=>{
+ const source=JSON.stringify({'门店':'"编号"','empty':'','message':'“双引号”'})
+ const result=highlightJson(source)
+ assert.equal(result.replace(/<\/?span[^>]*>/g,''),source)
+ assert.ok(result.includes('<span class="tk-f">"门店"</span>'))
 })
 
 test('复制保留脱敏值、零值和空格，按表格格式转义引号、制表符与换行',()=>{

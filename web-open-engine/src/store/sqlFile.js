@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 文件名、创建人、本地创建日期和 SQL 原文。
- * [OUTPUT]: 生成 SQL 文件头。识别完整模板，分离注释与正文，定位手填字段并对齐变更列。
+ * [OUTPUT]: 生成文件头、定位手填字段、对齐变更列。fileView 在完整文件与折叠正文之间转换。
  * [POS]: PDQ 查询文件的文本约定。注释保存在原文中，不另存表单副本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -40,6 +40,18 @@ export function sqlHeader(sql){
 }
 export function sqlBody(sql){
  return sql.slice(sqlHeader(sql).length)
+}
+
+// 折叠只隐藏文件头。编辑时按原文拼回，保留注释、空行和真实行号。
+export function fileView(sql,header,folded){
+ const hidden=folded?header:''
+ const prefix=hidden&&!hidden.endsWith('\n')?hidden+'\n':hidden
+ return {
+  text:sql.slice(hidden.length),
+  header:folded?'':header,
+  lineOffset:prefix.split('\n').length-1,
+  toFile:text=>text?prefix+text:hidden
+ }
 }
 export function renameSQLFile(sql,name){
  if(!sqlHeader(sql))return sql

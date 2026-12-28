@@ -1,7 +1,7 @@
 <!--
-[INPUT]: v-model 文本、可选文件头、CodeBlock 着色层、PDQ 词表及格式化接口。
-[OUTPUT]: 行号、滚动、补全、格式化和运行。文件头支持手填字段跳转与新增变更行。
-[POS]: 查询文件只格式化正文。标签和 API 共用普通编辑模式。只读和 JSON 禁用 SQL 编辑辅助。
+[INPUT]: v-model 原文、sqlFile 的文件头视图、CodeBlock 着色层、共享等宽样式和 PDQ 词表与格式化接口。
+[OUTPUT]: 紧凑的行号、着色和输入层。文件头支持折叠、手填字段跳转与新增变更行。
+[POS]: 仅 PDQ 可编辑文件允许折叠。折叠只改变显示范围，向父级回传完整原文。标签和 API 共用普通编辑模式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -10,13 +10,18 @@ import CodeBlock from './CodeBlock.vue'
 import {catalog,catalogError,loadCatalog,formatSQL} from './sqlTools.js'
 import {suggestSQL,completeSQL} from './sqlLanguage.js'
 import {positionPopup} from '../base/floating.js'
-import {fileFields,emptyChange,alignChange,sqlBody} from '../../store/sqlFile.js'
+import {fileView,fileFields,emptyChange,alignChange,sqlBody} from '../../store/sqlFile.js'
 
 const props=defineProps({modelValue:String,fileHeader:{type:String,default:''},language:{type:String,default:'sql'},readonly:Boolean,label:{type:String,default:'SQL'}})
 const emit=defineEmits(['update:modelValue','run'])
 const code=ref(),ta=ref(),gutter=ref(),menu=ref()
-const lines=computed(()=>Math.max(1,(props.modelValue||'').split('\n').length))
 const editable=computed(()=>!props.readonly&&props.language==='sql')
+const canFold=computed(()=>editable.value&&!!props.fileHeader)
+const folded=ref(false)
+const view=computed(()=>fileView(props.modelValue||'',props.fileHeader,folded.value))
+const lines=computed(()=>view.value.text.split('\n').length)
+const foldLabel=computed(()=>folded.value?'展开文件注释':'收起文件注释')
+const update=text=>emit('update:modelValue',view.value.toFile(text))
 const notice=ref(''),formatting=ref(false)
 const listId=useId(),completion=ref(null),active=ref(0)
 let timer,observer,frame,inserting=false
@@ -66,11 +71,17 @@ function scroll(e){
  if(completion.value&&!menu.value?.contains(e.target))schedulePlacement()
 }
 onMounted(()=>{
+ // 横向滚动条会占用编辑区高度，行号列按实际可见高度同步到末行。
+ observer=new ResizeObserver(()=>{
+  if(!ta.value)return
+  gutter.value.style.height=ta.value.clientHeight+'px'
+  sync()
+  schedulePlacement()
+ })
+ observer.observe(ta.value)
  if(!editable.value)return
  const first=fileFields(props.fileHeader).find(f=>f.key==='purpose')
  if(first&&first.start===first.end)nextTick(()=>selectField(first))
- observer=new ResizeObserver(schedulePlacement)
- observer.observe(ta.value)
  window.addEventListener('scroll',scroll,true)
  window.addEventListener('resize',schedulePlacement)
 })
@@ -98,7 +109,7 @@ async function suggest(manual=false){
  schedulePlacement()
 }
 function input(e){
- emit('update:modelValue',e.target.value)
+ update(e.target.value)
  if(!inserting&&!e.isComposing&&e.inputType==='insertText')suggest()
  else dismiss()
 }
@@ -113,7 +124,7 @@ function replace(start,end,text,caret,selectionEnd=caret){
  try{
   if(!document.execCommand?.('insertText',false,text)){
    el.setRangeText(text,start,end,'end')
-   emit('update:modelValue',el.value)
+   update(el.value)
   }
  }finally{inserting=false}
  el.setSelectionRange(caret,selectionEnd)
@@ -126,6 +137,25 @@ function accept(index){
 }
 
 // --- 查询文件头。直接编辑注释，切换字段不改动 SQL。 ---
+// 折叠时只编辑正文。保留正文选区，文件头内的光标移到正文开头。
+async function toggleHeader(){
+ if(!canFold.value)return
+ const el=ta.value
+ const shift=props.fileHeader.length*(folded.value?1:-1)
+ const start=Math.max(0,el.selectionStart+shift),end=Math.max(0,el.selectionEnd+shift)
+ const {selectionDirection,scrollTop,scrollLeft}=el
+ const previousOffset=view.value.lineOffset
+ dismiss()
+ folded.value=!folded.value
+ await nextTick()
+ if(el!==ta.value)return
+ el.focus({preventScroll:true})
+ el.setSelectionRange(start,end,selectionDirection)
+ const delta=previousOffset-view.value.lineOffset
+ el.scrollTop=scrollTop?Math.max(0,scrollTop+delta*parseFloat(getComputedStyle(el).lineHeight)):0
+ el.scrollLeft=scrollLeft
+ sync()
+}
 function selectField(field){
  const el=ta.value
  if(!field||!el)return
@@ -139,10 +169,13 @@ function selectField(field){
  el.scrollLeft=0
  sync()
 }
-function focusField(key){
+async function focusField(key){
+ if(folded.value&&key==='body')return selectField({start:0,end:0})
+ if(folded.value)await toggleHeader()
  selectField(fileFields(props.fileHeader).find(f=>f.key===key))
 }
-function addChange(){
+async function addChange(){
+ if(folded.value)await toggleHeader()
  const header=props.fileHeader
  if(!header)return
  const pos=header.trimEnd().lastIndexOf('\n')+1
@@ -169,12 +202,12 @@ function tabField(start,back){
 }
 // 全选后输入或粘贴保留当前文件头。说明中粘贴多行时逐行补 #。
 function beforeInput(e){
- const el=e.target,offset=props.fileHeader.length
+ const el=e.target,offset=view.value.header.length
  if(offset&&el.selectionStart===0&&el.selectionEnd>=offset)el.setSelectionRange(offset,el.selectionEnd)
 }
 function paste(e){
- const header=props.fileHeader,el=e.target
- if(!header||!e.clipboardData)return
+ const header=view.value.header,el=e.target
+ if(!props.fileHeader||!e.clipboardData)return
  const start=el.selectionStart,end=el.selectionEnd
  const text=e.clipboardData.getData('text/plain').replace(/\r\n?/g,'\n')
  if(start<=header.length&&end===el.value.length){
@@ -193,7 +226,7 @@ async function format(){
  if(!editable.value||formatting.value||!el?.value.trim())return
  dismiss()
  const original=el.value,selected=el.selectionEnd>el.selectionStart
- const start=Math.max(props.fileHeader.length,selected?el.selectionStart:0)
+ const start=Math.max(view.value.header.length,selected?el.selectionStart:0)
  const end=selected?el.selectionEnd:original.length
  if(end<=start)return message('仅格式化 SQL 正文')
  const fragment=original.slice(start,end)
@@ -234,11 +267,12 @@ function key(e){
   dismiss()
  }
  const el=e.target,start=el.selectionStart
- if(props.fileHeader&&(start<props.fileHeader.length||e.shiftKey&&start===props.fileHeader.length)&&e.key==='Tab'){
+ const header=view.value.header
+ if(header&&(start<header.length||e.shiftKey&&start===header.length)&&e.key==='Tab'){
   if(tabField(start,e.shiftKey))e.preventDefault()
   return
  }
- if(e.key==='Enter'&&el.selectionEnd<props.fileHeader.trimEnd().length){
+ if(e.key==='Enter'&&el.selectionEnd<header.trimEnd().length){
   e.preventDefault()
   replace(start,el.selectionEnd,'\n# ',start+3)
   return
@@ -252,14 +286,22 @@ function key(e){
   if(indent){e.preventDefault();replace(start,el.selectionEnd,'\n'+indent,start+1+indent.length)}
  }
 }
-defineExpose({focus:()=>ta.value?.focus(),format,formatting,focusField,addChange})
+defineExpose({focus:()=>ta.value?.focus(),format,formatting,focusField,addChange,toggleHeader,foldLabel})
 </script>
 <template>
 <div class="sql-editor relative">
- <div ref="gutter" class="sql-gutter" aria-hidden="true"><div v-for="n in lines" :key="n">{{n}}</div></div>
+ <div ref="gutter" class="sql-gutter" :class="{'has-header':canFold}">
+  <div v-for="n in lines" :key="n" class="relative">
+   <span aria-hidden="true">{{n+view.lineOffset}}</span>
+   <button v-if="n===1&&canFold" type="button" class="fold-header" v-tip="foldLabel"
+    :aria-expanded="!folded" :aria-label="foldLabel" @mousedown.prevent @click="toggleHeader">
+    <i aria-hidden="true" class="fa-solid" :class="folded?'fa-chevron-right':'fa-chevron-down'"></i>
+   </button>
+  </div>
+ </div>
  <div class="relative min-w-0 flex-1">
-  <CodeBlock ref="code" class="sql-layer" :class="{'file-sql':fileHeader}" aria-hidden="true" :language="language" :text="(modelValue || '') + '\n'"/>
-  <textarea ref="ta" class="sql-input" :value="modelValue" :readonly="readonly" :aria-label="label" spellcheck="false" autocomplete="off"
+  <CodeBlock ref="code" class="sql-layer" aria-hidden="true" :language="language" :text="view.text + '\n'"/>
+  <textarea ref="ta" class="sql-input" :value="view.text" :readonly="readonly" :aria-label="label" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
    :aria-autocomplete="editable?'list':undefined" :aria-controls="completion?listId:undefined" :aria-activedescendant="completion?listId+'-'+active:undefined"
    :aria-keyshortcuts="editable?'Control+Space Alt+Shift+F':undefined"
    @paste="paste" @beforeinput="beforeInput" @input="input" @scroll="sync" @keydown="key" @pointerdown="dismiss" @blur="dismiss"></textarea>
@@ -276,7 +318,9 @@ defineExpose({focus:()=>ta.value?.focus(),format,formatting,focusField,addChange
 </div>
 </template>
 <style scoped>
-.file-sql :deep(.tk-c){color:#a3b4ca;font-style:normal}
+.sql-gutter.has-header{padding-right:17px}
+.fold-header{position:absolute;top:0;right:-17px;width:16px;height:100%;display:grid;place-items:center;color:#a3b4ca;font-size:10px;border-radius:3px}
+.fold-header:hover,.fold-header:focus-visible{background:#414672;color:white;outline-offset:-2px}
 .sql-menu{position:fixed;inset:auto;margin:0;padding:4px;width:32rem;max-width:calc(100vw - 16px);max-height:16rem;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;border:1px solid #464957;border-radius:8px;background:#262831;color:#e2e8f0;box-shadow:0 8px 24px #0003}
 .sql-option{display:flex;align-items:center;gap:.65rem;padding:.5rem .65rem;border-radius:5px;cursor:pointer;font-size:12px;line-height:18px;white-space:nowrap}
 .sql-option[aria-selected=true]{background:#414672}

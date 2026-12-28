@@ -1,12 +1,10 @@
 /**
- * [INPUT]: Vue、本地字体、图标和样式。
+ * [INPUT]: Vue、图标和内含 Fira Code 字体声明的全局样式。
  * [OUTPUT]: 注册统一页头、提示图标、侧面板布局、底部结果窗口、Semi 风格分页/状态/头像/空状态/抽屉组件、贴底指令和深色气泡提示指令（v-tip），挂载 App。
  * [POS]: 浏览器入口，不依赖外部 CDN。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {createApp} from 'vue'
-import '@fontsource-variable/inter/index.css'
-import '@fontsource/jetbrains-mono/latin-400.css'
 import '@fortawesome/fontawesome-free/css/all.min.css'
 import './styles/style.css'
 import App from './App.vue'

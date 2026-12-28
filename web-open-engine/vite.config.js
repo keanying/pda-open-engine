@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 根目录 config.yaml 和 Vue 插件。
- * [OUTPUT]: 声明开发、预览代理与嵌入目录。
+ * [INPUT]: 根目录 config.yaml、Vue 插件和 firacode 许可文件。
+ * [OUTPUT]: 开发与预览代理、嵌入目录和随字体分发的许可文件。
  * [POS]: 前端独立运行时复用平台的同源 API 路径。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,9 +23,19 @@ function runtime({ middlewares }) {
   })
 }
 
+// CSS 直接引用的字体资产不在 Vite 的模块许可清单里。
+const fontLicense = {
+  name: 'fira-code-license',
+  apply: 'build',
+  generateBundle() {
+    const source = readFileSync(new URL('./node_modules/firacode/LICENSE', import.meta.url))
+    this.emitFile({ type: 'asset', fileName: 'licenses/FiraCode.txt', source })
+  }
+}
+
 export default defineConfig({
   publicDir: false,
-  plugins: [vue(), { name: 'runtime-config', configureServer: runtime, configurePreviewServer: runtime }],
+  plugins: [vue(), fontLicense, { name: 'runtime-config', configureServer: runtime, configurePreviewServer: runtime }],
   server, preview: server,
   build: { outDir: 'public/dist' }
 })

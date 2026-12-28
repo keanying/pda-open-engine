@@ -1,21 +1,27 @@
 <!--
-[INPUT]: 轮换占位文字列表。
-[OUTPUT]: 消散式搜索框：占位文字定时轮换，提交时输入文字化为粒子散开，随后抛出 submit。
-[POS]: App 顶栏全局搜索（kbd 显示 Ctrl K，通过 focus() 聚焦）、数据资产与我的资产的搜索框使用。
+[INPUT]: placeholders 提供轮换提示。multiline 启用多行发送。v-model 可保留未提交的文本。
+[OUTPUT]: submit 返回去掉两端空白的文本。focus() 聚焦输入框。单行搜索提交时播放消散动效。
+[POS]: 顶栏搜索、资产筛选和 PDQ 的 AI小数共用。仅顶栏显示 Ctrl K。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,onMounted,onUnmounted,ref} from 'vue'
 // kbd：是否显示 Ctrl K 提示（只有顶栏全局搜索绑定了快捷键）
-const props=defineProps({placeholders:{type:Array,default:()=>['搜索']},label:{type:String,default:'搜索'},kbd:{type:Boolean,default:false}})
+const props=defineProps({
+ placeholders:{type:Array,default:()=>['搜索']},
+ label:{type:String,default:'搜索'},
+ kbd:Boolean,
+ multiline:Boolean
+})
 const emit=defineEmits(['submit'])
-const text=ref(''),index=ref(0),vanishing=ref(false),input=ref(),canvas=ref()
+const text=defineModel({type:String,default:''})
+const index=ref(0),vanishing=ref(false),composing=ref(false),input=ref(),canvas=ref()
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 let rotate=0,frame=0
 function start(){clearInterval(rotate);rotate=setInterval(()=>{if(!document.hidden)index.value=(index.value+1)%props.placeholders.length},3000)}
 onMounted(start)
 onUnmounted(()=>{clearInterval(rotate);cancelAnimationFrame(frame)})
-const ready=computed(()=>!!text.value.trim()&&!vanishing.value)
+const ready=computed(()=>!composing.value&&!vanishing.value&&!!text.value.trim())
 // 把当前文字画到画布上取样成粒子，从右向左依次散开淡出
 function vanish(value){
  const el=input.value,c=canvas.value
@@ -57,24 +63,36 @@ function vanish(value){
  }
  frame=requestAnimationFrame(tick)
 }
+// 中文输入法用回车确认候选词时，保留浏览器默认行为。
+function sendOnEnter(event){
+ if(composing.value||event.isComposing||event.keyCode===229)return
+ event.preventDefault()
+ if(!event.repeat)submit()
+}
 function submit(){
+ if(!ready.value)return
  const value=text.value.trim()
- if(!value||vanishing.value)return
- vanish(text.value)
+ if(!props.multiline)vanish(text.value)
  text.value=''
  emit('submit',value)
 }
 defineExpose({focus:()=>input.value?.focus()})
 </script>
 <template>
-<form class="vanish-input" role="search" @submit.prevent="submit">
+<form class="vanish-input" :class="{'vi-multiline':multiline}" :role="multiline?undefined:'search'" @click.self="input?.focus()" @submit.prevent="submit">
  <i aria-hidden="true" class="fa-solid fa-magnifying-glass vi-icon"></i>
- <input ref="input" v-model="text" type="search" :aria-label="label" autocomplete="off" class="vi-field" :class="{'text-transparent':vanishing}" @keydown.esc="text=''">
- <canvas ref="canvas" aria-hidden="true" class="vi-canvas" :class="{on:vanishing}"></canvas>
- <div v-if="!text&&!vanishing" class="vi-placeholder" aria-hidden="true">
+ <textarea v-if="multiline" ref="input" v-model="text" rows="1" class="vi-field" :aria-label="label" enterkeyhint="send"
+  @compositionstart="composing=true" @compositionend="composing=false" @blur="composing=false" @keydown.enter.exact="sendOnEnter"></textarea>
+ <template v-else>
+  <input ref="input" v-model="text" type="search" :aria-label="label" autocomplete="off" class="vi-field" :class="{'text-transparent':vanishing}" @keydown.esc="text=''">
+  <canvas ref="canvas" aria-hidden="true" class="vi-canvas" :class="{on:vanishing}"></canvas>
+ </template>
+ <div v-if="!text&&!vanishing&&!composing" class="vi-placeholder" aria-hidden="true">
   <Transition name="vi-ph" mode="out-in"><span :key="index" class="block truncate">{{placeholders[index]}}</span></Transition>
  </div>
- <kbd v-if="kbd&&!text" class="vi-kbd">Ctrl K</kbd>
- <button type="submit" class="vi-submit" :class="{ready}" :disabled="!ready" aria-label="搜索"><i aria-hidden="true" class="fa-solid fa-arrow-right"></i></button>
+ <kbd v-if="kbd&&!text&&!multiline" class="vi-kbd">Ctrl K</kbd>
+ <button type="submit" class="vi-submit" :class="{ready}" :disabled="!ready" :aria-label="multiline?'发送':'搜索'" v-tip="multiline?'Enter 发送，Shift + Enter 换行':''">
+  <i aria-hidden="true" class="fa-solid fa-arrow-right"></i>
+ </button>
 </form>
 </template>

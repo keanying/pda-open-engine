@@ -1,6 +1,6 @@
 /**
  * [INPUT]: mock.currentUser、sqlFile 正文、mock/catalog 的模型、字段与样例行；用户输入的 SQL 或自然语言需求。
- * [OUTPUT]: runSql 在模型样例行上执行只读 SQL（SELECT 列 / 聚合 FROM 表 [WHERE，含 IN / NOT IN 列表] [GROUP BY] [ORDER BY] [LIMIT]），返回列、行和查询日志；assist 模拟 AI 辅助查询：从需求识别统计口径、维度、条件和 TopN 写出 SQL，需求不清楚时追问，可在上一轮基础上继续修改。
+ * [OUTPUT]: runSql 在模型样例行上执行只读 SQL（SELECT 列 / 聚合 FROM 表 [WHERE，含 IN / NOT IN 列表] [GROUP BY] [ORDER BY] [LIMIT]），返回列、行和查询日志；assist 为 AI小数生成查询。从需求识别统计口径、维度、条件和 TopN 写出 SQL，需求不清楚时追问，可在上一轮基础上继续修改。
  * [POS]: PDQ 即席查询、查询历史和 PDD 的模拟 SQL API 共用；只在浏览器里模拟，不连接数据库，也不调用外部模型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -102,7 +102,7 @@ export function runSql(sql,{user=mock.currentUser.name}={}){
  }catch(e){return fail(e.message)}
 }
 
-// ---------- AI 辅助查询（本地规则模拟） ----------
+// ---------- AI小数（本地规则模拟） ----------
 const METRICS=[[/客单价|平均(金额|实付)?|均值/,'AVG(pay_amt)','avg_pay_amt','客单价（平均实付金额）'],[/金额|实付|销售额|GMV|营收/i,'SUM(pay_amt)','pay_amt_sum','实付金额合计'],[/人数|会员数|用户数|买家数/,'COUNT(DISTINCT member_id)','member_cnt','支付会员数'],[/件数|商品数|销量/,'SUM(goods_cnt)','goods_cnt_sum','商品件数'],[/订单数|单量|多少单|笔数/,'COUNT(order_id)','order_cnt','订单数']]
 const DIMS=[[/门店/,'store_id','门店'],[/渠道/,'channel','下单渠道'],[/状态/,'pay_status','支付状态'],[/会员(?!数)/,'member_id','会员'],[/(按|每)(天|日)|日期/,'pay_time','支付时间']]
 const FILTERS=[[/(支付)?成功|已支付/,"pay_status = 'SUCCESS'",'支付成功'],[/退款/,"pay_status = 'REFUND'",'退款'],[/关闭|取消/,"pay_status = 'CLOSED'",'已关闭'],[/小程序/,"channel = '小程序'",'小程序'],[/外卖/,"channel = '外卖平台'",'外卖平台'],[/门店渠道|线下|到店/,"channel = '门店'",'门店渠道']]

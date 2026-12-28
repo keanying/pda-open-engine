@@ -1,7 +1,7 @@
 # pda-open-engine - 数据平台引擎
 
 Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
-本机构建使用 Go 1.27.4、Node 22.22.0 和 npm 10.9.4。
+本机构建使用 Go 1.27.4、Node 22.22.0 和 pnpm 10.28.0。
 数据客户端使用 go-sql-driver/mysql 1.9.3、go-redis 9.17.2 和 franz-go 1.18.1。
 
 ## 目录
@@ -15,6 +15,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 - pda-open-engine-app/ 组合四个服务和前端，提供 HTTP 启动逻辑。
 - web-open-engine/ 构建 36 个 Vue 页面（源码在 src/，页面按模块分目录），提供本地列表、模拟查询和审批、独立代理和 Go 嵌入接口。
   PDQ 新建 SQL 文件统一通过 addTask 生成文件头。名称、作者和创建日期自动填写。用途、说明和变更记录由用户手填。
+  PDQ 自动保存查询文件。PDD 和 PDT 的 SQL 编辑器自动保存本地草稿。三处都支持 Ctrl+S。
 - docs/ 集中存放产品、技术与后续开发文档。新增文档同步维护 docs/README.md 和 docs/AGENTS.md。
 - 数据方案/ 存放汇报、预算、经营分析、行业报告和大屏样例，不参与构建。
 - bin/ 存放本机构建产物，Git 忽略此目录。
@@ -23,7 +24,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 - config.yaml 声明服务地址、API 前缀、前端代理和后端数据连接。
 - go.mod 和 go.sum 定义模块路径并校验依赖。
-- build.ps1 先构建前端，再编译五个程序。
+- build.ps1 用 pnpm 按锁文件安装依赖并构建前端，再编译五个程序。
 - README.md 提供快速启动和文档入口。
 - docs/MODULES.md 记录 V1.0 模块定位、功能分组、职责边界、操作路径和已确认的产品规则。
 - .gitignore 排除生成文件和 IDE 配置。
