@@ -1,5 +1,5 @@
 <!--
-[INPUT]: ledger 的执行快照、sqlFile 文件头、mock/sqlrun 的 runSql 和 QueryResults。
+[INPUT]: ledger 的执行快照、sqlFile 文件头和只读视图、mock/sqlrun 的 runSql 和 QueryResults。
 [OUTPUT]: 预览 SQL 正文并按需展开原文件头。日志与结果沿用即席查询的复制提示。切换记录时重置日志滚动位置。
 [POS]: PDQ 查询历史。另开文件时从历史正文创建新任务，保留原快照。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,7 +13,7 @@ import {list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 import {runSql} from '../../mock/sqlrun'
 import {addTask} from '../../store/queries'
-import {sqlHeader} from '../../store/sqlFile'
+import {sqlHeader,fileView} from '../../store/sqlFile'
 import {ui,go} from '../../store/workspace'
 const grid=ref()
 const rows=list('history',resources.history.seed)
@@ -29,6 +29,7 @@ const picked=computed(()=>rows.find(r=>r.id===pickedId.value))
 const snapshot=computed(()=>picked.value?sqlOf(picked.value):'')
 const header=computed(()=>sqlHeader(snapshot.value))
 const expanded=ref(false)
+const preview=computed(()=>fileView(snapshot.value,header.value,!expanded.value).text)
 watch(pickedId,()=>expanded.value=false)
 // 结果在样例上重新计算。日志优先读取运行时的记录。
 const run=computed(()=>picked.value?runSql(snapshot.value):null)
@@ -74,7 +75,7 @@ function reopen(){
     </div>
    </div>
    <div id="history-sql" :class="expanded?'h-[min(28rem,55vh)]':'h-40'">
-    <SqlEditor :key="picked.id+'-'+expanded" :model-value="expanded?snapshot:snapshot.slice(header.length)" :file-header="expanded?header:''" readonly label="历史 SQL"/>
+    <SqlEditor :key="picked.id+'-'+expanded" :model-value="preview" readonly label="历史 SQL"/>
    </div>
    <div class="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
     <div class="min-w-0">

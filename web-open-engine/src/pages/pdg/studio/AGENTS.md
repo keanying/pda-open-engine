@@ -18,7 +18,7 @@
 - Studio.vue 组合目录、标签、画布、参数和调度。注册提交、运行与撤销快捷键。
 - Dock.vue 渲染左右栏和底部收展按钮。仅点击切换，分别记住开合状态。
 - DevTree.vue 组织开发目录。支持检索、拖放和右键菜单。
-- EntryDialog.vue 编辑目录、工作流和任务。统一更新引用与新 SQL 文件头。
+- EntryDialog.vue 编辑目录、工作流和任务。用当前账号生成任务文件头。更名时同步引用和文件名。
 - design.js 生成目录行并执行嵌套分组、排布、连线删除与节点添加。
 - FlowCanvas.vue 从任务与工作流生成交互画布。操作完成时写入开发草稿。
 - graph.js 计算依赖层级、泳道几何、分组边界和折叠投影。拒绝循环依赖。
@@ -30,11 +30,10 @@
 
 ## 任务与脚本
 
-- tasks.js 定义任务类型、模板、流批模式和 JAR 校验。
+- tasks.js 为 SQL、Python 和 Shell 生成带文件头的模板。定义流批模式和 JAR 校验。
 - TaskEditor.vue 在代码、元数据和调度依赖间切换。
-- CodeEditor.vue 同步编辑文本、对齐中英文字宽并列出快捷键。格式化保留 SQL 文件头。
-- codeView.js 创建 CodeMirror 实例。统一绘制选区并按语言加载语法。SQL 文件头复用平台字段位置和变更记录格式。
-- selection.js 按编辑器的屏幕坐标框选。支持多光标、同词选择和按行拆分。
+- CodeEditor.vue 同步原文并显示快捷键。格式化只提交正文，保留解释器声明和文件头。
+- codeView.js 用共享 editorSetup 创建 CodeMirror 实例。按任务类型加载语言。
 - formatter.js 在 Worker 内按语言调用 SQL、Python 或 Shell 格式化器。
 - JarEditor.vue 编辑程序包地址、入口类和参数。经工作区接口上传下载。
 - TaskMeta.vue 展示 DDL、字段血缘、质量规则和调度依赖。支持跨任务定位。
@@ -48,7 +47,7 @@
 - QueryNav.vue 独立展示文件夹和数据表。支持插入字段与创建预览查询。
 - queryFiles.js 按工作区恢复查询草稿、历史和标签。显式保存检查查询版本。
 - queryData.js 展开业务日期和参数。按工作区列定义生成样例数据。
-- plan.js 排出拓扑顺序，限制模拟并发，传播错误或停止状态。
+- plan.js 排除文件头后校验任务正文。排出拓扑顺序，限制模拟并发，传播错误或停止状态。
 - run.js 推进模拟运行并记录局部运行标记。基线与运维共用实例刷新和写入。
 - RunBar.vue 汇总实例各状态。提供停止和返回运行对象入口。
 - schedule.js 筛选周期对象。生成和校验五段 Cron。

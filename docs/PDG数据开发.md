@@ -19,7 +19,7 @@
 
 ## 代码多选
 
-开发和数据查询共用编辑器。点底部「快捷键」查看操作。以下为 Windows 键位。
+数据开发、数据查询和[即席查询](http://127.0.0.1:8089/#/query)共用编辑快捷键。点编辑器底部「快捷键」查看 Windows 键位。
 
 | 操作 | 快捷键 |
 | --- | --- |
@@ -30,6 +30,9 @@
 | 选中所有匹配项 | Alt+F3 |
 | 多行选区拆成逐行选区 | Ctrl+Shift+L |
 | 退出多选 | Esc |
+| 查找与替换 | Ctrl+F |
+| 格式化 | Shift+Alt+F |
+| 保存、运行 | Ctrl+S、Ctrl+Enter |
 
 按列拖动以屏幕位置为准。编辑器使用 JetBrains Mono，中文按双列对齐。参照 Sublime Text 的[列选择](https://www.sublimetext.com/docs/column_selection.html)与[键盘多选](https://www.sublimetext.com/docs/multiple_selection_with_the_keyboard.html)，补充 Shift+Alt 组合键。
 
@@ -46,7 +49,8 @@
 左侧菜单只保留「数据开发」「数据基线」「数据运维」。点击开发工具栏的「数据查询」访问原有查询功能。返回开发时保留已打开的文件。
 
 - SQL 支持 Spark、Flink、Presto、StarRocks、MySQL 引擎选项。另可编写 Python、Shell，或填写 JAR 地址、入口类和参数。
-- 新 SQL 文件自动带入文件名、作者、创建日期。用途、说明和变更记录留给用户手填。用 Tab 或 Shift+Tab 在手填项间移动。最后一条变更说明末尾按 Enter 追加一行。Shift+Alt+F 格式化代码并保留文件头。
+- 新建 SQL、Python 和 Shell 时，文件头自动写入文件名、当前账号姓名和本地创建日期。Shell 首行保留 `#!/usr/bin/env bash`，文件头紧随其后。JAR 仅配置程序包。旧文件保持原样。
+- 用途、说明和变更记录由用户填写。按 Tab 或 Shift+Tab 在手填项间移动。在最后一条变更说明末尾按 Enter 追加一行。重命名只同步文件名。全选替换和格式化保留原文件头。
 - 参数面板支持文本、数字、布尔、日期、时间、日期时间和时间表达式。数据查询使用 `${bizdate}` 引用参数。时间表达式 `$[yyyyMMdd-1]` 表示前一天。
 - 数据查询中点「数据表」插入表名或字段，或创建预览查询。Ctrl+Enter 优先运行选中的 SQL。未选中时运行全文。查询使用 PDA 样例行或按字段定义生成的模拟行。只支持样例查询器能解析的只读 SELECT。
 - 提交发现版本冲突时，先导出本地草稿，再重新加载服务端版本并核对修改。开发、查询、运维使用各自的版本号。清除站点数据或更换浏览器会丢失未提交的本机草稿。

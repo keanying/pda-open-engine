@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 目录或画布的操作、目标任务、当前工作流与插入坐标。
-[OUTPUT]: 校验名称和标识。以一次可撤销操作创建、移动、复用或删除。
+[OUTPUT]: 校验名称和标识。新建代码使用当前账号生成文件头，更名只同步文件名。
 [POS]: 工作流引用目录任务，删除任务时同步清理所有引用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,7 +10,7 @@ import { doc, uid, update, put, remove, notify, project, reload } from './sessio
 import { layers, folderOptions, appendNodes } from './design'
 import { TASK_TYPES, SQL_ENGINES, normalizeTask, taskTemplate, taskLabel, defaultMode } from './tasks'
 import { removeNodes } from './graph'
-import { createSQLFile, renameSQLFile } from '../../../store/sqlFile'
+import { renameSQLFile } from '../../../store/sqlFile'
 import { mock } from '../../../mock/mock'
 import Modal from './Modal.vue'
 const props = defineProps({ spec: { type: Object, required: true } })
@@ -130,11 +130,10 @@ function save() {
       next,
       normalizeTask({ ...next, table, layer: form.layer, type: form.type, mode: form.mode, engine: form.engine })
     )
-    if (editing && next.type === 'sql' && name !== item.name) next.code = renameSQLFile(next.code, name)
+    if (editing && name !== item.name) next.code = renameSQLFile(next.code, name)
     if (!editing) {
       next.parameters = []
-      const text = taskTemplate(next)
-      next.code = next.type === 'sql' ? createSQLFile(name, mock.currentUser.name, new Date(), text) : text
+      next.code = taskTemplate(next, mock.currentUser.name)
       if (form.join) changes.push(attach([id]))
     }
   } else if (!isFolder && !editing) Object.assign(next, { nodes: [], edges: [], groups: [], parameters: [] })

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 文件名、创建人、本地创建日期和 SQL 原文。
+ * [INPUT]: 文件名、创建人、本地创建日期和代码原文。
  * [OUTPUT]: 生成文件头、定位手填字段、对齐变更列。fileView 在完整文件与折叠正文之间转换。
- * [POS]: PDQ 查询文件的文本约定。注释保存在原文中，不另存表单副本。
+ * [POS]: PDQ 查询和 PDG 脚本共用 # 注释。注释保存在原文中，不另存表单副本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 const top='# ---------------------------------------------------------------------------'
@@ -28,7 +28,9 @@ export function createSQLFile(name,author,created,sql){
 
 // 只识别完整的文件头。普通注释、标签说明、SQL 字面量都属于原正文。
 export function sqlHeader(sql){
- if(!sql.startsWith(top+'\n'+file))return ''
+ // Shell 的解释器声明必须留在第一行，且随文件头一起排除在正文之外。
+ const start=sql.startsWith('#!')?sql.indexOf('\n')+1:0
+ if(!sql.startsWith(top+'\n'+file,start))return ''
  const table=sql.indexOf('\n'+history+'\n')
  if(table<0)return ''
  const end=sql.indexOf('\n'+rule,table+history.length)
@@ -55,7 +57,7 @@ export function fileView(sql,header,folded){
 }
 export function renameSQLFile(sql,name){
  if(!sqlHeader(sql))return sql
- const first=top.length+1
+ const first=sql.indexOf('\n'+file)+1
  return sql.slice(0,first)+file+singleLine(name)+sql.slice(sql.indexOf('\n',first))
 }
 export function withSQLBody(header,sql){
@@ -75,7 +77,7 @@ export function alignChange(row){
  return '# '+columns.join(' | ')+' | '+values.slice(4).join('|').trimStart()
 }
 
-// Tab 顺序为用途、说明、每条变更的五列、正文。偏移按 textarea 的字符计数。
+// Tab 顺序为用途、说明、每条变更的五列、正文。偏移与编辑器共用 UTF-16 单位。
 export function fileFields(header){
  if(!header)return []
  const fields=[]

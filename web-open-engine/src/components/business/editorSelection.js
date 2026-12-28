@@ -1,7 +1,7 @@
 /**
  * [INPUT]: CodeMirror 文档、视图坐标和鼠标修饰键。
  * [OUTPUT]: 按屏幕列框选，逐行拆分普通选区，批量选择同名词。
- * [POS]: 开发脚本与数据查询共用。位置交给编辑器测量，避免按字符数猜测中文宽度。
+ * [POS]: PDQ 即席分析与 PDG 共用。位置交给编辑器测量，避免按字符数猜测中文宽度。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { EditorSelection, Prec } from '@codemirror/state'

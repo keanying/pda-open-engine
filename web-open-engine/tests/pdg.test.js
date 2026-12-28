@@ -1,17 +1,17 @@
 /**
  * [INPUT]: 内嵌零售项目和 PDG 的纯函数。
- * [OUTPUT]: 验证工作流、模拟运行、调度、基线告警、查询、代码多选与草稿历史。
+ * [OUTPUT]: 验证工作流、运行、调度、基线、查询、脚本文件头、多选与草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { test } from 'node:test'
 import { EditorState, EditorSelection } from '@codemirror/state'
-import { splitLines } from '../src/pages/pdg/studio/selection.js'
+import { splitLines } from '../src/components/business/editorSelection.js'
 import { evaluateBaseline, checkBaseline } from '../src/pages/pdg/studio/baseline.js'
 import { routes as pages, menus, aliases } from '../src/router/routes.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createSQLFile } from '../src/store/sqlFile.js'
+import { createSQLFile, sqlHeader, sqlBody, renameSQLFile, withSQLBody } from '../src/store/sqlFile.js'
 import {
   groupDepth,
   removeNodes,
@@ -46,7 +46,7 @@ import { lookup, dependencies } from '../src/pages/pdg/studio/lineage.js'
 import { remember, replay } from '../src/pages/pdg/studio/history.js'
 import { cron, validCron, targets, scheduleError } from '../src/pages/pdg/studio/schedule.js'
 import { plan, advance, counts } from '../src/pages/pdg/studio/plan.js'
-import { normalizeTask, validateJar, taskTemplate } from '../src/pages/pdg/studio/tasks.js'
+import { normalizeTask, validateJar, taskTemplate, SQL_ENGINES } from '../src/pages/pdg/studio/tasks.js'
 import { paramError, invalidParameters, envOf } from '../src/pages/pdg/studio/parameters.js'
 import { injectParams, sampleModel } from '../src/pages/pdg/studio/queryData.js'
 
@@ -221,6 +221,34 @@ test('模拟运行限制八个节点并发，支持中止和局部运行', () =>
   assert.equal(counts(partial).total, 2)
 })
 
+test('代码模板统一填写文件名、作者和创建日，脚本更名与格式化保留手填项', () => {
+  const created = new Date(2026, 11, 28, 23, 58)
+  const blank = createSQLFile('嘿嘿', '林晓', created, '')
+  const cases = [
+    ...SQL_ENGINES.map(({ id }) => ({ type: 'sql', engine: id })),
+    { type: 'python' },
+    { type: 'shell' }
+  ]
+  for (const task of cases) {
+    const prefix = task.type === 'shell' ? '#!/usr/bin/env bash\n' : ''
+    const code = taskTemplate({ ...task, name: '嘿嘿' }, '林晓', created)
+    assert.equal(sqlHeader(code), prefix + blank)
+    assert.equal(code.match(/# 文件   : /g).length, 1)
+    assert.ok(sqlBody(code).trim())
+    const edited = code.replace('# 用途   : ', '# 用途   : 核对订单')
+    const renamed = renameSQLFile(edited, '订单核对')
+    assert.equal(renamed, edited.replace('嘿嘿', '订单核对'))
+    assert.equal(withSQLBody(sqlHeader(renamed), 'new body'), sqlHeader(renamed) + 'new body')
+    const file = { ...task, id: 'a', code: sqlHeader(edited) }
+    const { nodes } = plan({ nodes: [{ taskId: 'a' }], edges: [] }, [file])
+    assert.equal(nodes.a.error, '任务代码为空')
+  }
+  for (const type of ['spark_jar', 'flink_jar']) assert.equal(taskTemplate({ type }, '林晓', created), '')
+  const legacy = '#!/bin/sh\n# 日报\necho 1'
+  assert.equal(renameSQLFile(legacy, '历史'), legacy)
+  assert.equal(sqlBody(legacy), legacy)
+})
+
 test('仅有 SQL 文件头的任务运行失败，跳过下游，保留独立分支', () => {
   const f = day()
   const blank = createSQLFile('空白', '张三', new Date(), '')
@@ -254,7 +282,7 @@ test('参数名校验、日期表达式跨年替换，未知变量保持原文',
 test('模板区分流批模式，JAR 地址和入口类分别校验', () => {
   const t = normalizeTask({ name: '实时', type: 'sql', engine: 'flink' })
   assert.equal(t.mode, 'streaming')
-  assert.match(taskTemplate(t), /STREAMING/)
+  assert.match(taskTemplate(t, '林晓'), /STREAMING/)
   assert.equal(normalizeTask({ type: 'python', mode: 'streaming' }).mode, 'batch')
   assert.match(validateJar({ uri: 'a.txt' }), /jar/)
   assert.match(validateJar({ uri: 'a.jar', mainClass: '3main' }), /入口类/)

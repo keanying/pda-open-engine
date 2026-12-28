@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 任务快照、工作流的直接依赖和可选的运行范围。
+ * [INPUT]: 任务快照、文件头边界、工作流直接依赖和可选的运行范围。
  * [OUTPUT]: 排出并发批次，传播失败与停止状态。只检查任务配置。
  * [POS]: 可独立测试的演示运行器。不会连接执行引擎。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -32,7 +32,7 @@ export function plan(flow, tasks, selection) {
     const t = byId.get(node.id)
     if (!t) throw Error('存在未找到的任务，请检查引用')
     node.name = t.name
-    const code = t.type === 'sql' ? sqlBody(t.code || '') : t.code
+    const code = sqlBody(t.code || '')
     node.error =
       paramError(t.parameters) || (isJar(t) ? validateJar(t.jar || {}) : !code?.trim() ? '任务代码为空' : '')
     node.pending = node.parents.length
