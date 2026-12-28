@@ -1,5 +1,5 @@
 <!--
-[INPUT]: CopyButton 复制 API ID。ledger 的 API 列表；mock/apiService 的规格、订阅、全局 API Key。
+[INPUT]: CopyButton 复制 API ID。ledger 提供 API 列表。apiService 提供规格、订阅、全局 Key 和调用说明。
 [OUTPUT]: 订阅管理：页头显示全局 API Key 状态（一个 Key 对全部 API 生效，可打开 ApiKeyDialog）；页签「已上线 API | 我的订阅」，按 API ID 或名称检索；
          每行显示 API ID（可复制）、名称、方法与路径、数据来源、分页、订阅状态；可订阅 / 取消订阅、调试（ApiDebug）、查看详情（ApiDetail）。只有已上线 API 能订阅。
 [POS]: PDD 运行与治理 · 订阅管理。
@@ -14,7 +14,7 @@ import ApiKeyDialog from "../../components/business/ApiKeyDialog.vue"
 import VanishingInput from "../../components/base/VanishingInput.vue"
 import {list} from "../../store/ledger"
 import {resources} from "../../mock/resources"
-import {apiSpecOf,subscribed,subscribe,apiKey} from "../../mock/apiService"
+import {apiSpecOf,subscribed,subscribe,apiKey,API_KEY_HINT} from "../../mock/apiService"
 const rows=list('endpoints',resources.endpoints.seed)
 const tick=ref(0)
 const online=computed(()=>(tick.value,rows.filter(r=>r.values[4]==='已发布').map(r=>({row:r,spec:apiSpecOf(r),sub:subscribed(apiSpecOf(r).id)}))))
@@ -26,7 +26,7 @@ const debug=ref(null),detail=ref(null),keyOpen=ref(false),hasKey=ref(!!apiKey())
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="订阅管理" desc="已上线的 API 订阅后即可按 API ID 调用。一个 API Key 对全部 API 生效，调用时放在请求头 X-API-Key。">
+ <PageHeader title="订阅管理" :desc="'已上线的 API 订阅后即可调用。'+API_KEY_HINT">
   <button class="minor" @click.stop="keyOpen=true"><i aria-hidden="true" class="fa-solid fa-key text-xs" :class="hasKey?'text-emerald-500':'text-amber-500'"></i>API Key<span class="text-xs font-normal text-slate-400">{{hasKey?'已创建':'未创建'}}</span></button>
  </PageHeader>
  <section class="panel p-0 overflow-hidden">

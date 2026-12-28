@@ -1,13 +1,13 @@
 /**
- * [INPUT]: PDD 的 API 规格、参数树、模型样例和内存存储。
- * [OUTPUT]: 验证多键关联、嵌套请求、字段过滤、接口文档、JSON 高亮及旧规格兼容性。
+ * [INPUT]: PDD 的 API 规格、请求头、参数树、模型样例和内存存储。
+ * [OUTPUT]: 验证密钥传递与 curl、关联、嵌套请求、过滤、接口文档、JSON 高亮和旧规格兼容性。
  * [POS]: 使用 Node 测试框架隔离本地记录，不读取浏览器数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {highlightJson} from '../src/components/business/highlightJson.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {apiSpecOf,addSqlParams,callApi,createApiKey,fieldsOf,joinError,joinText,previewEnvelope,sampleArgs,saveApi} from '../src/mock/apiService.js'
+import {API_KEY_HEADER,apiSpecOf,addSqlParams,callApi,createApiKey,curlOf,fieldsOf,joinError,joinText,previewEnvelope,sampleArgs,saveApi} from '../src/mock/apiService.js'
 import {copyParams,objectSchema,paramError,paramRows,validateArgs} from '../src/mock/apiParams.js'
 import {resources} from '../src/mock/resources.js'
 
@@ -24,7 +24,31 @@ function publish(source,params=[]){
  const row=saveApi({name:'门店支付金额日汇总',path:'/api/v1/sales/store-daily',method:'POST',status:'已发布',spec},1)
  return apiSpecOf(row)
 }
-const send=body=>callApi({apiKey,method:'POST',body:{apiId:'API000001',...body}})
+const headers={[API_KEY_HEADER]:apiKey}
+const send=body=>callApi({headers,method:'POST',body:{apiId:'API000001',...body}})
+
+test('API Key 只从 xpftkey 请求头读取，apiId 留在请求参数中',()=>{
+ const body=sampleArgs(publish(orderModel()))
+ const request={method:'POST',body}
+ assert.equal(callApi({...request,headers:{xpftkey:apiKey}}).code,0)
+ assert.equal(callApi({...request,headers:{xpftkey:'invalid'}}).code,4011)
+ assert.equal(callApi({...request,body:{...body,xpftkey:apiKey}}).code,4011)
+ assert.equal(callApi({...request,headers,body:{}}).code,4041)
+})
+
+test('GET 和 POST 的 curl 都只在 xpftkey 请求头携带密钥',()=>{
+ const args={apiId:'API000001',storeId:'SH001'}
+ for(const method of ['GET','POST']){
+  const curl=curlOf({apiKey,method,path:'/api/v1/sales/store-daily',args})
+  assert.ok(curl.includes(`-H 'xpftkey: ${apiKey}'`))
+  assert.equal(curl.split(apiKey).length,2)
+  if(method==='GET')assert.ok(curl.includes('?apiId=API000001&storeId=SH001'))
+  else{
+   assert.ok(curl.includes("-H 'Content-Type: application/json'"))
+   assert.ok(curl.includes(`-d '${JSON.stringify(args)}'`))
+  }
+ }
+})
 
 test('旧关联和无元素类型的历史数组可读，取消编辑不会污染原规格',()=>{
  const old=apiSpecOf({id:2,values:resources.endpoints.seed[1]})

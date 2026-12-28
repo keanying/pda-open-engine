@@ -1,7 +1,7 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。CopyButton 复制 curl。row API 行；mock/apiService 的规格、全局 API Key、订阅、callApi、sampleArgs、curlOf。
-[OUTPUT]: 按 API 规格填充参数并模拟发送。展示响应、耗时和 curl。请求和响应随可用宽度并排或上下排列。
-[POS]: PDD API 目录、API 详情的「调试」。
+[INPUT]: apiService 提供 API 规格、全局 Key、请求头名、订阅与模拟调用。CodeBlock 渲染响应，CopyButton 复制 curl。
+[OUTPUT]: 用相同的密钥发送模拟请求并生成 curl。请求和响应随可用宽度并排或上下排列。
+[POS]: PDD 的 API 目录、订阅管理、接口文档和 API 详情共用调试弹窗。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -9,7 +9,7 @@ import CodeBlock from './CodeBlock.vue'
 import CopyButton from './CopyButton.vue'
 import SqlEditor from './SqlEditor.vue'
 import {ref,computed,onMounted} from 'vue'
-import {apiSpecOf,apiKey,createApiKey,subscribed,subscribe,callApi,sampleArgs,curlOf,BASE_URL,CODES} from '../../mock/apiService'
+import {apiSpecOf,apiKey,createApiKey,subscribed,subscribe,callApi,sampleArgs,curlOf,API_KEY_HEADER,BASE_URL,CODES} from '../../mock/apiService'
 const props=defineProps({row:Object})
 const emit=defineEmits(['close'])
 const dialog=ref()
@@ -28,10 +28,10 @@ async function send(){
  if(!parsed.value.ok)return
  sending.value=true;const t=Date.now()
  await new Promise(r=>setTimeout(r,220))
- res.value=callApi({apiKey:key.value.trim(),method:method.value,body:parsed.value.value,query:parsed.value.value})
+ res.value=callApi({headers:{[API_KEY_HEADER]:key.value.trim()},method:method.value,body:parsed.value.value,query:parsed.value.value})
  ms.value=Date.now()-t;sending.value=false
 }
-const curl=computed(()=>curlOf({apiKey:key.value||'<API Key>',method:method.value,path:props.row.values[1],args:parsed.value.ok?parsed.value.value:{}}))
+const curl=computed(()=>curlOf({apiKey:key.value.trim()||'<API Key>',method:method.value,path:props.row.values[1],args:parsed.value.ok?parsed.value.value:{}}))
 function makeKey(){key.value=createApiKey()}
 const sub=ref(subscribed(spec.value.id))
 function doSub(){subscribe(spec.value.id);sub.value=true}
@@ -59,7 +59,7 @@ onMounted(()=>dialog.value.showModal())
   </div>
   <div class="grid flex-1 grid-cols-1 grid-rows-2 min-h-[36rem] lg:grid-cols-2 lg:grid-rows-1 lg:min-h-[19rem] gap-4 px-4 sm:px-6 py-3">
    <section class="flex flex-col min-h-0 gap-2" aria-label="请求">
-    <label class="text-sm">X-API-Key<input v-model="key" class="field font-mono" placeholder="pk_…" aria-label="API Key"></label>
+    <label class="text-sm">{{API_KEY_HEADER}}<input v-model="key" class="field font-mono" placeholder="pk_…" aria-label="API Key"></label>
     <div class="text-sm flex items-center">{{method==='POST'?'请求体（JSON）':'查询参数'}}<InfoTip :text="spec.paging ? '已按默认格式填好 apiId、page 和 pageSize。' : '已按默认格式填好 apiId。'"/></div>
     <SqlEditor v-if="method==='POST'" v-model="body" language="json" label="请求体 JSON" class="flex-1 !min-h-0" @run="!sending && parsed.ok && send()"/>
     <div v-else class="flex-1 min-h-0 overflow-y-auto space-y-1.5">
