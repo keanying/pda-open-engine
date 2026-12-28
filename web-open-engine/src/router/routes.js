@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 设计稿目录和导航分组。
- * [OUTPUT]: routes 和 menus 定义可达页面；aliases 把已删除的旧页面（PDQ 旧查询页、PDD 六步创建流程页）跳到现有页面。
+ * [OUTPUT]: routes 和 menus 定义可达页面和标签导航分组。aliases 把已删除的旧页面（PDQ 旧查询页、PDD 六步创建流程页）跳到现有页面。
  * [POS]: 导航、搜索和页面加载共用路由标识。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -278,7 +278,7 @@ export const menus = {
       "page": "models"
     },
     {
-      "section": "标签（指标）"
+      "section": "标签"
     },
     {
       "label": "标签目录",

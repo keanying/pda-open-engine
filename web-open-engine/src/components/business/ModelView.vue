@@ -1,5 +1,5 @@
 <!--
-[INPUT]: InfoTip 展示操作说明。positionPopup 定位 popup-panel 字段浮层。模型名称、可选的聚焦字段；mock/catalog 的字段、样例数据、标签与血缘。
+[INPUT]: InfoTip 展示操作说明。positionPopup 定位 popup-panel 字段浮层。modelServices 提供当前模型的下游服务。模型名称、可选的聚焦字段；mock/catalog 的字段、样例数据、标签与血缘。
 [OUTPUT]: 模型内容四个页签：数据阅览（字段列之后附加挂在模型上的标签列，按标签定义用样例数据算出值；列头悬停弹窗展示字段描述和关联标签，来源有变化的列加圆点）、字段（来源新增 / 删除 / 改类型的字段标出，改类型显示原类型）、标签、血缘（可按字段过滤）；可从字段新建标签（TagEditor 弹窗，不跳转）。
 [POS]: 标签目录内嵌展示，ModelDetail 抽屉、数据资产与模型管理点击模型时复用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,7 @@
 <script setup>
 import {ref,computed,watch,nextTick,onMounted,onUnmounted} from 'vue'
 import {positionPopup} from '../base/floating'
-import {modelRow,modelSpec,tagsOf,fieldTags,tagFields,tagValues,M,UNASSIGNED,sourceRefs} from '../../mock/catalog'
+import {modelRow,modelSpec,tagsOf,fieldTags,tagFields,tagValues,M,UNASSIGNED,modelServices} from '../../mock/catalog'
 import TagEditor from './TagEditor.vue'
 import {ui,go} from '../../store/workspace'
 const props=defineProps({model:String,field:String,tab:{type:String,default:'data'}})
@@ -26,7 +26,7 @@ const tagCols=computed(()=>tags.value.map(t=>({name:t.values[0],code:t.values[1]
 defineExpose({create})
 function lineage(f){focus.value=f;current.value='lineage'}
 const downstream=computed(()=>tags.value.filter(t=>!focus.value||tagFields(t.values[0]).includes(focus.value)))
-const services=computed(()=>sourceRefs(row.value[M.source]).filter(r=>r.kind==='API'||r.kind==='查询方案'))
+const services=computed(()=>modelServices(props.model))
 // 滚动和聚焦可能在同一帧发生。等列头停稳后再读取位置。
 const tip=ref(null),tipEl=ref()
 let timer=0

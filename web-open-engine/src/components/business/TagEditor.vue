@@ -1,23 +1,29 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。model（挂载模型，可改）、name（编辑已有标签时传入）、field（从字段新建时预填）、mode（sql / visual）；mock/catalog 的模型、字段、标签定义。
-[OUTPUT]: 标签定义弹窗。表单随视口调整，窄屏将预览放在表单下方。按 SQL 或可视化条件生成并预览标签，提交前校验定义。
-[POS]: 数据领域、标签目录、模型详情、标签定义共用；不再跳转到标签定义页填写。
+[INPUT]: model 和 field 预填挂载模型与字段。name 选择已有标签。mode 指定定义方式。
+[OUTPUT]: 显示挂载模型及待确认或未划分状态。预览并校验 SQL 或可视化定义。
+[POS]: 数据源浏览、数据领域、标签目录、模型详情和标签定义共用。CodeBlock 渲染预览。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import CodeBlock from './CodeBlock.vue'
 import SqlEditor from './SqlEditor.vue'
 import {ref,reactive,computed,onMounted,watch} from 'vue'
-import {models,modelRow,modelSpec,tags,tagSpec,specSql,parseSql,saveTag,previewSpec,TAG_FUNCS,maxLevel,M} from '../../mock/catalog'
+import {models,confirmed,modelRow,modelSpec,tags,tagSpec,specSql,parseSql,saveTag,previewSpec,TAG_FUNCS,maxLevel,M} from '../../mock/catalog'
 const props=defineProps({model:String,name:String,field:String,type:String,mode:{type:String,default:'visual'}})
 const emit=defineEmits(['close','saved'])
 const dialog=ref()
 const editing=computed(()=>tags().find(t=>t.values[0]===props.name))
 const TYPES=['基础','统计','组合','规则','SQL']
-const pool=computed(()=>models().filter(m=>m.values[M.domain]&&m.values[M.assign]!=='待确认'&&m.values[M.src]!=='已归档'))
+const pool=computed(()=>models().filter(confirmed))
 const old=editing.value?.values,oldSpec=props.name?tagSpec(props.name):null
+// 数据源浏览可以打开还未进入标签目录的模型。只补显当前挂载项，关联模型仍取自目录。
+const initialModel=old?.[3]||props.model
+const pendingModel=computed(()=>{
+ const row=initialModel&&modelRow(initialModel)
+ return row&&!confirmed(row)?row.values:null
+})
 const form=reactive({
- name:old?.[0]||'',code:old?.[1]||'',type:old?.[2]||props.type||(props.field?'基础':'统计'),model:old?.[3]||props.model||pool.value[0]?.values[0]||'',note:old?.[5]||'',
+ name:old?.[0]||'',code:old?.[1]||'',type:old?.[2]||props.type||(props.field?'基础':'统计'),model:initialModel||pool.value[0]?.values[0]||'',note:old?.[5]||'',
  mode:oldSpec?.mode||props.mode,
  fn:oldSpec?.fn||(props.field?'SUM':'SUM'),field:oldSpec?.field||props.field||'',grain:oldSpec?.grain??'',filter:oldSpec?.filter||'',
  join:{model:oldSpec?.join?.model||'',key:oldSpec?.join?.key||'',on:oldSpec?.join?.on||''},
@@ -94,7 +100,12 @@ onMounted(()=>{dialog.value.showModal();if(form.mode==='sql'&&!form.sql)template
     <div class="grid gap-3 sm:grid-cols-2">
      <label class="text-sm">标签名称<span class="text-coral-500">*</span><input v-model="form.name" class="field" placeholder="如：门店支付金额" aria-label="标签名称"></label>
      <label class="text-sm">编码<input v-model="form.code" class="field font-mono" placeholder="留空自动生成" aria-label="编码"></label>
-     <label class="text-sm">挂载模型<span class="text-coral-500">*</span><select v-model="form.model" class="field" aria-label="挂载模型"><option v-for="m in pool" :key="m.id" :value="m.values[0]">{{m.values[0]}} · {{m.values[M.table]}}</option></select></label>
+     <label class="text-sm">挂载模型<span class="text-coral-500">*</span>
+      <select v-model="form.model" class="field" aria-label="挂载模型">
+       <option v-if="pendingModel" :value="pendingModel[M.name]">{{pendingModel[M.name]}} · {{pendingModel[M.table]}}（{{pendingModel[M.src]==='已归档'?'已归档':pendingModel[M.assign]}}）</option>
+       <option v-for="m in pool" :key="m.id" :value="m.values[M.name]">{{m.values[M.name]}} · {{m.values[M.table]}}</option>
+      </select>
+     </label>
      <label class="text-sm">类型<select v-model="form.type" class="field" aria-label="类型"><option v-for="t in TYPES" :key="t">{{t}}</option></select></label>
     </div>
     <div class="semi-tabs" role="tablist" aria-label="定义方式">
