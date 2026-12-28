@@ -1,7 +1,7 @@
 <!--
-[INPUT]: ledger 的执行记录、mock/sqlrun 的 runSql 和 QueryResults 结果表。
-[OUTPUT]: 按关键词和状态筛选执行记录。详情展示 SQL、日志和结果，支持复制结果和继续编辑。窄屏将列表移到详情上方，宽表在各自区域滚动。
-[POS]: PDQ 路由内容；记录来自即席查询的运行。
+[INPUT]: ledger 的执行快照、sqlFile 文件头、mock/sqlrun 的 runSql 和 QueryResults。
+[OUTPUT]: 预览 SQL 正文，可展开原文件头。展示日志、结果和复制操作。
+[POS]: PDQ 查询历史。另开文件时从历史正文创建新任务，保留原快照。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -13,6 +13,7 @@ import {list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 import {runSql} from '../../mock/sqlrun'
 import {addTask} from '../../store/queries'
+import {sqlHeader} from '../../store/sqlFile'
 import {ui,go} from '../../store/workspace'
 const grid=ref()
 const rows=list('history',resources.history.seed)
@@ -25,10 +26,18 @@ const visible=computed(()=>filtered.value.slice((page.value-1)*size.value,page.v
 watch([keyword,state],()=>page.value=1)
 const pickedId=ref(filtered.value[0]?.id)
 const picked=computed(()=>rows.find(r=>r.id===pickedId.value))
-// 结果：重新在样例上执行一次（与运行时一致）；日志优先用运行时保存的
-const run=computed(()=>picked.value?runSql(sqlOf(picked.value)):null)
+const snapshot=computed(()=>picked.value?sqlOf(picked.value):'')
+const header=computed(()=>sqlHeader(snapshot.value))
+const expanded=ref(false)
+watch(pickedId,()=>expanded.value=false)
+// 结果在样例上重新计算。日志优先读取运行时的记录。
+const run=computed(()=>picked.value?runSql(snapshot.value):null)
 const log=computed(()=>picked.value?.log||run.value?.log||[])
-function reopen(){const r=addTask('临时查询',picked.value.values[0]+' · 历史',sqlOf(picked.value));ui.asset='';go('query')}
+function reopen(){
+ addTask('临时查询',picked.value.values[0]+' · 历史',snapshot.value)
+ ui.asset=''
+ go('query')
+}
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
@@ -57,9 +66,16 @@ function reopen(){const r=addTask('临时查询',picked.value.values[0]+' · 历
    <div class="flex flex-wrap items-center gap-2">
     <h2 class="font-semibold">{{picked.values[0]}}</h2><StatusTag :text="picked.values[4]"/>
     <span class="text-xs text-slate-400">{{picked.values[1]}} · {{picked.values[2]}} · {{picked.values[3]}} 行</span>
-    <button class="minor !h-8 ml-auto" @click="reopen"><i aria-hidden="true" class="fa-solid fa-terminal text-xs"></i>在即席查询中打开</button>
+    <div class="ml-auto flex flex-wrap gap-2">
+     <button v-if="header" class="minor !h-8" :aria-expanded="expanded" aria-controls="history-sql" @click="expanded=!expanded">
+      <i aria-hidden="true" class="fa-regular fa-file-lines text-xs"></i>{{expanded?'收起文件注释':'显示文件注释'}}
+     </button>
+     <button class="minor !h-8" @click="reopen"><i aria-hidden="true" class="fa-solid fa-terminal text-xs"></i>在即席查询中打开</button>
+    </div>
    </div>
-   <div class="h-40"><SqlEditor :model-value="sqlOf(picked)" readonly label="历史 SQL"/></div>
+   <div id="history-sql" :class="expanded?'h-[min(28rem,55vh)]':'h-40'">
+    <SqlEditor :key="picked.id+'-'+expanded" :model-value="expanded?snapshot:snapshot.slice(header.length)" :file-header="expanded?header:''" readonly label="历史 SQL"/>
+   </div>
    <div class="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
     <div class="min-w-0">
      <h3 class="drawer-h flex items-center">查询结果<span v-if="run.ok" class="ml-2 font-normal text-slate-400">{{run.rows.length}} 行</span>

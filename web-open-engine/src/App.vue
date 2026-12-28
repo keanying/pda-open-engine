@@ -1,5 +1,5 @@
 <!--
-[INPUT]: pages/<模块>/ 页面目录、共享导航和工作区状态。
+[INPUT]: pages/<模块>/ 页面目录、mock.currentUser 演示账号、共享导航和工作区状态。
 [OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），提供消散式全局搜索和记录入口。
 [POS]: 页面切换时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,6 +11,7 @@ import {ui,go} from './store/workspace'
 import {charts} from './mock/charts'
 import {list} from './store/ledger'
 import {resources} from './mock/resources'
+import {mock} from './mock/mock'
 import Actions from './components/shell/Actions.vue'
 import ModuleSwitch from './components/shell/ModuleSwitch.vue'
 import VanishingInput from './components/base/VanishingInput.vue'
@@ -146,7 +147,7 @@ onUnmounted(()=>{
     <a href="#/messages" v-tip="'消息中心'" aria-label="消息中心" class="relative w-9 h-9 rounded-lg grid place-items-center text-slate-500 hover:bg-white"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute top-0.5 right-0.5 bg-coral-500 text-10 leading-4 rounded-full text-white px-1" v-if="unread">{{unread}}</span></a>
     <button @click="actions.records()" class="ml-1 flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-white" v-tip="'我的记录'" aria-label="我的记录">
      <span class="grid place-items-center w-8 h-8 rounded-full bg-brand-100 text-brand-700 text-sm"><i aria-hidden="true" class="fa-solid fa-user"></i></span>
-     <span class="hidden md:block text-sm leading-tight">林晓<small class="block text-11 text-slate-500">开发 · 销售数据组</small></span>
+     <span class="hidden md:block text-sm leading-tight">{{mock.currentUser.name}}<small class="block text-11 text-slate-500">{{mock.currentUser.role}} · {{mock.currentUser.team}}</small></span>
     </button>
    </div>
   </header>

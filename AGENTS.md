@@ -14,6 +14,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 - pdk-open-engine/ 提供知识服务。
 - pda-open-engine-app/ 组合四个服务和前端，提供 HTTP 启动逻辑。
 - web-open-engine/ 构建 36 个 Vue 页面（源码在 src/，页面按模块分目录），提供本地列表、模拟查询和审批、独立代理和 Go 嵌入接口。
+  PDQ 新建 SQL 文件统一通过 addTask 生成文件头。名称、作者和创建日期自动填写。用途、说明和变更记录由用户手填。
 - docs/ 集中存放产品、技术与后续开发文档。新增文档同步维护 docs/README.md 和 docs/AGENTS.md。
 - 数据方案/ 存放汇报、预算、经营分析、行业报告和大屏样例，不参与构建。
 - bin/ 存放本机构建产物，Git 忽略此目录。

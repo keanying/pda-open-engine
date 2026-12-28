@@ -1,10 +1,12 @@
 /**
- * [INPUT]: mock/catalog 的模型、字段与样例行；用户输入的 SQL 或自然语言需求。
+ * [INPUT]: mock.currentUser、sqlFile 正文、mock/catalog 的模型、字段与样例行；用户输入的 SQL 或自然语言需求。
  * [OUTPUT]: runSql 在模型样例行上执行只读 SQL（SELECT 列 / 聚合 FROM 表 [WHERE，含 IN / NOT IN 列表] [GROUP BY] [ORDER BY] [LIMIT]），返回列、行和查询日志；assist 模拟 AI 辅助查询：从需求识别指标、维度、条件和 TopN 写出 SQL，需求不清楚时追问，可在上一轮基础上继续修改。
  * [POS]: PDQ 即席查询、查询历史和 PDD 的模拟 SQL API 共用；只在浏览器里模拟，不连接数据库，也不调用外部模型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {models,modelSpec,M} from './catalog.js'
+import {mock} from './mock.js'
+import {sqlBody} from '../store/sqlFile.js'
 
 const num=v=>{const n=Number(String(v??'').replace(/,/g,''));return v===''||v==null||isNaN(n)?null:n}
 const fmt2=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -32,13 +34,13 @@ function cond(c,get){
 }
 
 // 执行只读 SQL；返回 {ok, columns, rows, log, ms, table, model}
-export function runSql(sql,{user='林晓'}={}){
+export function runSql(sql,{user=mock.currentUser.name}={}){
  const log=[],start=Date.now()
  const at=s=>new Date(start+s).toTimeString().slice(0,8)
  const add=(level,text,s=0)=>log.push({time:at(s),level,text})
  const fail=e=>{add('ERROR',e);return {ok:false,columns:[],rows:[],log,ms:0,error:e}}
  add('INFO',`查询已提交 · 提交人 ${user} · 只读会话`)
- const clean=(sql||'').replace(/--[^\n]*/g,'').replace(/\s+/g,' ').trim().replace(/;$/,'')
+ const clean=sqlBody(sql||'').replace(/^[ \t]*#(?!\{)[^\r\n]*/gm,'').replace(/--[^\n]*/g,'').replace(/\s+/g,' ').trim().replace(/;$/,'')
  if(!clean)return fail('SQL 为空')
  if(!/^select\b/i.test(clean))return fail('只支持只读查询（SELECT），已拒绝执行')
  const m=clean.replace(/'(?:''|[^'])*'|\b[A-Za-z_]\w*\.([A-Za-z_]\w*)/g,(token,field)=>field||token).match(/^select (.+?) from (\w+)(?: (?:as )?(?!where\b|group\b|order\b|limit\b)\w+)?(?: where (.+?))?(?: group by (.+?))?(?: order by (.+?))?(?: limit (\d+))?$/i)

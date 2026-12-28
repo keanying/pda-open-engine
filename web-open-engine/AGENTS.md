@@ -12,7 +12,7 @@ embed.go 将前端文件系统交给 Go 主入口。
 
 ## 目录
 src/ 前端源码，按入口、样式、路由、状态、演示数据、组件和页面分类。
-tests/ 使用 Node 内置测试框架。覆盖本地数据、审批、API、SQL 编辑、结果复制和浮层定位。用例见 tests/AGENTS.md。
+tests/ 使用 Node 内置测试框架。覆盖本地数据、审批、API、查询文件头、SQL 编辑、结果复制和浮层定位。用例见 tests/AGENTS.md。
 public/ 保存构建产物。
 
 ## 各模块的 Web 窗口适配
