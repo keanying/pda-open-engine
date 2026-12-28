@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 的界面和代码字体栈。fonts/jetbrains-mono.css 注册本地字重。SqlEditor 提供当前行。
- * [OUTPUT]: 全局外观（桌面端内容区左边距与导航外边距一致）、模态弹窗居中并随视口调整，抽屉靠右且内容可滚动、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、搜索与多行发送共用的输入框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏与圆角收展按钮、查询右栏内的结果窗口和窄屏适配。
+ * [OUTPUT]: 全局外观（桌面端内容区左边距与导航外边距一致）、模态弹窗居中并随视口调整，抽屉靠右且内容可滚动、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、搜索与多行发送共用的输入框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏与圆角收展按钮、查询右栏内的结果窗口和窄屏适配。日志行排版由 TaskLog 统一控制。
  * [POS]: 统一操作提示、菜单、模态弹窗的外观与动效。位置由触发器和可用视口决定。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -432,10 +432,6 @@ dialog.semi-modal{--dialog-gap:16px;max-width:calc(100% - 2 * var(--dialog-gap))
 }
 .ai-sql{margin:0;padding:.5rem .75rem;border-radius:6px;background:#1e1f22;color:#c7cad1;white-space:pre-wrap;word-break:break-all}
 .query-log header{padding-top:.375rem;padding-bottom:.375rem}
-/* 查询日志在窄栏里换行，不出横向滚动 */
-.query-log .log-line,#history-detail .log-line{white-space:normal}
-.query-log .log-line>*:last-child,#history-detail .log-line>*:last-child{min-width:0;overflow-wrap:anywhere}
-.query-log .log-line>*:not(:last-child),#history-detail .log-line>*:not(:last-child){flex:none}
 /* 分段选择（Semi RadioGroup button 样式） */
 .seg{display:inline-flex;padding:2px;border-radius:6px;background:rgba(46,50,56,.05)}
 .seg>button{height:1.875rem;padding:0 .875rem;border-radius:4px;font-size:max(12px,.8125rem);color:rgba(28,31,35,.62);font-weight:500}
