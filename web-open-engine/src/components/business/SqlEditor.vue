@@ -1,5 +1,5 @@
 <!--
-[INPUT]: v-model 文本、可选文件头、CodeBlock 着色层、PDQ 词表及格式化接口。
+[INPUT]: v-model 原文、文件头、CodeBlock 着色层、共享等宽样式和 PDQ 词表与格式化接口。
 [OUTPUT]: 行号、滚动、补全、格式化和运行。文件头支持手填字段跳转与新增变更行。
 [POS]: 查询文件只格式化正文。标签和 API 共用普通编辑模式。只读和 JSON 禁用 SQL 编辑辅助。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -258,8 +258,8 @@ defineExpose({focus:()=>ta.value?.focus(),format,formatting,focusField,addChange
 <div class="sql-editor relative">
  <div ref="gutter" class="sql-gutter" aria-hidden="true"><div v-for="n in lines" :key="n">{{n}}</div></div>
  <div class="relative min-w-0 flex-1">
-  <CodeBlock ref="code" class="sql-layer" :class="{'file-sql':fileHeader}" aria-hidden="true" :language="language" :text="(modelValue || '') + '\n'"/>
-  <textarea ref="ta" class="sql-input" :value="modelValue" :readonly="readonly" :aria-label="label" spellcheck="false" autocomplete="off"
+  <CodeBlock ref="code" class="sql-layer" aria-hidden="true" :language="language" :text="(modelValue || '') + '\n'"/>
+  <textarea ref="ta" class="sql-input" :value="modelValue" :readonly="readonly" :aria-label="label" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
    :aria-autocomplete="editable?'list':undefined" :aria-controls="completion?listId:undefined" :aria-activedescendant="completion?listId+'-'+active:undefined"
    :aria-keyshortcuts="editable?'Control+Space Alt+Shift+F':undefined"
    @paste="paste" @beforeinput="beforeInput" @input="input" @scroll="sync" @keydown="key" @pointerdown="dismiss" @blur="dismiss"></textarea>
@@ -276,7 +276,6 @@ defineExpose({focus:()=>ta.value?.focus(),format,formatting,focusField,addChange
 </div>
 </template>
 <style scoped>
-.file-sql :deep(.tk-c){color:#a3b4ca;font-style:normal}
 .sql-menu{position:fixed;inset:auto;margin:0;padding:4px;width:32rem;max-width:calc(100vw - 16px);max-height:16rem;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;border:1px solid #464957;border-radius:8px;background:#262831;color:#e2e8f0;box-shadow:0 8px 24px #0003}
 .sql-option{display:flex;align-items:center;gap:.65rem;padding:.5rem .65rem;border-radius:5px;cursor:pointer;font-size:12px;line-height:18px;white-space:nowrap}
 .sql-option[aria-selected=true]{background:#414672}

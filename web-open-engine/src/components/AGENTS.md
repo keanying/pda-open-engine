@@ -42,7 +42,7 @@ CodeBlock.vue 统一渲染只读 SQL、JSON 和编辑器着色层。展示 SQL �
 highlightJson.js 转义 JSON 原文并标记键、字符串、数字与字面量。
 sqlLanguage.js 根据 PDQ 词表着色。计算光标处的候选项和替换范围。
 sqlTools.js 合并并发词表请求。把待格式化的 SQL 发给 PDQ。
-SqlEditor.vue 同步行号和着色层。按 fileHeader 跳转手填字段、追加变更行。补全和格式化作用于 SQL 正文。JSON 独立着色。
+SqlEditor.vue 同步行号和着色层。按 fileHeader 跳转手填字段、追加变更行。补全和格式化作用于 SQL 正文。JSON 独立着色。与输入层共用等宽样式，关闭浏览器自动纠正和自动大写。
 ScriptDraftStatus.vue 显示 SQL 本地草稿状态。支持立即保存、重试和二次确认放弃。
 TaskList.vue 任务列表 + 右侧 TaskLog，任务中心、标签定义里的标签计算页签、历史与任务共用。
 TaskLog.vue 按时间和级别逐行展示日志，标出警告与错误。CopyButton 按点击时的日志内容复制。新增日志时自动滚动。embedded 模式隐藏独立窗口控件。

@@ -1,9 +1,11 @@
 /**
- * [INPUT]: Vue 模板和设计稿色板。
- * [OUTPUT]: 全局样式令牌，收紧圆角层级，px 字号随 --z 缩放并设可读下限。
+ * [INPUT]: Vue 模板、style.css 引入的 Fira Code 和设计稿色板。
+ * [OUTPUT]: 界面和代码的字体栈、圆角和随 --z 缩放的字号。
  * [POS]: 统一工作台与各模块的视觉规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+const chinese=['"Microsoft YaHei"','"PingFang SC"','"Noto Sans CJK SC"','"Noto Sans SC"']
+
 export default {
  content:['./index.html','./src/**/*.{vue,js}'],
  theme:{extend:{
@@ -14,7 +16,10 @@ export default {
   sm:['max(12px,0.875rem)',{lineHeight:'1.5'}],
  },
  borderRadius:{xl:'0.5rem','2xl':'0.625rem','3xl':'0.75rem',card:'0.75rem'},
- fontFamily:{sans:['Inter Variable','Microsoft YaHei','sans-serif'],mono:['JetBrains Mono','monospace']},
+ fontFamily:{
+  sans:['"Fira Code"',...chinese,'sans-serif'],
+  mono:['"Fira Code"','Consolas','"SFMono-Regular"','Menlo',...chinese,'monospace']
+ },
  colors:{
  ink:{900:'#0F1729',800:'#1A2338',700:'#2A3550'},
  brand:{50:'#EFEFFE',100:'#DFE0FD',200:'#C4C6FB',500:'#5D5FEF',600:'#4C4EDB',700:'#3D3FBF'},
