@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 目录或画布的操作、候选目录、TaskChoices 类型与引擎选项。
+[INPUT]: 目录或画布的操作、候选目录、TaskChoices 类型与引擎选项、TaskIcon 工作流标识。
 [OUTPUT]: 新建时填写文件头。任务设置仅修改分层、引擎和运行模式。
 [POS]: 工作流引用目录任务，删除任务时同步清理所有引用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -217,12 +217,11 @@ async function submit() {
       </div>
       <div v-else class="dg-grid">
         <label
-          >{{ isTask ? '任务' : isFolder ? '文件夹' : '工作流' }}名称<input
-            v-model.trim="form.name"
-            required
-            maxlength="100"
-            autofocus
-            placeholder="输入名称"
+          ><span
+            ><TaskIcon v-if="kind === 'flow'" workflow decorative class="mr-1.5" />{{
+              isTask ? '任务' : isFolder ? '文件夹' : '工作流'
+            }}名称</span
+          ><input v-model.trim="form.name" required maxlength="100" autofocus placeholder="输入名称"
         /></label>
         <label
           >{{ isFolder ? '上级目录' : '保存目录'

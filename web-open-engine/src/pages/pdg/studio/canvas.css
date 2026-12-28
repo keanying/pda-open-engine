@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 视口单位 --pixel、节点状态和依赖投影。
- * [OUTPUT]: 绘制开发画布。小比例下保留任务名、进度和连接端口。工具栏按可用宽度收紧。
+ * [OUTPUT]: 绘制开发画布和空工作流标识。小比例下保留任务名、进度和连接端口。工具栏按可用宽度收紧。
  * [POS]: 坐标以工作流像素为准。工具栏沿用 PDA 按钮和表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -486,6 +486,7 @@
   cursor: default;
 }
 .dg-canvas .drop-start {
+  --task-icon-size: 2.4rem;
   position: absolute;
   top: 50%;
   left: 50%;
@@ -495,10 +496,6 @@
   text-align: center;
   gap: 0.8rem;
   cursor: auto;
-}
-.dg-canvas .drop-start > i {
-  font-size: 2.4rem;
-  color: #6769f6;
 }
 @media (prefers-reduced-motion: reduce) {
   .dg-world .running,

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 零售样例、任务图标 SVG 和 PDG 的纯函数。
- * [OUTPUT]: 验证目录操作、任务图标、时间参数、运行日志、调度与基线。覆盖文件头、多选、查询及草稿历史。
+ * [OUTPUT]: 验证目录操作、工作流与任务图标、时间参数、运行日志、调度与基线。覆盖文件头、多选、查询及草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -25,6 +25,7 @@ import { portPoint, levelBadges, viewDir } from '../src/pages/pdg/studio/links.j
 import {
   appendNodes,
   catalogRows,
+  entryIcon,
   folderTargets,
   changeEntry,
   moveTargets,
@@ -166,7 +167,7 @@ test('移动文件夹排除自身、子树和当前上级，查询目录保留�
     assert.throws(() => changeEntry({ folders }, spec, id), /有效的目标目录/)
 })
 
-test('新建任务和目录使用的图标均来自七个 SVG 符号', () => {
+test('开发目录区分工作流和七类任务图标，空工作流仍显示专属标识', () => {
   const sprite = readFileSync(new URL('../src/pages/pdg/studio/task-icons.svg', import.meta.url), 'utf8')
   const icons = new Set([...sprite.matchAll(/<symbol\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]))
   const engines = {
@@ -184,7 +185,13 @@ test('新建任务和目录使用的图标均来自七个 SVG 符号', () => {
     spark_jar: 'icon-jar-ract',
     flink_jar: 'icon-jar-ract'
   }
-  assert.deepEqual(icons, new Set([...Object.values(engines), ...Object.values(types)]))
+  const workflow = { id: 'icon-gongzuoliu', label: '工作流' }
+  assert.deepEqual(icons, new Set([workflow.id, ...Object.values(engines), ...Object.values(types)]))
+  assert.deepEqual(entryIcon({ nodes: [] }), workflow)
+  assert.deepEqual(entryIcon(doc.flows[0]), workflow)
+  for (const task of doc.tasks) {
+    assert.deepEqual(entryIcon(task), { id: taskIcon(task), label: taskLabel(task) })
+  }
   for (const { id: engine } of SQL_ENGINES) assert.equal(taskIcon({ type: 'sql', engine }), engines[engine])
   for (const [type, id] of Object.entries(types)) assert.equal(taskIcon({ type }), id)
   assert.notEqual(taskLabel({ type: 'flink_jar' }), taskLabel({ type: 'spark_jar' }))

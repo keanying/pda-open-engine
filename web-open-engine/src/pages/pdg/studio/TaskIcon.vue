@@ -1,13 +1,15 @@
 <!--
-[INPUT]: tasks 提供符号编号与类型名称。task-icons.svg 提供七个彩色图标。
-[OUTPUT]: 通过同源 SVG 引用显示任务图标。相邻文字已说明类型时可隐藏无障碍名称。
-[POS]: 任务选择、开发目录、页签和画布共用。图标不依赖外部字体。
+[INPUT]: design 按条目类型选择工作流或任务标识。task-icons.svg 提供原始图形。
+[OUTPUT]: 按条目显示图标和无障碍名称。新建入口用 workflow 指定工作流。
+[POS]: 开发目录、编辑区、调度依赖、基线和运维共用同一份 SVG。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import { computed } from 'vue'
 import icons from './task-icons.svg?no-inline'
-import { taskIcon, taskLabel } from './tasks'
-defineProps({ task: { type: Object, required: true }, decorative: Boolean })
+import { entryIcon, WORKFLOW_ICON } from './design'
+const props = defineProps({ task: Object, workflow: Boolean, decorative: Boolean })
+const icon = computed(() => (props.workflow ? WORKFLOW_ICON : entryIcon(props.task)))
 </script>
 <template>
   <svg
@@ -16,9 +18,9 @@ defineProps({ task: { type: Object, required: true }, decorative: Boolean })
     focusable="false"
     :role="decorative ? undefined : 'img'"
     :aria-hidden="decorative || undefined"
-    :aria-label="decorative ? undefined : taskLabel(task)"
+    :aria-label="decorative ? undefined : icon.label"
   >
-    <use :href="icons + '#' + taskIcon(task)" />
+    <use :href="icons + '#' + icon.id" />
   </svg>
 </template>
 <style scoped>

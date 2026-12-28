@@ -1,6 +1,6 @@
 <!--
 [INPUT]: session 的开发工作区与提交状态，tabs 的文档定位和 run 的运行记录。
-[OUTPUT]: 组合目录、页签、画布和底部进度。改名和移动单独写入草稿并定位目录。
+[OUTPUT]: 组合目录、页签、画布和底部进度。页签与目录共用条目图标。改名和移动单独写入草稿并定位目录。
 [POS]: 数据开发视图。持久化由 session 完成，节点或任务组件只操作草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -87,8 +87,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
         <nav v-if="tabs.length" class="tab-strip" aria-label="打开的工作流和任务" ref="strip">
           <div v-for="t in tabs" class="file-tab" :class="{ on: active === t.id }" :key="t.id">
             <button class="truncate" @click="open(t.id)" v-tip="t.name" @auxclick.middle.prevent="close(t.id)">
-              <i v-if="isFlow(t)" class="fa-solid mr-2 fa-diagram-project"></i>
-              <TaskIcon v-else class="mr-2" :task="t" />{{ t.name }}
+              <TaskIcon class="mr-2" :task="t" />{{ t.name }}
             </button>
             <button :aria-label="'关闭 ' + t.name" class="close" @click="close(t.id)">
               <i class="fa-solid fa-xmark"></i>
@@ -187,7 +186,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
         />
       </template>
       <div v-else class="m-auto text-center grid gap-4 justify-items-center">
-        <i class="fa-solid fa-diagram-project text-4xl text-indigo-400"></i>
+        <TaskIcon workflow decorative class="text-3xl" />
         <h2>数据开发</h2>
         <p class="hint">从开发目录打开文件，或创建工作流来编排任务。</p>
         <button v-if="doc.flows.length" class="minor" @click="open(doc.flows[0].id)">

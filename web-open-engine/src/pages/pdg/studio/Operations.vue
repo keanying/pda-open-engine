@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 工作区运维记录、开发文档、模拟运行器与调度表单。
+[INPUT]: 工作区运维记录、开发文档、模拟运行器与调度表单。TaskIcon 区分调度对象。
 [OUTPUT]: 编辑周期任务，查看模拟运行明细。基线监控复用 Baselines。
 [POS]: 只修改运维版本，不替换用户未提交的开发草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,6 +13,7 @@ import { toDev } from './tabs'
 import { cycles } from './schedule'
 import RunBar from './RunBar.vue'
 import ScheduleDialog from './ScheduleDialog.vue'
+import TaskIcon from './TaskIcon.vue'
 import Modal from './Modal.vue'
 const sections = { schedules: '周期任务', instances: '运行实例', baselines: '基线监控' }
 const part = ref('schedules'),
@@ -157,7 +158,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
               </td>
               <td v-if="schedules">
                 <button class="dg-link" v-if="findDoc(r.target)" @click="toDev(r.target)">
-                  {{ findDoc(r.target).name }}</button
+                  <TaskIcon :task="findDoc(r.target)" class="mr-1.5" />{{ findDoc(r.target).name }}</button
                 ><span v-else class="text-rose-600">已移除</span>
               </td>
               <td v-if="schedules">

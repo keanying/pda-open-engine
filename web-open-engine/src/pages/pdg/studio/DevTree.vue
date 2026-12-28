@@ -1,5 +1,5 @@
 <!--
-[INPUT]: session 的开发目录和选中页签。catalogRows 和目录深度上限。
+[INPUT]: session 的开发目录和选中页签。TaskIcon 区分工作流与代码任务。
 [OUTPUT]: 在最外层创建目录或文件。分开触发重命名、移动与任务设置。保存后定位条目。
 [POS]: 数据开发的左侧导航。任务拖到画布时只传标识。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,7 +10,7 @@ import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
 import { doc } from './session'
 import Dock from './Dock.vue'
-import { catalogRows, MAX_FOLDER_DEPTH, isFlow } from './design'
+import { catalogRows, MAX_FOLDER_DEPTH } from './design'
 import { taskLabel } from './tasks'
 import TaskIcon from './TaskIcon.vue'
 const props = defineProps({ active: String })
@@ -130,7 +130,6 @@ function edit(kind) {
               class="fa-solid shrink-0 text-amber-400"
               :class="r.open ? 'fa-folder-open' : 'fa-folder'"
             ></i>
-            <i v-else-if="isFlow(r.item)" class="fa-solid fa-diagram-project text-brand-500"></i>
             <TaskIcon v-else :task="r.item" />
             <span class="truncate">{{ r.item.name }}</span>
             <small v-if="r.type === 'folders'" class="ml-auto text-slate-400">{{ r.count }}</small>
@@ -145,14 +144,18 @@ function edit(kind) {
     <ContextMenu ref="menu">
       <template v-if="!row || row.type === 'folders'">
         <DropdownItem @click="create('task')">新建任务</DropdownItem>
-        <DropdownItem @click="create('flow')">新建工作流</DropdownItem>
+        <DropdownItem @click="create('flow')"
+          ><TaskIcon workflow decorative class="mr-1.5" />新建工作流</DropdownItem
+        >
         <DropdownItem :disabled="atLimit" hint="目录最多 5 层" @click="create('folder')">{{
           !row ? '新建一级目录' : atLimit ? '已达 5 层上限' : '新建子目录'
         }}</DropdownItem>
       </template>
       <template v-else>
         <DropdownItem @click="select(row)">打开</DropdownItem>
-        <DropdownItem v-if="row.type === 'tasks'" @click="edit('attach')">加入工作流</DropdownItem>
+        <DropdownItem v-if="row.type === 'tasks'" @click="edit('attach')"
+          ><TaskIcon workflow decorative class="mr-1.5" />加入工作流</DropdownItem
+        >
       </template>
       <template v-if="row">
         <DropdownItem v-if="row.type === 'tasks'" @click="edit('edit')">任务设置</DropdownItem>

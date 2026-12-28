@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 运维基线、运行实例和本地时钟。
+[INPUT]: 运维基线、运行实例和本地时钟。TaskIcon 区分保障对象。
 [OUTPUT]: 查询基线，查看并确认当前告警，启停、编辑和删除配置。
 [POS]: 数据基线与运维监控共用。告警确认按日期、触发条件与失败实例隔离。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,6 +11,7 @@ import { updateOps, refreshOps } from './run'
 import { toDev } from './tabs'
 import { evaluateBaseline, events } from './baseline'
 import BaselineDialog from './BaselineDialog.vue'
+import TaskIcon from './TaskIcon.vue'
 import Modal from './Modal.vue'
 defineProps({ embedded: Boolean })
 const now = ref(Date.now())
@@ -145,7 +146,8 @@ function saved(changed) {
               <b>{{ r.b.name }}</b>
             </td>
             <td>
-              <button class="dg-link" v-if="r.target" @click="toDev(r.b.target)">{{ r.target.name }}</button
+              <button class="dg-link" v-if="r.target" @click="toDev(r.b.target)">
+                <TaskIcon :task="r.target" class="mr-1.5" />{{ r.target.name }}</button
               ><span v-else>待设置</span>
             </td>
             <td>{{ r.b.time }}</td>
