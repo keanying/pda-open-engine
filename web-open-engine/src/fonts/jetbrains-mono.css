@@ -1,0 +1,55 @@
+/**
+ * [INPUT]: 同目录的 JetBrains Mono 1.0.3 字体文件。
+ * [OUTPUT]: 注册四个直立字重与三个斜体字重。浏览器按样式加载。
+ * [POS]: main.js 在全局样式前导入。界面和编辑器的字体栈由 Tailwind 定义。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+@font-face {
+ font-family:'JetBrains Mono';
+ src:url('./JetBrainsMono-Regular.woff2') format('woff2');
+ font-style:normal;
+ font-weight:400;
+ font-display:swap;
+}
+@font-face {
+ font-family:'JetBrains Mono';
+ src:url('./JetBrainsMono-Medium.woff2') format('woff2');
+ font-style:normal;
+ font-weight:500;
+ font-display:swap;
+}
+@font-face {
+ font-family:'JetBrains Mono';
+ src:url('./JetBrainsMono-Bold.woff2') format('woff2');
+ font-style:normal;
+ font-weight:700;
+ font-display:swap;
+}
+@font-face {
+ font-family:'JetBrains Mono';
+ src:url('./JetBrainsMono-ExtraBold.woff2') format('woff2');
+ font-style:normal;
+ font-weight:800;
+ font-display:swap;
+}
+@font-face {
+ font-family:'JetBrains Mono';
+ src:url('./JetBrainsMono-Italic.woff2') format('woff2');
+ font-style:italic;
+ font-weight:400;
+ font-display:swap;
+}
+@font-face {
+ font-family:'JetBrains Mono';
+ src:url('./JetBrainsMono-MediumItalic.woff2') format('woff2');
+ font-style:italic;
+ font-weight:500;
+ font-display:swap;
+}
+@font-face {
+ font-family:'JetBrains Mono';
+ src:url('./JetBrainsMono-BoldItalic.woff2') format('woff2');
+ font-style:italic;
+ font-weight:700;
+ font-display:swap;
+}
