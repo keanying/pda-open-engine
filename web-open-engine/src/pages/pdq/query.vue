@@ -1,6 +1,6 @@
 <!--
-[INPUT]: store/queries 查询任务、sqlFile 文件头、SqlEditor 编辑器、mock/sqlrun 只读查询与 AI 辅助。
-[OUTPUT]: 编辑文件头与 SQL。运行时显示日志，成功后显示结果和带范围提示的复制操作。
+[INPUT]: store/queries 读写查询任务。sqlFile 维护文件头。mock/sqlrun 模拟只读查询与 AI小数对话。
+[OUTPUT]: SqlEditor 编辑 SQL。VanishingInput 发送多行需求。运行时显示日志，成功后展示结果和复制操作。
 [POS]: PDQ 即席查询入口。转为 API 和申请导出只传本次 SQL 正文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,6 +13,7 @@ import CodeBlock from '../../components/business/CodeBlock.vue'
 import TaskLog from '../../components/business/TaskLog.vue'
 import {tasks,addTask,saveTask} from '../../store/queries'
 import {sqlHeader,sqlBody,renameSQLFile,withSQLBody} from '../../store/sqlFile'
+import VanishingInput from '../../components/base/VanishingInput.vue'
 import Dropdown from '../../components/base/dropdown/Dropdown.vue'
 import DropdownItem from '../../components/base/dropdown/DropdownItem.vue'
 import {runSql,assist} from '../../mock/sqlrun'
@@ -92,18 +93,25 @@ function run(){
 function save(){if(task.value)saveTask(task.value.id,sql.value)}
 // 转为 API：只带 SQL 正文，到 API 目录打开自定义 SQL 来源的新建弹窗
 function toApi(){ui.sql=body.value;startFlow('new',{source:'自定义 SQL',asset:task.value?.values[0]||''})}
-// AI 辅助
+// ---------- AI小数 ----------
 const ai=ref(false),ask=ref(''),chat=ref([]),ctx=ref(null),box=ref()
-const scroll=()=>nextTick(()=>{if(box.value)box.value.scrollTop=box.value.scrollHeight})
-function send(text){
- const s=(text??ask.value).trim();if(!s)return
+const aiToggle=ref(),promptInput=ref()
+const promptHints=computed(()=>chat.value.length
+ ?['继续补充查询条件','试试：改成按渠道','试试：只看小程序']
+ :['描述想查询的数据','试试：各门店实付金额','试试：各渠道会员数'])
+function focusPrompt(){
+ promptInput.value?.focus()
+ if(box.value)box.value.scrollTop=box.value.scrollHeight
+}
+watch(ai,open=>{if(open)focusPrompt();else aiToggle.value?.focus()},{flush:'post'})
+function send(s){
  chat.value.push({role:'me',text:s});ask.value=''
  const r=assist(s,ctx.value);ctx.value=r.ctx
  chat.value.push(r.ask?{role:'ai',text:r.ask,options:r.options}:{role:'ai',text:r.reply,sql:r.sql})
- scroll()
+ nextTick(focusPrompt)
 }
 function apply(s,andRun){sql.value=withSQLBody(header.value,s);if(andRun)run()}
-function resetAi(){chat.value=[];ctx.value=null}
+function resetAi(){chat.value=[];ctx.value=null;ask.value='';nextTick(focusPrompt)}
 // 导出：带上当前结果去导出记录页发起申请
 function exportResult(){ui.asset=task.value?.values[0]||'即席查询结果';ui.exportDraft={columns:result.value.columns,rows:result.value.rows.length,sql:sqlBody(result.value.sql)};go('export')}
 const status=computed(()=>running.value?'运行中':result.value?(result.value.ok?'成功':'失败'):'')
@@ -132,7 +140,7 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
        <DropdownItem @click="editor?.focusField('body')">跳到 SQL 正文</DropdownItem>
       </Dropdown>
       <button type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'格式化所选 SQL 或全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
-      <button class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-pressed="ai" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI 辅助</button>
+      <button ref="aiToggle" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>
       <button class="minor !h-8" :disabled="!task||!body.trim()" v-tip="'把当前 SQL 作为自定义 SQL 来源新建 API'" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
       <button class="minor !h-8" :disabled="!dirty" @click="save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
       <button class="primary !h-8" :disabled="running||!task||!body.trim()" @click="run"><i aria-hidden="true" class="fa-solid text-xs" :class="running?'fa-spinner fa-spin':'fa-play'"></i>运行<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
@@ -144,34 +152,33 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
     </div>
    </section>
 
-   <aside v-if="ai" id="ai-panel" class="panel !p-0 flex flex-col min-w-0 sql-box-h" aria-label="AI 辅助查询" @click.stop>
+   <aside v-if="ai" id="ai-panel" class="panel !p-0 flex flex-col min-w-0 min-h-0 sql-box-h" aria-labelledby="ai-title" @click.stop>
     <header class="flex items-center gap-2 px-4 py-3 border-b border-slate-100">
      <span class="grid place-items-center w-7 h-7 rounded-md bg-gradient-to-br from-brand-500 to-violet-500 text-white text-xs"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles"></i></span>
-     <b class="text-sm">AI 辅助查询</b>
+     <b id="ai-title" class="text-sm">AI小数协助</b>
      <button class="op ml-auto text-xs" @click="resetAi">新对话</button>
-     <button class="op-icon" aria-label="关闭 AI 辅助" @click="ai=false"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
+     <button class="op-icon" aria-label="关闭AI小数协助" v-tip="'关闭AI小数协助'" @click="ai=false"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
     </header>
-    <div ref="box" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 text-sm">
+    <div ref="box" role="log" aria-label="AI小数对话" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 text-sm">
      <div v-if="!chat.length" class="text-xs text-slate-500 space-y-2">
-      <p>用一句话描述想查的数据，AI 写出查询逻辑；不清楚的地方会先问你。</p>
+      <p>告诉我想查什么，我来写 SQL。缺少条件时，我会先问你。</p>
       <div class="flex flex-wrap gap-1.5"><button v-for="s in ['各门店支付成功的实付金额','各渠道的会员数','实付金额前 3 的门店','帮我查一下数据']" :key="s" class="chip-btn text-xs" @click="send(s)">{{s}}</button></div>
      </div>
      <div v-for="(m,i) in chat" :key="i" :class="m.role==='me'?'flex justify-end':''">
-      <p v-if="m.role==='me'" class="max-w-[85%] rounded-lg bg-brand-500 text-white px-3 py-2">{{m.text}}</p>
+      <p v-if="m.role==='me'" class="max-w-[85%] whitespace-pre-wrap break-words rounded-lg bg-brand-500 text-white px-3 py-2">{{m.text}}</p>
       <div v-else class="max-w-[95%] rounded-lg bg-slate-50 px-3 py-2 space-y-2">
        <p class="text-slate-700"><i v-if="m.options" aria-hidden="true" class="fa-regular fa-circle-question text-amber-500 mr-1"></i>{{m.text}}</p>
        <div v-if="m.options" class="flex flex-wrap gap-1.5"><button v-for="o in m.options" :key="o" class="chip-btn text-xs" @click="send(o)">{{o}}</button></div>
        <template v-if="m.sql">
         <CodeBlock class="ai-sql" :text="m.sql"/>
-        <div class="flex gap-2"><button class="minor !h-7 !text-xs" @click="apply(m.sql,false)">写入编辑器</button><button class="primary !h-7 !text-xs" :disabled="running||!task" @click="apply(m.sql,true)"><i aria-hidden="true" class="fa-solid fa-play text-10"></i>写入并运行</button></div>
+        <div class="flex flex-wrap gap-2"><button class="minor !h-7 !text-xs" @click="apply(m.sql,false)">写入编辑器</button><button class="primary !h-7 !text-xs" :disabled="running||!task" @click="apply(m.sql,true)"><i aria-hidden="true" class="fa-solid fa-play text-10"></i>写入并运行</button></div>
        </template>
       </div>
      </div>
     </div>
-    <form class="flex items-end gap-2 p-3 border-t border-slate-100" @submit.prevent="send()">
-     <textarea v-model="ask" rows="2" class="field !mt-0 flex-1 resize-none" placeholder="描述需求，如「各门店支付成功的实付金额」；可接着说「改成按渠道」" aria-label="描述查询需求" @keydown.enter.exact.prevent="send()"></textarea>
-     <button class="primary !h-9" :disabled="!ask.trim()" aria-label="发送"><i aria-hidden="true" class="fa-solid fa-paper-plane text-xs"></i></button>
-    </form>
+    <footer class="shrink-0 p-3 border-t border-slate-100">
+     <VanishingInput ref="promptInput" v-model="ask" multiline label="描述查询需求" :placeholders="promptHints" @submit="send"/>
+    </footer>
    </aside>
   </div>
 

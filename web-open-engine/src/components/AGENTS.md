@@ -6,7 +6,7 @@ Pager.vue 分页条：总数、页码、上下页和每页条数，位于所在�
 StatusTag.vue 按语义着色、带图标的圆角状态标签（进行中类统一天蓝色，页面内手写状态标签沿用同一配色）。
 UserCell.vue 首字头像加名称。
 EmptyState.vue 空状态插画、说明和下一步提示；列表、申请记录、资产检索和标签目录筛选无结果时提供「清空筛选」。
-VanishingInput.vue 消散式搜索框：占位文字轮换，提交时文字化为粒子散开。
+VanishingInput.vue 顶栏与资产筛选使用单行搜索。AI小数用 multiline 发送多行问题。v-model 保存草稿。submit 返回去掉两端空白的文本。focus() 聚焦输入框。
 Drawer.vue 提供右侧抽屉。标题、内容与底部操作分别适配可用高度。Esc 或遮罩关闭。
 floating.js 按触发点和视口限制浮层尺寸。positionPopup 决定菜单方向。positionTip 让提示靠边时翻转并对齐箭头。
 dropdown/ Dropdown 在顶层展开菜单。响应窗口缩放、方向键、外部点击和 Esc。closeOnLeave 启用移出收起。DropdownItem 用 v-tip 说明禁用原因。DropdownDivider 分隔选项。
