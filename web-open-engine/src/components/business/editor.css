@@ -1,0 +1,37 @@
+/**
+ * [INPUT]: JetBrains Mono、操作系统中文字体和 CodeMirror 查找面板。
+ * [OUTPUT]: 中文按两列对齐。统一深色查找与替换控件。
+ * [POS]: 仅 PDG 与 PDQ 代码编辑器加载，普通输入控件沿用平台样式。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+/* JetBrains Mono 的半角字宽为 0.6em。让汉字占两列，缩放后仍与英文对齐。 */
+@font-face {
+  font-family: 'PDA Code CJK';
+  src:
+    local('Microsoft YaHei'), local('PingFang SC'), local('Noto Sans Mono CJK SC'), local('Noto Sans CJK SC'),
+    local('Source Han Sans SC'), local('SimSun');
+  unicode-range: U+2E80-9FFF, U+F900-FAFF, U+FF01-FF60, U+FFE0-FFE6, U+20000-2FFFF;
+  size-adjust: 120%;
+}
+.editor-host .cm-panel.cm-search {
+  color: #dde4f2;
+  background: #282b31;
+  font-size: 12px;
+  padding: 0.5rem;
+}
+.editor-host .cm-search .cm-button {
+  color: white;
+  background: #444956;
+  border-radius: 4px;
+  border: none;
+  padding: 3px 6px;
+}
+.editor-host .cm-search .cm-textfield {
+  background: #151619;
+  color: #fff;
+  border-radius: 4px;
+  border-color: #525a70;
+}
+.editor-host .cm-panel input[type='checkbox'] {
+  margin-right: 4px;
+}

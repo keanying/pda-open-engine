@@ -1,17 +1,18 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。当前 API 行、apiService 的规格与示例、apiParams 的参数路径和 OpenAPI 结构。
-[OUTPUT]: 按接口定义展示多条件关联、嵌套请求参数、curl、标准输出和错误码。下载的 OpenAPI 保留数组元素和各层必填字段。
+[INPUT]: CodeBlock 渲染代码。CopyButton 复制 curl。当前 API 行、apiService 的规格、请求头名与示例、apiParams 的参数路径和 OpenAPI 结构。v-choice 选择已发布接口。
+[OUTPUT]: 按接口定义展示多条件关联、嵌套请求参数、curl、标准输出和错误码。下载的 OpenAPI 声明同一 API Key 请求头，保留数组元素和各层必填字段。
 [POS]: PDD 运行与治理 · 接口文档；API 详情的「接口文档」跳到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import CodeBlock from '../../components/business/CodeBlock.vue'
+import CopyButton from '../../components/business/CopyButton.vue'
 import {ref,computed} from 'vue'
 import ApiDebug from '../../components/business/ApiDebug.vue'
 import {download,list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 import {ui} from '../../store/workspace'
-import {apiSpecOf,DEFAULT_PARAMS,CODES,SCHEMA_VERSION,sampleArgs,curlOf,joinText} from '../../mock/apiService'
+import {apiSpecOf,API_KEY_HEADER,DEFAULT_PARAMS,CODES,SCHEMA_VERSION,sampleArgs,curlOf,joinText} from '../../mock/apiService'
 import {objectSchema,paramRows} from '../../mock/apiParams'
 const rows=list('endpoints',resources.endpoints.seed)
 const sections=['概述','调用方式','请求参数','请求示例','标准输出','错误码']
@@ -24,16 +25,15 @@ const rowsOfParams=computed(()=>paramRows(params.value))
 const args=computed(()=>sampleArgs(spec.value))
 const curl=computed(()=>curlOf({apiKey:'<API Key>',method:spec.value.method,path:row.value.values[1],args:args.value}))
 const sample=computed(()=>JSON.stringify({traceId:'weq3qw3r32ff32e321de32d32d',code:0,msg:'成功',schemaVersion:SCHEMA_VERSION,data:[Object.fromEntries(spec.value.fields.map(f=>[f.name,'…']))],...(spec.value.paging?{page:1,pageSize:50}:{})},null,2))
-const active=ref(0),copied=ref(''),debugging=ref(false)
+const active=ref(0),debugging=ref(false)
 function jump(i){active.value=i;document.getElementById('chapter-'+i)?.scrollIntoView({behavior:'smooth'})}
-function copy(what,text){navigator.clipboard?.writeText(text);copied.value=what;setTimeout(()=>copied.value='',1500)}
 function save(){
  const [title,path,method]=row.value.values
  const schema=objectSchema(params.value)
  const operation={summary:title,operationId:spec.value.id,security:[{apiKey:[]}],responses:{200:{description:'标准输出',content:{'application/json':{example:JSON.parse(sample.value)}}}}}
  if(method==='POST')operation.requestBody={required:true,content:{'application/json':{schema,example:args.value}}}
  else operation.parameters=params.value.map(p=>({name:p.name,in:'query',required:!p.nullable,schema:schema.properties[p.name],description:p.desc}))
- download('openapi.json',JSON.stringify({openapi:'3.0.3',info:{title,version:row.value.values[3]},components:{securitySchemes:{apiKey:{type:'apiKey',in:'header',name:'X-API-Key'}}},paths:{[path]:{[method.toLowerCase()]:operation}}},null,2))
+ download('openapi.json',JSON.stringify({openapi:'3.0.3',info:{title,version:row.value.values[3]},components:{securitySchemes:{apiKey:{type:'apiKey',in:'header',name:API_KEY_HEADER}}},paths:{[path]:{[method.toLowerCase()]:operation}}},null,2))
 }
 </script>
 <template>
@@ -41,7 +41,7 @@ function save(){
  <PageHeader title="接口文档" desc="按 API 规格自动生成：参数类型、是否可为空、标准输出和错误码与 API 配置保持一致。"/>
  <div class="grid grid-cols-1 xl:grid-cols-[232px_minmax(0,1fr)] gap-4">
   <aside id="toc" class="panel self-start xl:sticky xl:top-24 text-sm space-y-3">
-   <label class="block text-xs text-slate-400">API<select v-model="pick" class="field" aria-label="选择 API"><option v-for="r in rows" :key="r.id" :value="r.id">{{r.values[0]}}</option></select></label>
+   <label class="block text-xs text-slate-400">API<select v-choice v-model="pick" class="field" aria-label="选择 API"><option v-for="r in rows" :key="r.id" :value="r.id">{{r.values[0]}}</option></select></label>
    <nav class="space-y-0.5" aria-label="文档目录"><button v-for="(name,i) in sections" :key="name" :class="active===i?'bg-brand-50 text-brand-600':'text-slate-600'" class="block w-full text-left px-3 py-1.5 rounded-md hover:bg-slate-50" @click.stop="jump(i)">{{name}}</button></nav>
   </aside>
   <article id="doc" class="panel min-w-0 space-y-7">
@@ -69,8 +69,8 @@ function save(){
    <section>
     <h3 id="chapter-1" class="doc-h">调用方式</h3>
     <ul class="mt-2 space-y-1.5 text-sm text-slate-700 list-disc pl-5">
-     <li>请求头 <code class="text-xs">X-API-Key</code>：全局 API Key，创建一次对全部 API 生效（API 目录 / 订阅管理页头可创建）。</li>
-     <li>参数 <code class="text-xs">apiId</code> 必带，值为 <code class="text-xs">{{spec.id}}</code>；API 须已上线且已订阅。</li>
+     <li>在请求头 <code class="text-xs">{{API_KEY_HEADER}}</code> 中传入 API Key。可在「API 目录」或「订阅管理」中创建，全局共用。</li>
+     <li>参数 <code class="text-xs">apiId</code> 必填，值为 <code class="text-xs">{{spec.id}}</code>。调用前请确认 API 已上线且已订阅。</li>
      <li>{{spec.method==='POST'?'POST：参数放在 JSON 请求体，Content-Type: application/json，支持 array / object 复杂参数。':'GET：参数放在查询字符串，类型为 number / string / bool。'}}</li>
     </ul>
    </section>
@@ -82,7 +82,7 @@ function save(){
     </table></div>
    </section>
    <section>
-    <h3 id="chapter-3" class="doc-h flex items-center">请求示例<button class="minor !h-7 !text-xs ml-auto" @click="copy('curl',curl)">{{copied==='curl'?'已复制':'复制 curl'}}</button></h3>
+    <h3 id="chapter-3" class="doc-h flex items-center">请求示例<CopyButton class="minor !h-7 !text-xs ml-auto" hint="复制 curl 请求示例" label="复制 curl" :text="curl"/></h3>
      <CodeBlock v-if="spec.method==='POST'" class="sql-block mt-2 !text-xs" language="json" aria-label="请求体 JSON" :text="JSON.stringify(args,null,2)"/>
     <pre class="sql-block mt-2 !text-xs !whitespace-pre-wrap !break-all">{{curl}}</pre>
    </section>

@@ -1,6 +1,6 @@
 <!--
-[INPUT]: main.js 挂载 Vue 应用。
-[OUTPUT]: 提供中文页面和挂载节点。
+[INPUT]: main.js 挂载 Vue 应用。favicon.svg 提供圆角平台图标。
+[OUTPUT]: 提供挂载节点，统一设置浏览器标签页标题和图标。
 [POS]: Vite 构建入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg">
   <title>数据平台引擎</title>
 </head>
 <body><div id="app"></div><script type="module" src="/src/main.js"></script></body>

@@ -1,10 +1,10 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。row 和 preset 指定编辑行或创建来源。apiService 提供规格和预览，apiParams 校验参数树，catalog 提供模型和标签。
+[INPUT]: CodeBlock 渲染代码。row 和 preset 指定编辑行或创建来源。apiService 提供规格和预览，apiParams 校验参数树，catalog 提供模型和标签。v-choice 选择目录、模型和关联键。
 [OUTPUT]: 新建 / 编辑 API 弹窗（Semi Modal，三个页签逐步填写）：
  ① 数据来源：多模型和跨模型标签共用 ON 条件列表，条件以 AND 组合。自定义 SQL 支持识别占位符。
  ② 请求参数：GET 采用简单类型，POST 支持对象、基础类型数组和对象数组。ApiParamRows 递归编辑子参数，按配置展示 JSON 示例。
  ③ 返回与分页：分页开关、返回字段，按标准输出结构 {traceId, code, msg, schemaVersion, data, page, pageSize} 预览。
- 保存为草稿或保存并上线。
+ 自定义 SQL 写入本地草稿。底部按钮校验并写入接口。窄屏和低矮窗口保留底部操作栏。
 [POS]: PDD API 目录的新建 / 编辑入口；其他页面的「创建 API」经 startFlow 进到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -12,6 +12,8 @@
 import CodeBlock from './CodeBlock.vue'
 import {ref,reactive,computed,onMounted,watch} from 'vue'
 import SqlEditor from './SqlEditor.vue'
+import ScriptDraftStatus from './ScriptDraftStatus.vue'
+import {useScriptDraft} from '../../store/scriptDraft'
 import ApiParamRows from './ApiParamRows.vue'
 import {apiSpecOf,fieldsOf,saveApi,newApiId,DEFAULT_PARAMS,previewEnvelope,activeFields,joinError,sampleArgs,addSqlParams} from '../../mock/apiService'
 import {copyParams,newParam,paramError} from '../../mock/apiParams'
@@ -26,6 +28,7 @@ const pool=computed(()=>models().filter(m=>m.values[M.domain]&&m.values[M.assign
 const tagPool=computed(()=>tags().filter(t=>pool.value.includes(t.values[3])))
 const presetKind=props.preset?.kind||'tag'
 const form=reactive({
+ apiId:old?.id||newApiId(),
  name:props.row?.values[0]||(props.preset?.asset?props.preset.asset+'接口':''),
  path:props.row?.values[1]||'/api/v1/',
  method:props.row?.values[2]||'POST',
@@ -39,6 +42,8 @@ const form=reactive({
  paging:old?old.paging:true,
  fields:old?.fields.map(f=>f.name)??null,
 })
+const identity=editing?['api',props.row.id]:['api','new',presetKind,props.preset?.dir||'',props.preset?.asset||'']
+const draft=useScriptDraft(form,'kind',dialog,identity)
 const tab=ref('source')
 const TABS=[['source','① 数据来源'],['params','② 请求参数'],['response','③ 返回与分页']]
 const KINDS=[['tag','数据标签','fa-tags','不同模型的标签组合成一个 API'],['model','数据模型','fa-table','单模型，或多个模型关联'],['sql','自定义 SQL','fa-code','开发者写 SQL 作为逻辑']]
@@ -87,11 +92,10 @@ const paramIssue=computed(()=>paramError(form.params,{
 }))
 const fixed=computed(()=>DEFAULT_PARAMS.filter(p=>!p.paging||form.paging))
 const spec=computed(()=>({
- id:old?.id||draftId,method:form.method,source:source.value,params:copyParams(form.params),
+ id:form.apiId,method:form.method,source:source.value,params:copyParams(form.params),
  paging:form.paging,fields:allFields.value.filter(f=>chosen.value.includes(f.name))
 }))
 const example=computed(()=>JSON.stringify(sampleArgs(spec.value),null,2))
-const draftId=newApiId()
 const preview=computed(()=>{try{return JSON.stringify(previewEnvelope(spec.value),null,2)}catch(e){return '// '+e.message}})
 const sourceIssue=computed(()=>{
  if(!form.name.trim())return '请填写 API 名称'
@@ -113,24 +117,26 @@ function submit(status){
  }
  const row=saveApi({name:form.name.trim(),path:form.path.trim(),method:form.method,spec:spec.value,status},props.row?.id)
  if(form.dir)apiDirs.map[row.values[0]]=form.dir;else delete apiDirs.map[row.values[0]]
+ draft.clear()
  emit('saved',row);dialog.value.close()
 }
 onMounted(()=>dialog.value.showModal())
 </script>
 <template>
-<dialog ref="dialog" class="semi-modal api-editor w-[1080px]" :aria-label="editing?'编辑 API':'新建 API'" @close="emit('close')" @click.stop>
- <form class="flex flex-col h-[min(720px,88dvh)]" @submit.prevent="submit('已发布')">
+<dialog ref="dialog" class="semi-modal work-modal api-editor" :aria-label="editing?'编辑 API':'新建 API'" @close="draft.flush()?emit('close'):dialog.showModal()" @click.stop>
+ <form class="work-body" @submit.prevent="submit('已发布')">
   <header class="semi-modal-h !pb-3">
-   <h2 class="whitespace-nowrap">{{editing?'编辑 API':'新建 API'}}</h2>
-   <span class="pill font-mono !bg-slate-100 !text-slate-600">{{old?.id||draftId}}</span>
+   <h2 tabindex="-1" autofocus class="whitespace-nowrap">{{editing?'编辑 API':'新建 API'}}</h2>
+   <span class="pill font-mono !bg-slate-100 !text-slate-600">{{form.apiId}}</span>
    <InfoTip text="选择数据来源，配置请求参数和返回字段。接口使用统一输出结构。"/>
+   <ScriptDraftStatus v-if="form.kind==='sql'" :draft="draft" @discard="dialog.close()"/>
    <button type="button" class="op-icon ml-auto" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
   </header>
   <div class="api-basics px-6 grid gap-3 items-end">
    <label class="text-sm">API 名称<span class="text-rose-500">*</span><input v-model="form.name" class="field" placeholder="如 门店销售汇总" aria-label="API 名称"></label>
    <label class="text-sm">路径<span class="text-rose-500">*</span><input v-model="form.path" class="field font-mono" placeholder="/api/v1/sales/summary" aria-label="路径"></label>
    <div class="text-sm"><span class="block">方法</span><div class="seg mt-1" role="radiogroup" aria-label="请求方法"><button v-for="m in ['GET','POST']" :key="m" type="button" role="radio" :aria-checked="form.method===m" :class="{on:form.method===m}" @click="form.method=m">{{m}}</button></div></div>
-   <label class="text-sm">目录<select v-model="form.dir" class="field" aria-label="目录"><option value="">未分组</option><option v-for="d in apiDirs.list" :key="d" :value="d">{{d.replaceAll('/',' › ')}}</option></select></label>
+   <label class="text-sm">目录<select v-choice v-model="form.dir" class="field" aria-label="目录"><option value="">未分组</option><option v-for="d in apiDirs.list" :key="d" :value="d">{{d.replaceAll('/',' › ')}}</option></select></label>
   </div>
   <div class="semi-tabs mx-6 mt-3" role="tablist" aria-label="API 配置"><button v-for="[k,l] in TABS" :key="k" type="button" role="tab" :aria-selected="tab===k" :class="{on:tab===k}" @click="tab=k">{{l}}</button></div>
   <div class="flex-1 min-h-0 overflow-y-auto px-6 py-4">
@@ -147,7 +153,7 @@ onMounted(()=>dialog.value.showModal())
       <label v-for="t in tagPool" :key="t.id" class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 text-sm"><input v-model="form.tags" type="checkbox" :value="t.values[0]"><span class="truncate">{{t.values[0]}}</span><small class="ml-auto text-11 text-slate-400 truncate">{{t.values[3]}}</small></label>
      </div>
     </template>
-    <label v-else-if="form.kind==='model'" class="block text-sm">主模型<select v-model="form.models[0]" class="field max-w-md" aria-label="主模型" @change="changeMain"><option v-for="m in pool" :key="m">{{m}}</option></select></label>
+    <label v-else-if="form.kind==='model'" class="block text-sm">主模型<select v-choice v-model="form.models[0]" class="field max-w-md" aria-label="主模型" @change="changeMain"><option v-for="m in pool" :key="m">{{m}}</option></select></label>
     <template v-else>
      <div class="flex flex-wrap items-center gap-2 text-sm">查询 SQL
       <InfoTip text="支持 :参数名、:filters.storeId 或 IN (:ids)。每个可选条件单独写一行。"/>
@@ -164,7 +170,7 @@ onMounted(()=>dialog.value.showModal())
      <div v-for="(j,i) in form.joins" :key="i" class="join-row rounded-lg border border-slate-200 px-3 py-2.5 flex flex-wrap gap-3 items-start">
       <div class="flex items-center gap-2">
        <span class="pill font-mono">LEFT JOIN</span>
-       <select v-if="form.kind==='model'" class="field !my-0 w-44" :value="j.model" :aria-label="'关联模型 '+(i+1)" @change="form.joins[i]=guessJoin(form.models[0],$event.target.value)">
+       <select v-choice v-if="form.kind==='model'" class="field !my-0 w-44" :value="j.model" :aria-label="'关联模型 '+(i+1)" @change="form.joins[i]=guessJoin(form.models[0],$event.target.value)">
         <option v-for="m in pool.filter(m=>m===j.model||availableModels.includes(m))" :key="m">{{m}}</option>
        </select>
        <b v-else class="font-medium leading-8">{{j.model}}</b>
@@ -172,12 +178,12 @@ onMounted(()=>dialog.value.showModal())
       <div class="flex-1 min-w-0 basis-[22rem] space-y-2">
        <div v-for="(c,k) in j.conditions" :key="k" class="join-condition grid items-center gap-1.5">
         <span class="font-mono text-xs text-slate-500">{{k?'AND':'ON'}}</span>
-        <select v-model="c.left" class="field !my-0" :aria-label="'主模型关联键 '+(i+1)+' 条件 '+(k+1)">
+        <select v-choice v-model="c.left" class="field !my-0" :aria-label="'主模型关联键 '+(i+1)+' 条件 '+(k+1)">
          <option disabled value="">主模型字段</option>
          <option v-for="f in mainFields" :key="f.field" :value="f.field">{{f.field}}</option>
         </select>
         <span class="text-slate-400">=</span>
-        <select v-model="c.right" class="field !my-0" :aria-label="'关联模型关联键 '+(i+1)+' 条件 '+(k+1)">
+        <select v-choice v-model="c.right" class="field !my-0" :aria-label="'关联模型关联键 '+(i+1)+' 条件 '+(k+1)">
          <option disabled value="">关联字段</option>
          <option v-for="f in activeFields(j.model)" :key="f.field" :value="f.field">{{f.field}}</option>
         </select>
@@ -264,16 +270,20 @@ onMounted(()=>dialog.value.showModal())
  .api-editor .semi-tabs{margin:.5rem 1rem 0;gap:1rem}
  .api-editor .px-6{padding-left:1rem;padding-right:1rem}
 }
+@media(max-width:639px),(max-width:1023px) and (max-height:540px),(max-height:420px){
+ .api-editor form>div.flex-1{flex:none;overflow:visible}
+ .api-editor .semi-modal-f{position:sticky;bottom:0;background:white;z-index:2;margin-top:auto}
+}
 @media(max-width:639px){
  .api-basics{grid-template-columns:auto minmax(0,1fr)}
  .api-basics>label:nth-child(-n+2){grid-column:1/-1}
  .join-row select{min-width:0}
  .join-row>div:first-child{max-width:100%}
- .api-editor form{overflow-y:auto}
- .api-editor form>div.flex-1{flex:none;overflow:visible}
- .api-editor .semi-modal-f{position:sticky;bottom:0;background:white;z-index:1;margin-top:auto}
+ .api-editor .semi-tabs{flex-wrap:nowrap}
+ .api-editor .semi-tabs button{font-size:12px}
+ .api-editor .semi-modal-f>div{gap:.375rem}
  .api-editor .semi-tabs{gap:.65rem}
- .api-editor .semi-tabs button{white-space:nowrap}
+ .api-editor .semi-modal-f:has([role=alert]){gap:.25rem}
  .api-editor .semi-modal-f button{padding:0 .5rem;font-size:12px}
 }
 @media(max-width:480px){

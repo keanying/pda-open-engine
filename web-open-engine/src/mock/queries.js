@@ -1,7 +1,7 @@
 /**
-[INPUT]: 工作区选择的字段、度量、条件与页面。。
-[OUTPUT]: 在固定订单样例上过滤、分组和聚合。。
-[POS]: PDQ 的本地查询实现，不解释用户 SQL。。
+[INPUT]: 工作区选择的字段、标签、条件和页面。
+[OUTPUT]: 在固定订单样例上过滤、分组和聚合，按授权范围返回标签。
+[POS]: PDQ 的本地查询预览，不执行用户 SQL。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 */
 const samples=[
@@ -38,8 +38,8 @@ export function preview(page,ui){
  const dims=page==='visual'?ui.dimensions:['门店','支付日期']
  const approved=ui.records.some(r=>r.name==='支付金额合计'&&r.kind==='权限申请'&&r.status==='已通过'&&r.detail.includes('查询'))
  const metrics=ui.metrics.filter(m=>approved||!['支付金额合计','客单价'].includes(m))
- if(ui.metrics.length&&!metrics.length)throw Error('当前指标需要查询授权，请先申请')
- if(!ui.metrics.length)throw Error('请至少选择一个指标')
+ if(ui.metrics.length&&!metrics.length)throw Error('当前标签需要查询授权，请先申请')
+ if(!ui.metrics.length)throw Error('请至少选择一个标签')
  const groups=new Map()
  for(const row of rows){
   const key=JSON.stringify(dims.map(d=>row[fields[d]]))

@@ -1,0 +1,310 @@
+/**
+ * [INPUT]: 前端提交的目录、任务、工作流、运维及查询快照。
+ * [OUTPUT]: 限制开发目录五层，校验参数、引用、分组、基线告警、调度目标和有向无环图。
+ * [POS]: 在替换已提交的工作区前校验，不解析或执行脚本。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+package pdg
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+func emptyWorkspace(name string) json.RawMessage {
+	folders := []map[string]string{{"id": "root", "name": name}}
+	data, _ := json.Marshal(map[string]any{"folders": folders, "tasks": []any{}, "flows": []any{}})
+	return data
+}
+
+type parameter struct{ Name string }
+
+var paramName = regexp.MustCompile(`^[A-Za-z_][a-zA-Z0-9_.]*$`)
+
+func validParameters(rows []parameter) bool {
+	seen := map[string]bool{}
+	for _, p := range rows {
+		if seen[p.Name] || !paramName.MatchString(p.Name) {
+			return false
+		}
+		seen[p.Name] = true
+	}
+	return true
+}
+
+type graph struct {
+	Parameters         []parameter
+	ID, Name, FolderID string
+	Nodes              []struct {
+		TaskID string
+		X, Y   float64
+	}
+	Edges  [][]string
+	Groups []struct {
+		ID, Parent, Name string
+		IDs              []string
+	}
+}
+
+type folder struct{ ID, Name, ParentID string }
+
+// root 是兼容存储的挂载点。用户创建的一级目录从它的子级开始计算。
+const maxFolderDepth = 5
+
+type task struct {
+	ID, Name, FolderID, Type, Mode, Code string
+	Parameters                           []parameter
+}
+
+func directories(folders []folder, root string) (map[string]string, error) {
+	parents := map[string]string{}
+	for _, f := range folders {
+		if _, dup := parents[f.ID]; dup || f.ID == "" || strings.TrimSpace(f.Name) == "" {
+			return nil, errors.New("目录为空或标识重复")
+		}
+		if (f.ID == root) != (f.ParentID == "") {
+			return nil, errors.New("根目录无效")
+		}
+		parents[f.ID] = f.ParentID
+	}
+	if len(parents) == 0 || !validTree(parents) {
+		return nil, errors.New("目录父级无效或出现循环")
+	}
+	if root == "root" {
+		for id := range parents {
+			for depth := 0; id != root; depth++ {
+				if depth >= maxFolderDepth {
+					return nil, errors.New("开发目录最多支持 5 层")
+				}
+				id = parents[id]
+			}
+		}
+	}
+	return parents, nil
+}
+
+func validate(data []byte) ([2]int, error) {
+	var d struct {
+		Folders []folder
+		Tasks   []task
+		Flows   []graph
+	}
+	var empty [2]int
+	if json.Unmarshal(data, &d) != nil || len(d.Folders) == 0 || d.Tasks == nil || d.Flows == nil {
+		return empty, errors.New("工作区结构不完整")
+	}
+	parents, err := directories(d.Folders, "root")
+	if err != nil {
+		return empty, err
+	}
+	tasks := map[string]bool{}
+	for _, t := range d.Tasks {
+		if _, ok := parents[t.FolderID]; !ok || t.ID == "" || tasks[t.ID] || strings.TrimSpace(t.Name) == "" {
+			return empty, errors.New("任务标识、名称或目录无效")
+		}
+		if !validParameters(t.Parameters) {
+			return empty, fmt.Errorf("%s：参数名无效或重复", t.Name)
+		}
+		switch t.Type {
+		case "sql", "python", "shell", "spark_jar", "flink_jar":
+		default:
+			return empty, errors.New("未知任务类型")
+		}
+		tasks[t.ID] = true
+	}
+	flows := map[string]bool{}
+	for _, f := range d.Flows {
+		if _, ok := parents[f.FolderID]; !ok || f.ID == "" || flows[f.ID] || tasks[f.ID] || strings.TrimSpace(f.Name) == "" {
+			return empty, errors.New("工作流标识、名称或目录无效")
+		}
+		if f.Nodes == nil || f.Edges == nil || f.Groups == nil || !validParameters(f.Parameters) {
+			return empty, fmt.Errorf("%s：工作流内容不完整或参数名无效", f.Name)
+		}
+		flows[f.ID] = true
+		if err := f.check(tasks); err != nil {
+			return empty, fmt.Errorf("%s：%w", f.Name, err)
+		}
+	}
+	return [2]int{len(tasks), len(flows)}, nil
+}
+
+func validTree(parents map[string]string) bool {
+	done := map[string]bool{"": true}
+	for id := range parents {
+		path := map[string]bool{}
+		for !done[id] {
+			next, exists := parents[id]
+			if !exists || path[id] {
+				return false
+			}
+			path[id] = true
+			id = next
+		}
+		for k := range path {
+			done[k] = true
+		}
+	}
+	return true
+}
+
+func (f graph) check(tasks map[string]bool) error {
+	deg := map[string]int{}
+	for _, n := range f.Nodes {
+		if _, dup := deg[n.TaskID]; dup || !tasks[n.TaskID] {
+			return errors.New("节点缺失或重复")
+		}
+		deg[n.TaskID] = 0
+	}
+	adj := map[string][]string{}
+	seen := map[[2]string]bool{}
+	for _, e := range f.Edges {
+		if len(e) != 2 {
+			return errors.New("连线需要两个端点")
+		}
+		key := [2]string{e[0], e[1]}
+		_, a := deg[e[0]]
+		_, b := deg[e[1]]
+		if !a || !b || seen[key] {
+			return errors.New("连线重复或端点无效")
+		}
+		seen[key] = true
+		deg[e[1]]++
+		adj[e[0]] = append(adj[e[0]], e[1])
+	}
+	var q []string
+	for id, d := range deg {
+		if d == 0 {
+			q = append(q, id)
+		}
+	}
+	for i := 0; i < len(q); i++ {
+		for _, b := range adj[q[i]] {
+			deg[b]--
+			if deg[b] == 0 {
+				q = append(q, b)
+			}
+		}
+	}
+	if len(q) != len(deg) {
+		return errors.New("存在循环依赖")
+	}
+	parents := map[string]string{}
+	for _, g := range f.Groups {
+		if _, dup := parents[g.ID]; dup || g.ID == "" || len(g.IDs) == 0 || strings.TrimSpace(g.Name) == "" {
+			return errors.New("分组标识无效")
+		}
+		parents[g.ID] = g.Parent
+		members := map[string]bool{}
+		for _, k := range g.IDs {
+			if members[k] {
+				return errors.New("组内任务重复")
+			}
+			members[k] = true
+			if _, ok := deg[k]; !ok {
+				return errors.New("分组包含无效任务")
+			}
+		}
+	}
+	if !validTree(parents) {
+		return errors.New("分组嵌套无效")
+	}
+	return nil
+}
+
+var clockTime = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+
+// 校验调度和基线的目标。运行历史允许保留已被删除的任务。
+func validateOperations(data, workspace []byte) error {
+	type row struct {
+		ID, Name, Target, Cron, Cycle, Time string
+		Lead                                int
+		Events                              []string
+	}
+	var ops struct{ Schedules, Instances, Baselines []row }
+	if json.Unmarshal(data, &ops) != nil || ops.Schedules == nil || ops.Instances == nil || ops.Baselines == nil {
+		return errors.New("运维内容不完整")
+	}
+	for _, list := range [][]row{ops.Schedules, ops.Instances, ops.Baselines} {
+		ids := map[string]bool{}
+		for _, r := range list {
+			if r.ID == "" || ids[r.ID] || strings.TrimSpace(r.Name) == "" {
+				return errors.New("运维记录名称为空或标识重复")
+			}
+			ids[r.ID] = true
+		}
+	}
+	if len(ops.Schedules) == 0 && len(ops.Baselines) == 0 {
+		return nil
+	}
+	var doc struct{ Tasks, Flows []struct{ ID, Mode string } }
+	if json.Unmarshal(workspace, &doc) != nil {
+		return errors.New("工作区内容无效")
+	}
+	available := map[string]bool{}
+	for _, f := range doc.Flows {
+		available[f.ID] = true
+	}
+	for _, t := range doc.Tasks {
+		available[t.ID] = t.Mode != "streaming"
+	}
+	names := map[string]bool{}
+	for _, b := range ops.Baselines {
+		name := strings.TrimSpace(b.Name)
+		if names[name] || !clockTime.MatchString(b.Time) {
+			return errors.New("基线名称重复或保障时间无效")
+		}
+		names[name] = true
+		// 旧版仅记录名称和时间。保留这些基线，待用户补充保障对象。
+		if b.Target == "" && b.Events == nil {
+			continue
+		}
+		if _, ok := available[b.Target]; !ok {
+			return fmt.Errorf("基线「%s」需要已提交的保障对象", name)
+		}
+		for _, event := range b.Events {
+			switch event {
+			case "warning":
+				if b.Lead < 1 || b.Lead > 1440 {
+					return errors.New("提前预警时间应为 1 至 1440 分钟")
+				}
+			case "late", "failed":
+			default:
+				return errors.New("不支持的基线告警规则")
+			}
+		}
+	}
+	for _, s := range ops.Schedules {
+		if !available[s.Target] {
+			return fmt.Errorf("请先调整周期任务「%s」的调度对象", s.Name)
+		}
+		if len(strings.Fields(s.Cron)) != 5 {
+			return fmt.Errorf("调度「%s」需要五段 Cron 表达式", s.Name)
+		}
+	}
+	return nil
+}
+
+func validateQueries(data []byte) error {
+	var q struct {
+		Folders        []folder
+		Tasks, History []task
+	}
+	if json.Unmarshal(data, &q) != nil || q.Tasks == nil || q.History == nil {
+		return errors.New("查询内容不完整")
+	}
+	parents, err := directories(q.Folders, "qroot")
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, t := range q.Tasks {
+		if _, ok := parents[t.FolderID]; !ok || t.ID == "" || seen[t.ID] || strings.TrimSpace(t.Name) == "" || t.Type != "sql" || !validParameters(t.Parameters) {
+			return errors.New("查询文件标识、目录或参数无效")
+		}
+		seen[t.ID] = true
+	}
+	return nil
+}

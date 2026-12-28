@@ -1,18 +1,23 @@
 <!--
-[INPUT]: pages/<模块>/ 页面目录、共享导航和工作区状态。
-[OUTPUT]: 浅色圆角悬浮、可收起的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），提供消散式全局搜索和记录入口。
-[POS]: 统一图表清理、快捷键和演示数据入口。
+[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。mock.currentUser 提供演示账号。editorSave 在切页前保存编辑内容。SelectPanel 为各模块展开选项。PDG 自行处理工作区命令，跳过按文案触发的演示操作。
+[OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，提供全局搜索、系统健康悬浮卡片和记录入口。
+[POS]: 浏览器标题由 index.html 固定。切页时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,defineAsyncComponent,ref,onMounted,onUnmounted,watch} from 'vue'
 import {routes,aliases,menus} from './router/routes'
 import {ui,go} from './store/workspace'
+import {flushEditors} from './store/editorSave'
 import {charts} from './mock/charts'
 import {list} from './store/ledger'
 import {resources} from './mock/resources'
+import {mock} from './mock/mock'
+import Status from './components/shell/Status.vue'
+import SelectPanel from './components/base/SelectPanel.vue'
 import Actions from './components/shell/Actions.vue'
 import ModuleSwitch from './components/shell/ModuleSwitch.vue'
+import ModuleIcon from './components/shell/ModuleIcon.vue'
 import VanishingInput from './components/base/VanishingInput.vue'
 
 const unread=computed(()=>list('messages',resources.messages.seed).filter(r=>r.values[2]==='未读').length)
@@ -28,16 +33,15 @@ watch(collapsed,v=>localStorage.setItem('pda.sidebar',v?'mini':'full'))
 const isModule=m=>m.badge&&!m.icon
 const modules=[{badge:'PDA',label:'数据平台引擎',page:'home'},...menus.PDA.filter(isModule)]
 const nav=computed(()=>group.value==='PDA'?menus.PDA.filter(m=>!isModule(m)&&m.section!=='业务模块'):menus[group.value])
-const active=computed(()=>route.value.page)
+const active=computed(()=>route.value.page==='projectQuery'?'development':route.value.page)
 const moduleName=computed(()=>menus.PDA.find(m=>m.badge===group.value)?.label||'数据平台引擎')
-const pageName=computed(()=>menus[group.value].find(m=>m.page===route.value.page)?.label||route.value.title)
 const pending=computed(()=>ui.records.filter(r=>r.kind.endsWith('申请')&&r.status==='审批中').length)
 const hints=['搜索模型、字段、标签、API','试试：支付金额合计','试试：订单明细模型','试试：buyer_mobile','试试：门店支付金额日汇总接口']
 function globalSearch(keyword){
  ui.keyword=keyword
  ui.search()
 }
-const description={PDA:'平台入口',PDK:'首版预留',PDT:'数据资产管理',PDD:'数据服务化',PDQ:'数据自助消费',PDS:'数据安全治理'}
+const description={PDA:'平台入口',PDK:'首版预留',PDT:'数据资产管理',PDD:'数据服务化',PDQ:'数据自助消费',PDS:'数据安全治理',PDG:'开发与调度'}
 let plots=[]
 function clearPlots(){plots.forEach(dispose=>dispose());plots=[]}
 async function renderCharts(){
@@ -49,25 +53,43 @@ async function renderCharts(){
   const el=document.getElementById(id)
   if(!el)return
   Plotly.newPlot(el,...args)
-  plots.push(()=>Plotly.purge(el))
+  // 侧栏伸缩只改变容器宽度，不触发浏览器的 resize 事件。
+  const observer=new ResizeObserver(()=>{
+   if(el.clientWidth&&el.clientHeight)Plotly.Plots.resize(el)
+  })
+  observer.observe(el)
+  plots.push(()=>{observer.disconnect();Plotly.purge(el)})
  })
 }
 function change(){
+ if(!flushEditors()){
+  history.replaceState(null,'','#/'+route.value.page)
+  return
+ }
  clearPlots()
  route.value=resolve()
- drawer.value=false
- picker.value=false
+ closeNav()
  window.scrollTo(0,0)
 }
-watch(route,r=>{document.title=pageName.value+' · 数据平台引擎'},{immediate:true})
 watch(group,()=>{if(sidebar.value)sidebar.value.scrollTop=0})
 function hotkey(e){
  if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();search.value.focus()}
- if(e.key==='Escape'){drawer.value=false;picker.value=false}
+ if(e.key==='Escape')closeNav()
  if((e.metaKey||e.ctrlKey)&&e.key==='Enter'&&route.value.page==='sql')actions.value.query()
 }
-onMounted(()=>{window.addEventListener('hashchange',change);window.addEventListener('keydown',hotkey)})
-onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);window.removeEventListener('keydown',hotkey)})
+const desktop=matchMedia('(min-width:1024px)')
+function closeNav(){drawer.value=false;picker.value=false}
+onMounted(()=>{
+ window.addEventListener('hashchange',change)
+ window.addEventListener('keydown',hotkey)
+ desktop.addEventListener('change',closeNav)
+})
+onUnmounted(()=>{
+ clearPlots()
+ window.removeEventListener('hashchange',change)
+ window.removeEventListener('keydown',hotkey)
+ desktop.removeEventListener('change',closeNav)
+})
 </script>
 <template>
 <div class="flex min-h-screen" :style="{'--side':mini?'calc(76px * var(--z))':'calc(184px * var(--z))'}">
@@ -76,23 +98,23 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
  <div class="shrink-0 fixed top-0 left-0 z-40 h-[100dvh] py-3 pl-3 lg:sticky lg:self-start transition-[width] duration-200"
   :class="[drawer?'block':'hidden lg:block',mini?'w-[calc(76px*var(--z))]':'w-[244px] lg:w-[calc(184px*var(--z))]']">
   <aside id="sidebar" class="flex flex-col h-full rounded-[16px] bg-white shadow-sm ring-1 ring-slate-900/5" :class="{mini}">
-   <a href="#/home" class="flex items-center gap-2.5 h-14 shrink-0 border-b border-slate-100 rounded-t-[16px]" :class="mini?'justify-center':'px-4'" v-tip="mini?{text:moduleName,place:'right'}:''">
-    <span class="grid place-items-center w-8 h-8 shrink-0 rounded-lg bg-brand-500 text-white"><i aria-hidden="true" class="fa-solid fa-cubes-stacked text-sm"></i></span>
+   <a href="#/home" class="flex items-center gap-2.5 h-14 shrink-0 border-b border-slate-100 rounded-t-[16px]" :class="mini?'justify-center':'px-4'" :aria-label="moduleName" v-tip="mini?{text:moduleName,place:'right'}:''">
+    <img src="../favicon.svg" alt="" class="w-8 h-8 shrink-0">
     <b v-if="!mini" class="min-w-0 truncate text-15 text-slate-900">{{moduleName}}</b>
    </a>
    <div class="relative shrink-0 pt-3 pb-1 lg:hidden" :class="mini?'px-2':'px-3'">
     <button type="button" class="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 text-left hover:bg-slate-50" :class="mini?'justify-center p-1.5':'px-2.5 py-2'"
-     :title="'切换模块 · 当前：'+moduleName" aria-haspopup="menu" :aria-expanded="picker" @click="picker=!picker">
-     <span class="grid place-items-center w-8 h-8 shrink-0 rounded-lg bg-brand-50 text-brand-600 font-mono font-bold text-10">{{group}}</span>
-     <span v-if="!mini" class="min-w-0 flex-1 leading-tight"><b class="block truncate text-sm text-slate-800">{{moduleName}}</b><small class="text-11 text-slate-500">{{description[group]}}</small></span>
+     v-tip="picker?'':'切换模块 · 当前：'+moduleName" aria-haspopup="menu" :aria-expanded="picker" @click="picker=!picker">
+     <ModuleIcon :badge="group" class="w-8 h-8 shrink-0 rounded-lg bg-brand-50 text-brand-600"/>
+     <span v-if="!mini" class="min-w-0 flex-1 leading-tight"><b class="block truncate text-sm text-slate-800">{{moduleName}}</b><small class="text-11 text-slate-500">{{group}} · {{description[group]}}</small></span>
      <i v-if="!mini" aria-hidden="true" class="fa-solid fa-chevron-down text-10 text-slate-400 transition-transform" :class="{'rotate-180':picker}"></i>
     </button>
-    <div v-if="picker" role="menu" class="absolute z-50 rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-slate-200" :class="mini?'left-full top-3 ml-2 w-60':'left-3 right-3 top-full mt-1'">
+    <div v-if="picker" role="menu" class="popup-panel absolute z-50 overflow-y-auto max-h-[calc(100dvh-10rem)] p-1.5" :class="mini?'left-full top-3 ml-2 w-60':'left-3 right-3 top-full mt-1'">
      <div class="px-2.5 pt-1.5 pb-1 text-11 text-slate-400">切换模块</div>
      <component :is="m.page?'a':'div'" v-for="m in modules" :key="m.badge" role="menuitem" :href="m.page?'#/'+m.page:undefined" @click="picker=false"
       class="flex items-center gap-2.5 rounded-lg px-2.5 py-2" :class="!m.page?'opacity-50 cursor-not-allowed':group===m.badge?'bg-brand-50':'hover:bg-slate-50'">
-      <span class="grid place-items-center w-8 h-8 shrink-0 rounded-lg font-mono font-bold text-10" :class="group===m.badge?'bg-brand-500 text-white':'bg-slate-100 text-slate-500'">{{m.badge}}</span>
-      <span class="min-w-0 flex-1 leading-tight"><b class="block text-sm" :class="group===m.badge?'text-brand-700':'text-slate-800'">{{m.label}}</b><small class="text-11 text-slate-500">{{description[m.badge]}}</small></span>
+      <ModuleIcon :badge="m.badge" class="w-8 h-8 shrink-0 rounded-lg" :class="group===m.badge?'bg-brand-500 text-white':'bg-slate-100 text-slate-500'"/>
+      <span class="min-w-0 flex-1 leading-tight"><b class="block text-sm" :class="group===m.badge?'text-brand-700':'text-slate-800'">{{m.label}}</b><small class="text-11 text-slate-500">{{m.badge}} · {{description[m.badge]}}</small></span>
       <i v-if="group===m.badge" aria-hidden="true" class="fa-solid fa-check text-xs text-brand-500"></i>
      </component>
     </div>
@@ -101,7 +123,7 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
     <template v-for="m in nav" :key="m.section||m.label">
      <div v-if="m.section&&mini" class="mx-2 my-2.5 border-t border-slate-100"></div>
      <div v-else-if="m.section" class="px-2.5 mt-4 mb-1 text-11 font-medium text-slate-400 first:mt-1">{{m.section}}</div>
-     <a v-else :href="m.page&&!m.disabled?'#/'+m.page:undefined" :aria-disabled="m.disabled?'true':undefined" @click="drawer=false"  v-tip="mini?{text:m.label+(m.disabled?'（'+m.disabled+'）':''),place:'right'}:m.disabled?{text:'历史功能，计算任务已并入「标签定义」，'+m.disabled,place:'right'}:''" :aria-current="active===m.page?'page':undefined"
+     <a v-else :href="m.page&&!m.disabled?'#/'+m.page:undefined" :aria-disabled="m.disabled?'true':undefined" @click="drawer=false" :aria-label="mini?m.label:undefined" v-tip="mini?{text:m.label+(m.disabled?'（'+m.disabled+'）':''),place:'right'}:m.disabled?{text:'历史功能，计算任务已并入「标签定义」，'+m.disabled,place:'right'}:''" :aria-current="active===m.page?'page':undefined"
       class="group relative flex items-center gap-2.5 h-9 rounded-lg" :class="[mini?'justify-center':'px-2.5',active===m.page?'bg-brand-50 text-brand-700 font-medium':'text-slate-600 hover:bg-slate-100 hover:text-slate-900',!m.page||m.disabled?'opacity-50 cursor-not-allowed':'']">
       <span v-if="active===m.page" class="absolute top-2 bottom-2 w-[3px] rounded-r bg-brand-500" :class="mini?'-left-2':'-left-3'"></span>
       <i v-if="m.icon" aria-hidden="true" :class="[m.icon,'text-center',active===m.page?'text-brand-500':'text-slate-400 group-hover:text-slate-500']"></i>
@@ -115,7 +137,7 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
      </a>
     </template>
    </nav>
-   <button type="button" class="hidden lg:flex items-center gap-2.5 h-11 shrink-0 rounded-b-[16px] border-t border-slate-100 text-xs text-slate-500 hover:text-slate-800 hover:bg-slate-50" :class="mini?'justify-center':'px-5'"
+   <button type="button" class="panel-toggle hidden lg:flex" :class="{'icon-only':mini}" :aria-expanded="!mini"
      v-tip="mini?{text:'展开侧栏',place:'right'}:''" :aria-label="mini?'展开侧栏':'收起侧栏'" @click="collapsed=!collapsed">
     <i aria-hidden="true" class="fa-solid" :class="mini?'fa-angles-right':'fa-angles-left'"></i><span v-if="!mini">收起侧栏</span>
    </button>
@@ -127,16 +149,17 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
    <ModuleSwitch class="hidden lg:flex" :group="group" :modules="modules" :description="description"/>
    <VanishingInput ref="search" kbd class="min-w-0 flex-1 lg:flex-none lg:w-[24rem] lg:ml-auto" label="全局搜索" :placeholders="hints" @submit="globalSearch"/>
    <div class="flex items-center gap-1.5">
-    <button class="hidden xl:grid place-items-center rounded-lg w-9 h-9 text-slate-500 hover:bg-white" v-tip="'服务状态'" aria-label="服务状态" @click="actions.status()"><i aria-hidden="true" class="fa-solid fa-heart-pulse"></i></button>
+    <Status/>
     <a href="#/messages" v-tip="'消息中心'" aria-label="消息中心" class="relative w-9 h-9 rounded-lg grid place-items-center text-slate-500 hover:bg-white"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute top-0.5 right-0.5 bg-coral-500 text-10 leading-4 rounded-full text-white px-1" v-if="unread">{{unread}}</span></a>
     <button @click="actions.records()" class="ml-1 flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-white" v-tip="'我的记录'" aria-label="我的记录">
      <span class="grid place-items-center w-8 h-8 rounded-full bg-brand-100 text-brand-700 text-sm"><i aria-hidden="true" class="fa-solid fa-user"></i></span>
-     <span class="hidden md:block text-sm leading-tight">林晓<small class="block text-11 text-slate-500">开发 · 销售数据组</small></span>
+     <span class="hidden md:block text-sm leading-tight">{{mock.currentUser.name}}<small class="block text-11 text-slate-500">{{mock.currentUser.role}} · {{mock.currentUser.team}}</small></span>
     </button>
    </div>
   </header>
+  <SelectPanel/>
   <Actions ref="actions" :route="route"/>
-  <div class="pt-3" @click="actions.handle($event)" @submit.prevent>
+  <div class="pt-3" @click="group!=='PDG'&&actions.handle($event)" @submit.prevent>
    <component :is="views[route.page]" :key="route.page" @vue:mounted="renderCharts"/>
   </div>
  </div>

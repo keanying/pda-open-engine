@@ -1,0 +1,203 @@
+<!--
+[INPUT]: 运维基线、运行实例和本地时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
+[OUTPUT]: 查询基线，查看并确认当前告警，启停、编辑和删除配置。
+[POS]: 数据基线与运维监控共用。告警确认按日期、触发条件与失败实例隔离。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<script setup>
+import { computed, ref, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue'
+import { project, findDoc, describe, notify } from './session'
+import { updateOps, refreshOps } from './run'
+import { toDev } from './tabs'
+import { evaluateBaseline, events } from './baseline'
+import BaselineDialog from './BaselineDialog.vue'
+import TaskIcon from './TaskIcon.vue'
+import Modal from './Modal.vue'
+defineProps({ embedded: Boolean })
+const now = ref(Date.now())
+let timer
+onMounted(() => {
+  timer = setInterval(() => (now.value = Date.now()), 15000)
+})
+onBeforeUnmount(() => clearInterval(timer))
+const busy = ref(false)
+const error = ref('')
+const modal = ref('')
+const active = shallowRef()
+const query = ref('')
+const filter = ref('')
+const page = ref(1)
+const size = ref(10)
+watch(
+  () => project.value.ops.instances,
+  () => (now.value = Date.now())
+)
+const list = computed(() => project.value.ops.baselines)
+const rows = computed(() =>
+  list.value.map((b) => ({
+    b,
+    target: findDoc(b.target),
+    ...evaluateBaseline(b, project.value.ops.instances, now.value)
+  }))
+)
+const alarm = (r) => r.key && !r.acknowledged
+const count = computed(() => rows.value.filter(alarm).length)
+const filtered = computed(() =>
+  rows.value.filter((r) => {
+    if (filter.value === 'alerts' && !alarm(r)) return false
+    if (filter.value === 'enabled' && !r.b.enabled) return false
+    if (filter.value === 'paused' && r.b.enabled) return false
+    return [r.b.name, r.b.owner, r.target?.name, r.target?.table, r.status]
+      .join(' ')
+      .toLowerCase()
+      .includes(query.value.trim().toLowerCase())
+  })
+)
+const visible = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value))
+watch([query, filter, size], () => (page.value = 1))
+watch(filtered, (v) => (page.value = Math.min(page.value, Math.max(1, Math.ceil(v.length / size.value)))))
+function open(kind, row) {
+  active.value = row
+  error.value = ''
+  modal.value = kind
+}
+async function apply(action, row, key) {
+  if (busy.value) return
+  busy.value = true
+  try {
+    if (action === 'refresh') await refreshOps()
+    else {
+      const baselines =
+        action === 'delete'
+          ? list.value.filter((b) => b.id !== row.id)
+          : list.value.map((b) =>
+              b.id !== row.id ? b : action === 'ack' ? { ...b, ack: key } : { ...b, enabled: !b.enabled, ack: '' }
+            )
+      await updateOps({ ...project.value.ops, baselines })
+      modal.value = ''
+    }
+    now.value = Date.now()
+    notify(
+      { refresh: '基线已刷新', ack: '当前告警已确认', delete: '基线已删除', toggle: '基线状态已更新' }[action]
+    )
+  } catch (e) {
+    if (modal.value) error.value = describe(e)
+    else notify(describe(e), true)
+  } finally {
+    busy.value = false
+  }
+}
+function saved(changed) {
+  modal.value = ''
+  if (changed) query.value = filter.value = ''
+  now.value = Date.now()
+}
+</script>
+<template>
+  <header class="dg-bar" :class="embedded && 'px-4 pt-3'">
+    <h2>
+      {{ embedded ? '基线监控' : '数据基线' }} <small>{{ list.length }}</small>
+    </h2>
+    <button
+      class="dg-chip"
+      :class="count ? 'bad' : 'gray'"
+      :aria-pressed="filter === 'alerts'"
+      @click="filter = filter === 'alerts' ? '' : 'alerts'"
+    >
+      <i class="fa-regular fa-bell"></i>待确认告警 {{ count }}
+    </button>
+    <button class="primary ml-auto" aria-label="新建基线" @click="open('edit')" :disabled="busy">
+      <i class="fa-solid fa-plus"></i>新建基线
+    </button>
+  </header>
+  <section class="dg-stack flex-1 overflow-hidden !p-0" :class="{ panel: !embedded }">
+    <div class="dg-bar px-4 py-3">
+      <span class="hint">按本地时间和今日完整模拟实例判断，页面内告警。</span>
+      <label class="dg-search ml-auto"
+        ><i class="fa-solid fa-magnifying-glass"></i>
+        <input type="search" v-model="query" aria-label="搜索基线" placeholder="基线、保障对象或负责人" />
+      </label>
+      <select v-choice class="dg-input" v-model="filter" aria-label="基线状态">
+        <option value="">全部状态</option>
+        <option value="alerts">待确认告警</option>
+        <option value="enabled">已启用</option>
+        <option value="paused">已暂停</option>
+      </select>
+      <button class="op-icon" aria-label="刷新基线" v-tip="'刷新基线'" :disabled="busy" @click="apply('refresh')">
+        <i class="fa-solid fa-rotate-right"></i>
+      </button>
+    </div>
+    <div class="dg-table-wrap">
+      <table class="semi-table dg-table">
+        <thead>
+          <tr>
+            <th>基线名称</th>
+            <th>保障对象</th>
+            <th>每日保障时间</th>
+            <th>负责人</th>
+            <th>今日状态</th>
+            <th>告警</th>
+            <th class="text-right">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in visible" :key="r.b.id">
+            <td>
+              <b>{{ r.b.name }}</b>
+            </td>
+            <td>
+              <button class="dg-link" v-if="r.target" @click="toDev(r.b.target)">
+                <TaskIcon :task="r.target" class="mr-1.5" />{{ r.target.name }}</button
+              ><span v-else>待设置</span>
+            </td>
+            <td>{{ r.b.time }}</td>
+            <td>{{ r.b.owner || '—' }}</td>
+            <td>
+              <span class="dg-chip" :class="r.tone">{{ r.status }}</span>
+            </td>
+            <td>
+              <span v-if="r.key" :class="alarm(r) ? 'text-rose-600' : 'hint'">{{ r.alert }}</span>
+              <span class="hint" v-else>{{ r.b.events?.length ? '暂无告警' : '未设置' }}</span>
+              <button v-if="alarm(r)" class="dg-link ml-2" @click="apply('ack', r.b, r.key)" :disabled="busy">
+                确认告警
+              </button>
+              <span v-else-if="r.acknowledged" class="dg-chip gray ml-2">已确认</span>
+              <div v-if="r.b.events?.length" class="hint">
+                {{
+                  r.b.events.map((e) => (e === 'warning' ? '提前 ' + r.b.lead + ' 分钟' : events[e])).join(' · ')
+                }}
+              </div>
+            </td>
+            <td>
+              <div class="dg-actions">
+                <button class="dg-link" :disabled="busy" @click="open('edit', r.b)">设置</button>
+                <button class="dg-link" :disabled="busy" @click="apply('toggle', r.b)">
+                  {{ r.b.enabled ? '暂停' : '启用' }}
+                </button>
+                <button class="dg-link !text-rose-600" :disabled="busy" @click="open('delete', r.b)">删除</button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <EmptyState
+        v-if="!filtered.length"
+        :text="list.length ? '没有匹配的基线' : '暂无基线，点击「新建基线」设置保障时间和告警'"
+      />
+    </div>
+    <div class="px-4 pb-3"><Pager v-model:page="page" v-model:size="size" :total="filtered.length" /></div>
+  </section>
+  <BaselineDialog v-if="modal === 'edit'" :item="active" @close="saved" />
+  <Modal
+    v-if="modal === 'delete'"
+    title="删除基线"
+    danger
+    ok="删除"
+    :error="error"
+    :busy="busy"
+    @close="modal = ''"
+    @submit="apply('delete', active)"
+  >
+    删除「{{ active.name }}」及告警规则？运行实例不会删除。
+  </Modal>
+</template>

@@ -1,17 +1,21 @@
 /**
- * [INPUT]: 设计稿目录和导航分组。
- * [OUTPUT]: routes 和 menus 定义可达页面；aliases 把已删除的旧页面（PDQ 旧查询页、PDD 六步创建流程页）跳到现有页面。
+ * [INPUT]: 平台导航分组与 PDG 开发、基线、运维入口。
+ * [OUTPUT]: routes 和 menus 定义可达页面和标签导航分组。aliases 把已删除的旧页面（PDQ 旧查询页、PDD 六步创建流程页）跳到现有页面。
  * [POS]: 导航、搜索和页面加载共用路由标识。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // 旧页面标识：PDQ 只保留即席查询、查询历史、导出记录，其他查询页都跳到即席查询；PDD 创建流程页并入 API 目录弹窗
-export const aliases={analysis:'query',sql:'query',modelQuery:'query',visual:'query',aggregate:'query',results:'query',plans:'query',reuse:'query',api:'endpoints',source:'endpoints',request:'endpoints',response:'endpoints',nested:'endpoints',debug:'endpoints',release:'endpoints'}
+export const aliases={projects:'development',analysis:'query',sql:'query',modelQuery:'query',visual:'query',aggregate:'query',results:'query',plans:'query',reuse:'query',api:'endpoints',source:'endpoints',request:'endpoints',response:'endpoints',nested:'endpoints',debug:'endpoints',release:'endpoints'}
 export const routes = [
   {
     "page": "home",
     "title": "工作台",
     "group": "PDA"
   },
+  {"page":"development","title":"数据开发","group":"PDG"},
+  {"page":"projectQuery","title":"数据查询","group":"PDG"},
+  {"page":"baselines","title":"数据基线","group":"PDG"},
+  {"page":"operations","title":"数据运维","group":"PDG"},
   {
     "page": "tags",
     "title": "标签中心",
@@ -189,6 +193,11 @@ export const routes = [
   }
 ]
 export const menus = {
+  "PDG": [
+    {"label":"数据开发","page":"development","icon":"fa-solid fa-layer-group w-4"},
+    {"label":"数据基线","page":"baselines","icon":"fa-solid fa-chart-line w-4"},
+    {"label":"数据运维","page":"operations","icon":"fa-solid fa-clock-rotate-left w-4"}
+  ],
   "PDA": [
     {
       "section": "平台入口"
@@ -254,6 +263,11 @@ export const menus = {
       "badge": "PDS"
     },
     {
+      "label": "数据开发",
+      "page": "development",
+      "badge": "PDG"
+    },
+    {
       "label": "知识服务",
       "badge": "PDK"
     }
@@ -278,7 +292,7 @@ export const menus = {
       "page": "models"
     },
     {
-      "section": "标签（指标）"
+      "section": "标签"
     },
     {
       "label": "标签目录",

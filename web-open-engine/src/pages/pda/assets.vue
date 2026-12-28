@@ -1,6 +1,6 @@
 <!--
 [INPUT]: SearchResults；mock 资产与申请记录、本地收藏。
-[OUTPUT]: 我的资产：与数据资产同一套排布——归属页签（我创建的 | 我负责的 | 已获权 | 已收藏，带数量）、Dropdown 选资产类型（全部 / 数据模型 / 数据指标 / API）、VanishingInput 搜索并显示可清除的关键词，下方为资产表格。
+[OUTPUT]: 我的资产按归属切换页签。窄屏将页签分为两列。按数据模型、数据标签或 API 筛选资产。
 [POS]: PDA 个人资产入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,7 +13,7 @@ import DropdownItem from '../../components/base/dropdown/DropdownItem.vue'
 import {mock} from '../../mock/mock'
 import {ui} from '../../store/workspace'
 const TABS=[['我创建的','fa-pen-to-square'],['我负责的','fa-user-check'],['已获权','fa-key'],['已收藏','fa-star']]
-const KINDS=[['全部','全部类型','fa-layer-group'],['模型','数据模型','fa-table'],['标签','数据指标','fa-tag'],['API','API','fa-code']]
+const KINDS=[['全部','全部类型','fa-layer-group'],['模型','数据模型','fa-table'],['标签','数据标签','fa-tag'],['API','API','fa-code']]
 const tab=ref('我创建的'),kind=ref('全部'),query=ref('')
 const types=computed(()=>kind.value==='全部'?['模型','标签','API']:[kind.value])
 // 页签数量与 SearchResults 的归属规则一致
@@ -24,10 +24,10 @@ function reset(){kind.value='全部';query.value=''}
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="我的资产" desc="我创建、负责、已获权和收藏的模型、指标与 API。"><a class="minor" href="#/catalog">浏览全部资产</a></PageHeader>
+ <PageHeader title="我的资产" desc="我创建、负责、已获权和收藏的模型、标签与 API。"><a class="minor" href="#/catalog">浏览全部资产</a></PageHeader>
  <section class="panel !py-3 space-y-3" @click.stop>
   <div class="flex flex-wrap items-center gap-3">
-   <div class="semi-tabs !border-0 mr-auto" role="tablist" aria-label="归属">
+   <div class="semi-tabs !border-0 mr-auto max-[500px]:!grid max-[500px]:w-full max-[500px]:grid-cols-2" role="tablist" aria-label="归属">
     <button v-for="[t,ic] in TABS" :key="t" role="tab" :aria-selected="tab===t" :class="{on:tab===t}" @click="tab=t"><i aria-hidden="true" class="fa-solid" :class="ic"></i>{{t}}<small class="text-xs text-slate-400 font-normal">{{count(t)}}</small></button>
    </div>
    <Dropdown class="filter-dd">

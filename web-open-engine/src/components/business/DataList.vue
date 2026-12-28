@@ -1,11 +1,12 @@
 <!--
-[INPUT]: 列定义、样例数据、业务动作与本地列表接口。
+[INPUT]: 列定义、样例数据、业务动作与本地列表接口。positionPopup 定位行操作菜单。v-choice 选择列表筛选和表单枚举。
 [OUTPUT]: Semi 风格列表：检索、筛选、排序、状态标签、头像、空状态、贴底分页、操作收纳和记录弹窗；名称点击、新增和行操作可由父组件接管，可覆盖下拉选项、展示值，工具栏插槽可加按钮，可高亮当前打开的行。
 [POS]: 按资源标识共享列表，日志只读。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {ref,computed,watch,onMounted,onUnmounted} from 'vue'
+import {ref,computed,watch,nextTick,onMounted,onUnmounted} from 'vue'
+import {positionPopup} from '../base/floating'
 import {resources} from '../../mock/resources'
 import {list,commit} from '../../store/ledger'
 import {ui,go,startFlow} from '../../store/workspace'
@@ -106,26 +107,38 @@ function ops(r){
  if(all.length+tail.length<=3)return {inline:[...all,...tail],more:[]}
  return {inline:all.slice(0,2),more:[...all.slice(2),...tail]}
 }
-const menu=ref(null)
-function toggle(r,e){
+const menu=ref(null),menuEl=ref()
+function positionMenu(e){
+ if(!menu.value||!menuEl.value)return
+ if(e?.type==='scroll'&&menuEl.value.contains(e.target))return
+ const {anchor}=menu.value
+ const rect=anchor.getBoundingClientRect()
+ const area=anchor.closest('.overflow-x-auto')?.getBoundingClientRect()
+ if(!area||rect.bottom<=0||rect.top>=innerHeight||rect.right<=area.left||rect.left>=area.right){
+  menu.value=null
+  return
+ }
+ positionPopup(menuEl.value,rect,{placement:'bottom-end'})
+}
+async function toggle(r,e){
  if(menu.value?.id===r.id)return menu.value=null
- const b=e.currentTarget.getBoundingClientRect()
- const up=b.bottom+240>innerHeight
- menu.value={id:r.id,row:r,style:{top:up?'auto':b.bottom+4+'px',bottom:up?innerHeight-b.top+4+'px':'auto',right:innerWidth-b.right+'px'}}
+ menu.value={id:r.id,row:r,anchor:e.currentTarget}
+ await nextTick()
+ positionMenu()
+ menuEl.value?.querySelector('.dd-item')?.focus({preventScroll:true})
 }
 function run(r,a){menu.value=null;if(props.onAction?.(a,r))return;['编辑','删除','详情'].includes(a)?show(a,r):use(r,a)}
 function close(e){if(menu.value&&!e.target.closest?.('[data-menu]'))menu.value=null}
-const dismiss=()=>{menu.value=null}
 function order(i){direction.value=sort.value===i?-direction.value:1;sort.value=i;page.value=1}
 onMounted(()=>{
  document.addEventListener('click',close,true)
- window.addEventListener('scroll',dismiss,true)
- window.addEventListener('resize',dismiss)
+ window.addEventListener('scroll',positionMenu,true)
+ window.addEventListener('resize',positionMenu)
 })
 onUnmounted(()=>{
  document.removeEventListener('click',close,true)
- window.removeEventListener('scroll',dismiss,true)
- window.removeEventListener('resize',dismiss)
+ window.removeEventListener('scroll',positionMenu,true)
+ window.removeEventListener('resize',positionMenu)
 })
 defineExpose({show})
 </script>
@@ -135,7 +148,7 @@ defineExpose({show})
   <h2 class="font-semibold text-base text-slate-900 mr-auto">{{title}} <small class="text-xs text-slate-400 font-normal">{{scoped.length}}</small></h2>
   <button v-if="source==='messages'" class="minor" @click.stop="readAll">全部标为已读</button>
   <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" :aria-label="'查询'+title" placeholder="输入关键词查询"></label>
-  <select v-if="index>=0" v-model="filter" class="control" :aria-label="columns[index]"><option value="">全部{{columns[index]}}</option><option v-for="o in options" :key="o">{{o}}</option></select>
+  <select v-choice v-if="index>=0" v-model="filter" class="control" :aria-label="columns[index]"><option value="">全部{{columns[index]}}</option><option v-for="o in options" :key="o">{{o}}</option></select>
   <button class="minor" @click.stop="reset">重置</button>
   <slot name="toolbar"/>
   <button v-if="!readonly&&creatable" class="primary" @click.stop="onCreate?onCreate():show('新增')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>{{createText||'新增'+title}}</button>
@@ -153,14 +166,14 @@ defineExpose({show})
     </td>
     <td data-label="操作"><div class="flex items-center gap-3">
      <button v-for="a in ops(r).inline" :key="a" class="op" :class="{'op-danger':a==='删除','op-muted':a==='详情'}" @click.stop="run(r,a)">{{a}}</button>
-     <button v-if="ops(r).more.length" data-menu class="op-icon" aria-label="更多" title="更多" aria-haspopup="menu" :aria-expanded="menu?.id===r.id" @click.stop="toggle(r,$event)"><i aria-hidden="true" class="fa-solid fa-ellipsis"></i></button>
+     <button v-if="ops(r).more.length" data-menu class="op-icon" aria-label="更多" v-tip="menu?.id===r.id?'':'更多操作'" aria-haspopup="menu" :aria-expanded="menu?.id===r.id" @click.stop="toggle(r,$event)"><i aria-hidden="true" class="fa-solid fa-ellipsis"></i></button>
     </div></td>
    </tr></tbody>
   </table>
   <EmptyState v-if="!visible.length" :text="scoped.length?'没有找到匹配的记录':(scope?'「'+title+'」下暂无记录':'暂无数据')" :hint="scoped.length?'换个关键词，或清空筛选条件':''"><button v-if="scoped.length" class="minor" @click.stop="keyword='';filter=''">清空筛选</button></EmptyState>
  </div>
- <div v-if="menu" data-menu role="menu" class="fixed z-50 min-w-[7.5rem] rounded-lg bg-white p-1 text-sm shadow-lg ring-1 ring-slate-200" :style="menu.style">
-  <button v-for="a in ops(menu.row).more" :key="a" role="menuitem" class="block w-full rounded-md px-3 py-1.5 text-left hover:bg-slate-100" :class="a==='删除'?'text-rose-600':'text-slate-700'" @click.stop="run(menu.row,a)">{{a}}</button>
+ <div v-if="menu" ref="menuEl" data-menu role="menu" class="dd-menu" @keydown.esc.stop.prevent="menu.anchor.focus({preventScroll:true});menu=null">
+  <button v-for="a in ops(menu.row).more" :key="a" role="menuitem" class="dd-item" :class="{'is-danger':a==='删除'}" @click.stop="run(menu.row,a)">{{a}}</button>
  </div>
  <Pager v-model:page="page" v-model:size="size" :total="filtered.length" :sizes="[3,5,10,20]"/>
  <dialog ref="dialog" class="p-6 rounded-3xl w-[560px] max-w-[94vw]" @click.stop :aria-label="mode+title">
@@ -168,7 +181,7 @@ defineExpose({show})
    <h2 class="text-lg font-semibold mb-4">{{mode}} · {{title}}</h2>
    <div v-if="editing" class="grid gap-x-4 sm:grid-cols-2">
     <label v-for="(c,i) in columns" :key="i" class="text-sm">{{c}}{{i===0?' *':''}}
-     <select v-if="variants(c)" v-model="draft.values[i]" class="field" required><option value="" disabled>请选择</option><option v-for="o in variants(c)" :key="o">{{o}}</option></select>
+     <select v-choice v-if="variants(c)" v-model="draft.values[i]" class="field" required><option value="" disabled>请选择</option><option v-for="o in variants(c)" :key="o">{{o}}</option></select>
      <input v-else class="field" v-model="draft.values[i]" :required="!i" maxlength="160">
     </label>
     <label class="col-span-full" v-if="source==='plans'">查询定义<textarea class="field" v-model="draft.sql" rows="5"></textarea></label>

@@ -1,20 +1,17 @@
 <!--
-[INPUT]: text 提供当前控件的补充说明。
-[OUTPUT]: 叹号按钮支持悬停、聚焦、点击和 Esc 关闭。
-[POS]: 通过浏览器顶层展示提示，避开模态框和表格裁切。
+[INPUT]: text 提供控件说明。positionTip 与 v-tip 共用方向和箭头定位。
+[OUTPUT]: 叹号按钮支持悬停、聚焦、点击固定和 Esc 关闭。
+[POS]: 页面和弹窗内的长说明共用 float-tip。窗口缩放时重新定位。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {onBeforeUnmount,ref,useId} from 'vue'
+import {positionTip} from '../base/floating'
 defineProps({text:String,label:{type:String,default:'查看说明'}})
 const button=ref(),bubble=ref(),id=useId()
 let pinned=false
 function position(){
- const rect=button.value.getBoundingClientRect()
- const tip=bubble.value
- const left=Math.max(8,Math.min(rect.left,document.documentElement.clientWidth-tip.offsetWidth-8))
- const top=rect.bottom+8+tip.offsetHeight>innerHeight?rect.top-tip.offsetHeight-8:rect.bottom+8
- Object.assign(tip.style,{left:left+'px',top:Math.max(8,top)+'px'})
+ positionTip(bubble.value,button.value.getBoundingClientRect())
 }
 function show(){
  if(!bubble.value.matches(':popover-open'))bubble.value.showPopover()
@@ -49,9 +46,6 @@ onBeforeUnmount(close)
    :aria-label="label" :aria-describedby="id" @mouseenter="show" @mouseleave="!pinned&&close()" @focus="show" @blur="close" @click.stop="toggle">
    <i aria-hidden="true" class="fa-solid fa-circle-exclamation text-sm"></i>
   </button>
-  <span :id="id" ref="bubble" role="tooltip" popover="manual" class="tip-content">{{text}}</span>
+  <span :id="id" ref="bubble" role="tooltip" popover="manual" class="float-tip tip-content">{{text}}</span>
  </span>
 </template>
-<style scoped>
-.tip-content{position:fixed;inset:auto;margin:0;padding:8px 12px;border:0;border-radius:7px;max-width:min(320px,90vw);background:#20283a;color:#fff;font-size:12px;line-height:1.65;white-space:normal;overflow-wrap:anywhere;box-shadow:0 4px 14px #17223e22;pointer-events:none}
-</style>

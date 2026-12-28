@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 设计稿的演示序列和绘图回调。
+ * [INPUT]: 页面实际字体、设计稿的演示序列和绘图回调。
  * [OUTPUT]: charts 按路由提供图表数据和布局。
  * [POS]: 由工作区按需加载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+const chartFont=()=>({family:getComputedStyle(document.body).fontFamily,weight:500,size:11,color:'#64748B'})
 export const charts={
 overview(plot){
-    var font = { family: 'Inter, "Noto Sans SC", sans-serif', size: 11, color: '#64748B' };
+    const font = chartFont()
     var config = { responsive: true, displayModeBar: false, displaylogo: false };
     var days = [];
     for (var i = 19; i <= 31; i++) days.push('05-' + i);
@@ -60,7 +61,7 @@ aggregate(plot){
     plot('chart-agg', [
       { type: 'bar', name: '订单量', x: c, y: [186420, 114233, 80914, 71507, 42118], marker: { color: '#5D5FEF' }, hovertemplate: '%{x} 订单量 %{y:,}<extra></extra>' },
       { type: 'bar', name: '支付人数', x: c, y: [121904, 76018, 55320, 48661, 29870], marker: { color: '#5BD3E0' }, hovertemplate: '%{x} 支付人数 %{y:,}<extra></extra>' }
-    ], { barmode: 'group', bargap: 0.35, bargroupgap: 0.1, margin: { t: 10, r: 10, b: 30, l: 56 }, paper_bgcolor: '#fff', plot_bgcolor: '#fff', font: { family: 'Inter, "Noto Sans SC"', size: 11, color: '#64748B' }, showlegend: false, xaxis: { showgrid: false }, yaxis: { gridcolor: '#F1F5F9', zeroline: false, tickformat: ',' } }, { responsive: true, displayModeBar: false, displaylogo: false });
+    ], { barmode: 'group', bargap: 0.35, bargroupgap: 0.1, margin: { t: 10, r: 10, b: 30, l: 56 }, paper_bgcolor: '#fff', plot_bgcolor: '#fff', font: chartFont(), showlegend: false, xaxis: { showgrid: false }, yaxis: { gridcolor: '#F1F5F9', zeroline: false, tickformat: ',' } }, { responsive: true, displayModeBar: false, displaylogo: false });
 
 },
 results(plot){
@@ -74,11 +75,11 @@ results(plot){
       Object.assign({}, base, { y: a, name: '南京西路旗舰店', line: { color: '#5D5FEF', width: 3, shape: 'spline' }, marker: { size: 5 } }),
       Object.assign({}, base, { y: b, name: '湖滨银泰店', line: { color: '#5BD3E0', width: 3, shape: 'spline' }, marker: { size: 5 } }),
       Object.assign({}, base, { y: c, name: '新街口店', line: { color: '#EF4F7E', width: 3, shape: 'spline' }, marker: { size: 5 } })
-    ], { margin: { t: 10, r: 10, b: 30, l: 44 }, paper_bgcolor: '#fff', plot_bgcolor: '#fff', font: { family: 'Inter, "Noto Sans SC"', size: 11, color: '#64748B' }, showlegend: false, hovermode: 'x unified', xaxis: { type: 'category', showgrid: false, linecolor: '#E2E8F0' }, yaxis: { gridcolor: '#F1F5F9', zeroline: false, tickformat: ',' } }, { responsive: true, displayModeBar: false, displaylogo: false });
+    ], { margin: { t: 10, r: 10, b: 30, l: 44 }, paper_bgcolor: '#fff', plot_bgcolor: '#fff', font: chartFont(), showlegend: false, hovermode: 'x unified', xaxis: { type: 'category', showgrid: false, linecolor: '#E2E8F0' }, yaxis: { gridcolor: '#F1F5F9', zeroline: false, tickformat: ',' } }, { responsive: true, displayModeBar: false, displaylogo: false });
 
 },
 monitoring(plot){
-  var font = { family: 'Inter, "Noto Sans SC"', size: 11, color: '#64748B' };
+  const font = chartFont()
   var cfg = { responsive: true, displayModeBar: false, displaylogo: false };
   var h = []; for (var i = 0; i < 24; i++) h.push((i < 10 ? '0' : '') + i + ':00');
   var calls = [32,21,15,12,10,14,38,92,168,182,176,160,142,150,158,149,140,132,118,96,84,70,56,42];
@@ -107,7 +108,7 @@ alerts(plot){
       Object.assign({}, base, { name: '异常访问', y: [2, 1, 3, 1, 2, 2, 1], marker: { color: '#5D5FEF' } }),
       Object.assign({}, base, { name: '大批量导出', y: [1, 0, 1, 2, 0, 1, 1], marker: { color: '#EF4F7E' } }),
       Object.assign({}, base, { name: '高频调用', y: [3, 2, 1, 2, 4, 1, 2], marker: { color: '#5BD3E0' } })
-    ], { barmode: 'stack', bargap: 0.5, margin: { t: 10, r: 10, b: 30, l: 30 }, paper_bgcolor: '#fff', plot_bgcolor: '#fff', font: { family: 'Inter, "Noto Sans SC"', size: 11, color: '#64748B' }, showlegend: false, xaxis: { type: 'category', showgrid: false, linecolor: '#E2E8F0' }, yaxis: { gridcolor: '#F1F5F9', zeroline: false, dtick: 2 } }, { responsive: true, displayModeBar: false, displaylogo: false });
+    ], { barmode: 'stack', bargap: 0.5, margin: { t: 10, r: 10, b: 30, l: 30 }, paper_bgcolor: '#fff', plot_bgcolor: '#fff', font: chartFont(), showlegend: false, xaxis: { type: 'category', showgrid: false, linecolor: '#E2E8F0' }, yaxis: { gridcolor: '#F1F5F9', zeroline: false, dtick: 2 } }, { responsive: true, displayModeBar: false, displaylogo: false });
 
 }
 }

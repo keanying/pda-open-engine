@@ -1,6 +1,6 @@
 /**
- * [INPUT]: config.yaml 提供地址、API 前缀和 common 连接参数。
- * [OUTPUT]: Run 启动服务或检查连接。Register 接收共享客户端。
+ * [INPUT]: config.yaml 提供地址、API 前缀、模块存储目录和 common 连接参数。
+ * [OUTPUT]: Run 检查连接或启动服务。配置目录交给 OpenStorage。Register 接收共享客户端。
  * [POS]: 主入口与独立入口在进程退出时释放连接池。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"regexp"
 	"time"
 
@@ -25,12 +26,13 @@ import (
 )
 
 type Service struct {
-	ID       string                                `json:"id"`
-	Name     string                                `json:"name"`
-	Register func(*http.ServeMux, *common.Clients) `json:"-"`
+	ID          string                                `json:"id"`
+	Name        string                                `json:"name"`
+	OpenStorage func(string) error                    `json:"-"`
+	Register    func(*http.ServeMux, *common.Clients) `json:"-"`
 }
 
-type endpoint struct{ Domain string }
+type endpoint struct{ Domain, Storage string }
 type config struct {
 	App      endpoint
 	Web      struct{ Domain, Proxy string }
@@ -118,6 +120,21 @@ func run(path, id string, web fs.FS, services []Service, check bool) (result err
 			}
 		}
 		return result
+	}
+	for _, s := range services {
+		if s.OpenStorage == nil {
+			continue
+		}
+		dir := c.Services[s.ID].Storage
+		if dir == "" {
+			return fmt.Errorf("请在 services.%s.storage 配置存储目录", s.ID)
+		}
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(filepath.Dir(path), dir)
+		}
+		if err := s.OpenStorage(dir); err != nil {
+			return fmt.Errorf("%s 初始化存储失败: %w", s.ID, err)
+		}
 	}
 	srv := &http.Server{Addr: addr, Handler: router(c.API, web, services, clients), ReadHeaderTimeout: 5 * time.Second}
 	log.Printf("%s http://%s%s", id, addr, c.API)

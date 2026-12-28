@@ -4,8 +4,9 @@
  *   apiSpecOf 读取模型、标签或 SQL 来源，兼容旧的单键关联。每个 LEFT JOIN 的 conditions 全部命中才算匹配；
  *   addSqlParams 和 fillSql 共用嵌套路径，支持对象子字段和 IN 列表；
  *   默认请求参数 apiId / page / pageSize。POST 参数可嵌套，调试按字段路径校验和过滤，示例按相同结构生成。
- *   saveApi 新建或更新；全局 API Key（apiKey / createApiKey，创建后对全部 API 生效）；订阅 subscribed / subscribe；
- *   callApi 校验并返回标准输出 {traceId, code, msg, schemaVersion, data, page, pageSize}（关闭分页时不返回 page / pageSize）；curlOf 生成 curl。
+ *   saveApi 新建或更新。apiKey 和 createApiKey 读写全局 Key。subscribed 和 subscribe 维护订阅。
+ *   API_KEY_HEADER 统一模拟请求、curl 和 OpenAPI 的请求头名。API_KEY_HINT 供弹窗和订阅页使用。
+ *   callApi 校验请求头、订阅与参数并返回标准输出。curlOf 生成 GET 和 POST 示例。
  * [POS]: PDD 新建 API 弹窗、API 详情、调试弹窗共用；只在浏览器里模拟。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -99,6 +100,8 @@ export function saveApi({name,path,method,dir,spec,status},id){
 export const newApiId=()=>'API'+String(Date.now()).slice(-6)
 
 // ---------- 全局 API Key 与订阅 ----------
+export const API_KEY_HEADER='xpftkey'
+export const API_KEY_HINT=`一个 API Key 对全部 API 生效。调用时放在请求头 ${API_KEY_HEADER}，再在参数里带上 API ID。`
 const KEY='pda.apiKey'
 export const apiKey=()=>localStorage.getItem(KEY)||''
 export function createApiKey(){const k='pk_'+Array.from({length:32},()=>'abcdef0123456789'[Math.floor(Math.random()*16)]).join('');localStorage.setItem(KEY,k);return k}
@@ -207,11 +210,12 @@ function dataOf(spec,args){
  if(src.kind==='tag'){const k=spec.fields[0]?.name,seen=new Set();return shaped.filter(r=>!seen.has(r[k])&&seen.add(r[k]))}
  return shaped
 }
-// 调用：req = {apiKey, method, body(POST JSON) 或 query(GET 参数)}
+// 从请求头读取全局 Key。GET 从 query 读取 apiId，POST 从 JSON 正文读取。
 export function callApi(req){
  const env=(code,msg,extra={})=>({traceId:trace(),code,msg:msg||CODES[code],schemaVersion:SCHEMA_VERSION,data:[],...extra})
  const args=req.method==='GET'?{...req.query}:{...(req.body||{})}
- if(!req.apiKey||req.apiKey!==apiKey())return env(4011,'API Key 无效或未创建，请在 API 目录创建 API Key')
+ const key=req.headers?.[API_KEY_HEADER]
+ if(!key||key!==apiKey())return env(4011,'API Key 无效或未创建，请在 API 目录创建 API Key')
  const row=findApi(args.apiId)
  if(!row||row.values[4]!=='已发布')return env(4041,args.apiId?`API ${args.apiId} 不存在或未上线`:'缺少 apiId')
  const spec=apiSpecOf(row)
@@ -246,7 +250,10 @@ export function sampleArgs(spec){
  return {apiId:spec.id,...(spec.paging?{page:1,pageSize:50}:{}),...sampleParams(spec.params,hints)}
 }
 export function curlOf({apiKey:key,method,path,args}){
- const url=BASE_URL+path
- if(method==='GET'){const q=Object.entries(args).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>`${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');return `curl -X GET '${url}${q?'?'+q:''}' \\\n  -H 'X-API-Key: ${key}'`}
- return `curl -X POST '${url}' \\\n  -H 'Content-Type: application/json' \\\n  -H 'X-API-Key: ${key}' \\\n  -d '${JSON.stringify(args)}'`
+ const url=BASE_URL+path,header=`-H '${API_KEY_HEADER}: ${key}'`
+ if(method==='GET'){
+  const q=Object.entries(args).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>`${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&')
+  return `curl -X GET '${url}${q?'?'+q:''}' \\\n  ${header}`
+ }
+ return `curl -X POST '${url}' \\\n  -H 'Content-Type: application/json' \\\n  ${header} \\\n  -d '${JSON.stringify(args)}'`
 }

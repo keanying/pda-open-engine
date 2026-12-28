@@ -2,17 +2,42 @@
 > L2 | Parent: ../AGENTS.md
 
 ## 根目录：构建与嵌入
-package.json 声明 Vue、Vite、本地样式和图表依赖及 npm 脚本。npm test 运行 tests/ 下的回归测试。
-package-lock.json 固定依赖版本。
-vite.config.js 从根配置生成代理和运行时配置。
-tailwind.config.js 定义 index.html 与 src/ 的扫描范围、圆角、颜色、字体和带可读下限的字号。
+package.json 通过 packageManager 指定 pnpm 10.28.0。`pnpm run build` 按锁文件同步依赖，再执行 Vite 构建。优先使用本地缓存。仅允许 esbuild 运行依赖构建脚本。PDG 和 PDQ 共用 CodeMirror 和多选快捷键。PDG 通过独立线程格式化脚本。PDQ 用后端词表补全并调用 SQL 格式化接口。
+pnpm-lock.yaml 锁定前端依赖。安装时用 `pnpm install --frozen-lockfile`。变更依赖时同步提交此文件。
+vite.config.js 从根配置生成代理和运行时配置。生产构建将字体许可写入 licenses/JetBrainsMono.txt。
+tailwind.config.js 定义扫描范围、圆角、颜色和字号。界面与代码首选 JetBrains Mono，中文使用系统字体。
 postcss.config.js 编译 Tailwind 工具类并补齐浏览器前缀。
-index.html 提供挂载节点，加载 src/main.js。
-embed.go 将前端文件系统交给 Go 主入口。
+index.html 固定浏览器标题「数据平台引擎」，引用图标并加载 src/main.js。
+favicon.svg 内嵌 128×128 的原始 PNG，用同一圆角裁剪路径显示标签页和主侧栏的 Logo。
+embed.go 将 pnpm 构建的静态资源交给 Go 主入口。
 
 ## 目录
-src/ 前端源码，按入口、样式、路由、状态、演示数据、组件和页面分类。
-tests/ 使用 Node 内置测试框架。mock.test.js 检查数据与审批联动，apiService.test.js 检查 API 关联、嵌套参数、JSON 高亮、调试和文档结构。
+src/ 前端源码，按入口、本地字体、样式、路由、状态、演示数据、组件和页面分类。
+tests/ 使用 Node 内置测试框架。执行 `pnpm test` 运行全部用例。覆盖本地数据、审批、API、查询和脚本文件头、多选、SQL 编辑、AI小数追问与纠错、自动保存与草稿恢复、结果复制、浮层定位和 PDG 工作流。用例见 tests/AGENTS.md。
 public/ 保存构建产物。
+
+## 数据资产用语
+
+- PDT 定义的资产统一称为「标签」。类型筛选使用「数据标签」。
+- PDA、PDQ、PDD 和 PDS 沿用同一名称。导航、弹窗、提示和文档遵循此规则。
+
+## 各模块的 Web 窗口适配
+
+- PDA 面向桌面浏览器。手机 App 不在开发和验收范围内。
+- 主页面、分栏、弹窗和抽屉随可用宽高重新排布。窗口打开后缩放或改变尺寸也要生效。
+- 模态弹窗在视口内水平和垂直居中。抽屉靠右。菜单和提示留在视口内。
+- 长表单在窗口内滚动，保留可用的关闭和提交入口。宽表和代码在各自区域滚动。
+- 在桌面浏览器中检查全屏、分屏和小窗口。分别验证 100% 和 90% 缩放。缩小窗口宽高后再放大，确认操作仍可用。
+
+## 各模块共用的提示、菜单和弹窗
+
+- 新增或修改页面时沿用以下组件。各模块共用 style.css 中的圆角、阴影和入场动效。
+- 图标操作写明 aria-label，用 `v-tip` 提示用途。结果表优先用 `v-tip.top`。同一按钮只保留一套提示。
+- 普通复制按钮用 CopyButton。表格多种复制范围用 useCopyFeedback。提示只说明操作，不包含数据值或密钥。
+- 可点击固定的说明用 InfoTip。下拉菜单用 Dropdown，右键菜单用 ContextMenu。浮层位置由 floating.js 按视口计算。
+- 单选控件用 `<select v-choice>`。保留 option、optgroup 和原生表单校验。八项起内置搜索。短列表可用 data-searchable 开启搜索。
+- 日期、时间与日期时间用 DatePicker。显式声明 label。用 seconds 保留秒。表单与服务交换本地时间字符串。
+- 其余带交互的浮层沿用 popup-panel 外观。模态弹窗用 `dialog.semi-modal`。避免在页面中单独定义阴影和动效。
+- 检查鼠标悬停、Tab 聚焦、Esc 关闭、滚动和边缘翻转。开启减少动态效果时关闭浮层动效。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

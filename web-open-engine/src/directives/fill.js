@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 元素在视口中的位置、所在 main 的底部留白（含底部结果窗口预留）。
- * [OUTPUT]: v-fill 指令：桌面端让左侧面板从当前位置一直延伸到视口底部。
- * [POS]: 标签目录、数据领域和查询页的左侧面板共用；窄屏不生效。
+ * [INPUT]: 元素在视口中的位置和所在 main 的底部留白。
+ * [OUTPUT]: v-fill 在桌面端将面板从当前位置延伸至视口底部。
+ * [POS]: 各页左侧面板和即席查询右栏共用。窄屏由内容决定高度。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 const desktop=matchMedia('(min-width:1024px)')

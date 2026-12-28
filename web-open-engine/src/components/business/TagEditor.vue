@@ -1,23 +1,31 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。model（挂载模型，可改）、name（编辑已有标签时传入）、field（从字段新建时预填）、mode（sql / visual）；mock/catalog 的模型、字段、标签定义。
-[OUTPUT]: 新建 / 编辑标签弹窗（Semi Modal 规格）：基本信息（名称、编码、类型、挂载模型、等级、口径）+ 两种定义方式——SQL 新建（单函数模板或关联其他表模板）、可视化新建（选主模型、可选关联模型与关联键、标签函数、字段、统计粒度、过滤条件（逐条添加：字段下拉 + 运算符 + 值，多条为 AND），实时生成 SQL）；右侧预览前几行样例值；保存后标签挂到模型上，数据阅览中出现该标签列。
-[POS]: 数据领域、标签目录、模型详情、标签定义共用；不再跳转到标签定义页填写。
+[INPUT]: model 和 field 预填挂载模型与字段。name 选择已有标签。mode 指定定义方式。v-choice 选择模型、关联键和标签规则。
+[OUTPUT]: 显示挂载模型的划分状态。SQL 草稿保存在本地。正式提交前校验定义。
+[POS]: 数据源浏览、数据领域、标签目录、模型详情和标签定义共用。CodeBlock 渲染预览。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import CodeBlock from './CodeBlock.vue'
 import SqlEditor from './SqlEditor.vue'
+import ScriptDraftStatus from './ScriptDraftStatus.vue'
+import {useScriptDraft} from '../../store/scriptDraft'
 import {ref,reactive,computed,onMounted,watch} from 'vue'
-import {models,modelRow,modelSpec,tags,tagSpec,specSql,parseSql,saveTag,previewSpec,TAG_FUNCS,maxLevel,M} from '../../mock/catalog'
+import {models,confirmed,modelRow,modelSpec,tags,tagSpec,specSql,parseSql,saveTag,previewSpec,TAG_FUNCS,maxLevel,M} from '../../mock/catalog'
 const props=defineProps({model:String,name:String,field:String,type:String,mode:{type:String,default:'visual'}})
 const emit=defineEmits(['close','saved'])
 const dialog=ref()
 const editing=computed(()=>tags().find(t=>t.values[0]===props.name))
 const TYPES=['基础','统计','组合','规则','SQL']
-const pool=computed(()=>models().filter(m=>m.values[M.domain]&&m.values[M.assign]!=='待确认'&&m.values[M.src]!=='已归档'))
+const pool=computed(()=>models().filter(confirmed))
 const old=editing.value?.values,oldSpec=props.name?tagSpec(props.name):null
+// 数据源浏览可以打开还未进入标签目录的模型。只补显当前挂载项，关联模型仍取自目录。
+const initialModel=old?.[3]||props.model
+const pendingModel=computed(()=>{
+ const row=initialModel&&modelRow(initialModel)
+ return row&&!confirmed(row)?row.values:null
+})
 const form=reactive({
- name:old?.[0]||'',code:old?.[1]||'',type:old?.[2]||props.type||(props.field?'基础':'统计'),model:old?.[3]||props.model||pool.value[0]?.values[0]||'',note:old?.[5]||'',
+ name:old?.[0]||'',code:old?.[1]||'',type:old?.[2]||props.type||(props.field?'基础':'统计'),model:initialModel||pool.value[0]?.values[0]||'',note:old?.[5]||'',
  mode:oldSpec?.mode||props.mode,
  fn:oldSpec?.fn||(props.field?'SUM':'SUM'),field:oldSpec?.field||props.field||'',grain:oldSpec?.grain??'',filter:oldSpec?.filter||'',
  join:{model:oldSpec?.join?.model||'',key:oldSpec?.join?.key||'',on:oldSpec?.join?.on||''},
@@ -35,6 +43,14 @@ function template(kind){
  const other=pool.value.find(m=>m.values[0]!==form.model)
  form.sql=kind==='join'&&other?`SELECT a.store_id, SUM(a.${f}) AS tag_value\nFROM ${t} a\nLEFT JOIN ${other.values[M.table]} b ON a.store_id = b.store_id\nWHERE a.pay_status = 'SUCCESS'\nGROUP BY a.store_id`
   :`SELECT store_id, SUM(${f}) AS tag_value\nFROM ${t}\nWHERE pay_status = 'SUCCESS'\nGROUP BY store_id`
+}
+if(form.mode==='sql'&&!form.sql)template('single')
+const identity=editing.value?['tag',editing.value.id]:['tag','new',props.model||'',props.field||'',props.type||'']
+const draft=useScriptDraft(form,'mode',dialog,identity)
+function openSQL(){
+ if(form.mode==='sql')return
+ if(!form.sql&&!draft.state.value)template('single')
+ form.mode='sql'
 }
 // 过滤条件：逐条添加（字段下拉 + 运算符 + 值），多条之间为 AND；拼成 field op value 交给标签计算
 const OPS=['=','!=','>','>=','<','<=']
@@ -77,47 +93,54 @@ function submit(){
  const code=form.code.trim()||'TAG_'+(ascii?ascii+'_':'')+Date.now().toString(36).toUpperCase().slice(-5)
  const values=[form.name.trim(),code,form.mode==='sql'?(form.type==='基础'?'SQL':form.type):form.type,form.model,level.value,form.note.trim()||sql.value.split('\n')[0],old?.[6]||'草稿']
  const row=saveTag(values,spec.value,editing.value?.id)
+ draft.clear()
  emit('saved',row.values[0]);dialog.value.close();emit('close')
 }
-onMounted(()=>{dialog.value.showModal();if(form.mode==='sql'&&!form.sql)template('single')})
+onMounted(()=>dialog.value.showModal())
 </script>
 <template>
-<dialog ref="dialog" class="semi-modal w-[920px]" :aria-label="editing?'编辑标签定义':'新建标签'" @close="emit('close')" @click.stop>
- <form class="flex flex-col max-h-[86dvh]" @submit.prevent="submit">
+<dialog ref="dialog" class="semi-modal w-[clamp(920px,68vw,1280px)]" :aria-label="editing?'编辑标签定义':'新建标签'" @close="draft.flush()?emit('close'):dialog.showModal()" @click.stop>
+ <form @submit.prevent="submit">
   <header class="semi-modal-h">
-   <h2>{{editing?'编辑标签定义':'新建标签'}}</h2>
+   <h2 tabindex="-1" autofocus>{{editing?'编辑标签定义':'新建标签'}}</h2>
    <InfoTip text="标签挂在数据模型上，保存后会出现在该模型的数据阅览中。"/>
+   <ScriptDraftStatus v-if="form.mode==='sql'" :draft="draft" @discard="dialog.close()"/>
    <button type="button" class="op-icon ml-auto" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
   </header>
-  <div class="semi-modal-b grid gap-5 lg:grid-cols-[minmax(0,1fr)_17rem] overflow-y-auto">
+  <div class="semi-modal-b grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,30%)]">
    <div class="space-y-4 min-w-0">
     <div class="grid gap-3 sm:grid-cols-2">
      <label class="text-sm">标签名称<span class="text-coral-500">*</span><input v-model="form.name" class="field" placeholder="如：门店支付金额" aria-label="标签名称"></label>
      <label class="text-sm">编码<input v-model="form.code" class="field font-mono" placeholder="留空自动生成" aria-label="编码"></label>
-     <label class="text-sm">挂载模型<span class="text-coral-500">*</span><select v-model="form.model" class="field" aria-label="挂载模型"><option v-for="m in pool" :key="m.id" :value="m.values[0]">{{m.values[0]}} · {{m.values[M.table]}}</option></select></label>
-     <label class="text-sm">类型<select v-model="form.type" class="field" aria-label="类型"><option v-for="t in TYPES" :key="t">{{t}}</option></select></label>
+     <label class="text-sm">挂载模型<span class="text-coral-500">*</span>
+      <select v-choice v-model="form.model" class="field" aria-label="挂载模型">
+       <option v-if="pendingModel" :value="pendingModel[M.name]">{{pendingModel[M.name]}} · {{pendingModel[M.table]}}（{{pendingModel[M.src]==='已归档'?'已归档':pendingModel[M.assign]}}）</option>
+       <option v-for="m in pool" :key="m.id" :value="m.values[M.name]">{{m.values[M.name]}} · {{m.values[M.table]}}</option>
+      </select>
+     </label>
+     <label class="text-sm">类型<select v-choice v-model="form.type" class="field" aria-label="类型"><option v-for="t in TYPES" :key="t">{{t}}</option></select></label>
     </div>
     <div class="semi-tabs" role="tablist" aria-label="定义方式">
      <button type="button" role="tab" :aria-selected="form.mode==='visual'" :class="{on:form.mode==='visual'}" @click="form.mode='visual'"><i aria-hidden="true" class="fa-solid fa-sliders"></i>可视化新建</button>
-     <button type="button" role="tab" :aria-selected="form.mode==='sql'" :class="{on:form.mode==='sql'}" @click="form.mode='sql';form.sql||template('single')"><i aria-hidden="true" class="fa-solid fa-code"></i>SQL 新建</button>
+     <button type="button" role="tab" :aria-selected="form.mode==='sql'" :class="{on:form.mode==='sql'}" @click="openSQL"><i aria-hidden="true" class="fa-solid fa-code"></i>SQL 新建</button>
     </div>
     <div v-if="form.mode==='visual'" id="tag-visual" class="space-y-3">
      <div class="grid gap-3 sm:grid-cols-3">
-      <label class="text-sm">关联模型<select v-model="form.join.model" class="field" aria-label="关联模型"><option value="">不关联</option><option v-for="m in pool.filter(x=>x.values[0]!==form.model)" :key="m.id" :value="m.values[0]">{{m.values[0]}}</option></select></label>
-      <label class="text-sm" :class="{'opacity-40':!form.join.model}">主模型关联键<select v-model="form.join.key" class="field" :disabled="!form.join.model" aria-label="主模型关联键"><option value="">选择字段</option><option v-for="f in mainFields" :key="f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select></label>
-      <label class="text-sm" :class="{'opacity-40':!form.join.model}">关联模型关联键<select v-model="form.join.on" class="field" :disabled="!form.join.model" aria-label="关联模型关联键"><option value="">选择字段</option><option v-for="f in joinFields" :key="f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select></label>
+      <label class="text-sm">关联模型<select v-choice v-model="form.join.model" class="field" aria-label="关联模型"><option value="">不关联</option><option v-for="m in pool.filter(x=>x.values[0]!==form.model)" :key="m.id" :value="m.values[0]">{{m.values[0]}}</option></select></label>
+      <label class="text-sm" :class="{'opacity-40':!form.join.model}">主模型关联键<select v-choice v-model="form.join.key" class="field" :disabled="!form.join.model" aria-label="主模型关联键"><option value="">选择字段</option><option v-for="f in mainFields" :key="f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select></label>
+      <label class="text-sm" :class="{'opacity-40':!form.join.model}">关联模型关联键<select v-choice v-model="form.join.on" class="field" :disabled="!form.join.model" aria-label="关联模型关联键"><option value="">选择字段</option><option v-for="f in joinFields" :key="f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select></label>
      </div>
      <div class="grid gap-3 sm:grid-cols-3">
-      <label class="text-sm">标签函数<select v-model="form.fn" class="field" aria-label="标签函数"><option v-for="[k,l] in TAG_FUNCS" :key="k" :value="k">{{l}} {{k==='FLAG'?'':k.replace('_',' ')}}</option></select></label>
-      <label class="text-sm">字段<select v-model="form.field" class="field" aria-label="字段"><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">{{f.cn}} {{f.field}}{{f.from!==form.model?' · '+f.from:''}}</option></select></label>
-      <label class="text-sm" :class="{'opacity-40':form.fn==='FLAG'}">统计粒度<select v-model="form.grain" class="field" :disabled="form.fn==='FLAG'" aria-label="统计粒度"><option value="">整表</option><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">按 {{f.cn}}</option></select></label>
+      <label class="text-sm">标签函数<select v-choice v-model="form.fn" class="field" aria-label="标签函数"><option v-for="[k,l] in TAG_FUNCS" :key="k" :value="k">{{l}} {{k==='FLAG'?'':k.replace('_',' ')}}</option></select></label>
+      <label class="text-sm">字段<select v-choice v-model="form.field" class="field" aria-label="字段"><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">{{f.cn}} {{f.field}}{{f.from!==form.model?' · '+f.from:''}}</option></select></label>
+      <label class="text-sm" :class="{'opacity-40':form.fn==='FLAG'}">统计粒度<select v-choice v-model="form.grain" class="field" :disabled="form.fn==='FLAG'" aria-label="统计粒度"><option value="">整表</option><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">按 {{f.cn}}</option></select></label>
      </div>
      <div id="tag-conds" class="text-sm">
       <div class="flex items-center gap-2">过滤条件<InfoTip :text="form.fn==='FLAG'?'满足全部条件时为 1':'可选，多条同时满足'"/></div>
       <div v-for="(c,i) in conds" :key="i" class="cond-row mt-1.5 flex items-center gap-2">
        <span class="w-8 shrink-0 text-center text-xs text-slate-400">{{i?'且':'当'}}</span>
-       <select v-model="c.field" class="field !mt-0 flex-[2]" :aria-label="'条件 '+(i+1)+' 字段'"><option value="" disabled>选择字段</option><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select>
-       <select v-model="c.op" class="field !mt-0 w-20 shrink-0 font-mono" :aria-label="'条件 '+(i+1)+' 运算符'"><option v-for="o in OPS" :key="o">{{o}}</option></select>
+       <select v-choice v-model="c.field" class="field !mt-0 flex-[2]" :aria-label="'条件 '+(i+1)+' 字段'"><option value="" disabled>选择字段</option><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select>
+       <select v-choice v-model="c.op" class="field !mt-0 w-20 shrink-0 font-mono" :aria-label="'条件 '+(i+1)+' 运算符'"><option v-for="o in OPS" :key="o">{{o}}</option></select>
        <input v-model="c.value" class="field !mt-0 flex-[2]" placeholder="输入值，如 SUCCESS 或 1000" :aria-label="'条件 '+(i+1)+' 值'">
        <button type="button" class="op-icon shrink-0" :aria-label="'删除条件 '+(i+1)" @click="conds.splice(i,1)"><i aria-hidden="true" class="fa-regular fa-trash-can"></i></button>
       </div>
@@ -148,3 +171,10 @@ onMounted(()=>{dialog.value.showModal();if(form.mode==='sql'&&!form.sql)template
  </form>
 </dialog>
 </template>
+<style scoped>
+@media(max-width:540px){
+ .cond-row{display:grid;grid-template-columns:4.5rem minmax(0,1fr) 2rem;gap:.375rem}
+ .cond-row select:first-of-type{grid-column:2/4}
+ .cond-row .field{width:100%;margin-bottom:0}
+}
+</style>
