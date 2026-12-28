@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 任务类型、执行引擎、运行模式、创建人和平台文件头。
- * [OUTPUT]: 区分 SQL 引擎和任务图标。新建代码生成文件头。JAR 只校验配置。
+ * [OUTPUT]: 将任务类型与 SQL 引擎映射到附件中的 SVG 标识。新建代码生成文件头。JAR 只校验配置。
  * [POS]: 沿用案例的任务约定。由目录、编辑器和模拟运行共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -31,18 +31,13 @@ export function taskLabel(t) {
   if (!engine) return 'SQL'
   return engine.endsWith('SQL') ? engine : engine + ' SQL'
 }
-const icons = {
-  hive: 'fa-brands fa-hive',
-  spark: 'fa-solid fa-star',
-  flink: 'fa-solid fa-water',
-  presto: 'fa-solid fa-bolt',
-  starrocks: 'fa-solid fa-gem',
-  python: 'fa-brands fa-python',
-  shell: 'fa-solid fa-terminal',
-  spark_jar: 'fa-solid fa-cube',
-  flink_jar: 'fa-solid fa-cubes'
+const sqlIcons = { hive: 'icon-Hive', spark: 'icon-sparkSQL', flink: 'icon-Flink' }
+export function taskIcon(task) {
+  if (isJar(task)) return 'icon-jar-ract'
+  if (task.type === 'python') return 'icon-python'
+  if (task.type === 'shell') return 'icon-shell'
+  return Object.hasOwn(sqlIcons, task.engine) ? sqlIcons[task.engine] : 'icon-SQL'
 }
-export const taskIcon = (task) => icons[task.type === 'sql' ? task.engine : task.type] || 'fa-solid fa-database'
 export const defaultMode = (type, engine) =>
   type === 'flink_jar' || (type === 'sql' && engine === 'flink') ? 'streaming' : 'batch'
 export function normalizeTask(t) {

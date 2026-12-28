@@ -1,13 +1,13 @@
 /**
- * [INPUT]: 当前工作区查询版本、PDA 查询文件头和编辑器保存钩子。
+ * [INPUT]: 查询版本、已校验的目录变更、PDA 文件头和保存钩子。
  * [OUTPUT]: 按工作区恢复查询草稿、文件夹、打开的文件与历史。手动保存校验服务端版本。
- * [POS]: 与开发草稿分开存储。关闭页签不删除文件。
+ * [POS]: 查询草稿独立保存。移动采用原文件内容，改名由 design 同步文件头。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { computed, ref, watch, shallowRef } from 'vue'
 import { mock } from '../../../mock/mock'
 import { useEditorSave } from '../../../store/editorSave'
-import { createSQLFile, renameSQLFile, sqlBody } from '../../../store/sqlFile'
+import { createSQLFile, sqlBody } from '../../../store/sqlFile'
 import { project, saveSection, notify, describe, uid } from './session'
 import { paramError } from './parameters'
 const root = 'qroot'
@@ -114,18 +114,16 @@ export function useQueries() {
       set({ [list]: docs.filter((r) => r.id !== item.id) })
       return
     }
+    if (kind === 'rename' || kind === 'move') {
+      set({ [list]: docs.map((t) => (t.id === item.id ? item : t)) })
+      return
+    }
     if (!name.trim()) throw Error('请输入名称')
     if (docs.some((t) => t.id !== item.id && t[parent] === parentId && t.name === name.trim()))
       throw Error('该目录已存在同名文件或文件夹')
-    if (item.id) {
-      const next = { ...item, name, [parent]: parentId }
-      if (!folder) next.code = renameSQLFile(item.code, name)
-      set({ [list]: docs.map((t) => (t.id === item.id ? next : t)) })
-    } else {
-      const row = folder ? { name, parentId, id: uid() } : file(name, parentId, code)
-      set({ [list]: [...docs, row] })
-      if (!folder) open(row.id)
-    }
+    const row = folder ? { name, parentId, id: uid() } : file(name, parentId, code)
+    set({ [list]: [...docs, row] })
+    if (!folder) open(row.id)
   }
   function restoreRun(record) {
     if (getTask(record.id)?.code === record.code) return open(record.id)

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 内嵌零售项目和 PDG 的纯函数。
- * [OUTPUT]: 验证五层目录、任务类型、时间参数、运行日志、调度与基线。覆盖文件头、多选、查询及草稿历史。
+ * [INPUT]: 零售样例、任务图标 SVG 和 PDG 的纯函数。
+ * [OUTPUT]: 验证目录操作、任务图标、时间参数、运行日志、调度与基线。覆盖文件头、多选、查询及草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,6 +26,8 @@ import {
   appendNodes,
   catalogRows,
   folderTargets,
+  changeEntry,
+  moveTargets,
   folderOptions,
   direction,
   nest,
@@ -98,6 +100,94 @@ test('目录从一级开始，移动包含子目录的文件夹不能超过五�
   )
   const queryFolders = [{ id: 'qroot', name: '查询目录' }]
   assert.equal(catalogRows({ folders: queryFolders, tasks: [], flows: [] }, new Set())[0].item.id, 'qroot')
+})
+
+test('改名只同步代码文件名，移动只替换目录并保留工作流引用', () => {
+  const code = createSQLFile('订单', '林晓', new Date(2026, 11, 28), "SELECT '订单';").replace(
+    '# 用途   : ',
+    '# 用途   : 核对订单'
+  )
+  const task = {
+    id: 't1',
+    name: '订单',
+    folderId: 'a',
+    code,
+    table: 'order_daily',
+    parameters: [{ name: 'date' }]
+  }
+  const flow = { id: 'f1', name: '日报', folderId: 'a', nodes: [{ taskId: task.id }] }
+  const folders = [
+    { id: 'root' },
+    { id: 'a', parentId: 'root', name: '甲' },
+    { id: 'b', parentId: 'root', name: '乙' }
+  ]
+  const files = { folders, tasks: [task], flows: [flow] }
+  const spec = { kind: 'rename', list: 'tasks', item: { ...task, code: '旧快照' } }
+  const renamed = changeEntry(files, spec, ' 订单统计 ')
+  assert.deepEqual(renamed, {
+    ...task,
+    name: '订单统计',
+    code: code.replace('# 文件   : 订单', '# 文件   : 订单统计')
+  })
+  assert.equal(files.tasks[0].name, '订单')
+  assert.deepEqual(changeEntry(files, { ...spec, kind: 'move' }, 'b'), { ...task, folderId: 'b' })
+  assert.deepEqual(changeEntry(files, { kind: 'rename', list: 'flows', item: flow }, '月报'), {
+    ...flow,
+    name: '月报'
+  })
+  assert.deepEqual(changeEntry(files, { kind: 'move', list: 'flows', item: flow }, 'root'), {
+    ...flow,
+    folderId: 'root'
+  })
+  assert.throws(() => changeEntry(files, spec, ' '), /请输入名称/)
+  assert.throws(() => changeEntry(files, spec, task.name), /新名称/)
+  files.tasks.push({ id: 't2', name: '已有任务', folderId: 'a' }, { id: 't3', name: task.name, folderId: 'b' })
+  assert.throws(() => changeEntry(files, spec, '已有任务'), /同名/)
+  assert.throws(() => changeEntry(files, { ...spec, kind: 'move' }, 'b'), /同名/)
+  assert.throws(() => changeEntry(files, { ...spec, kind: 'move' }, 'a'), /有效的目标目录/)
+  assert.throws(() => changeEntry(files, { ...spec, item: { id: 'removed' } }, '标题'), /已移除/)
+})
+
+test('移动文件夹排除自身、子树和当前上级，查询目录保留原有深度', () => {
+  const folders = [
+    { id: 'qroot', name: '查询目录' },
+    { id: 'a', name: '分析', parentId: 'qroot' },
+    { id: 'b', name: '子目录', parentId: 'a' }
+  ]
+  for (let i = 1; i <= 5; i++)
+    folders.push({ id: 'q' + i, name: '查询' + i, parentId: i === 1 ? 'qroot' : 'q' + (i - 1) })
+  const spec = { kind: 'move', list: 'folders', item: folders[1] }
+  assert.deepEqual(
+    moveTargets(folders, spec.list, spec.item).map((f) => f.id),
+    ['q1', 'q2', 'q3', 'q4', 'q5']
+  )
+  assert.deepEqual(changeEntry({ folders }, spec, 'q5'), { ...spec.item, parentId: 'q5' })
+  for (const id of ['a', 'b', 'qroot', '不存在'])
+    assert.throws(() => changeEntry({ folders }, spec, id), /有效的目标目录/)
+})
+
+test('新建任务和目录使用的图标均来自七个 SVG 符号', () => {
+  const sprite = readFileSync(new URL('../src/pages/pdg/studio/task-icons.svg', import.meta.url), 'utf8')
+  const icons = new Set([...sprite.matchAll(/<symbol\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]))
+  const engines = {
+    spark: 'icon-sparkSQL',
+    hive: 'icon-Hive',
+    flink: 'icon-Flink',
+    presto: 'icon-SQL',
+    mysql: 'icon-SQL',
+    starrocks: 'icon-SQL',
+    sql: 'icon-SQL'
+  }
+  const types = {
+    python: 'icon-python',
+    shell: 'icon-shell',
+    spark_jar: 'icon-jar-ract',
+    flink_jar: 'icon-jar-ract'
+  }
+  assert.deepEqual(icons, new Set([...Object.values(engines), ...Object.values(types)]))
+  for (const { id: engine } of SQL_ENGINES) assert.equal(taskIcon({ type: 'sql', engine }), engines[engine])
+  for (const [type, id] of Object.entries(types)) assert.equal(taskIcon({ type }), id)
+  assert.notEqual(taskLabel({ type: 'flink_jar' }), taskLabel({ type: 'spark_jar' }))
 })
 
 test('精简样例任务图标可区分，引用的元数据和调度没有悬空', () => {

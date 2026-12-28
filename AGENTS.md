@@ -31,7 +31,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 - config.yaml 声明服务地址、API 前缀、前端代理和后端数据连接。
 - go.mod 和 go.sum 定义模块路径并校验依赖。
-- build.ps1 用 pnpm 按锁文件安装依赖并构建前端，再编译六个程序。
+- build.ps1 调用 `pnpm run build` 同步锁定的依赖并构建前端，再编译六个程序。
 - README.md 提供快速启动和文档入口。
 - docs/MODULES.md 记录 V1.0 模块定位、功能分组、职责边界、操作路径和已确认的产品规则。
 - .gitignore 排除生成文件和 IDE 配置。

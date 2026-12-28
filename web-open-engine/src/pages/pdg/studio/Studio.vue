@@ -1,12 +1,12 @@
 <!--
 [INPUT]: session 的开发工作区与提交状态，tabs 的文档定位和 run 的运行记录。
-[OUTPUT]: 组合目录、页签操作、画布、参数和底部运行进度。
+[OUTPUT]: 组合目录、页签、画布和底部进度。改名和移动单独写入草稿并定位目录。
 [POS]: 数据开发视图。持久化由 session 完成，节点或任务组件只操作草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, ref, shallowRef, onMounted, onBeforeUnmount } from 'vue'
-import { project, doc, state, commit, notify, download, historyState, undo } from './session'
+import { project, doc, state, commit, update, put, notify, download, historyState, undo } from './session'
 import { listOf, isFlow } from './design'
 import TaskIcon from './TaskIcon.vue'
 import { useTabs } from './tabs'
@@ -15,6 +15,7 @@ import { invalidParameters } from './parameters'
 import { streaming } from './schedule'
 import DevTree from './DevTree.vue'
 import EntryDialog from './EntryDialog.vue'
+import EntryChange from './EntryChange.vue'
 import RunBar from './RunBar.vue'
 import TaskEditor from './TaskEditor.vue'
 import FlowCanvas from './FlowCanvas.vue'
@@ -22,6 +23,7 @@ import Parameters from './Parameters.vue'
 import ScheduleDialog from './ScheduleDialog.vue'
 
 const { target, active, tabs, strip, location, open, close } = useTabs()
+const devTree = ref()
 const dialog = shallowRef(),
   schedule = ref(false),
   canvas = ref()
@@ -34,6 +36,13 @@ const saveText = computed(() =>
       : state.localError || (state.pending ? '保存草稿中…' : state.dirty ? '草稿已保存' : '已提交')
 )
 const currentSchedule = computed(() => project.value.ops.schedules.find((s) => s.target === active.value))
+function saveEntry(next) {
+  const { list, kind } = dialog.value
+  update([put(list, next)])
+  devTree.value.revealEntry(list, next)
+  dialog.value = null
+  notify(kind === 'rename' ? '已重命名' : '已移动')
+}
 function create(kind) {
   dialog.value = { kind }
 }
@@ -72,7 +81,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
 
 <template>
   <div class="dg-workbench flex flex-1 min-h-0 min-w-0 gap-2">
-    <DevTree :active="active" @open="open" @action="dialog = $event" />
+    <DevTree ref="devTree" :active="active" @open="open" @action="dialog = $event" />
     <section class="canvas-panel panel dg-stack flex-1 !p-0 overflow-hidden">
       <header class="studio-bar">
         <nav v-if="tabs.length" class="tab-strip" aria-label="打开的工作流和任务" ref="strip">
@@ -190,7 +199,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
     </section>
     <Parameters v-if="target" :target="target" />
   </div>
-  <EntryDialog v-if="dialog" :spec="dialog" @close="dialog = null" @open="open" />
+  <EntryChange
+    v-if="dialog?.kind === 'rename' || dialog?.kind === 'move'"
+    :spec="dialog"
+    :files="doc"
+    @save="saveEntry"
+    @close="dialog = null"
+  />
+  <EntryDialog v-else-if="dialog" :spec="dialog" @close="dialog = null" @open="open" />
   <ScheduleDialog v-if="schedule" :item="currentSchedule" :initial="active" @close="schedule = false" />
 </template>
 <style scoped>

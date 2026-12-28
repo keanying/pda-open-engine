@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 查询文档、可选的数仓表和 PDA 样例表。
-[OUTPUT]: 浏览查询目录与表结构，创建或移动文件，向编辑器插入表、字段。
+[OUTPUT]: 浏览查询目录和表结构。独立触发改名与移动，展开保存路径。
 [POS]: 仅读取目录，写入统一交由 queryFiles。表名可以生成独立的预览查询。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,6 +8,7 @@
 import { ref, shallowRef, computed, watch } from 'vue'
 import { catalogRows, folderOptions } from './design'
 import Modal from './Modal.vue'
+import EntryChange from './EntryChange.vue'
 const props = defineProps({ files: Object, current: String, tables: Array, update: Function })
 const emit = defineEmits(['open', 'insert'])
 const tree = ref(true),
@@ -21,24 +22,14 @@ const currentFolder = ref('qroot'),
   parent = ref(''),
   error = ref('')
 const rows = computed(() => catalogRows({ ...props.files, flows: [] }, expanded.value, search.value))
-const options = computed(() => {
-  const list = folderOptions(props.files.folders),
-    hidden = new Set()
-  if (form.value?.list === 'folders' && form.value.item) {
-    hidden.add(form.value.item.id)
-    for (const f of list) if (hidden.has(f.parentId)) hidden.add(f.id)
-  }
-  return list.filter((o) => !hidden.has(o.id))
-})
+const options = computed(() => folderOptions(props.files.folders))
 const visible = computed(() =>
   props.tables.filter((t) =>
     [t.name, t.cn, t.db_name].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())
   )
 )
 const title = computed(
-  () =>
-    ({ create: '新建', edit: '重命名与移动', delete: '删除' })[form.value.kind] +
-    (form.value.list === 'folders' ? '文件夹' : '查询')
+  () => ({ create: '新建', delete: '删除' })[form.value.kind] + (form.value.list === 'folders' ? '文件夹' : '查询')
 )
 watch(tree, () => (search.value = ''))
 function createIn(folderId) {
@@ -68,6 +59,18 @@ function preview(table) {
   while (props.files.tasks.some((t) => t.name === label && t.folderId === currentFolder.value))
     label = table.cn + ' · 预览 ' + ++n
   show('create', 'tasks', undefined, 'SELECT *\nFROM ' + table.name + '\nLIMIT 100;', label)
+}
+function saveEntry(next) {
+  const { kind, list } = form.value
+  props.update({ kind, list, item: next })
+  currentFolder.value = next.parentId || next.folderId
+  let id = currentFolder.value
+  while (id) {
+    expanded.value.add(id)
+    id = props.files.folders.find((f) => f.id === id)?.parentId
+  }
+  search.value = ''
+  form.value = undefined
 }
 function submit() {
   try {
@@ -134,11 +137,14 @@ defineExpose({ create: () => show() })
           <template v-if="row.item.id !== 'qroot'">
             <button
               class="op-icon"
-              aria-label="重命名与移动"
-              v-tip="'重命名与移动'"
-              @click="show('edit', row.type, row.item)"
+              aria-label="重命名"
+              v-tip="'重命名'"
+              @click="show('rename', row.type, row.item)"
             >
               <i class="fa-solid fa-pen"></i>
+            </button>
+            <button class="op-icon" aria-label="移动" v-tip="'移动'" @click="show('move', row.type, row.item)">
+              <i class="fa-solid fa-folder-tree"></i>
             </button>
             <button class="op-icon" aria-label="删除" v-tip="'删除'" @click="show('delete', row.type, row.item)">
               <i class="fa-regular fa-trash-can"></i>
@@ -183,8 +189,16 @@ defineExpose({ create: () => show() })
       <i class="fa-solid" :class="collapsed ? 'fa-angles-right' : 'fa-angles-left'"></i
       ><span v-if="!collapsed">收起</span>
     </button>
+    <EntryChange
+      v-if="form?.kind === 'rename' || form?.kind === 'move'"
+      query
+      :spec="form"
+      :files="files"
+      @save="saveEntry"
+      @close="form = null"
+    />
     <Modal
-      v-if="form"
+      v-else-if="form"
       :title="title"
       :error="error"
       :danger="form.kind === 'delete'"

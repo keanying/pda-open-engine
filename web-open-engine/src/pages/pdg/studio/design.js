@@ -1,9 +1,10 @@
 /**
- * [INPUT]: 工作流、任务集合和 graph.js 分组几何。
- * [OUTPUT]: 按目录层级筛选移动位置，生成目录树、嵌套分组、布局和任务引用。
+ * [INPUT]: 工作流、任务集合、graph.js 分组几何与 sqlFile 文件头更新。
+ * [OUTPUT]: 分别生成改名或移动后的条目。按层级筛选目录，计算分组、布局及任务引用。
  * [POS]: 不依赖界面。调用者只向这些函数传入可修改的草稿副本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { renameSQLFile } from '../../../store/sqlFile.js'
 import {
   autoLayered,
   fixParents,
@@ -50,7 +51,36 @@ export function folderTargets(folders, movingId) {
       height = Math.max(height, f.depth - origin.depth + 1)
     }
   }
-  return options.filter((f) => !blocked.has(f.id) && f.depth + height <= MAX_FOLDER_DEPTH)
+  const limit = options[0]?.id === 'root' ? MAX_FOLDER_DEPTH : Infinity
+  return options.filter((f) => !blocked.has(f.id) && f.depth + height <= limit)
+}
+
+// 改名只同步文件头。移动只写父目录，任务引用仍使用原标识。
+export function moveTargets(folders, list, item) {
+  const choices = list === 'folders' ? folderTargets(folders, item.id) : folderOptions(folders)
+  return choices.filter((f) => f.id !== (item.parentId || item.folderId))
+}
+export function changeEntry(files, { kind, list, item }, value) {
+  const entries = files[list]
+  const current = entries.find((entry) => entry.id === item.id)
+  if (!current) throw Error('条目已移除，请刷新目录')
+  const parent = list === 'folders' ? 'parentId' : 'folderId'
+  const next = { ...current }
+  if (kind === 'rename') {
+    const name = value.trim()
+    if (!name) throw Error('请输入名称')
+    if (name === current.name) throw Error('请输入新名称')
+    next.name = name
+    if (list === 'tasks' && current.code) next.code = renameSQLFile(current.code, name)
+  } else if (kind === 'move') {
+    if (!moveTargets(files.folders, list, current).some((f) => f.id === value)) throw Error('请选择有效的目标目录')
+    next[parent] = value
+  } else throw Error('未知的目录操作')
+  if (
+    entries.some((entry) => entry.id !== current.id && entry[parent] === next[parent] && entry.name === next.name)
+  )
+    throw Error('同一目录中已有同名内容')
+  return next
 }
 
 export function catalogRows(doc, expanded, term = '') {

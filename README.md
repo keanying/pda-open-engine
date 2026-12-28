@@ -17,6 +17,6 @@ Go 主入口组合数据服务、标签中心、即席分析、数据开发、�
 
 [PDG 数据开发指南](docs/PDG数据开发.md) 说明工作流编辑、批量选择、基线告警、查询、运维和本地案例导入。
 
-单独开发前端时，进入 `web-open-engine`，执行 `pnpm install --frozen-lockfile` 和 `pnpm run dev`。测试和预览命令见[前端开发](docs/开发指南.md#前端开发)。
+单独打包前端时，进入 `web-open-engine`，执行 `pnpm run build`。构建会按锁文件补齐依赖。启动开发服务器时，执行 `pnpm install --frozen-lockfile` 和 `pnpm run dev`。测试和预览命令见[前端开发](docs/开发指南.md#前端开发)。
 
 项目产品、技术和后续开发文档统一维护在 [docs/](docs/README.md)。汇报、预算与行业报告见 [数据方案](数据方案/AGENTS.md)。

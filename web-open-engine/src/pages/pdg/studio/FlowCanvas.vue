@@ -1,6 +1,6 @@
 <!--
 [INPUT]: TaskIcon 标识任务引擎。工作流、任务字典、几何投影、视口和模拟运行状态。
-[OUTPUT]: 编辑分组与依赖、定位节点、展示上下游和运行进度。
+[OUTPUT]: 编辑分组和依赖。通过独立菜单触发工作流或任务的改名与移动。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -46,6 +46,11 @@ const {
   select,
   tool
 } = useGestures(props, view, graph, edit)
+const flowMenu = ref()
+function showFlowMenu(event) {
+  const { left, bottom } = event.currentTarget.getBoundingClientRect()
+  flowMenu.value.open(left, bottom)
+}
 const menu = ref(),
   subject = shallowRef(),
   position = ref(),
@@ -376,8 +381,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
     <button
       class="op-icon"
       aria-label="工作流设置"
-      v-tip="'重命名与移动'"
-      @click="emit('action', { kind: 'edit', list: 'flows', item: flow })"
+      aria-haspopup="menu"
+      v-tip="'工作流设置'"
+      @click="showFlowMenu"
     >
       <i class="fa-solid fa-gear"></i>
     </button>
@@ -536,6 +542,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
       </button>
     </div>
   </footer>
+  <ContextMenu ref="flowMenu">
+    <DropdownItem @click="emit('action', { kind: 'rename', list: 'flows', item: flow })">重命名</DropdownItem>
+    <DropdownItem @click="emit('action', { kind: 'move', list: 'flows', item: flow })">移动</DropdownItem>
+  </ContextMenu>
   <ContextMenu ref="menu">
     <template v-if="edge"><DropdownItem @click="prompt('edge')">删除依赖</DropdownItem></template>
     <template v-else-if="subject">
@@ -551,6 +561,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         <DropdownItem @click="emit('open', subject.ids[0])">打开任务</DropdownItem>
         <DropdownItem @click="emit('action', { kind: 'edit', item: subject.task, list: 'tasks' })"
           >任务设置</DropdownItem
+        >
+        <DropdownItem @click="emit('action', { kind: 'rename', item: subject.task, list: 'tasks' })"
+          >重命名</DropdownItem
+        >
+        <DropdownItem @click="emit('action', { kind: 'move', item: subject.task, list: 'tasks' })"
+          >移动到目录</DropdownItem
         >
       </template>
       <DropdownItem v-if="selection.size > 1" @click="prompt('group')">创建分组</DropdownItem>

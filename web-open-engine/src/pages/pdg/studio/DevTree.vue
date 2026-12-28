@@ -1,6 +1,6 @@
 <!--
 [INPUT]: session 的开发目录和选中页签。catalogRows 和目录深度上限。
-[OUTPUT]: 在最外层创建目录或文件。检索、展开、移动和拖放任务。
+[OUTPUT]: 在最外层创建目录或文件。分开触发重命名、移动与任务设置。保存后定位条目。
 [POS]: 数据开发的左侧导航。任务拖到画布时只传标识。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -43,18 +43,23 @@ watch(
   { immediate: true }
 )
 
-// 在弹窗里更换上级目录后，展开实际的保存位置。
+async function revealEntry(type, item) {
+  term.value = ''
+  reveal(item.parentId || item.folderId)
+  await nextTick()
+  const index = rows.value.findIndex((r) => r.type === type && r.item.id === item.id)
+  list.value?.children[index]?.scrollIntoView({ block: 'nearest' })
+}
+defineExpose({ revealEntry })
+
+// 新建目录时也允许在弹窗里更换上级目录。
 watch(
   () => doc.value.folders,
-  async (folders, before) => {
-    const parents = new Map(before.map((f) => [f.id, f.parentId]))
-    const changed = folders.find((f) => f.id !== 'root' && parents.get(f.id) !== f.parentId)
-    if (!changed) return
-    term.value = ''
-    reveal(changed.parentId)
-    await nextTick()
-    const index = rows.value.findIndex((r) => r.type === 'folders' && r.item.id === changed.id)
-    list.value?.children[index]?.scrollIntoView({ block: 'nearest' })
+  (folders, before) => {
+    if (folders.length <= before.length) return
+    const known = new Set(before.map((f) => f.id))
+    const added = folders.find((f) => !known.has(f.id))
+    if (added) revealEntry('folders', added)
   }
 )
 function select(r) {
@@ -150,7 +155,9 @@ function edit(kind) {
         <DropdownItem v-if="row.type === 'tasks'" @click="edit('attach')">加入工作流</DropdownItem>
       </template>
       <template v-if="row">
-        <DropdownItem @click="edit('edit')">{{ row.type === 'tasks' ? '任务设置' : '重命名与移动' }}</DropdownItem>
+        <DropdownItem v-if="row.type === 'tasks'" @click="edit('edit')">任务设置</DropdownItem>
+        <DropdownItem @click="edit('rename')">重命名</DropdownItem>
+        <DropdownItem @click="edit('move')">移动</DropdownItem>
         <DropdownItem @click="edit('delete')">删除</DropdownItem>
       </template>
     </ContextMenu>
