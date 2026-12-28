@@ -3,11 +3,11 @@
 
 ## 入口
 main.js 加载 JetBrains Mono、全局样式和图标，注册统一页头、提示图标、侧面板布局、底部结果窗口、Semi 风格基础组件和 v-fill、v-tip 指令，挂载 Vue。
-App.vue 按路由从 pages/<模块>/ 加载页面。主侧栏的首页链接与 index.html 的标签页图标共用圆角图标 favicon.svg。主侧栏与目录共用圆角收展样式。顶栏从 mock.currentUser 读取账号。用 ModuleSwitch 切换模块，用 VanishingInput 发起全局搜索。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。图表跟随容器调整尺寸。切页前调用 flushEditors。写入失败时保留编辑器。切页后释放图表和观察器。
+App.vue 按路由从 pages/<模块>/ 加载页面。主侧栏的首页链接与 index.html 的标签页图标共用圆角图标 favicon.svg。主侧栏与目录共用圆角收展样式。顶栏从 mock.currentUser 读取账号。用 ModuleSwitch 切换模块。顶栏和抽屉共用 ModuleIcon。抽屉把模块代码放在说明前。用 VanishingInput 发起全局搜索。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。图表跟随容器调整尺寸。切页前调用 flushEditors。写入失败时保留编辑器。切页后释放图表和观察器。
 api.js 读取运行时配置。为服务状态和 SQL 辅助封装同源请求与超时。
 
 ## fonts/ 本地字体
-jetbrains-mono.css 注册七个本地字形文件。见 fonts/AGENTS.md。
+jetbrains-mono.css 注册七个本地字形文件。ModuleIcon 单独加载 module-icons.ttf。见 fonts/AGENTS.md。
 
 ## styles/ 全局样式
 style.css 使用 JetBrains Mono，禁用代码连字与自动间距。输入层、着色层和行号共用 13px 字号、17px 行高和 4px 上下留白。当前行底色随内容同步滚动。日志排版由 TaskLog.vue 负责。即席查询隐藏编辑器滚动条。工具栏与对话栏按可用空间伸缩。定义代码高亮的明暗配色、桌面整体缩放（根字号 81%、--z=0.9，小号文字设 10.5–12px 可读下限）、统一按钮（primary / primary danger / minor）与面板（panel）、面板标题默认字号、Semi 风格表格/输入/按钮/分页、分页与左侧面板贴底、勾选标签、侧栏滚动条、页头对齐、侧面板两栏与圆角收展按钮、即席查询右栏的编辑区与结果窗口和窄屏卡片布局。操作提示、说明、菜单和模态弹窗共用浮层样式与动效。模态弹窗按视口居中，长内容在窗口内滚动。抽屉靠右，标题和页脚各有高度上限。资产表按容器宽度调整列数。单行搜索与多行发送共用圆角输入框和箭头按钮。

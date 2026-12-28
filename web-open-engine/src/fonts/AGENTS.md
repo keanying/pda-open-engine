@@ -11,9 +11,13 @@ JetBrainsMono-Italic.woff2 提供 400 italic，用于 SQL 函数与常规斜体�
 JetBrainsMono-MediumItalic.woff2 提供 500 italic，用于中等字重斜体。
 JetBrainsMono-BoldItalic.woff2 提供 700 italic，用于粗体斜体。
 
-字体来自 JetBrains Mono 1.0.3 的 TTF 文件。
+JetBrains Mono 字体来自 1.0.3 的 TTF 文件。
 转换时使用 fontTools 保留全部字形和字符宽度。
 替换文件后核对字重、字形、字符映射和许可。
 生产构建直接使用 WOFF2，无需 Python。
+
+module-icons.ttf 来自 ICON.zip 的 iconfont.ttf。仅 ModuleIcon 使用。
+PDQ 用搜索，PDT 用点阵，PDD 用代码窗口，PDS 用锁。
+PDG 保留流式数据开发图标，未启用入口。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
