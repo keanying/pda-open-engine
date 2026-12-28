@@ -6,5 +6,6 @@
 - mock.test.js 验证资产、查询、审批和标签计算。用内存存储隔离用户数据。
 - apiService.test.js 验证 API 关联与参数树。核对调试、文档和旧规格兼容性。
 - floating.test.js 模拟视口和浮层尺寸。验证菜单翻转、边界定位和高度恢复。
+- sqlEditor.test.js 验证后端词表驱动的补全和着色。检查光标、引号、注释与制表符转义。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

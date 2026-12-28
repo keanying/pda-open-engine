@@ -1,0 +1,73 @@
+/**
+ * [INPUT]: PDQ 词表索引、SQL 补全与着色函数、结果复制工具。
+ * [OUTPUT]: 验证动态词条、光标替换、引号和注释保护、表格转义。
+ * [POS]: 在 Node 中独立检查编辑器与剪贴板数据，不依赖 DOM。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {compileCatalog,suggestSQL,completeSQL,highlightSQL} from '../src/components/business/sqlLanguage.js'
+import {toTSV} from '../src/components/business/resultCopy.js'
+
+const select={name:'SELECT',kind:'keyword'}
+const udf={name:'TEAM_TOTAL',kind:'function',signature:'TEAM_TOTAL(expr)'}
+const now={name:'NOW',kind:'function',signature:'NOW()'}
+const group={name:'GROUP BY',kind:'keyword'}
+const catalog=compileCatalog([select,udf,now,group])
+const suggest=(s,at=s.length,manual=false)=>suggestSQL(s,at,catalog,manual)
+const insert=(s,at=s.length)=>{
+ const c=suggest(s,at)
+ const {start,end,insert,caret}=completeSQL(s,c,c.items[0])
+ return [s.slice(0,start)+insert+s.slice(end),caret]
+}
+
+test('补全和高亮只使用服务端返回的词条',()=>{
+ assert.equal(suggestSQL('sel',3,compileCatalog([]),true),null)
+ assert.equal(highlightSQL('SELECT',compileCatalog([])),'SELECT')
+ assert.equal(suggest('s'),null)
+ assert.deepEqual(suggest('s',1,true).items,[select])
+ assert.deepEqual(suggest('',0,true).items,[select,udf,now,group])
+ assert.deepEqual(suggest('TEa').items,[udf])
+ assert.equal(suggest('SELECT'),null)
+ assert.match(highlightSQL('team_total(x)',catalog),/class="tk-f">team_total</)
+ assert.equal(highlightSQL('team_total, t.select',catalog),'team_total, t.select')
+ assert.equal(highlightSQL('group by',catalog),'<span class="tk-k">group</span> <span class="tk-k">by</span>')
+})
+
+test('同名词在函数调用和关联语句中使用不同着色',()=>{
+ const terms=compileCatalog([{name:'LEFT JOIN',kind:'keyword'},{name:'LEFT',kind:'function'}])
+ const html=highlightSQL('left(name, 1) left join t',terms)
+ assert.match(html,/class="tk-f">left</)
+ assert.match(html,/class="tk-k">left</)
+})
+
+test('按光标补全整个单词，已有空格、括号及其余 SQL 保持原样',()=>{
+ assert.deepEqual(insert('sel'),['SELECT ',7])
+ assert.deepEqual(insert('seLext x',3),['SELECT x',6])
+ assert.deepEqual(insert('gr'),['GROUP BY ',9])
+ assert.deepEqual(insert('SELECT te'),['SELECT TEAM_TOTAL()',18])
+ assert.deepEqual(insert('SELECT te(x)',9),['SELECT TEAM_TOTAL(x)',18])
+ assert.deepEqual(insert('SELECT no'),['SELECT NOW()',12])
+})
+
+test('不在引号、注释、限定字段和参数中补全',()=>{
+ for(const text of ["'sel","'a''sel'","'a\\'sel",'"sel','`sel','-- sel','# sel','/* sel','t.sel',':sel','@sel','`a`.sel','$'+'{sel','#{sel}']){
+  const at=text.indexOf('sel')+3
+  assert.equal(suggest(text,at,true),null,text)
+ }
+ for(const text of ["'a' sel",'-- text\nsel','/* text */ sel','`t` sel'])assert.deepEqual(suggest(text).items,[select])
+})
+
+test('高亮保留空白、未闭合内容和转义字符，不插入 HTML',()=>{
+ const source="select '<b>&''x' -- <img> SELECT\n  /* a\nb */ 名称, 1e-3, 'select"
+ const result=highlightSQL(source,catalog)
+ assert.doesNotMatch(result,/<img>|<b>/)
+ assert.equal(result.match(/class="tk-k"/g).length,1)
+ assert.equal(result.replace(/<\/?span[^>]*>/g,'').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&'),source)
+})
+
+test('复制保留脱敏值、零值和空格，按表格格式转义引号、制表符与换行',()=>{
+ assert.equal(toTSV([['名称','手机号','数量','日期'],['上海','138****6789',0,null]]),'名称\t手机号\t数量\t日期\n上海\t138****6789\t0\t')
+ assert.equal(toTSV([['A\tB','"x"','a\nb','  保留  ',false]]),'"A\tB"\t"""x"""\t"a\nb"\t  保留  \tfalse')
+ assert.equal(toTSV([]),'')
+})

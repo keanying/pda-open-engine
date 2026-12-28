@@ -1,6 +1,6 @@
 /**
  * [INPUT]: mock/catalog 的模型、字段与样例行；用户输入的 SQL 或自然语言需求。
- * [OUTPUT]: runSql 在模型样例行上执行只读 SQL（SELECT 列 / 聚合 FROM 表 [WHERE，含 IN / NOT IN 列表] [GROUP BY] [ORDER BY] [LIMIT]），返回列、行和查询日志；highlight 把 SQL 转成带语法着色的 HTML；assist 模拟 AI 辅助查询：从需求识别指标、维度、条件和 TopN 写出 SQL，需求不清楚时追问，可在上一轮基础上继续修改。
+ * [OUTPUT]: runSql 在模型样例行上执行只读 SQL（SELECT 列 / 聚合 FROM 表 [WHERE，含 IN / NOT IN 列表] [GROUP BY] [ORDER BY] [LIMIT]），返回列、行和查询日志；assist 模拟 AI 辅助查询：从需求识别指标、维度、条件和 TopN 写出 SQL，需求不清楚时追问，可在上一轮基础上继续修改。
  * [POS]: PDQ 即席查询、查询历史和 PDD 的模拟 SQL API 共用；只在浏览器里模拟，不连接数据库，也不调用外部模型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,19 +8,6 @@ import {models,modelSpec,M} from './catalog.js'
 
 const num=v=>{const n=Number(String(v??'').replace(/,/g,''));return v===''||v==null||isNaN(n)?null:n}
 const fmt2=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
-const KW=/\b(SELECT|FROM|WHERE|AND|OR|NOT|GROUP|BY|ORDER|LIMIT|AS|ON|JOIN|LEFT|RIGHT|INNER|DESC|ASC|DISTINCT|CASE|WHEN|THEN|ELSE|END|IN|LIKE|IS|NULL|HAVING|WITH|UNION|ALL)\b/gi
-const FN=/\b(SUM|COUNT|AVG|MAX|MIN|ROUND|DATE|COALESCE|IFNULL|CONCAT|SUBSTR|DATE_FORMAT)(?=\s*\()/gi
-
-// 语法着色：先转义，再按注释 / 字符串 / 数字 / 函数 / 关键字着色
-export function highlight(sql){
- const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
- return (sql||'').split(/('(?:[^']|'')*'|--[^\n]*)/).map(part=>{
-  if(part.startsWith('--'))return `<span class="tk-c">${esc(part)}</span>`
-  if(part.startsWith("'"))return `<span class="tk-s">${esc(part)}</span>`
-  return esc(part).replace(/\b(\d+(?:\.\d+)?)\b/g,'<span class="tk-n">$1</span>').replace(FN,'<span class="tk-f">$1</span>').replace(KW,m=>`<span class="tk-k">${m}</span>`)
- }).join('')+'\n'
-}
-
 function table(t){
  const m=models().find(r=>r.values[M.table]===t)
  if(!m)return null

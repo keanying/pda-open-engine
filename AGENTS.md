@@ -10,7 +10,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 - pdd-open-engine/ 提供数据服务。
 - pdt-open-engine/ 提供标签中心。
-- pdq-open-engine/ 提供即席分析。
+- pdq-open-engine/ 提供即席分析的 SQL 词表和格式化接口。查询在前端样例数据上运行。
 - pdk-open-engine/ 提供知识服务。
 - pda-open-engine-app/ 组合四个服务和前端，提供 HTTP 启动逻辑。
 - web-open-engine/ 构建 36 个 Vue 页面（源码在 src/，页面按模块分目录），提供本地列表、模拟查询和审批、独立代理和 Go 嵌入接口。

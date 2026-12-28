@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 工具类。
- * [OUTPUT]: 全局外观（桌面端内容区左边距与导航外边距一致）、模态弹窗居中并随视口调整，抽屉靠右且内容可滚动、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、查询右栏内的结果窗口和窄屏适配。
+ * [OUTPUT]: 全局外观（桌面端内容区左边距与导航外边距一致）、模态弹窗居中并随视口调整，抽屉靠右且内容可滚动、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏与圆角收展按钮、查询右栏内的结果窗口和窄屏适配。
  * [POS]: 补充设计稿中的公共样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -42,6 +42,14 @@ main#main{max-width:none;width:100%;min-width:0}
 /* 桌面端内容区和顶栏贴近左侧导航：左边距与导航外边距一致 */
 @media(min-width:1024px){main#main{padding-left:.75rem}header.topbar{padding-left:.75rem}}
 #sidebar nav a{white-space:nowrap}
+/* --- 导航与目录使用同一组内缩圆角按钮。 --- */
+.panel-toggle{flex:none;align-items:center;gap:.65rem;margin:.6rem;padding:0 .85rem;height:2.5rem;border-radius:.7rem;background:#f1f3fa;color:#53607a;font-size:max(12px,.875rem);font-weight:500;transition:background-color .15s,color .15s}
+.panel-toggle i{color:#717c9a;font-size:.8rem}
+.panel-toggle:hover,.panel-toggle:focus-visible,.side-panel:is(:hover,:focus-visible)>.panel-toggle.icon-only{background:#e9eaff;color:#4c4edb}
+.panel-toggle:hover i,.panel-toggle:focus-visible i,.side-panel:hover>.panel-toggle.icon-only i{color:inherit}
+.panel-toggle.icon-only{align-self:center;justify-content:center;width:2.5rem;padding:0;margin-inline:0}
+.side-panel>.panel-toggle.icon-only{margin:.6rem 0 .6rem auto}
+@media(min-width:1024px){.side-panel>.panel-toggle.icon-only{margin:auto 0 .6rem}}
 #doc section{scroll-margin-top:6rem}
 #doc pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #doc header>div:first-child{min-width:0}
@@ -348,11 +356,11 @@ dialog.semi-modal::backdrop{background:rgba(22,22,26,.6)}
 .sql-gutter{flex:none;padding:12px 10px 12px 12px;text-align:right;color:#939aaa;font:13px/22px ui-monospace,SFMono-Regular,Menlo,monospace;user-select:none;overflow:hidden;min-width:2.75rem}
 .sql-layer,.sql-input{position:absolute;inset:0;margin:0;padding:12px 16px 12px 4px;font:13px/22px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;tab-size:2;overflow:auto;border:0}
 .sql-editor:focus-within{box-shadow:0 0 0 2px #818cf880}
-.code-block:not(.sql-layer) .tk-k{color:#6941c6}
-.code-block:not(.sql-layer) .tk-f{color:#1856ae}
-.code-block:not(.sql-layer) .tk-s{color:#087557}
-.code-block:not(.sql-layer) .tk-n{color:#b44512}
-.code-block:not(.sql-layer) .tk-c{color:#64748b}
+.code-block:not(.sql-layer,.ai-sql) .tk-k{color:#6941c6}
+.code-block:not(.sql-layer,.ai-sql) .tk-f{color:#1856ae}
+.code-block:not(.sql-layer,.ai-sql) .tk-s{color:#087557}
+.code-block:not(.sql-layer,.ai-sql) .tk-n{color:#b44512}
+.code-block:not(.sql-layer,.ai-sql) .tk-c{color:#64748b}
 .sql-layer{color:#d4d7dd;pointer-events:none}
 .sql-input{background:transparent;color:transparent;caret-color:#fff;resize:none;outline:none}
 .sql-input::selection{background:rgba(129,140,248,.35);color:transparent}

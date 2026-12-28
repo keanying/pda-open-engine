@@ -3,10 +3,11 @@
 
 ## 入口
 main.js 加载本地字体和图标，注册统一页头、提示图标、侧面板布局、底部结果窗口、Semi 风格基础组件和 v-fill、v-tip 指令，挂载 Vue。
-App.vue 按路由从 pages/<模块>/ 加载页面。侧栏支持收起和模块独立导航。顶栏用 ModuleSwitch 切换模块，用 VanishingInput 发起全局搜索。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。图表跟随容器调整尺寸。切页时释放图表和观察器。
+App.vue 按路由从 pages/<模块>/ 加载页面。主侧栏与目录共用圆角收展样式。顶栏用 ModuleSwitch 切换模块，用 VanishingInput 发起全局搜索。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。图表跟随容器调整尺寸。切页时释放图表和观察器。
+api.js 读取运行时配置。为服务状态和 SQL 辅助封装同源请求与超时。
 
 ## styles/ 全局样式
-style.css 定义代码高亮的明暗配色、桌面整体缩放（根字号 81%、--z=0.9，小号文字设 10.5–12px 可读下限）、统一按钮（primary / primary danger / minor）与面板（panel）、面板标题默认字号、Semi 风格表格/输入/按钮/分页、分页与左侧面板贴底、勾选标签、侧栏滚动条、页头对齐、侧面板两栏、即席查询右栏的编辑区与结果窗口和窄屏卡片布局。模态弹窗按视口居中，长内容在窗口内滚动。抽屉靠右，标题和页脚各有高度上限。资产表按容器宽度调整列数。
+style.css 定义代码高亮的明暗配色、桌面整体缩放（根字号 81%、--z=0.9，小号文字设 10.5–12px 可读下限）、统一按钮（primary / primary danger / minor）与面板（panel）、面板标题默认字号、Semi 风格表格/输入/按钮/分页、分页与左侧面板贴底、勾选标签、侧栏滚动条、页头对齐、侧面板两栏与圆角收展按钮、即席查询右栏的编辑区与结果窗口和窄屏卡片布局。模态弹窗按视口居中，长内容在窗口内滚动。抽屉靠右，标题和页脚各有高度上限。资产表按容器宽度调整列数。
 
 ## router/ 路由
 routes.js 定义模块分组、导航和路由标识；aliases 把旧页面标识跳到新页面。
@@ -27,7 +28,7 @@ catalog.js 业务域 → 多级数据域文件夹（最多 5 层；移动、更�
 apiService.js 提供 PDD 的 API 规格、保存、全局 Key、订阅和模拟调用。把旧单键关联转换为多条件列表。模型和标签以 AND 匹配，SQL 可识别嵌套参数。sampleArgs 和 curlOf 提供调试与文档示例。
 apiParams.js 统一请求参数树。copyParams 隔离编辑草稿，paramError 校验配置，validateArgs 定位错误路径，paramFilter 编译字段条件。sampleParams、paramRows 和 objectSchema 分别生成示例、文档路径和 OpenAPI 结构。
 queries.js 按字段和条件筛选订单样例，计算分组结果（顶栏动作的查询预览用）。
-sqlrun.js 为即席查询和 API 提供只读 SQL 模拟执行与日志。runSql 支持 IN、NOT IN 列表，highlight 提供语法着色，assist 模拟辅助查询。
+sqlrun.js 在样例行上模拟执行只读 SQL。runSql 支持 IN 和 NOT IN。assist 生成示例查询。
 charts.js 按页面提供 Plotly 演示数据和布局（运营、聚合、结果、监控、告警）。
 sample.sql.txt 提供 SQL 工作台初始示例。
 

@@ -1,30 +1,25 @@
 <!--
-[INPUT]: 同源运行时配置和各模块健康检查。
+[INPUT]: api.js 的 readJSON、同源运行时配置和各模块健康检查。
 [OUTPUT]: 展示服务可用性和刷新时间。
 [POS]: 在工作区弹窗中展示真实服务状态。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { onMounted, ref } from 'vue'
+import { readJSON } from '../../api.js'
 
 const rows = ref([])
 const busy = ref(false)
 const message = ref('')
 const names = { pdd: '数据服务', pdt: '标签中心', pdq: '即席分析', pdk: '知识服务' }
 
-async function read(path) {
-  const response = await fetch(path, { signal: AbortSignal.timeout(5000) })
-  if (!response.ok) throw Error(response.statusText)
-  return response.json()
-}
-
 async function refresh() {
   busy.value = true
   try {
-    const { api, services } = await read('/runtime-config.json')
+    const { api, services } = await readJSON('/runtime-config.json')
     rows.value = await Promise.all(services.map(async ({ id }) => {
       const path = api + '/' + id + '/health'
-      const result = await read(path).catch(() => null)
+      const result = await readJSON(path).catch(() => null)
       return { id, path, name: result?.name || names[id] || id, ok: result?.id === id && result.status === 'ok' }
     }))
     message.value = '上次检查 ' + new Date().toLocaleTimeString('zh-CN')
