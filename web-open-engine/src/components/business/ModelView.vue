@@ -1,11 +1,12 @@
 <!--
-[INPUT]: InfoTip 展示列名操作说明。模型名称、可选的聚焦字段；mock/catalog 的字段、样例数据、标签与血缘。
+[INPUT]: InfoTip 展示操作说明。positionPopup 定位字段提示。模型名称、可选的聚焦字段；mock/catalog 的字段、样例数据、标签与血缘。
 [OUTPUT]: 模型内容四个页签：数据阅览（字段列之后附加挂在模型上的标签列，按标签定义用样例数据算出值；列头悬停弹窗展示字段描述和关联标签，来源有变化的列加圆点）、字段（来源新增 / 删除 / 改类型的字段标出，改类型显示原类型）、标签、血缘（可按字段过滤）；可从字段新建标签（TagEditor 弹窗，不跳转）。
 [POS]: 标签目录内嵌展示，ModelDetail 抽屉、数据资产与模型管理点击模型时复用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {ref,computed,watch,nextTick,onMounted,onUnmounted} from 'vue'
+import {positionPopup} from '../base/floating'
 import {modelRow,modelSpec,tagsOf,fieldTags,tagFields,tagValues,M,UNASSIGNED,sourceRefs} from '../../mock/catalog'
 import TagEditor from './TagEditor.vue'
 import {ui,go} from '../../store/workspace'
@@ -26,25 +27,41 @@ defineExpose({create})
 function lineage(f){focus.value=f;current.value='lineage'}
 const downstream=computed(()=>tags.value.filter(t=>!focus.value||tagFields(t.values[0]).includes(focus.value)))
 const services=computed(()=>sourceRefs(row.value[M.source]).filter(r=>r.kind==='API'||r.kind==='查询方案'))
-// 列头弹窗：悬停片刻打开，鼠标可移入弹窗点击操作，离开后短暂延迟关闭
+// 滚动和聚焦可能在同一帧发生。等列头停稳后再读取位置。
 const tip=ref(null),tipEl=ref()
 let timer=0
 function enter(f,e){
  clearTimeout(timer)
- const r=e.currentTarget.getBoundingClientRect()
+ const anchor=e.currentTarget
  timer=setTimeout(async()=>{
-  const w=300
-  tip.value={f,tags:fieldTags(props.model,f.field),style:{top:r.bottom+6+'px',left:Math.max(12,Math.min(r.left,innerWidth-w-12))+'px',width:w+'px'}}
+  if(!anchor.matches(':hover,:focus'))return
+  tip.value={anchor,f,tags:fieldTags(props.model,f.field)}
   await nextTick()
-  const h=tipEl.value?.offsetHeight||0
-  if(tip.value&&r.bottom+6+h>innerHeight-12)tip.value.style.top=Math.max(12,r.top-6-h)+'px'
+  position()
  },180)
 }
 function leave(){clearTimeout(timer);timer=setTimeout(()=>tip.value=null,160)}
 function stay(){clearTimeout(timer)}
-const hide=()=>{clearTimeout(timer);tip.value=null}
-onMounted(()=>addEventListener('scroll',hide,true))
-onUnmounted(()=>{clearTimeout(timer);removeEventListener('scroll',hide,true)})
+function position(e){
+ if(!tip.value||!tipEl.value)return
+ if(e?.type==='scroll'&&tipEl.value.contains(e.target))return
+ const {anchor}=tip.value
+ const rect=anchor.getBoundingClientRect()
+ if(!anchor.matches(':hover,:focus')||rect.bottom<=0||rect.top>=innerHeight||rect.right<=0||rect.left>=innerWidth){
+  tip.value=null
+  return
+ }
+ positionPopup(tipEl.value,rect,{gap:6})
+}
+onMounted(()=>{
+ addEventListener('scroll',position,true)
+ addEventListener('resize',position)
+})
+onUnmounted(()=>{
+ clearTimeout(timer)
+ removeEventListener('scroll',position,true)
+ removeEventListener('resize',position)
+})
 </script>
 <template>
 <div class="model-view min-w-0">
@@ -120,8 +137,8 @@ onUnmounted(()=>{clearTimeout(timer);removeEventListener('scroll',hide,true)})
  </div>
 
  <Teleport to="body">
-  <div v-if="tip" ref="tipEl" role="tooltip" class="fixed z-[60] rounded-xl bg-white p-4 text-sm shadow-xl ring-1 ring-slate-200" :style="tip.style" @mouseenter="stay" @mouseleave="leave">
-   <div class="flex items-center gap-2"><b class="text-slate-900">{{tip.f.cn}}</b><code class="text-xs text-slate-400">{{tip.f.field}}</code><span class="pill ml-auto font-mono">{{tip.f.type}}</span></div>
+  <div v-if="tip" ref="tipEl" role="tooltip" class="fixed z-[60] w-[300px] max-w-[calc(100vw-16px)] overflow-auto overscroll-contain rounded-xl bg-white p-4 text-sm shadow-xl ring-1 ring-slate-200" @mouseenter="stay" @mouseleave="leave">
+   <div class="flex flex-wrap items-center gap-2"><b class="text-slate-900">{{tip.f.cn}}</b><code class="text-xs text-slate-400">{{tip.f.field}}</code><span class="pill ml-auto font-mono">{{tip.f.type}}</span></div>
    <p class="mt-2 text-slate-600 leading-relaxed">{{tip.f.desc}}</p>
    <div class="mt-3 text-xs"><span class="text-slate-400">关联标签</span>
     <div v-if="tip.tags.length" class="mt-1 flex flex-wrap gap-1"><button v-for="t in tip.tags" :key="t.id" class="pill" @click.stop="tip=null;emit('open-tag',t.values[0])">{{t.values[0]}} · {{t.values[2]}}</button></div>

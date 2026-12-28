@@ -1,7 +1,7 @@
 <!--
 [INPUT]: pages/<模块>/ 页面目录、共享导航和工作区状态。
 [OUTPUT]: 浅色圆角悬浮、可收起的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），提供消散式全局搜索和记录入口。
-[POS]: 统一图表清理、快捷键和演示数据入口。
+[POS]: 页面切换时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -49,25 +49,40 @@ async function renderCharts(){
   const el=document.getElementById(id)
   if(!el)return
   Plotly.newPlot(el,...args)
-  plots.push(()=>Plotly.purge(el))
+  // 侧栏伸缩只改变容器宽度，不触发浏览器的 resize 事件。
+  const observer=new ResizeObserver(()=>{
+   if(el.clientWidth&&el.clientHeight)Plotly.Plots.resize(el)
+  })
+  observer.observe(el)
+  plots.push(()=>{observer.disconnect();Plotly.purge(el)})
  })
 }
 function change(){
  clearPlots()
  route.value=resolve()
- drawer.value=false
- picker.value=false
+ closeNav()
  window.scrollTo(0,0)
 }
 watch(route,r=>{document.title=pageName.value+' · 数据平台引擎'},{immediate:true})
 watch(group,()=>{if(sidebar.value)sidebar.value.scrollTop=0})
 function hotkey(e){
  if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();search.value.focus()}
- if(e.key==='Escape'){drawer.value=false;picker.value=false}
+ if(e.key==='Escape')closeNav()
  if((e.metaKey||e.ctrlKey)&&e.key==='Enter'&&route.value.page==='sql')actions.value.query()
 }
-onMounted(()=>{window.addEventListener('hashchange',change);window.addEventListener('keydown',hotkey)})
-onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);window.removeEventListener('keydown',hotkey)})
+const desktop=matchMedia('(min-width:1024px)')
+function closeNav(){drawer.value=false;picker.value=false}
+onMounted(()=>{
+ window.addEventListener('hashchange',change)
+ window.addEventListener('keydown',hotkey)
+ desktop.addEventListener('change',closeNav)
+})
+onUnmounted(()=>{
+ clearPlots()
+ window.removeEventListener('hashchange',change)
+ window.removeEventListener('keydown',hotkey)
+ desktop.removeEventListener('change',closeNav)
+})
 </script>
 <template>
 <div class="flex min-h-screen" :style="{'--side':mini?'calc(76px * var(--z))':'calc(184px * var(--z))'}">
@@ -87,7 +102,7 @@ onUnmounted(()=>{clearPlots();window.removeEventListener('hashchange',change);wi
      <span v-if="!mini" class="min-w-0 flex-1 leading-tight"><b class="block truncate text-sm text-slate-800">{{moduleName}}</b><small class="text-11 text-slate-500">{{description[group]}}</small></span>
      <i v-if="!mini" aria-hidden="true" class="fa-solid fa-chevron-down text-10 text-slate-400 transition-transform" :class="{'rotate-180':picker}"></i>
     </button>
-    <div v-if="picker" role="menu" class="absolute z-50 rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-slate-200" :class="mini?'left-full top-3 ml-2 w-60':'left-3 right-3 top-full mt-1'">
+    <div v-if="picker" role="menu" class="absolute z-50 overflow-y-auto max-h-[calc(100dvh-10rem)] rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-slate-200" :class="mini?'left-full top-3 ml-2 w-60':'left-3 right-3 top-full mt-1'">
      <div class="px-2.5 pt-1.5 pb-1 text-11 text-slate-400">切换模块</div>
      <component :is="m.page?'a':'div'" v-for="m in modules" :key="m.badge" role="menuitem" :href="m.page?'#/'+m.page:undefined" @click="picker=false"
       class="flex items-center gap-2.5 rounded-lg px-2.5 py-2" :class="!m.page?'opacity-50 cursor-not-allowed':group===m.badge?'bg-brand-50':'hover:bg-slate-50'">

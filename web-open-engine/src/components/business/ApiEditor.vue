@@ -4,7 +4,7 @@
  ① 数据来源：多模型和跨模型标签共用 ON 条件列表，条件以 AND 组合。自定义 SQL 支持识别占位符。
  ② 请求参数：GET 采用简单类型，POST 支持对象、基础类型数组和对象数组。ApiParamRows 递归编辑子参数，按配置展示 JSON 示例。
  ③ 返回与分页：分页开关、返回字段，按标准输出结构 {traceId, code, msg, schemaVersion, data, page, pageSize} 预览。
- 保存为草稿或保存并上线。
+ 保存为草稿或保存并上线。窄屏或低矮视口改为表单整体滚动，底部保留操作栏。
 [POS]: PDD API 目录的新建 / 编辑入口；其他页面的「创建 API」经 startFlow 进到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -118,10 +118,10 @@ function submit(status){
 onMounted(()=>dialog.value.showModal())
 </script>
 <template>
-<dialog ref="dialog" class="semi-modal api-editor w-[1080px]" :aria-label="editing?'编辑 API':'新建 API'" @close="emit('close')" @click.stop>
- <form class="flex flex-col h-[min(720px,88dvh)]" @submit.prevent="submit('已发布')">
+<dialog ref="dialog" class="semi-modal work-modal api-editor" :aria-label="editing?'编辑 API':'新建 API'" @close="emit('close')" @click.stop>
+ <form class="work-body" @submit.prevent="submit('已发布')">
   <header class="semi-modal-h !pb-3">
-   <h2 class="whitespace-nowrap">{{editing?'编辑 API':'新建 API'}}</h2>
+   <h2 tabindex="-1" autofocus class="whitespace-nowrap">{{editing?'编辑 API':'新建 API'}}</h2>
    <span class="pill font-mono !bg-slate-100 !text-slate-600">{{old?.id||draftId}}</span>
    <InfoTip text="选择数据来源，配置请求参数和返回字段。接口使用统一输出结构。"/>
    <button type="button" class="op-icon ml-auto" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
@@ -264,16 +264,20 @@ onMounted(()=>dialog.value.showModal())
  .api-editor .semi-tabs{margin:.5rem 1rem 0;gap:1rem}
  .api-editor .px-6{padding-left:1rem;padding-right:1rem}
 }
+@media(max-width:639px),(max-width:1023px) and (max-height:540px),(max-height:420px){
+ .api-editor form>div.flex-1{flex:none;overflow:visible}
+ .api-editor .semi-modal-f{position:sticky;bottom:0;background:white;z-index:2;margin-top:auto}
+}
 @media(max-width:639px){
  .api-basics{grid-template-columns:auto minmax(0,1fr)}
  .api-basics>label:nth-child(-n+2){grid-column:1/-1}
  .join-row select{min-width:0}
  .join-row>div:first-child{max-width:100%}
- .api-editor form{overflow-y:auto}
- .api-editor form>div.flex-1{flex:none;overflow:visible}
- .api-editor .semi-modal-f{position:sticky;bottom:0;background:white;z-index:1;margin-top:auto}
+ .api-editor .semi-tabs{flex-wrap:nowrap}
+ .api-editor .semi-tabs button{font-size:12px}
+ .api-editor .semi-modal-f>div{gap:.375rem}
  .api-editor .semi-tabs{gap:.65rem}
- .api-editor .semi-tabs button{white-space:nowrap}
+ .api-editor .semi-modal-f:has([role=alert]){gap:.25rem}
  .api-editor .semi-modal-f button{padding:0 .5rem;font-size:12px}
 }
 @media(max-width:480px){

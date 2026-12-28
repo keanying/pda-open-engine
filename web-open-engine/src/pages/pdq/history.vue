@@ -1,6 +1,6 @@
 <!--
 [INPUT]: ledger 的执行记录（history，即席查询每次运行写入一条，含 SQL 和日志）；mock/sqlrun 的 runSql。
-[OUTPUT]: 查询历史：左边是历史列表（查询、模式、耗时、行数、状态，可按关键词和状态筛选、分页贴底）；点一条在右边显示它的 SQL（着色只读）、查询日志和查询结果；可「在即席查询中打开」继续编辑。
+[OUTPUT]: 按关键词和状态筛选执行记录。详情展示 SQL、日志和结果，支持继续编辑。窄屏将列表移到详情上方，宽表在各自区域滚动。
 [POS]: PDQ 路由内容；记录来自即席查询的运行。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -38,13 +38,15 @@ function reopen(){const r=addTask('临时查询',picked.value.values[0]+' · 历
     <label class="search-box !w-36"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" placeholder="查询名称" aria-label="搜索查询历史"></label>
     <select v-model="state" class="control" aria-label="状态"><option value="">全部状态</option><option>成功</option><option>失败</option><option>运行中</option></select>
    </div>
-   <table class="semi-table w-full text-sm">
+   <div class="overflow-x-auto">
+    <table class="semi-table w-full text-sm history-table">
     <thead><tr><th class="text-left">查询</th><th class="text-right">耗时</th><th class="text-right">行数</th><th class="text-left">状态</th></tr></thead>
     <tbody><tr v-for="r in visible" :key="r.id" class="cursor-pointer" :class="{'is-active':r.id===pickedId}" tabindex="0" @click="pickedId=r.id" @keydown.enter="pickedId=r.id">
-     <td><b class="cell-link block font-medium" :class="{'!text-brand-700':r.id===pickedId}">{{r.values[0]}}</b><small class="text-11 text-slate-400">{{r.values[1]}}<template v-if="r.at"> · {{r.at}}</template></small></td>
+     <td><b class="cell-link block font-medium !whitespace-normal [overflow-wrap:anywhere]" :class="{'!text-brand-700':r.id===pickedId}">{{r.values[0]}}</b><small class="text-11 text-slate-400">{{r.values[1]}}<template v-if="r.at"> · {{r.at}}</template></small></td>
      <td class="text-right tabular-nums">{{r.values[2]}}</td><td class="text-right tabular-nums">{{r.values[3]}}</td><td class="whitespace-nowrap"><StatusTag :text="r.values[4]"/></td>
     </tr></tbody>
-   </table>
+    </table>
+   </div>
    <EmptyState v-if="!filtered.length" text="没有查询历史" hint="在即席查询里运行一次就会出现"/>
    <Pager v-model:page="page" v-model:size="size" :total="filtered.length" :sizes="[10,20,50]"/>
   </section>
@@ -73,3 +75,6 @@ function reopen(){const r=addTask('临时查询',picked.value.values[0]+' · 历
  </div>
 </main>
 </template>
+<style scoped>
+.history-table :is(td,th){padding-inline:clamp(.25rem,1.15vw,.65rem)}
+</style>

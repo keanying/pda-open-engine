@@ -1,11 +1,17 @@
 /**
- * [INPUT]: 绑定值为提示文字（字符串），或 {text, place:'bottom'|'right'}；值为空时不显示。
- * [OUTPUT]: v-tip 指令：悬停或键盘聚焦时显示深色气泡，样式与顶部模块切换一致（.ms-tip）；气泡挂在 body 上、固定定位，不会被滚动容器裁掉。
+ * [INPUT]: 绑定提示文字或 {text, place:'bottom'|'right'}。positionPopup 按视口定位。
+ * [OUTPUT]: v-tip 在悬停或键盘聚焦时显示提示。窗口缩放时跟随图标重新定位。
  * [POS]: 左侧菜单收起态、顶栏图标按钮等只有图标的入口共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-let bubble=null,timer=0
+import {positionPopup} from '../components/base/floating'
+
+let bubble=null,anchor=null,timer=0
 const opts=v=>typeof v==='string'||v==null?{text:v||'',place:'bottom'}:{place:'bottom',...v}
+function position(){
+ if(!anchor?.getClientRects().length)return hide()
+ positionPopup(bubble,anchor.getBoundingClientRect(),{gap:8,placement:opts(anchor._tip).place})
+}
 function show(el){
  const {text,place}=opts(el._tip)
  if(!text)return
@@ -14,12 +20,21 @@ function show(el){
   if(!bubble){bubble=document.createElement('div');bubble.setAttribute('role','tooltip');document.body.appendChild(bubble)}
   bubble.className='ms-tip float-tip is-'+place
   bubble.textContent=text
-  const r=el.getBoundingClientRect()
-  Object.assign(bubble.style,place==='right'?{left:r.right+8+'px',top:r.top+r.height/2+'px'}:{left:r.left+r.width/2+'px',top:r.bottom+8+'px'})
-  requestAnimationFrame(()=>bubble?.classList.add('on'))
+  anchor=el
+  position()
+  if(!anchor)return
+  bubble.classList.add('on')
+  window.addEventListener('resize',position)
+  window.addEventListener('scroll',hide,true)
  },120)
 }
-function hide(){clearTimeout(timer);bubble?.classList.remove('on')}
+function hide(){
+ clearTimeout(timer)
+ anchor=null
+ bubble?.classList.remove('on')
+ window.removeEventListener('resize',position)
+ window.removeEventListener('scroll',hide,true)
+}
 export const tip={
  mounted(el,{value}){
   el._tip=value
