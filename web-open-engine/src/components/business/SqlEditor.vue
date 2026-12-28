@@ -1,6 +1,6 @@
 <!--
 [INPUT]: v-model 原文、sqlFile 的文件头视图、CodeBlock 着色层、JetBrains Mono 等宽样式和 PDQ 编辑接口。
-[OUTPUT]: 行号与正文同步滚动。当前行跟随光标和选区方向。文件头支持折叠、手填字段跳转与新增变更行。 AI小数按正文偏移替换语句，复用原生撤销。
+[OUTPUT]: 行号与正文同步滚动。当前行跟随光标和选区方向。文件头在行号旁折叠，用 Tab 切换字段，用回车续写变更行。AI小数按正文偏移替换语句，复用原生撤销。
 [POS]: 仅 PDQ 可编辑文件允许折叠。折叠只改变显示范围，向父级回传完整原文。标签和 API 共用普通编辑模式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -175,18 +175,18 @@ function selectField(field){
  el.scrollLeft=0
  sync()
 }
-async function focusField(key){
- if(folded.value&&key==='body')return selectField({start:0,end:0})
- if(folded.value)await toggleHeader()
- selectField(fileFields(props.fileHeader).find(f=>f.key===key))
-}
-async function addChange(){
- if(folded.value)await toggleHeader()
- const header=props.fileHeader
- if(!header)return
- const pos=header.trimEnd().lastIndexOf('\n')+1
- replace(pos,pos,emptyChange+'\n',pos+2)
+// 在末条变更说明末尾按回车，补齐列宽并选中新行的序号。
+function appendChange(header,caret){
+ const last=fileFields(header).findLast(f=>f.key==='change')
+ if(!last||caret!==last.end)return false
+ const start=header.lastIndexOf('\n',caret-1)+1
+ const row=header.slice(start,caret)
+ if(row.split('|').length<5)return false
+ const line=alignChange(row)+'\n'
+ const pos=start+line.length
+ replace(start,caret,line+emptyChange,pos+2)
  nextTick(()=>selectField(fileFields(props.fileHeader).find(f=>f.key==='change'&&f.start>=pos)))
+ return true
 }
 function tabField(start,back){
  const header=props.fileHeader,fields=fileFields(header)
@@ -280,6 +280,7 @@ function key(e){
  }
  if(e.key==='Enter'&&el.selectionEnd<header.trimEnd().length){
   e.preventDefault()
+  if(!e.shiftKey&&start===el.selectionEnd&&appendChange(header,start))return
   replace(start,el.selectionEnd,'\n# ',start+3)
   return
  }
@@ -309,7 +310,7 @@ function editBody(start,length,text){
  selectField({start:offset+prefix.length,end:offset+prefix.length})
  return true
 }
-defineExpose({bodyCaret,editBody,focus:()=>ta.value?.focus(),format,formatting,focusField,addChange,toggleHeader,foldLabel})
+defineExpose({bodyCaret,editBody,focus:()=>ta.value?.focus(),format,formatting})
 </script>
 <template>
 <div class="sql-editor relative" :style="{'--active-line':activeLine}">

@@ -428,7 +428,7 @@ dialog.semi-modal{--dialog-gap:16px;max-width:calc(100% - 2 * var(--dialog-gap))
 @container query-editor (max-width:27rem){
  .query-tools{gap:.25rem}
  .query-tools button{padding-inline:.375rem}
- .query-tools :is(.primary i,.dd-trigger i){display:none}
+ .query-tools .primary i{display:none}
 }
 @media(min-width:720px){
  .query-main:has(#ai-panel){grid-template-columns:minmax(0,1fr) min(40%,clamp(22rem,20vw,28rem))}

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。sqlFile 维护文件头。QueryAssistant 按文件协助编辑。
-[OUTPUT]: 保存 SQL 和文件注释。切换查询前保存当前文件。AI 修改后清除旧结果。用户运行光标所在的语句后显示日志和结果。
+[OUTPUT]: 在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。用户运行光标所在的语句后显示日志和结果。
 [POS]: PDQ 即席查询入口。mock/sqlrun 模拟只读查询。转为 API 和申请导出只传本次 SQL 正文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -15,8 +15,6 @@ import {tasks,addTask,saveTask,activeTaskId,rememberTask} from '../../store/quer
 import {useEditorSave} from '../../store/editorSave'
 import {sqlHeader,sqlBody,renameSQLFile,withSQLBody} from '../../store/sqlFile'
 import {statementAt} from '../../components/business/sqlLanguage.js'
-import Dropdown from '../../components/base/dropdown/Dropdown.vue'
-import DropdownItem from '../../components/base/dropdown/DropdownItem.vue'
 import {runSql} from '../../mock/sqlrun'
 import {models,tags,tagSpec,specSql,M} from '../../mock/catalog'
 import {commit,list} from '../../store/ledger'
@@ -149,15 +147,6 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
       {{confirmRevert?'确认放弃未保存内容':'恢复上次保存'}}
      </button>
      <div class="query-tools ml-auto flex flex-wrap items-center justify-end gap-2">
-      <Dropdown v-if="header" class="[&_.dd-trigger]:!h-8">
-       <template #label><i aria-hidden="true" class="fa-regular fa-file-lines text-xs"></i>文件注释</template>
-       <DropdownItem @click="editor?.toggleHeader()">{{editor?.foldLabel}}</DropdownItem>
-       <DropdownItem @click="editor?.focusField('purpose')">填写用途</DropdownItem>
-       <DropdownItem @click="editor?.focusField('note')">填写说明</DropdownItem>
-       <DropdownItem @click="editor?.focusField('change')">填写变更记录</DropdownItem>
-       <DropdownItem @click="editor?.addChange()">新增变更记录</DropdownItem>
-       <DropdownItem @click="editor?.focusField('body')">跳到 SQL 正文</DropdownItem>
-      </Dropdown>
       <button type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'格式化所选 SQL 或全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
       <button ref="aiToggle" :disabled="!task" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>
       <button class="minor !h-8" :disabled="!task||!body.trim()" v-tip="'把当前 SQL 作为自定义 SQL 来源新建 API'" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
