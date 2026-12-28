@@ -7,7 +7,8 @@ pnpm-lock.yaml 锁定前端依赖。安装时用 `pnpm install --frozen-lockfile
 vite.config.js 从根配置生成代理和运行时配置。生产构建将字体许可写入 licenses/JetBrainsMono.txt。
 tailwind.config.js 定义扫描范围、圆角、颜色和字号。界面与代码首选 JetBrains Mono，中文使用系统字体。
 postcss.config.js 编译 Tailwind 工具类并补齐浏览器前缀。
-index.html 提供挂载节点，加载 src/main.js。
+index.html 固定浏览器标题「数据平台引擎」，引用图标并加载 src/main.js。
+favicon.png 提供 128×128 的平台标签页图标，随 Vite 构建发布。
 embed.go 将 pnpm 构建的静态资源交给 Go 主入口。
 
 ## 目录

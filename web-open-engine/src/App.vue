@@ -1,7 +1,7 @@
 <!--
 [INPUT]: pages/<模块>/ 页面目录、mock.currentUser 演示账号、v-tip 提示、共享导航和工作区状态。editorSave 在切页前保存编辑内容。
 [OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），提供消散式全局搜索和记录入口。
-[POS]: 页面切换时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
+[POS]: 浏览器标题由 index.html 固定。切页时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -32,7 +32,6 @@ const modules=[{badge:'PDA',label:'数据平台引擎',page:'home'},...menus.PDA
 const nav=computed(()=>group.value==='PDA'?menus.PDA.filter(m=>!isModule(m)&&m.section!=='业务模块'):menus[group.value])
 const active=computed(()=>route.value.page)
 const moduleName=computed(()=>menus.PDA.find(m=>m.badge===group.value)?.label||'数据平台引擎')
-const pageName=computed(()=>menus[group.value].find(m=>m.page===route.value.page)?.label||route.value.title)
 const pending=computed(()=>ui.records.filter(r=>r.kind.endsWith('申请')&&r.status==='审批中').length)
 const hints=['搜索模型、字段、标签、API','试试：支付金额合计','试试：订单明细模型','试试：buyer_mobile','试试：门店支付金额日汇总接口']
 function globalSearch(keyword){
@@ -69,7 +68,6 @@ function change(){
  closeNav()
  window.scrollTo(0,0)
 }
-watch(route,r=>{document.title=pageName.value+' · 数据平台引擎'},{immediate:true})
 watch(group,()=>{if(sidebar.value)sidebar.value.scrollTop=0})
 function hotkey(e){
  if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();search.value.focus()}

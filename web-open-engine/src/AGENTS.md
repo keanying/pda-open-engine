@@ -3,7 +3,7 @@
 
 ## 入口
 main.js 加载 JetBrains Mono、全局样式和图标，注册统一页头、提示图标、侧面板布局、底部结果窗口、Semi 风格基础组件和 v-fill、v-tip 指令，挂载 Vue。
-App.vue 按路由从 pages/<模块>/ 加载页面。主侧栏与目录共用圆角收展样式。顶栏从 mock.currentUser 读取账号。用 ModuleSwitch 切换模块，用 VanishingInput 发起全局搜索。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。图表跟随容器调整尺寸。切页前调用 flushEditors。写入失败时保留编辑器。切页后释放图表和观察器。
+App.vue 按路由从 pages/<模块>/ 加载页面。浏览器标签页标题和图标由 index.html 统一设置。主侧栏与目录共用圆角收展样式。顶栏从 mock.currentUser 读取账号。用 ModuleSwitch 切换模块，用 VanishingInput 发起全局搜索。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。图表跟随容器调整尺寸。切页前调用 flushEditors。写入失败时保留编辑器。切页后释放图表和观察器。
 api.js 读取运行时配置。为服务状态和 SQL 辅助封装同源请求与超时。
 
 ## fonts/ 本地字体
