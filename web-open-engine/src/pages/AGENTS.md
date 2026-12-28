@@ -4,13 +4,16 @@
 按路由分组分目录，文件名即路由标识，App.vue 按 pages/<分组小写>/<路由>.vue 加载。
 
 ## pda/ PDA 平台入口，7 页
-home.vue 渲染 PDA 的工作台。
+home.vue 渲染 PDA 工作台。数据开发卡片进入 PDG 项目列表。
 catalog.vue 数据资产按全部、数据模型、数据标签切换。业务域和多级数据域筛选点击展开，鼠标移出收起。VanishingInput 和顶栏搜索都在此显示结果。
 assets.vue 切换我创建的、我负责的、已获权和已收藏。窄屏将归属页签分为两列。复用 SearchResults。按数据模型、数据标签、API 或关键词筛选。
 tasks.vue 用 TaskList 展示 PDA 的任务中心，点击任务在右侧看执行日志。
 messages.vue 消息中心：点击消息弹窗看正文并标为已读，按消息类型给出操作。
 approvals.vue 用 Records 展示 PDA 的审批中心，点击申请看审批流程节点。
 overview.vue 渲染 PDA 的平台运营。
+
+## pdg/ PDG 数据开发，4 页
+pdg/AGENTS.md 索引项目列表、项目开发、项目查询、数据运维及 studio/ 共享能力。
 
 ## pdt/ PDT 标签中心，6 页
 domains.vue 数据领域由左侧 DomainTree 管理五级目录。右侧切换数据模型和数据标签，业务域汇总下级资产，数据域展示直属资产。模型可配置表名匹配和归入，标签可新建和编辑，两类资产均可移动。

@@ -56,6 +56,6 @@ Records.vue 以表格展示申请状态、处理意见和批准后的下载，�
 ModuleIcon.vue 为顶栏和抽屉映射模块图标。PDA 和业务模块共用本地图标字体族。PDK 沿用 Font Awesome。
 ModuleSwitch.vue 用 ModuleIcon 展示已启用模块。选中项显示图标和代码。v-tip 在悬停和键盘聚焦时显示模块名。
 Actions.vue 处理跨模块跳转、查询预览、草稿和头像记录弹窗。
-Status.vue 通过 api.js 读取运行时模块列表并查询各服务的健康状态。
+Status.vue 通过 api.js 读取运行时模块列表并查询各服务的健康状态。 PDG 使用「数据开发」作为离线展示名称。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

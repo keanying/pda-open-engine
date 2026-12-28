@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。mock.currentUser 提供演示账号。editorSave 在切页前保存编辑内容。
+[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。mock.currentUser 提供演示账号。editorSave 在切页前保存编辑内容。PDG 自行处理项目命令，跳过按文案触发的演示操作。
 [OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，提供消散式全局搜索和记录入口。
 [POS]: 浏览器标题由 index.html 固定。切页时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -39,7 +39,7 @@ function globalSearch(keyword){
  ui.keyword=keyword
  ui.search()
 }
-const description={PDA:'平台入口',PDK:'首版预留',PDT:'数据资产管理',PDD:'数据服务化',PDQ:'数据自助消费',PDS:'数据安全治理'}
+const description={PDA:'平台入口',PDK:'首版预留',PDT:'数据资产管理',PDD:'数据服务化',PDQ:'数据自助消费',PDS:'数据安全治理',PDG:'开发与调度'}
 let plots=[]
 function clearPlots(){plots.forEach(dispose=>dispose());plots=[]}
 async function renderCharts(){
@@ -156,7 +156,7 @@ onUnmounted(()=>{
    </div>
   </header>
   <Actions ref="actions" :route="route"/>
-  <div class="pt-3" @click="actions.handle($event)" @submit.prevent>
+  <div class="pt-3" @click="group!=='PDG'&&actions.handle($event)" @submit.prevent>
    <component :is="views[route.page]" :key="route.page" @vue:mounted="renderCharts"/>
   </div>
  </div>

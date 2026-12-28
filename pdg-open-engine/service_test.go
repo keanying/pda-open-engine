@@ -1,0 +1,174 @@
+/**
+ * [INPUT]: 内嵌项目、临时目录和 HTTP 测试请求。
+ * [OUTPUT]: 验证完整样例、读写冲突、项目隔离、运维与程序包往返。
+ * [POS]: 只操作临时数据，不接入数据库或作业引擎。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+package pdg
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func call(t *testing.T, h http.Handler, method, path string, in any, status int, out any) {
+	t.Helper()
+	var body io.Reader
+	mime := "application/json"
+	if raw, ok := in.([]byte); ok {
+		body = bytes.NewReader(raw)
+		mime = "application/octet-stream"
+	} else if in != nil {
+		data, err := json.Marshal(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body = bytes.NewReader(data)
+	}
+	r := httptest.NewRequest(method, path, body)
+	r.Header.Set("Content-Type", mime)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != status {
+		t.Fatalf("%s %s: %d, %.200s", method, path, w.Code, w.Body.String())
+	}
+	if out != nil {
+		if err := json.Unmarshal(w.Body.Bytes(), out); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+func testStore(t *testing.T, dir string) *http.ServeMux {
+	t.Helper()
+	service := Service()
+	if err := service.OpenStorage(dir); err != nil {
+		t.Fatal(err)
+	}
+	h := http.NewServeMux()
+	service.Register(h, nil)
+	return h
+}
+func TestSample(t *testing.T) {
+	dir := t.TempDir()
+	h := testStore(t, dir)
+	var p project
+	call(t, h, "GET", "/projects/retail-demo", nil, 200, &p)
+	n, err := validate(p.Workspace)
+	if err != nil || !p.HasMetadata || n != [2]int{13, 5} {
+		t.Fatalf("工作区 %v: %v", n, err)
+	}
+	var meta struct {
+		Tables map[string]json.RawMessage
+		Nodes  map[string]json.RawMessage
+		Rules  []json.RawMessage
+	}
+	call(t, h, "GET", "/metadata", nil, 200, &meta)
+	if len(meta.Tables) != 10 || len(meta.Nodes) != 16 || len(meta.Rules) != 1 {
+		t.Error("元数据缺失")
+	}
+	in := request{Revision: p.Revision, Data: p.Workspace}
+	call(t, h, "PUT", "/projects/retail-demo/workspace", in, 200, nil)
+	call(t, h, "PUT", "/projects/retail-demo/workspace", in, 409, nil)
+	call(t, h, "PUT", "/projects/retail-demo/ops", request{Data: p.Ops}, 200, nil)
+	var copy project
+	call(t, testStore(t, dir), "GET", "/projects/retail-demo", nil, 200, &copy)
+	if copy.TaskCount != 13 || copy.Revision != 2 || copy.OpsRevision != 1 {
+		t.Fatal("重启后版本不一致")
+	}
+}
+func TestLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	h := testStore(t, dir)
+	in := request{Name: "开发测试"}
+	var s summary
+	call(t, h, "POST", "/projects", in, 200, &s)
+	call(t, h, "POST", "/projects", in, 422, nil)
+	base := "/projects/" + s.ID
+	call(t, h, "PUT", base+"/workspace", request{Revision: s.Revision, Data: json.RawMessage(`{}`)}, 422, nil)
+	call(t, h, "PATCH", base, request{Name: "改名", Revision: s.Revision}, 200, &s)
+	var jar bytes.Buffer
+	z := zip.NewWriter(&jar)
+	_, _ = z.Create("META-INF/MANIFEST.MF")
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var result struct{ ID string }
+	call(t, h, "POST", base+"/jars?name=test.jar", []byte("invalid"), 422, nil)
+	call(t, h, "POST", base+"/jars?name=test.jar", jar.Bytes(), 200, &result)
+	call(t, h, "GET", base+"/jars/"+result.ID, nil, 200, nil)
+	call(t, h, "GET", "/projects/retail-demo/jars/"+result.ID, nil, 404, nil)
+	call(t, h, "DELETE", base, request{Revision: s.Revision}, 200, nil)
+	call(t, testStore(t, dir), "GET", base, nil, 404, nil)
+}
+func TestInvalidEdges(t *testing.T) {
+	var g graph
+	if err := json.Unmarshal([]byte(`{"nodes":[{"taskId":"a"},{"taskId":"b"}],"edges":[["a","b"],["b","a"]]}`), &g); err != nil {
+		t.Fatal(err)
+	}
+	if g.check(map[string]bool{"a": true, "b": true}) == nil {
+		t.Fatal("未拦截循环依赖")
+	}
+	if validTree(map[string]string{"a": "b", "b": "a"}) {
+		t.Fatal("未拦截循环分组")
+	}
+}
+
+func TestSeedAndRestart(t *testing.T) {
+	dir := t.TempDir()
+	local := bytes.Replace(example, []byte(`"retail-demo"`), []byte(`"local-warehouse"`), 1)
+	if err := os.WriteFile(filepath.Join(dir, "seed.json"), local, 0600); err != nil {
+		t.Fatal(err)
+	}
+	h := testStore(t, dir)
+	var list []summary
+	call(t, h, "GET", "/projects", nil, 200, &list)
+	if len(list) != 1 || list[0].ID != "local-warehouse" || !list[0].HasMetadata {
+		t.Fatal("未优先加载本机案例")
+	}
+	call(t, h, "DELETE", "/projects/local-warehouse", request{Revision: list[0].Revision}, 200, nil)
+	call(t, testStore(t, dir), "GET", "/projects", nil, 200, &list)
+	if len(list) != 0 {
+		t.Fatal("项目已删除，重启不应重新导入案例")
+	}
+}
+func TestSectionIntegrity(t *testing.T) {
+	h := testStore(t, t.TempDir())
+	path := "/projects/retail-demo"
+	call(t, h, "PUT", path+"/workspace", request{Revision: 1, Data: emptyWorkspace("新内容")}, 422, nil)
+	for _, part := range []string{"ops", "queries"} {
+		call(t, h, "PUT", path+"/"+part, request{Data: json.RawMessage(`{}`)}, 422, nil)
+	}
+	badSchedule := json.RawMessage(`{"schedules":[{"id":"s","target":"dws_pos_realtime","name":"实时任务","cron":"* * * * *"}],"instances":[],"baselines":[]}`)
+	call(t, h, "PUT", path+"/ops", request{Data: badSchedule}, 422, nil)
+	q := request{Data: json.RawMessage(`{"folders":[{"id":"qroot","name":"查询"}],"tasks":[{"id":"1","folderId":"qroot","type":"sql","name":"门店","parameters":[{"name":"d"}]}],"history":[]}`)}
+	call(t, h, "PUT", path+"/queries", q, 200, nil)
+	call(t, h, "PUT", path+"/queries", q, 409, nil)
+	q.Revision = 1
+	q.Data = bytes.Replace(q.Data, []byte(`"d"`), []byte(`"d1!"`), 1)
+	call(t, h, "PUT", path+"/queries", q, 422, nil)
+	var p project
+	call(t, h, "GET", path, nil, 200, &p)
+	if p.Revision != 1 || p.OpsRevision != 0 || p.QueryRevision != 1 || p.TaskCount != 13 {
+		t.Fatal("不应覆盖其它分区或保存无效内容")
+	}
+}
+func TestInterleavedUpdates(t *testing.T) {
+	dir := t.TempDir()
+	serverA, serverB := testStore(t, dir), testStore(t, dir)
+	var p summary
+	call(t, serverA, "POST", "/projects", request{Name: "项目甲"}, 200, &p)
+	path := "/projects/" + p.ID
+	call(t, serverB, "PATCH", path, request{Revision: p.Revision, Name: "更新项目名称"}, 200, nil)
+	call(t, serverA, "PUT", path+"/workspace", request{Revision: p.Revision, Data: emptyWorkspace(p.Name)}, 409, nil)
+	if err := os.WriteFile(filepath.Join(dir, ".writing"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	call(t, serverA, "POST", "/projects", request{Name: "项目乙"}, 503, nil)
+}

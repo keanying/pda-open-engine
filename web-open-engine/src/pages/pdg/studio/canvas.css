@@ -1,0 +1,491 @@
+/**
+ * [INPUT]: 视口单位 --pixel、节点状态和依赖投影。
+ * [OUTPUT]: 绘制开发画布。小比例下保留任务名、进度和连接端口。
+ * [POS]: 坐标以工作流像素为准。工具栏沿用 PDA 按钮和表单。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.pdg .flow-toolbar,
+.pdg .canvas-foot {
+  padding: 0.55rem 0.85rem;
+  gap: 0.48rem;
+}
+.pdg .flow-toolbar {
+  border-bottom: 1px solid var(--dg-line);
+}
+.pdg .flow-toolbar .op-icon {
+  width: 2rem;
+  height: 2rem;
+  font-size: 1rem;
+}
+.pdg .flow-toolbar .op-icon.chosen {
+  background: #edeeff;
+  color: #5355e9;
+}
+.pdg .flow-toolbar .divider-line {
+  height: 1.1rem;
+  border-right: 1px solid #dfe3ee;
+}
+.pdg .flow-toolbar .dg-search {
+  width: clamp(11rem, 15vw, 22rem);
+}
+.pdg .canvas-panel {
+  container-type: inline-size;
+}
+@container (max-width:790px) {
+  .pdg .flow-toolbar {
+    gap: 0.3rem;
+    padding: 0.42rem 0.55rem;
+  }
+  .pdg .flow-toolbar .dg-search {
+    width: clamp(9rem, 22cqw, 13rem);
+  }
+  .pdg .flow-toolbar .op-icon {
+    width: 1.9rem;
+  }
+  .pdg .flow-toolbar .minor {
+    padding: 0 0.5rem;
+  }
+  .pdg .canvas-foot .hint {
+    display: none;
+  }
+}
+@container (max-width:685px) {
+  .pdg .flow-toolbar .minor span,
+  .pdg .flow-toolbar .divider-line {
+    display: none;
+  }
+  .pdg .flow-toolbar .minor {
+    width: 2rem;
+    justify-content: center;
+  }
+}
+.pdg .canvas-foot {
+  border-top: 1px solid var(--dg-line);
+  color: #53657d;
+  font-size: max(11px, 0.83rem);
+  gap: 1.3rem;
+}
+.pdg .found-nodes {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  width: min(26rem, 60vw);
+  background: white;
+  box-shadow: 0 6px 24px #202a461e;
+  border: 1px solid #e8e9f1;
+  padding: 0.5rem;
+  z-index: 6;
+  border-radius: 9px;
+  max-height: 40vh;
+  overflow: auto;
+}
+.pdg .found-nodes button {
+  display: block;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.pdg .found-nodes button:hover {
+  background: #f3f4fc;
+}
+.dg-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background-color: #f9fafe;
+  background-image: radial-gradient(#dce1ef 0.85px, transparent 0.9px);
+  background-size: 17px 17px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  isolation: isolate;
+}
+.dg-canvas.moving {
+  cursor: grabbing;
+}
+.dg-canvas.select,
+.dg-canvas.link {
+  cursor: crosshair;
+}
+.dg-world {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.dg-world .flow-frame,
+.dg-world .marquee {
+  position: absolute;
+  pointer-events: none;
+  border: calc(1.3 * var(--pixel)) dashed #bcc6e5;
+  border-radius: calc(10 * var(--pixel));
+  background: #e8edfd55;
+}
+.dg-world .marquee {
+  background: #605cf516;
+  border-color: #6664f2;
+  z-index: 5;
+}
+.dg-world .frame-head {
+  position: relative;
+  z-index: 1;
+  transform: scaleX(var(--inverse));
+  transform-origin: left center;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  color: #4a5689;
+  height: 40px;
+  white-space: nowrap;
+  background: #edf1ff;
+  border-radius: 12px;
+  padding: 0 0.9em;
+  font-weight: 600;
+  font-size: min(30px, calc(13 * var(--pixel)));
+  cursor: grab;
+}
+.dg-world .frame-head:hover {
+  color: #5657e6;
+}
+.dg-world .wires {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+  --ink: #a6b3ce;
+}
+.dg-world .wire,
+.dg-world .link-preview,
+.dg-world .wire-target {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: calc(1.6 * var(--pixel));
+  stroke-linejoin: round;
+}
+.dg-world .arrow-tip {
+  fill: var(--ink);
+}
+.dg-world .edge-branch {
+  --ink: #9988d5;
+}
+.dg-world :is(.edge-ctl, .edge-branch) .wire {
+  stroke-dasharray: 12 7;
+}
+.dg-world .wire-target {
+  stroke: transparent;
+  stroke-width: calc(10 * var(--pixel));
+  cursor: pointer;
+  pointer-events: stroke;
+}
+.dg-world g:has(.wire-target:hover) {
+  --ink: #5558d8;
+  opacity: 1;
+}
+.dg-world .up {
+  --ink: #ee923b;
+}
+.dg-world .down {
+  --ink: #4689e8;
+}
+.dg-world .muted {
+  opacity: 0.24;
+}
+.dg-world .chosen,
+.dg-world .link-preview {
+  --ink: #5c5eea;
+}
+.dg-world .running {
+  --ink: #4a74fa;
+}
+.dg-world .success {
+  --ink: #1bac89;
+}
+.dg-world .running .wire {
+  stroke-dasharray: 12 10;
+  animation: dgWire 0.62s linear infinite;
+}
+.dg-world :is(.up, .down, .chosen, .running) .wire {
+  stroke-width: calc(2.4 * var(--pixel));
+}
+@keyframes dgWire {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+.dg-world .level {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-67%, -74%) scaleX(var(--inverse));
+  font-size: calc(10 * var(--pixel));
+  color: #7581a8;
+  background: #eef1fa;
+  border-radius: 5px;
+  padding: 0.05em 0.4em;
+  pointer-events: none;
+}
+.dg-node {
+  --tone: #4586d7;
+  --fill: #edf6ff;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  background: white;
+  border: calc(1.3 * var(--pixel)) solid #cfd8ec;
+  border-left: calc(3 * var(--pixel)) solid var(--tone);
+  border-radius: min(18px, calc(10 * var(--pixel)));
+  box-shadow: 0 3px 9px #546fbb12;
+  padding: 9px 11px;
+  color: #273854;
+  cursor: grab;
+  font-size: 14px;
+}
+.dg-node.cluster {
+  --tone: #6262e6;
+  --fill: #eff0ff;
+  border-color: #b5b9f7;
+  border-left-color: var(--tone);
+}
+.dg-node.linked {
+  cursor: crosshair;
+}
+.dg-node:focus-visible,
+.dg-node:hover,
+.dg-node.active {
+  border-color: var(--tone);
+  box-shadow: 0 0 0 calc(2.4 * var(--pixel)) #7274f32b;
+  z-index: 3;
+  outline: none;
+}
+.dg-node.active {
+  background: #efefff;
+  border-color: #5456ef;
+}
+.dg-node.before {
+  border-color: #eb983d;
+}
+.dg-node.after {
+  border-color: #458bea;
+}
+.dg-node.success {
+  --tone: #14a283;
+  border-color: var(--tone);
+}
+.dg-node.running {
+  --tone: #5462ee;
+  border-color: var(--tone);
+  animation: dgBreathe 1.1s ease-in-out infinite alternate;
+}
+.dg-node.failed {
+  --tone: #e34a60;
+  border-color: var(--tone);
+}
+.dg-node.skipped,
+.dg-node.stopped {
+  --tone: #8591a7;
+  border-color: #aab2c5;
+}
+@keyframes dgBreathe {
+  to {
+    box-shadow: 0 0 0 calc(5 * var(--pixel)) #6b7aff3b;
+  }
+}
+.dg-node .node-name {
+  display: flex;
+  align-items: center;
+  gap: 0.46em;
+  white-space: nowrap;
+  min-width: 0;
+}
+.dg-node .type-icon {
+  color: var(--tone);
+  background: var(--fill);
+  display: grid;
+  place-items: center;
+  width: 1.78em;
+  height: 1.78em;
+  border-radius: 6px;
+  flex: none;
+  font-size: 0.93em;
+}
+.dg-node .node-count {
+  color: var(--tone);
+  margin-left: auto;
+  font-size: 0.88em;
+  font-weight: 600;
+}
+.dg-node .node-open {
+  color: #71809a;
+  font-size: 0.88em;
+  flex: none;
+  margin-left: auto;
+  padding: 0.25em;
+}
+.dg-node .node-open:hover {
+  color: #5d5fef;
+}
+.dg-node .node-caption {
+  font-size: 12px;
+  color: #75839c;
+}
+.dg-node .node-tech,
+.dg-node .node-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  color: var(--tone);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.dg-node .node-tech small {
+  background: var(--fill);
+  border-radius: 4px;
+  font-size: 11px;
+  padding: 0.12em 0.45em;
+}
+.dg-node progress {
+  accent-color: var(--tone);
+  height: 5px;
+  min-width: 0;
+  flex: 1;
+}
+.dg-world .port {
+  position: absolute;
+  background: white;
+  border: calc(1.6 * var(--pixel)) solid var(--tone);
+  width: calc(9 * var(--pixel));
+  height: calc(9 * var(--pixel));
+  border-radius: 50%;
+  cursor: crosshair;
+  opacity: 0;
+}
+.dg-node:hover .port,
+.dg-node:is(.active, .linked) .port {
+  opacity: 1;
+}
+.dg-node .port:hover {
+  background: var(--tone);
+}
+.dg-node .port::before {
+  content: '';
+  position: absolute;
+  inset: -0.55em;
+}
+.dg-canvas:not(.tb) .port {
+  top: 50%;
+  transform: translateY(-50%) scaleX(var(--inverse));
+}
+.dg-canvas:not(.tb) .in {
+  left: calc(-6 * var(--pixel));
+}
+.dg-canvas:not(.tb) .out {
+  right: calc(-5 * var(--pixel));
+}
+.dg-canvas.tb .port {
+  left: 50%;
+  transform: translateX(-50%) scaleX(var(--inverse));
+}
+.dg-canvas.tb .in {
+  top: calc(-5 * var(--pixel));
+}
+.dg-canvas.tb .out {
+  bottom: calc(-5 * var(--pixel));
+}
+.dg-canvas.small .dg-node {
+  font-size: calc(12 * var(--pixel));
+  gap: 4px;
+}
+.dg-canvas.small :is(.node-tech, .node-caption) {
+  display: none;
+}
+.dg-canvas.small .node-status {
+  font-size: calc(11 * var(--pixel));
+}
+.dg-canvas.tiny .dg-node {
+  gap: 0;
+  padding: 5px 9px;
+  font-size: min(54px, calc(12 * var(--pixel)));
+}
+.dg-canvas.tiny :is(.node-name, .node-status) {
+  width: calc(100% * var(--aspect));
+  transform: scaleX(var(--inverse));
+  transform-origin: left center;
+  line-height: 1.13;
+}
+.dg-canvas.tiny .dg-node :is(.type-icon, .node-open) {
+  display: none;
+}
+.dg-canvas.tiny .node-name {
+  gap: 0.3em;
+}
+.dg-canvas.tiny .task .node-name {
+  font-size: 0.91em;
+}
+.dg-canvas.tiny .node-status {
+  font-size: 24px;
+  line-height: 1;
+  justify-content: space-between;
+  overflow: hidden;
+}
+.dg-canvas.tiny .dg-node:has(.node-status) .node-name {
+  font-size: min(31px, calc(11 * var(--pixel)));
+}
+.dg-canvas.tiny .node-status progress {
+  display: none;
+}
+.dg-canvas .selection-tip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  align-items: center;
+  gap: 1rem;
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  background: white;
+  border: 1px solid #e4e7f3;
+  box-shadow: 0 3px 12px #1f315512;
+  padding: 0.5rem 0.85rem;
+  border-radius: 8px;
+  white-space: nowrap;
+  cursor: default;
+}
+.dg-canvas .drop-start {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.8rem;
+  cursor: auto;
+}
+.dg-canvas .drop-start > i {
+  font-size: 2.4rem;
+  color: #6769f6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dg-world .running,
+  .dg-world .running .wire {
+    animation: none;
+  }
+}
+@media (max-width: 1080px) {
+  .pdg .canvas-foot .hint {
+    display: none;
+  }
+}

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: mock.currentUser、sqlFile 正文、mock/catalog 的模型、字段与样例行；用户输入的 SQL 或自然语言需求。
+ * [INPUT]: mock.currentUser、sqlFile 正文、catalog 样例和输入内容。PDG 通过 resolveTable 注入项目表样例。
  * [OUTPUT]: runSql 返回只读查询的样例结果和日志。assist 依据当前语句与追问生成分行 SQL，或检查订单明细的投影和分组。
- * [POS]: PDQ 即席查询、查询历史和 PDD 的模拟 SQL API 共用；只在浏览器里模拟，不连接数据库，也不调用外部模型。
+ * [POS]: PDQ 和 PDD 使用模型样例。PDG 可注入按表结构生成的样例行。只在浏览器里模拟。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {models,modelSpec,M} from './catalog.js'
@@ -37,7 +37,7 @@ const cleanSQL=sql=>sqlBody(sql||'').replace(/^[ \t]*#(?!\{)[^\r\n]*/gm,'').repl
 const selectParts=clean=>clean.replace(/'(?:''|[^'])*'|\b[A-Za-z_]\w*\.([A-Za-z_]\w*)/g,(token,field)=>field||token).match(/^select (.+?) from (\w+)(?: (?:as )?(?!where\b|group\b|order\b|limit\b)\w+)?(?: where (.+?))?(?: group by (.+?))?(?: order by (.+?))?(?: limit (\d+))?$/i)
 
 // 执行只读 SQL；返回 {ok, columns, rows, log, ms, table, model}
-export function runSql(sql,{user=mock.currentUser.name}={}){
+export function runSql(sql,{user=mock.currentUser.name,resolveTable}={}){
  const log=[],start=Date.now()
  const at=s=>new Date(start+s).toTimeString().slice(0,8)
  const add=(level,text,s=0)=>log.push({time:at(s),level,text})
@@ -49,10 +49,11 @@ export function runSql(sql,{user=mock.currentUser.name}={}){
  const m=selectParts(clean)
  if(!m)return fail('语法解析失败：支持 SELECT … FROM 表 [WHERE] [GROUP BY] [ORDER BY] [LIMIT]')
  const [,sel,tname,where,group,order,limit]=m
- const t=table(tname)
+ const t=resolveTable?.(tname)??table(tname)
  if(!t)return fail(`表 ${tname} 不存在，或你没有它的查询权限`)
  add('INFO',`解析完成：目标表 ${tname}（模型「${t.model}」· ${t.level}）`,1)
- add('INFO',`权限校验通过：按 ${user} 的授权范围执行，${t.level} 数据遵循 PDS 脱敏规则`,1)
+ if(t.generated)add('INFO','当前使用字段定义生成的模拟行，未连接真实数据源',1)
+ else add('INFO',`权限校验通过：按 ${user} 的授权范围执行，${t.level} 数据遵循 PDS 脱敏规则`,1)
  try{
   const has=f=>t.fields.some(x=>x.field===f)
   // 选择项

@@ -1,0 +1,160 @@
+/**
+ * [INPUT]: 工作流、任务集合和 graph.js 分组几何。
+ * [OUTPUT]: 生成目录树、嵌套分组、更新布局和任务引用。
+ * [POS]: 不依赖界面。调用者只向这些函数传入可修改的草稿副本。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import {
+  autoLayered,
+  fixParents,
+  groupDepth,
+  groupParent,
+  hiddenGroup,
+  layoutGroupInner,
+  projectFlow,
+  relayout
+} from './graph.js'
+import { viewDir, transposeFlow } from './links.js'
+
+export const layers = ['ODS', 'DIM', 'DWD', 'DWS', 'ADS']
+export const isFlow = (doc) => Array.isArray(doc?.nodes)
+export const listOf = (doc) => (isFlow(doc) ? 'flows' : 'tasks')
+export const iconOf = (t) =>
+  isFlow(t)
+    ? 'fa-diagram-project'
+    : { python: 'fa-file-code', shell: 'fa-terminal', spark_jar: 'fa-cube', flink_jar: 'fa-cubes' }[t.type] ||
+      'fa-database'
+export function folderOptions(folders) {
+  const out = []
+  function walk(parentId, path) {
+    for (const f of folders)
+      if ((f.parentId || '') === parentId) {
+        const label = path ? path + ' / ' + f.name : f.name
+        out.push({ ...f, label })
+        walk(f.id, label)
+      }
+  }
+  walk('', '')
+  return out
+}
+export function catalogRows(doc, expanded, term = '') {
+  const needle = term.trim().toLowerCase()
+  const rows = [],
+    index = new Map(),
+    folders = new Map(doc.folders.map((f) => [f.id, f]))
+  const add = (id, type, item) => {
+    if (!index.has(id)) index.set(id, [])
+    index.get(id).push({ type, item })
+  }
+  for (const d of doc.folders) add(d.parentId || '', 'folders', d)
+  for (const key of ['flows', 'tasks']) for (const d of doc[key]) add(d.folderId, key, d)
+  const matches = (d) => [d.name, d.table, d.id].join(' ').toLowerCase().includes(needle)
+  function walk(id, level, all) {
+    for (const { item, type } of index.get(id) || []) {
+      const match = all || matches(item),
+        dir = type === 'folders'
+      if (!dir && !match) continue
+      const at = rows.length
+      const open = dir && (!!needle || expanded.has(item.id))
+      rows.push({ type, item, level, open, count: index.get(item.id)?.length || 0, parent: folders.get(id) })
+      if (open) walk(item.id, level + 1, match)
+      if (dir && !match && rows.length === at + 1) rows.pop()
+    }
+  }
+  walk('', 0, !needle)
+  return rows
+}
+export function nest(flow, newGroup) {
+  const chosen = new Set(newGroup.ids)
+  if (chosen.size < 2) throw Error('请选择至少两个任务')
+  const groups = flow.groups
+  const covered = (g) => g.ids.length && g.ids.every((k) => chosen.has(k))
+  const parent = groups
+    .filter((g) => !covered(g) && newGroup.ids.every((id) => g.ids.includes(id)))
+    .sort((a, b) => a.ids.length - b.ids.length)[0]
+  for (const g of groups) {
+    if (covered(g) || newGroup.ids.every((id) => g.ids.includes(id))) continue
+    if (g.ids.some((id) => chosen.has(id))) throw Error('选区跨越部分分组，请完整选中分组或先解除分组')
+  }
+  if (parent) newGroup.parent = parent.id
+  for (const g of groups) {
+    const p = groupParent(flow, g)
+    if (covered(g) && (!p || !covered(p))) g.parent = newGroup.id
+  }
+  groups.unshift(newGroup)
+}
+export function ungroup(flow, id) {
+  const group = flow.groups.find((g) => g.id === id)
+  if (!group) return
+  for (const g of flow.groups) if (g.parent === id) g.parent = group.parent
+  flow.groups = flow.groups.filter((g) => g.id !== id)
+  fixParents(flow)
+}
+const wrapper = (flow, g) =>
+  g && (Object.values(flow.layout?.laneGroups || {}).includes(g.id) || flow.layout?.branch?.group === g.id)
+export function arrange(flow) {
+  const tb = viewDir(flow) === 'TB'
+  if (!flow.layout?.lanes) return autoLayered(flow, tb)
+  for (const g of flow.groups) {
+    if (g.collapsed || wrapper(flow, g) || hiddenGroup(flow, g)) continue
+    if (!g.parent || wrapper(flow, groupParent(flow, g))) layoutGroupInner(flow, g, tb)
+  }
+  relayout(flow)
+}
+export function arrangeGroup(flow, id) {
+  const group = flow.groups.find((g) => g.id === id)
+  if (!group) return
+  group.collapsed = false
+  if (wrapper(flow, group)) return arrange(flow)
+  layoutGroupInner(flow, group, viewDir(flow) === 'TB')
+  relayout(flow)
+}
+export function toggleGroup(flow, id) {
+  const g = flow.groups.find((g) => g.id === id)
+  if (!g) return
+  g.collapsed = !g.collapsed
+  if (!g.collapsed && !wrapper(flow, g)) layoutGroupInner(flow, g, viewDir(flow) === 'TB')
+  if (!relayout(flow)) autoLayered(flow, viewDir(flow) === 'TB')
+}
+export function direction(flow) {
+  const dir = viewDir(flow) === 'TB' ? 'LR' : 'TB'
+  if (flow.layout?.lanes) {
+    flow.layout.dir = dir
+    arrange(flow)
+  } else {
+    flow.view = { ...flow.view, dir }
+    transposeFlow(flow)
+  }
+}
+export function removeLinks(flow, from, to) {
+  const a = new Set(from),
+    b = new Set(to)
+  flow.edges = flow.edges.filter(([x, y]) => !a.has(x) || !b.has(y))
+}
+export function appendNodes(flow, ids, point) {
+  const used = new Set(flow.nodes.map((n) => n.taskId))
+  const fresh = [...new Set(ids)].filter((id) => !used.has(id))
+  if (!fresh.length) throw Error('任务已在当前工作流中')
+  const visible = projectFlow(flow).items
+  const start = point || { x: Math.max(-172, ...visible.map((n) => n.x)) + 252, y: 120 }
+  const occupied = ({ x, y }) =>
+    visible.some((n) => x < n.x + n.w + 14 && x + 206 > n.x && y < n.y + n.h + 14 && y + 110 > n.y)
+  for (const taskId of fresh) {
+    let x = Math.round(start.x),
+      y = Math.round(start.y)
+    while (occupied({ x, y })) {
+      x += 250
+      if (x - start.x > 750) {
+        x = Math.round(start.x)
+        y += 142
+      }
+    }
+    visible.push({ x, y, w: 192, h: 96 })
+    flow.nodes.push({ taskId, x, y })
+  }
+}
+export function groupOrder(flow) {
+  return flow.groups
+    .filter((g) => !g.collapsed && !hiddenGroup(flow, g))
+    .sort((a, b) => groupDepth(flow, a) - groupDepth(flow, b))
+}

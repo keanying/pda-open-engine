@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 设计稿目录和导航分组。
+ * [INPUT]: 平台导航分组与 PDG 项目开发、查询、运维入口。
  * [OUTPUT]: routes 和 menus 定义可达页面和标签导航分组。aliases 把已删除的旧页面（PDQ 旧查询页、PDD 六步创建流程页）跳到现有页面。
  * [POS]: 导航、搜索和页面加载共用路由标识。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,6 +12,10 @@ export const routes = [
     "title": "工作台",
     "group": "PDA"
   },
+  {"page":"projects","title":"项目列表","group":"PDG"},
+  {"page":"development","title":"项目开发","group":"PDG"},
+  {"page":"projectQuery","title":"项目查询","group":"PDG"},
+  {"page":"operations","title":"数据运维","group":"PDG"},
   {
     "page": "tags",
     "title": "标签中心",
@@ -189,6 +193,13 @@ export const routes = [
   }
 ]
 export const menus = {
+  "PDG": [
+    {"label":"项目列表","page":"projects","icon":"fa-solid fa-folder-open w-4"},
+    {"section":"项目工作台"},
+    {"label":"项目开发","page":"development","icon":"fa-solid fa-layer-group w-4"},
+    {"label":"项目查询","page":"projectQuery","icon":"fa-solid fa-terminal w-4"},
+    {"label":"数据运维","page":"operations","icon":"fa-solid fa-clock-rotate-left w-4"}
+  ],
   "PDA": [
     {
       "section": "平台入口"
@@ -252,6 +263,11 @@ export const menus = {
       "label": "安全中心",
       "page": "review",
       "badge": "PDS"
+    },
+    {
+      "label": "数据开发",
+      "page": "projects",
+      "badge": "PDG"
     },
     {
       "label": "知识服务",
