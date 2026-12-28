@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地存储和演示资产。
- * [OUTPUT]: 提供搜索、试算、草稿和审批记录。
+ * [OUTPUT]: 提供当前演示账号、搜索、试算、草稿和审批记录。
  * [POS]: 仅模拟业务，不执行 SQL 或向外部服务提交数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -48,6 +48,7 @@ const key = 'pda.mock.v3'
 const ago=d=>new Date(Date.now()-d*864e5).toISOString()
 const seedRecords=()=>[{id:101,name:'支付金额合计',kind:'权限申请',level:'F2',step:0,period:'30 日',page:'apply',reason:'门店分析',detail:'查询 · 华东区门店 · 30 日',time:'06-17',status:'审批中'},{id:102,name:'门店支付人数趋势',kind:'导出申请',level:'F2',step:1,trail:[{time:'06-16 10:20',comment:'用于运营月报，同意'}],page:'export',reason:'运营月报',detail:'CSV · 门店、支付人数 · 运营月报',fields:['门店','支付人数'],format:'CSV',time:'06-16',status:'审批中'},{id:103,name:'会员手机号',kind:'权限申请',level:'F3',step:2,period:'7 日',approvedAt:ago(6),expiresAt:ago(-1),trail:[{time:'06-15 16:05',comment:''},{time:'06-15 17:30',comment:''}],page:'apply',reason:'查看脱敏号码',detail:'脱敏查询 · 7 日',time:'06-15',status:'已通过'}]
 export const mock = {
+ currentUser:{name:'林晓',role:'开发',team:'销售数据组'},
  search(term,type,level) {
   return assets().filter(item=>(type==='全部'||type===item.type) && (!level||item.level===level)
    && Object.values(item).join(' ').toLowerCase().includes(term.trim().toLowerCase()))

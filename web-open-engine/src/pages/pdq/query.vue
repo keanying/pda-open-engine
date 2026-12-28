@@ -1,8 +1,7 @@
 <!--
-[INPUT]: store/queries 的查询任务、SqlEditor 的补全和格式化、mock/sqlrun 的只读查询和 AI 辅助。
-[OUTPUT]: 编辑 SQL、预览 AI 建议、查看结果和日志。结果表仅复制当前查询展示的数据。
-运行时展示本次日志，成功切到结果，失败保留日志。按运行时的 SQL 记历史和申请导出。
-[POS]: PDQ 即席查询入口。转为 API 时将编辑器中的 SQL 交给 PDD。
+[INPUT]: store/queries 查询任务、sqlFile 文件头、SqlEditor 编辑器、mock/sqlrun 只读查询与 AI 辅助。
+[OUTPUT]: 编辑文件头与 SQL。运行时显示日志，成功后显示结果和带范围提示的复制操作。
+[POS]: PDQ 即席查询入口。转为 API 和申请导出只传本次 SQL 正文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -13,6 +12,9 @@ import QueryResults from '../../components/business/QueryResults.vue'
 import CodeBlock from '../../components/business/CodeBlock.vue'
 import TaskLog from '../../components/business/TaskLog.vue'
 import {tasks,addTask,saveTask} from '../../store/queries'
+import {sqlHeader,sqlBody,renameSQLFile,withSQLBody} from '../../store/sqlFile'
+import Dropdown from '../../components/base/dropdown/Dropdown.vue'
+import DropdownItem from '../../components/base/dropdown/DropdownItem.vue'
 import {runSql,assist} from '../../mock/sqlrun'
 import {models,tags,tagSpec,specSql,M} from '../../mock/catalog'
 import {commit,list} from '../../store/ledger'
@@ -24,6 +26,10 @@ const task=computed(()=>tasks().find(t=>t.id===current.value))
 const sql=ref(task.value?.values[2]||'')
 const dirty=computed(()=>task.value&&sql.value!==task.value.values[2])
 watch(current,()=>{sql.value=task.value?.values[2]||'';resetOutput()})
+const header=computed(()=>sqlHeader(sql.value))
+const body=computed(()=>sql.value.slice(header.value.length))
+// 重命名时只更新文件名，保留编辑器尚未保存的修订。
+watch(()=>task.value?.values[0],name=>{if(name)sql.value=renameSQLFile(sql.value,name)})
 // 从模型 / 标签 / 其他页面带过来的查询：建在「临时查询」里
 onMounted(()=>{
  let pre=ui.sql&&ui.asset?ui.sql:'',name=ui.asset
@@ -63,7 +69,7 @@ function resetOutput(){
 }
 onUnmounted(()=>clearInterval(timer))
 function run(){
- if(running.value||!task.value||!sql.value.trim())return
+ if(running.value||!task.value||!body.value.trim())return
  const text=sql.value,name=task.value.values[0]
  const r=runSql(text)
  saveTask(task.value.id,text)
@@ -84,8 +90,8 @@ function run(){
  },140)
 }
 function save(){if(task.value)saveTask(task.value.id,sql.value)}
-// 转为 API：带上当前 SQL，到 API 目录打开自定义 SQL 来源的新建弹窗
-function toApi(){ui.sql=sql.value;startFlow('new',{source:'自定义 SQL',asset:task.value?.values[0]||''})}
+// 转为 API：只带 SQL 正文，到 API 目录打开自定义 SQL 来源的新建弹窗
+function toApi(){ui.sql=body.value;startFlow('new',{source:'自定义 SQL',asset:task.value?.values[0]||''})}
 // AI 辅助
 const ai=ref(false),ask=ref(''),chat=ref([]),ctx=ref(null),box=ref()
 const scroll=()=>nextTick(()=>{if(box.value)box.value.scrollTop=box.value.scrollHeight})
@@ -96,10 +102,10 @@ function send(text){
  chat.value.push(r.ask?{role:'ai',text:r.ask,options:r.options}:{role:'ai',text:r.reply,sql:r.sql})
  scroll()
 }
-function apply(s,andRun){sql.value=s;if(andRun)run()}
+function apply(s,andRun){sql.value=withSQLBody(header.value,s);if(andRun)run()}
 function resetAi(){chat.value=[];ctx.value=null}
 // 导出：带上当前结果去导出记录页发起申请
-function exportResult(){ui.asset=task.value?.values[0]||'即席查询结果';ui.exportDraft={columns:result.value.columns,rows:result.value.rows.length,sql:result.value.sql};go('export')}
+function exportResult(){ui.asset=task.value?.values[0]||'即席查询结果';ui.exportDraft={columns:result.value.columns,rows:result.value.rows.length,sql:sqlBody(result.value.sql)};go('export')}
 const status=computed(()=>running.value?'运行中':result.value?(result.value.ok?'成功':'失败'):'')
 </script>
 <template>
@@ -116,16 +122,24 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
      <h2 class="font-semibold truncate max-w-[20rem]">{{task?.values[0]||'未选择查询'}}</h2>
      <span v-if="task" class="text-xs text-slate-400 truncate">{{task.values[1]}} · 更新于 {{task.values[3]}}</span>
      <span v-if="dirty" class="pill !bg-amber-50 !text-amber-700">未保存</span>
-      <div class="query-tools ml-auto flex flex-wrap items-center justify-end gap-2">
-      <button type="button" class="minor !h-8" aria-label="格式化 SQL" title="格式化所选 SQL 或全文 (Shift + Alt + F)" :disabled="!task||!sql.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
+     <div class="query-tools ml-auto flex flex-wrap items-center justify-end gap-2">
+      <Dropdown v-if="header" class="[&_.dd-trigger]:!h-8">
+       <template #label><i aria-hidden="true" class="fa-regular fa-file-lines text-xs"></i>文件注释</template>
+       <DropdownItem @click="editor?.focusField('purpose')">填写用途</DropdownItem>
+       <DropdownItem @click="editor?.focusField('note')">填写说明</DropdownItem>
+       <DropdownItem @click="editor?.focusField('change')">填写变更记录</DropdownItem>
+       <DropdownItem @click="editor?.addChange()">新增变更记录</DropdownItem>
+       <DropdownItem @click="editor?.focusField('body')">跳到 SQL 正文</DropdownItem>
+      </Dropdown>
+      <button type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'格式化所选 SQL 或全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
       <button class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-pressed="ai" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI 辅助</button>
-      <button class="minor !h-8" :disabled="!task||!sql.trim()" title="把当前 SQL 作为自定义 SQL 来源新建 API" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
+      <button class="minor !h-8" :disabled="!task||!body.trim()" v-tip="'把当前 SQL 作为自定义 SQL 来源新建 API'" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
       <button class="minor !h-8" :disabled="!dirty" @click="save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
-      <button class="primary !h-8" :disabled="running||!task||!sql.trim()" @click="run"><i aria-hidden="true" class="fa-solid text-xs" :class="running?'fa-spinner fa-spin':'fa-play'"></i>运行<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
+      <button class="primary !h-8" :disabled="running||!task||!body.trim()" @click="run"><i aria-hidden="true" class="fa-solid text-xs" :class="running?'fa-spinner fa-spin':'fa-play'"></i>运行<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
      </div>
     </div>
     <div class="sql-box">
-     <SqlEditor v-if="task" ref="editor" :key="current" v-model="sql" @run="run"/>
+     <SqlEditor v-if="task" ref="editor" :key="current" v-model="sql" :file-header="header" @run="run"/>
      <EmptyState v-else text="还没有查询" hint="在左侧文件夹悬停点「+」新建查询"/>
     </div>
    </section>
@@ -173,7 +187,7 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
     </template>
     <template #actions>
      <template v-if="tab==='result'&&result?.ok&&result.rows.length">
-      <button class="minor !h-7 !text-xs !px-2 sm:!px-3" type="button" title="复制本页（含字段名）" aria-label="复制本页" @click.stop="grid?.copyPage()"><i aria-hidden="true" class="fa-regular fa-copy"></i><span class="hidden sm:inline">复制本页</span></button>
+      <button class="minor !h-7 !text-xs !px-2 sm:!px-3" type="button" v-tip.top="'复制本页（含字段名）'" aria-label="复制本页" @click.stop="grid?.copyPage()"><i aria-hidden="true" class="fa-regular fa-copy"></i><span class="hidden sm:inline">复制本页</span></button>
       <button class="primary danger !h-7 !text-xs !px-2 sm:!px-3" aria-label="申请导出" @click.stop="exportResult"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span class="hidden sm:inline">申请导出</span></button>
      </template>
     </template>

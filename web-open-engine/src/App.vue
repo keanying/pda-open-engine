@@ -1,5 +1,5 @@
 <!--
-[INPUT]: pages/<模块>/ 页面目录、共享导航和工作区状态。
+[INPUT]: pages/<模块>/ 页面目录、mock.currentUser 演示账号、v-tip 提示、共享导航和工作区状态。
 [OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），提供消散式全局搜索和记录入口。
 [POS]: 页面切换时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,6 +11,7 @@ import {ui,go} from './store/workspace'
 import {charts} from './mock/charts'
 import {list} from './store/ledger'
 import {resources} from './mock/resources'
+import {mock} from './mock/mock'
 import Actions from './components/shell/Actions.vue'
 import ModuleSwitch from './components/shell/ModuleSwitch.vue'
 import VanishingInput from './components/base/VanishingInput.vue'
@@ -91,18 +92,18 @@ onUnmounted(()=>{
  <div class="shrink-0 fixed top-0 left-0 z-40 h-[100dvh] py-3 pl-3 lg:sticky lg:self-start transition-[width] duration-200"
   :class="[drawer?'block':'hidden lg:block',mini?'w-[calc(76px*var(--z))]':'w-[244px] lg:w-[calc(184px*var(--z))]']">
   <aside id="sidebar" class="flex flex-col h-full rounded-[16px] bg-white shadow-sm ring-1 ring-slate-900/5" :class="{mini}">
-   <a href="#/home" class="flex items-center gap-2.5 h-14 shrink-0 border-b border-slate-100 rounded-t-[16px]" :class="mini?'justify-center':'px-4'" v-tip="mini?{text:moduleName,place:'right'}:''">
+   <a href="#/home" class="flex items-center gap-2.5 h-14 shrink-0 border-b border-slate-100 rounded-t-[16px]" :class="mini?'justify-center':'px-4'" :aria-label="moduleName" v-tip="mini?{text:moduleName,place:'right'}:''">
     <span class="grid place-items-center w-8 h-8 shrink-0 rounded-lg bg-brand-500 text-white"><i aria-hidden="true" class="fa-solid fa-cubes-stacked text-sm"></i></span>
     <b v-if="!mini" class="min-w-0 truncate text-15 text-slate-900">{{moduleName}}</b>
    </a>
    <div class="relative shrink-0 pt-3 pb-1 lg:hidden" :class="mini?'px-2':'px-3'">
     <button type="button" class="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 text-left hover:bg-slate-50" :class="mini?'justify-center p-1.5':'px-2.5 py-2'"
-     :title="'切换模块 · 当前：'+moduleName" aria-haspopup="menu" :aria-expanded="picker" @click="picker=!picker">
+     v-tip="picker?'':'切换模块 · 当前：'+moduleName" aria-haspopup="menu" :aria-expanded="picker" @click="picker=!picker">
      <span class="grid place-items-center w-8 h-8 shrink-0 rounded-lg bg-brand-50 text-brand-600 font-mono font-bold text-10">{{group}}</span>
      <span v-if="!mini" class="min-w-0 flex-1 leading-tight"><b class="block truncate text-sm text-slate-800">{{moduleName}}</b><small class="text-11 text-slate-500">{{description[group]}}</small></span>
      <i v-if="!mini" aria-hidden="true" class="fa-solid fa-chevron-down text-10 text-slate-400 transition-transform" :class="{'rotate-180':picker}"></i>
     </button>
-    <div v-if="picker" role="menu" class="absolute z-50 overflow-y-auto max-h-[calc(100dvh-10rem)] rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-slate-200" :class="mini?'left-full top-3 ml-2 w-60':'left-3 right-3 top-full mt-1'">
+    <div v-if="picker" role="menu" class="popup-panel absolute z-50 overflow-y-auto max-h-[calc(100dvh-10rem)] p-1.5" :class="mini?'left-full top-3 ml-2 w-60':'left-3 right-3 top-full mt-1'">
      <div class="px-2.5 pt-1.5 pb-1 text-11 text-slate-400">切换模块</div>
      <component :is="m.page?'a':'div'" v-for="m in modules" :key="m.badge" role="menuitem" :href="m.page?'#/'+m.page:undefined" @click="picker=false"
       class="flex items-center gap-2.5 rounded-lg px-2.5 py-2" :class="!m.page?'opacity-50 cursor-not-allowed':group===m.badge?'bg-brand-50':'hover:bg-slate-50'">
@@ -116,7 +117,7 @@ onUnmounted(()=>{
     <template v-for="m in nav" :key="m.section||m.label">
      <div v-if="m.section&&mini" class="mx-2 my-2.5 border-t border-slate-100"></div>
      <div v-else-if="m.section" class="px-2.5 mt-4 mb-1 text-11 font-medium text-slate-400 first:mt-1">{{m.section}}</div>
-     <a v-else :href="m.page&&!m.disabled?'#/'+m.page:undefined" :aria-disabled="m.disabled?'true':undefined" @click="drawer=false"  v-tip="mini?{text:m.label+(m.disabled?'（'+m.disabled+'）':''),place:'right'}:m.disabled?{text:'历史功能，计算任务已并入「标签定义」，'+m.disabled,place:'right'}:''" :aria-current="active===m.page?'page':undefined"
+     <a v-else :href="m.page&&!m.disabled?'#/'+m.page:undefined" :aria-disabled="m.disabled?'true':undefined" @click="drawer=false" :aria-label="mini?m.label:undefined" v-tip="mini?{text:m.label+(m.disabled?'（'+m.disabled+'）':''),place:'right'}:m.disabled?{text:'历史功能，计算任务已并入「标签定义」，'+m.disabled,place:'right'}:''" :aria-current="active===m.page?'page':undefined"
       class="group relative flex items-center gap-2.5 h-9 rounded-lg" :class="[mini?'justify-center':'px-2.5',active===m.page?'bg-brand-50 text-brand-700 font-medium':'text-slate-600 hover:bg-slate-100 hover:text-slate-900',!m.page||m.disabled?'opacity-50 cursor-not-allowed':'']">
       <span v-if="active===m.page" class="absolute top-2 bottom-2 w-[3px] rounded-r bg-brand-500" :class="mini?'-left-2':'-left-3'"></span>
       <i v-if="m.icon" aria-hidden="true" :class="[m.icon,'text-center',active===m.page?'text-brand-500':'text-slate-400 group-hover:text-slate-500']"></i>
@@ -146,7 +147,7 @@ onUnmounted(()=>{
     <a href="#/messages" v-tip="'消息中心'" aria-label="消息中心" class="relative w-9 h-9 rounded-lg grid place-items-center text-slate-500 hover:bg-white"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute top-0.5 right-0.5 bg-coral-500 text-10 leading-4 rounded-full text-white px-1" v-if="unread">{{unread}}</span></a>
     <button @click="actions.records()" class="ml-1 flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-white" v-tip="'我的记录'" aria-label="我的记录">
      <span class="grid place-items-center w-8 h-8 rounded-full bg-brand-100 text-brand-700 text-sm"><i aria-hidden="true" class="fa-solid fa-user"></i></span>
-     <span class="hidden md:block text-sm leading-tight">林晓<small class="block text-11 text-slate-500">开发 · 销售数据组</small></span>
+     <span class="hidden md:block text-sm leading-tight">{{mock.currentUser.name}}<small class="block text-11 text-slate-500">{{mock.currentUser.role}} · {{mock.currentUser.team}}</small></span>
     </button>
    </div>
   </header>

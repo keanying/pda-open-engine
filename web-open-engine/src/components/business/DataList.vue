@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 列定义、样例数据、业务动作与本地列表接口。 positionPopup 定位行操作。
+[INPUT]: 列定义、样例数据、业务动作与本地列表接口。positionPopup 定位行操作菜单。
 [OUTPUT]: Semi 风格列表：检索、筛选、排序、状态标签、头像、空状态、贴底分页、操作收纳和记录弹窗；名称点击、新增和行操作可由父组件接管，可覆盖下拉选项、展示值，工具栏插槽可加按钮，可高亮当前打开的行。
 [POS]: 按资源标识共享列表，日志只读。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -125,6 +125,7 @@ async function toggle(r,e){
  menu.value={id:r.id,row:r,anchor:e.currentTarget}
  await nextTick()
  positionMenu()
+ menuEl.value?.querySelector('.dd-item')?.focus({preventScroll:true})
 }
 function run(r,a){menu.value=null;if(props.onAction?.(a,r))return;['编辑','删除','详情'].includes(a)?show(a,r):use(r,a)}
 function close(e){if(menu.value&&!e.target.closest?.('[data-menu]'))menu.value=null}
@@ -165,14 +166,14 @@ defineExpose({show})
     </td>
     <td data-label="操作"><div class="flex items-center gap-3">
      <button v-for="a in ops(r).inline" :key="a" class="op" :class="{'op-danger':a==='删除','op-muted':a==='详情'}" @click.stop="run(r,a)">{{a}}</button>
-     <button v-if="ops(r).more.length" data-menu class="op-icon" aria-label="更多" title="更多" aria-haspopup="menu" :aria-expanded="menu?.id===r.id" @click.stop="toggle(r,$event)"><i aria-hidden="true" class="fa-solid fa-ellipsis"></i></button>
+     <button v-if="ops(r).more.length" data-menu class="op-icon" aria-label="更多" v-tip="menu?.id===r.id?'':'更多操作'" aria-haspopup="menu" :aria-expanded="menu?.id===r.id" @click.stop="toggle(r,$event)"><i aria-hidden="true" class="fa-solid fa-ellipsis"></i></button>
     </div></td>
    </tr></tbody>
   </table>
   <EmptyState v-if="!visible.length" :text="scoped.length?'没有找到匹配的记录':(scope?'「'+title+'」下暂无记录':'暂无数据')" :hint="scoped.length?'换个关键词，或清空筛选条件':''"><button v-if="scoped.length" class="minor" @click.stop="keyword='';filter=''">清空筛选</button></EmptyState>
  </div>
- <div v-if="menu" ref="menuEl" data-menu role="menu" class="fixed z-50 min-w-[7.5rem] max-w-[calc(100vw-16px)] overflow-auto overscroll-contain rounded-lg bg-white p-1 text-sm shadow-lg ring-1 ring-slate-200">
-  <button v-for="a in ops(menu.row).more" :key="a" role="menuitem" class="block w-full rounded-md px-3 py-1.5 text-left hover:bg-slate-100" :class="a==='删除'?'text-rose-600':'text-slate-700'" @click.stop="run(menu.row,a)">{{a}}</button>
+ <div v-if="menu" ref="menuEl" data-menu role="menu" class="dd-menu" @keydown.esc.stop.prevent="menu.anchor.focus({preventScroll:true});menu=null">
+  <button v-for="a in ops(menu.row).more" :key="a" role="menuitem" class="dd-item" :class="{'is-danger':a==='删除'}" @click.stop="run(menu.row,a)">{{a}}</button>
  </div>
  <Pager v-model:page="page" v-model:size="size" :total="filtered.length" :sizes="[3,5,10,20]"/>
  <dialog ref="dialog" class="p-6 rounded-3xl w-[560px] max-w-[94vw]" @click.stop :aria-label="mode+title">

@@ -1,11 +1,12 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。source 初始选中的数据源，fresh 是否刚新增；本地数据源列表；mock/catalog 的数据源表、模型规格、标签与被引用关系。
+[INPUT]: CodeBlock 渲染代码。CopyButton 复制 DDL。source 初始选中的数据源，fresh 是否刚新增；本地数据源列表；mock/catalog 的数据源表、模型规格、标签与被引用关系。
 [OUTPUT]: 数据源浏览弹窗。桌面端分列展示数据源、模型和内容。窄屏通过选择框切换数据源和模型。保留 DDL、数据阅览、下游依赖和指标页签。
 [POS]: 数据源管理页：新增数据源后自动打开，点列表中的数据源也打开；点下游 / 指标可打开模型详情或标签详情。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import CodeBlock from './CodeBlock.vue'
+import CopyButton from './CopyButton.vue'
 import {ref,computed,watch,onMounted} from 'vue'
 import {list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
@@ -35,8 +36,6 @@ const ddl=computed(()=>{
 const services=computed(()=>refs.value.filter(r=>r.kind==='API'||r.kind==='查询方案'))
 const downstream=computed(()=>[...tags.value.map(t=>({kind:'标签',name:t.values[0],detail:t.values[2]+'标签 · '+t.values[6]})),...services.value.map(s=>({kind:s.kind,name:s.name,detail:s.detail,page:s.page}))])
 const icon={标签:'fa-tag text-brand-500',API:'fa-plug text-emerald-600',查询方案:'fa-magnifying-glass-chart text-amber-500',模型:'fa-table text-sky-500'}
-const copied=ref(false)
-function copy(){navigator.clipboard?.writeText(ddl.value);copied.value=true;setTimeout(()=>copied.value=false,1500)}
 function follow(d){if(d.kind==='标签')emit('open-tag',d.name);else if(d.kind==='模型')emit('open-model',d.name);else emit('go',d.page)}
 const editor=ref(null)
 onMounted(()=>dialog.value.showModal())
@@ -92,7 +91,7 @@ const tabs=computed(()=>[['ddl','DDL'],['data','数据阅览'],['down','下游�
      <div class="semi-tabs shrink-0 mb-2" role="tablist" aria-label="模型内容"><button v-for="[k,l] in tabs" :key="k" role="tab" :aria-selected="tab===k" :class="{on:tab===k}" @click="tab=k">{{l}}</button></div>
      <div class="flex-1 min-h-0 overflow-auto">
       <div v-if="tab==='ddl'" id="src-ddl" class="flex flex-col gap-1">
-       <button class="minor !h-7 self-end" @click="copy"><i aria-hidden="true" class="fa-regular text-xs" :class="copied?'fa-circle-check':'fa-copy'"></i>{{copied?'已复制':'复制'}}</button>
+       <CopyButton class="minor !h-7 self-end" hint="复制建表语句（DDL）" label="复制" :text="ddl"/>
        <CodeBlock class="sql-block" :text="ddl"/>
       </div>
       <table v-else-if="tab==='data'" class="semi-table w-full text-sm">

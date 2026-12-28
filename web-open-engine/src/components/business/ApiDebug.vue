@@ -1,11 +1,12 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。row API 行；mock/apiService 的规格、全局 API Key、订阅、callApi、sampleArgs、curlOf。
+[INPUT]: CodeBlock 渲染代码。CopyButton 复制 curl。row API 行；mock/apiService 的规格、全局 API Key、订阅、callApi、sampleArgs、curlOf。
 [OUTPUT]: 按 API 规格填充参数并模拟发送。展示响应、耗时和 curl。请求和响应随可用宽度并排或上下排列。
 [POS]: PDD API 目录、API 详情的「调试」。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import CodeBlock from './CodeBlock.vue'
+import CopyButton from './CopyButton.vue'
 import SqlEditor from './SqlEditor.vue'
 import {ref,computed,onMounted} from 'vue'
 import {apiSpecOf,apiKey,createApiKey,subscribed,subscribe,callApi,sampleArgs,curlOf,BASE_URL,CODES} from '../../mock/apiService'
@@ -31,8 +32,6 @@ async function send(){
  ms.value=Date.now()-t;sending.value=false
 }
 const curl=computed(()=>curlOf({apiKey:key.value||'<API Key>',method:method.value,path:props.row.values[1],args:parsed.value.ok?parsed.value.value:{}}))
-const copied=ref('')
-function copy(what,text){navigator.clipboard?.writeText(text);copied.value=what;setTimeout(()=>copied.value='',1500)}
 function makeKey(){key.value=createApiKey()}
 const sub=ref(subscribed(spec.value.id))
 function doSub(){subscribe(spec.value.id);sub.value=true}
@@ -73,7 +72,7 @@ onMounted(()=>dialog.value.showModal())
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
      <div class="semi-tabs !border-0" role="tablist"><button type="button" role="tab" :aria-selected="view==='res'" :class="{on:view==='res'}" @click="view='res'">响应</button><button type="button" role="tab" :aria-selected="view==='curl'" :class="{on:view==='curl'}" @click="view='curl'">curl</button></div>
      <template v-if="res&&view==='res'"><span class="pill font-mono" :class="res.code===0?'!bg-emerald-50 !text-emerald-700':res.code===3001?'!bg-amber-50 !text-amber-700':'!bg-rose-50 !text-rose-600'">code {{res.code}}</span><span class="text-xs text-slate-400">{{CODES[res.code]||res.msg}} · {{ms}}ms</span></template>
-     <button class="minor !h-7 !text-xs ml-auto" @click="copy('curl',curl)"><i aria-hidden="true" class="fa-regular text-xs" :class="copied==='curl'?'fa-circle-check':'fa-copy'"></i>{{copied==='curl'?'已复制':'复制 curl'}}</button>
+     <CopyButton class="minor !h-7 !text-xs ml-auto" hint="复制 curl 请求示例" label="复制 curl" :text="curl"/>
     </div>
     <pre v-if="view==='curl'" id="debug-curl" class="sql-block flex-1 min-h-0 !whitespace-pre-wrap !break-all">{{curl}}</pre>
     <CodeBlock v-else-if="res" id="debug-res" class="sql-block flex-1 min-h-0" language="json" :text="JSON.stringify(res,null,2)"/>

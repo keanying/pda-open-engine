@@ -22,17 +22,17 @@ calculation.vue 用 TaskList 展示 PDT 的标签计算，点击任务看执行�
 标签预览、质量管理、生命周期、资产血缘不再单设页面：血缘在 ModelView 和 TagDetail 中查看。
 
 ## pdq/ PDQ 即席分析，3 页（旧查询页由 routes.js 的 aliases 跳到即席查询）
-query.vue 左侧 QueryTree 展示三级文件夹。右侧 SqlEditor 支持补全与格式化。运行时 ResultDock 展示日志。成功后展示 QueryResults，失败保留日志。导出申请复用运行时的 SQL。
-history.vue 按关键词和状态筛选执行记录。窄屏将列表移到详情上方。详情展示只读 SQL、日志和 QueryResults。支持复制本页和返回即席查询。
+query.vue 左侧 QueryTree 展示三级文件夹。右侧支持填写文件注释、补全和格式化。运行时 ResultDock 展示日志。成功后显示 QueryResults。操作图标提示复制范围。AI 写入、转 API 和导出使用 SQL 正文。
+history.vue 按关键词和状态筛选执行记录。默认预览 SQL 正文，支持展开原注释。详情复用日志和查询结果的复制提示。另开查询时复用正文并生成新文件头。
 export.vue 导出记录：Records 展示导出申请（点名称看审批流程）；「新建导出申请」展开申请表，从即席查询过来时以结果列为输出字段；脱敏字段可选明文（须已有明文权限），侧栏 ApprovalRule。
 
 ## pdd/ PDD 数据服务，5 页
 新建 / 编辑 API 在 API 目录的 ApiEditor 弹窗完成，原六步流程页（source、request、api、nested、response、debug、release）已删除，旧链接经 aliases 跳到 endpoints。
 endpoints.vue API 目录（PDD 服务目录唯一入口）：左侧多级目录树（最多三级，新建 / 子目录 / 删除 / 折叠）；右侧按目录筛选的 API 列表；「新建 API」「配置」打开 ApiEditor，「调试」打开 ApiDebug，页头「API Key」打开 ApiKeyDialog；点名称看 ApiDetail；其他页面经 startFlow 带来的意图在这里打开弹窗。
-subscriptions.vue 订阅管理：「已上线 API | 我的订阅」，按 API ID / 名称查询，订阅 / 取消订阅、调试、详情；页头管理全局 API Key。
+subscriptions.vue 订阅管理：「已上线 API | 我的订阅」，按 API ID / 名称查询，订阅 / 取消订阅、调试、详情；页头管理全局 API Key。CopyButton 复制 API ID。
 governance.vue 用 DataList 展示 PDD 的服务治理。
 monitoring.vue 用 DataList 展示 PDD 的调用监控。
-documentation.vue 高亮 POST 请求体和标准响应。按 API 规格展示关联条件、各层请求参数、curl、标准输出和错误码。OpenAPI 下载保留数组类型、子字段和必填列表，支持打开调试。
+documentation.vue 高亮 POST 请求体和标准响应。按 API 规格展示关联条件、各层请求参数、curl、标准输出和错误码。CopyButton 复制 curl。OpenAPI 下载保留数组类型、子字段和必填列表，支持打开调试。
 
 ## pds/ PDS 安全中心，15 页
 review.vue 用 Records 展示 PDS 的安全中心。

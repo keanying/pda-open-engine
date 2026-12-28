@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 当前模块分组、模块列表和模块说明。
-[OUTPUT]: 浅色图标条模块切换：已启用模块为圆形图标按钮，选中模块展开成「图标 + 模块代码」靛蓝胶囊，切换时平滑伸缩；悬停或键盘聚焦时在按钮下方显示深色模块名气泡。
+[INPUT]: 当前模块、可用模块列表与 v-tip 操作提示。
+[OUTPUT]: 选中模块展开为图标和模块代码。悬停或键盘聚焦时显示模块名。
 [POS]: 仅 App 顶栏使用，桌面端显示；窄屏在抽屉中切换。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,10 +13,9 @@ const list=computed(()=>props.modules.filter(m=>m.page))
 <template>
 <nav class="module-switch" aria-label="模块切换">
  <a v-for="m in list" :key="m.badge" :href="'#/'+m.page" class="ms-btn" :class="{on:group===m.badge}" :aria-current="group===m.badge?'page':undefined"
-  :aria-label="m.badge+' '+m.label">
+  v-tip="m.label" :aria-label="m.badge+' '+m.label">
   <i aria-hidden="true" class="fa-solid ms-icon" :class="icons[m.badge]||'fa-circle'"></i>
   <span class="ms-code" aria-hidden="true">{{m.badge}}</span>
-  <span class="ms-tip" role="tooltip">{{m.label}}</span>
  </a>
 </nav>
 </template>

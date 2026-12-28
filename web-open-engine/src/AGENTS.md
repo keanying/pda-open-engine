@@ -3,32 +3,33 @@
 
 ## 入口
 main.js 加载本地字体和图标，注册统一页头、提示图标、侧面板布局、底部结果窗口、Semi 风格基础组件和 v-fill、v-tip 指令，挂载 Vue。
-App.vue 按路由从 pages/<模块>/ 加载页面。主侧栏与目录共用圆角收展样式。顶栏用 ModuleSwitch 切换模块，用 VanishingInput 发起全局搜索。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。图表跟随容器调整尺寸。切页时释放图表和观察器。
+App.vue 按路由从 pages/<模块>/ 加载页面。主侧栏与目录共用圆角收展样式。顶栏从 mock.currentUser 读取账号。用 ModuleSwitch 切换模块，用 VanishingInput 发起全局搜索。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。图表跟随容器调整尺寸。切页时释放图表和观察器。
 api.js 读取运行时配置。为服务状态和 SQL 辅助封装同源请求与超时。
 
 ## styles/ 全局样式
-style.css 定义代码高亮的明暗配色、桌面整体缩放（根字号 81%、--z=0.9，小号文字设 10.5–12px 可读下限）、统一按钮（primary / primary danger / minor）与面板（panel）、面板标题默认字号、Semi 风格表格/输入/按钮/分页、分页与左侧面板贴底、勾选标签、侧栏滚动条、页头对齐、侧面板两栏与圆角收展按钮、即席查询右栏的编辑区与结果窗口和窄屏卡片布局。模态弹窗按视口居中，长内容在窗口内滚动。抽屉靠右，标题和页脚各有高度上限。资产表按容器宽度调整列数。
+style.css 定义代码高亮的明暗配色、桌面整体缩放（根字号 81%、--z=0.9，小号文字设 10.5–12px 可读下限）、统一按钮（primary / primary danger / minor）与面板（panel）、面板标题默认字号、Semi 风格表格/输入/按钮/分页、分页与左侧面板贴底、勾选标签、侧栏滚动条、页头对齐、侧面板两栏与圆角收展按钮、即席查询右栏的编辑区与结果窗口和窄屏卡片布局。操作提示、说明、菜单和模态弹窗共用浮层样式与动效。模态弹窗按视口居中，长内容在窗口内滚动。抽屉靠右，标题和页脚各有高度上限。资产表按容器宽度调整列数。
 
 ## router/ 路由
 routes.js 定义模块分组、导航和路由标识；aliases 把旧页面标识跳到新页面。
 
 ## store/ 跨页面状态
-queries.js 即席查询的文件夹（最多 3 层）与查询任务，存于本地列表 queryDirs / queryTasks。
+queries.js 保存三级文件夹和查询任务。addTask 统一生成文件头。renameTask 只同步文件名。
+sqlFile.js 生成带 # 注释的 SQL 文件。分离文件头与正文，计算手填字段位置和变更列宽。
 workspace.js 保存跨页面选择，调用 mock.js 读写演示记录；startFlow 记下「新建 / 编辑 API」意图（来源类型、引用资产、目录）并跳到 API 目录，由那里打开 ApiEditor 弹窗；apiDirs 保存 API 目录树（路径表示层级），dirTree 按先序展开。
 ledger.js 同步响应式列表和浏览器存储（键前缀 pda.tables.v7.），生成下载文件。
 
 ## directives/ 指令
 fill.js v-fill 让桌面端侧面板和即席查询右栏各自延伸到视口底部。
-tip.js 为收起的侧栏和顶栏图标显示提示。v-tip 调用 positionPopup 跟随视口定位。
+tip.js 用 v-tip 为图标与菜单显示操作说明。悬停或键盘聚焦时在顶层展开。positionTip 让箭头跟随触发器。滚动、点击、移出、失焦和 Esc 关闭。
 
 ## mock/ 演示数据
-mock.js 提供浏览器端检索、固定查询结果和本地记录接口。
+mock.js 提供演示账号 currentUser、资产检索、试算和本地记录接口。
 resources.js 定义 30 个列表的字段、动作和初始样例（模型只有物理表模型，列为表名、数据源、业务域、数据域、等级、字段数、划分状态、来源状态；数据域带表名匹配）。
 catalog.js 业务域 → 多级数据域文件夹（最多 5 层；移动、更名、内容为空才可删除；模型 / 标签归属）、标签规格与计算（TAG_FUNCS、specSql、parseSql、evalSpec / tagValues、saveTag）、数据源的表与被引用关系、模型字段与样例数据、标签引用字段、任务日志、审批规则（approvalChain：按申请类型、数据等级和是否明文生成审批链；maskedFields / hasPlain：脱敏字段与明文权限；addPeriod / expiryState / grant：授权期限与续期；matchDomain / syncTables：按数据域表名匹配预划分模型，同步时比对删表与结构变化；tagIssue / modelIssue / setSource：来源异常的影响与处理）与节点、消息正文。
 apiService.js 提供 PDD 的 API 规格、保存、全局 Key、订阅和模拟调用。把旧单键关联转换为多条件列表。模型和标签以 AND 匹配，SQL 可识别嵌套参数。sampleArgs 和 curlOf 提供调试与文档示例。
 apiParams.js 统一请求参数树。copyParams 隔离编辑草稿，paramError 校验配置，validateArgs 定位错误路径，paramFilter 编译字段条件。sampleParams、paramRows 和 objectSchema 分别生成示例、文档路径和 OpenAPI 结构。
 queries.js 按字段和条件筛选订单样例，计算分组结果（顶栏动作的查询预览用）。
-sqlrun.js 在样例行上模拟执行只读 SQL。runSql 支持 IN 和 NOT IN。assist 生成示例查询。
+sqlrun.js 从文件提取正文并在样例行上模拟只读查询。runSql 支持 IN 和 NOT IN。assist 生成示例查询。
 charts.js 按页面提供 Plotly 演示数据和布局（运营、聚合、结果、监控、告警）。
 sample.sql.txt 提供 SQL 工作台初始示例。
 

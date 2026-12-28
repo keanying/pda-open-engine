@@ -1,5 +1,5 @@
 <!--
-[INPUT]: ledger 的 API 列表；mock/apiService 的规格、订阅、全局 API Key。
+[INPUT]: CopyButton 复制 API ID。ledger 的 API 列表；mock/apiService 的规格、订阅、全局 API Key。
 [OUTPUT]: 订阅管理：页头显示全局 API Key 状态（一个 Key 对全部 API 生效，可打开 ApiKeyDialog）；页签「已上线 API | 我的订阅」，按 API ID 或名称检索；
          每行显示 API ID（可复制）、名称、方法与路径、数据来源、分页、订阅状态；可订阅 / 取消订阅、调试（ApiDebug）、查看详情（ApiDetail）。只有已上线 API 能订阅。
 [POS]: PDD 运行与治理 · 订阅管理。
@@ -8,6 +8,7 @@
 <script setup>
 import {ref,computed} from 'vue'
 import ApiDebug from "../../components/business/ApiDebug.vue"
+import CopyButton from '../../components/business/CopyButton.vue'
 import ApiDetail from "../../components/business/ApiDetail.vue"
 import ApiKeyDialog from "../../components/business/ApiKeyDialog.vue"
 import VanishingInput from "../../components/base/VanishingInput.vue"
@@ -22,8 +23,6 @@ const shown=computed(()=>online.value.filter(x=>(tab.value==='all'||x.sub)&&(!kw
 const SRC={tag:'数据标签',model:'数据模型',sql:'自定义 SQL'}
 function toggle(x){subscribe(x.spec.id,!x.sub);tick.value++}
 const debug=ref(null),detail=ref(null),keyOpen=ref(false),hasKey=ref(!!apiKey())
-const copied=ref('')
-function copy(id){navigator.clipboard?.writeText(id);copied.value=id;setTimeout(()=>copied.value='',1200)}
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
@@ -43,7 +42,7 @@ function copy(id){navigator.clipboard?.writeText(id);copied.value=id;setTimeout(
     <thead><tr><th class="text-left">API ID</th><th class="text-left">名称</th><th class="text-left">方法 · 路径</th><th class="text-left">数据来源</th><th class="text-left">分页</th><th class="text-left">订阅</th><th class="text-right">操作</th></tr></thead>
     <tbody>
      <tr v-for="x in shown" :key="x.row.id">
-      <td class="whitespace-nowrap"><button class="font-mono text-slate-900 hover:text-brand-600" :title="'复制 '+x.spec.id" @click="copy(x.spec.id)">{{x.spec.id}}<i aria-hidden="true" class="fa-regular ml-1.5 text-xs text-slate-400" :class="copied===x.spec.id?'fa-circle-check text-emerald-500':'fa-copy'"></i></button></td>
+      <td class="whitespace-nowrap"><CopyButton class="inline-flex items-center gap-1.5 font-mono text-slate-900 hover:text-brand-600" :hint="'复制 API ID '+x.spec.id" :text="x.spec.id">{{x.spec.id}}</CopyButton></td>
       <td><button class="font-medium text-slate-900 hover:text-brand-600 text-left" @click="detail=x.row.values">{{x.row.values[0]}}</button></td>
       <td class="whitespace-nowrap"><span class="pill font-mono mr-1.5">{{x.row.values[2]}}</span><code class="text-xs text-slate-500">{{x.row.values[1]}}</code></td>
       <td>{{SRC[x.spec.source.kind]}}</td>

@@ -1,11 +1,12 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。当前 API 行、apiService 的规格与示例、apiParams 的参数路径和 OpenAPI 结构。
+[INPUT]: CodeBlock 渲染代码。CopyButton 复制 curl。当前 API 行、apiService 的规格与示例、apiParams 的参数路径和 OpenAPI 结构。
 [OUTPUT]: 按接口定义展示多条件关联、嵌套请求参数、curl、标准输出和错误码。下载的 OpenAPI 保留数组元素和各层必填字段。
 [POS]: PDD 运行与治理 · 接口文档；API 详情的「接口文档」跳到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import CodeBlock from '../../components/business/CodeBlock.vue'
+import CopyButton from '../../components/business/CopyButton.vue'
 import {ref,computed} from 'vue'
 import ApiDebug from '../../components/business/ApiDebug.vue'
 import {download,list} from '../../store/ledger'
@@ -24,9 +25,8 @@ const rowsOfParams=computed(()=>paramRows(params.value))
 const args=computed(()=>sampleArgs(spec.value))
 const curl=computed(()=>curlOf({apiKey:'<API Key>',method:spec.value.method,path:row.value.values[1],args:args.value}))
 const sample=computed(()=>JSON.stringify({traceId:'weq3qw3r32ff32e321de32d32d',code:0,msg:'成功',schemaVersion:SCHEMA_VERSION,data:[Object.fromEntries(spec.value.fields.map(f=>[f.name,'…']))],...(spec.value.paging?{page:1,pageSize:50}:{})},null,2))
-const active=ref(0),copied=ref(''),debugging=ref(false)
+const active=ref(0),debugging=ref(false)
 function jump(i){active.value=i;document.getElementById('chapter-'+i)?.scrollIntoView({behavior:'smooth'})}
-function copy(what,text){navigator.clipboard?.writeText(text);copied.value=what;setTimeout(()=>copied.value='',1500)}
 function save(){
  const [title,path,method]=row.value.values
  const schema=objectSchema(params.value)
@@ -82,7 +82,7 @@ function save(){
     </table></div>
    </section>
    <section>
-    <h3 id="chapter-3" class="doc-h flex items-center">请求示例<button class="minor !h-7 !text-xs ml-auto" @click="copy('curl',curl)">{{copied==='curl'?'已复制':'复制 curl'}}</button></h3>
+    <h3 id="chapter-3" class="doc-h flex items-center">请求示例<CopyButton class="minor !h-7 !text-xs ml-auto" hint="复制 curl 请求示例" label="复制 curl" :text="curl"/></h3>
      <CodeBlock v-if="spec.method==='POST'" class="sql-block mt-2 !text-xs" language="json" aria-label="请求体 JSON" :text="JSON.stringify(args,null,2)"/>
     <pre class="sql-block mt-2 !text-xs !whitespace-pre-wrap !break-all">{{curl}}</pre>
    </section>

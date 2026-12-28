@@ -1,7 +1,7 @@
 /**
  * [INPUT]: Tailwind 工具类。
  * [OUTPUT]: 全局外观（桌面端内容区左边距与导航外边距一致）、模态弹窗居中并随视口调整，抽屉靠右且内容可滚动、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏与圆角收展按钮、查询右栏内的结果窗口和窄屏适配。
- * [POS]: 补充设计稿中的公共样式。
+ * [POS]: 统一操作提示、菜单、模态弹窗的外观与动效。位置由触发器和可用视口决定。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 @tailwind base;
@@ -23,7 +23,7 @@ button:disabled {cursor:not-allowed}
 .chip input{accent-color:#5D5FEF}
 button:not(:disabled):hover {filter:brightness(.95)}
 :focus-visible {outline:2px solid #36BFCF;outline-offset:2px}
-dialog::backdrop {background:#10183566;backdrop-filter:blur(3px)}
+dialog::backdrop {background:rgba(22,22,34,.46);backdrop-filter:blur(3px)}
 main section,main article,main aside {min-width:0}
 /* 含分页的区块不能成为滚动容器，否则分页无法吸附视口底部 */
 main section:has(table):not(:has(.pager)),main article:has(table):not(:has(.pager)) {overflow-x:auto}
@@ -69,7 +69,7 @@ aside[role=dialog]>.overflow-y-auto{min-height:0;overscroll-behavior:contain}
  aside[role=dialog]>footer button{padding-inline:.5rem}
 }
 /* 父级 space-y-* 会覆盖弹窗的上下自动外边距。仅模态弹窗固定在视口中心。 */
-dialog:modal{position:fixed;inset:0;margin:auto!important}
+dialog:modal{position:fixed;inset:0;margin:auto!important;border-radius:12px;box-shadow:var(--popup-shadow)}
 @media(max-width:1023px){
  main#main{padding-inline:12px}
  main .grid[class*="grid-cols-["]{grid-template-columns:minmax(0,1fr)}
@@ -174,15 +174,32 @@ main#main .dock.is-min{height:auto}
 .ms-btn.on,.ms-btn.on:hover{padding-right:.85rem;background:#5D5FEF;color:#fff}
 .ms-btn.on .ms-icon{background:rgba(255,255,255,.2)}
 .ms-btn.on .ms-code{max-width:3.5rem;opacity:1;margin-left:.45rem}
-.ms-btn{position:relative}
-/* 悬停气泡：深色圆角标签显示在按钮正下方 */
-.ms-tip{position:absolute;left:50%;top:calc(100% + .55rem);z-index:30;padding:.375rem .75rem;border-radius:6px;background:rgb(65,70,76);color:#fff;font-size:max(11px,.75rem);font-weight:500;white-space:nowrap;box-shadow:0 4px 12px rgba(15,23,42,.18);opacity:0;visibility:hidden;transform:translate(-50%,-.25rem);transition:opacity .18s,transform .18s,visibility .18s;pointer-events:none}
-.ms-btn:hover .ms-tip,.ms-btn:focus-visible .ms-tip{opacity:1;visibility:visible;transform:translate(-50%,0);transition-delay:.12s}
-/* v-tip：同款气泡挂在 body 上，固定定位 */
-.float-tip{position:fixed;z-index:80;width:max-content;max-width:calc(100vw - 16px);white-space:normal;overflow-wrap:anywhere;transform:translateY(-.25rem)}
-.float-tip.is-right{transform:translateX(-.25rem)}
-.float-tip.on{opacity:1;visibility:visible;transform:none}
-@media(prefers-reduced-motion:reduce){.ms-btn,.ms-code,.ms-tip{transition:none}}
+/* --- 操作提示、内容说明、菜单和弹窗共用浮层样式。 --- */
+:root{
+ --popup-radius:9px;
+ --popup-shadow:0 0 0 1px rgba(15,23,42,.06),0 4px 10px rgba(15,23,42,.06),0 12px 28px rgba(15,23,42,.1);
+ --tip-bg:#22283b;
+}
+@keyframes popup-in{from{opacity:0;translate:0 3px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:no-preference){
+ .float-tip,.dd-menu,.popup-panel,dialog:modal,.copy-notice{animation:popup-in .14s cubic-bezier(.2,.8,.2,1)}
+}
+@media(prefers-reduced-motion:reduce){.ms-btn,.ms-icon,.ms-code{transition:none}}
+.float-tip{
+ position:fixed;inset:auto;margin:0;z-index:80;pointer-events:none;
+ width:max-content;max-width:min(320px,calc(100vw - 16px));overflow:visible;
+ border:0;border-radius:var(--popup-radius);padding:6px 11px;
+ background:var(--tip-bg);color:#fff;box-shadow:var(--popup-shadow);
+ font-size:12px;font-weight:500;line-height:1.5;text-align:left;white-space:normal;overflow-wrap:anywhere;
+}
+.float-tip.tip-content{padding:8px 12px;line-height:1.65}
+.float-tip::after{content:"";position:absolute;width:8px;height:8px;background:inherit;transform:rotate(45deg)}
+.float-tip:is([data-side=top],[data-side=bottom])::after{left:calc(var(--tip-arrow) - 4px)}
+.float-tip:is([data-side=left],[data-side=right])::after{top:calc(var(--tip-arrow) - 4px)}
+.float-tip[data-side=top]::after{bottom:-4px}
+.float-tip[data-side=bottom]::after{top:-4px}
+.float-tip[data-side=left]::after{right:-4px}
+.float-tip[data-side=right]::after{left:-4px}
 
 /* 消散式全局搜索：圆角白底，占位文字上滑轮换，提交按钮有内容时变为深色 */
 .vanish-input{position:relative;display:flex;align-items:center;height:2.25rem;border-radius:9999px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.05),0 0 0 1px rgba(15,23,42,.05);transition:box-shadow .2s}
@@ -294,24 +311,22 @@ button.dir-caret:hover{color:#334155;background:#e2e8f0}
 .cat-tag i{font-size:.5rem}
 .cat-empty{padding:.125rem .375rem .25rem calc(var(--d,0) * .875rem + .5rem);font-size:max(10.5px,.6875rem);color:#94a3b8}
 
-/* 下拉菜单与右键菜单（Dropdown / ContextMenu）：按 Semi Design Dropdown 规格——圆角 6px、浮层阴影、选项 8px 16px、悬浮 fill-0、选中加粗 */
+/* --- 下拉菜单、右键菜单和列表操作菜单。 --- */
 .dd-trigger{display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap}
-.dd-menu{position:fixed;inset:auto;margin:0;border:0;z-index:60;width:max-content;min-width:min(9rem,calc(100vw - 16px));max-width:min(280px,calc(100vw - 16px));max-height:20rem;overflow:auto;overscroll-behavior:contain;padding:4px 0;border-radius:6px;background:#fff;box-shadow:0 0 1px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.1);font-size:max(11.5px,.8125rem)}
-.dd-item{display:flex;align-items:center;gap:9px;width:100%;min-height:2.125rem;padding:8px 16px;color:rgba(28,31,35,1);text-align:left;white-space:normal;overflow-wrap:anywhere}
-.dd-item:hover,.dd-item:focus-visible{background:rgba(46,50,56,.05);outline:none}
-.dd-item:active{background:rgba(46,50,56,.09)}
+.dd-menu,.popup-panel{border:0;border-radius:var(--popup-radius);background:#fff;box-shadow:var(--popup-shadow);overscroll-behavior:contain}
+.dd-menu{position:fixed;inset:auto;margin:0;z-index:60;width:max-content;min-width:min(9rem,calc(100vw - 16px));max-width:min(280px,calc(100vw - 16px));max-height:20rem;overflow:auto;padding:4px;font-size:max(12px,.8125rem)}
+.dd-item{display:flex;align-items:center;gap:9px;width:100%;min-height:2.125rem;padding:8px 12px;border-radius:6px;color:#1c1f23;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.dd-item:hover,.dd-item:focus-visible{background:#eff0ff;outline:none}
+.dd-item:active{background:#e3e5ff}
 .dd-item.on{color:#4f46e5;font-weight:600}
 .dd-item.is-danger{color:#f93920}
 .dd-item[aria-disabled=true]{color:rgba(28,31,35,.35);cursor:not-allowed;background:none}
 .dd-item i.dd-ico{width:1rem;text-align:center;color:rgba(28,31,35,.62)}
 .dd-item[aria-disabled=true] i.dd-ico{color:rgba(28,31,35,.25)}
 .dd-divider{height:1px;margin:4px 0;background:rgba(28,31,35,.08)}
-.dd-enter-active,.dd-leave-active{transition:opacity .14s,transform .14s}
-.dd-enter-from,.dd-leave-to{opacity:0;transform:translateY(-.25rem)}
 
 /* --- Semi 弹窗共用可用高度，编辑与调试窗口在大屏上增加工作区。 --- */
-dialog.semi-modal{--dialog-gap:16px;max-width:calc(100% - 2 * var(--dialog-gap));padding:0;border:0;border-radius:12px;background:#fff;box-shadow:0 0 1px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.1);color:rgba(28,31,35,1)}
-dialog.semi-modal::backdrop{background:rgba(22,22,26,.6)}
+dialog.semi-modal{--dialog-gap:16px;max-width:calc(100% - 2 * var(--dialog-gap));padding:0;border:0;background:#fff;color:rgba(28,31,35,1)}
 .semi-modal.work-modal{width:clamp(1080px,80vw,1800px)}
 .work-modal>.work-body{display:flex;flex-direction:column;height:min(var(--dialog-limit),1080px);overflow:auto}
 .semi-modal>form:has(>.semi-modal-b){display:flex;flex-direction:column;max-height:var(--dialog-limit)}

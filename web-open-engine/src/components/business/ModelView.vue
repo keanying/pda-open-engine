@@ -1,5 +1,5 @@
 <!--
-[INPUT]: InfoTip 展示操作说明。positionPopup 定位字段提示。模型名称、可选的聚焦字段；mock/catalog 的字段、样例数据、标签与血缘。
+[INPUT]: InfoTip 展示操作说明。positionPopup 定位 popup-panel 字段浮层。模型名称、可选的聚焦字段；mock/catalog 的字段、样例数据、标签与血缘。
 [OUTPUT]: 模型内容四个页签：数据阅览（字段列之后附加挂在模型上的标签列，按标签定义用样例数据算出值；列头悬停弹窗展示字段描述和关联标签，来源有变化的列加圆点）、字段（来源新增 / 删除 / 改类型的字段标出，改类型显示原类型）、标签、血缘（可按字段过滤）；可从字段新建标签（TagEditor 弹窗，不跳转）。
 [POS]: 标签目录内嵌展示，ModelDetail 抽屉、数据资产与模型管理点击模型时复用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -137,7 +137,7 @@ onUnmounted(()=>{
  </div>
 
  <Teleport to="body">
-  <div v-if="tip" ref="tipEl" role="tooltip" class="fixed z-[60] w-[300px] max-w-[calc(100vw-16px)] overflow-auto overscroll-contain rounded-xl bg-white p-4 text-sm shadow-xl ring-1 ring-slate-200" @mouseenter="stay" @mouseleave="leave">
+  <div v-if="tip" ref="tipEl" role="tooltip" class="fixed z-[60] w-[300px] max-w-[calc(100vw-16px)] overflow-auto popup-panel p-4 text-sm" @mouseenter="stay" @mouseleave="leave">
    <div class="flex flex-wrap items-center gap-2"><b class="text-slate-900">{{tip.f.cn}}</b><code class="text-xs text-slate-400">{{tip.f.field}}</code><span class="pill ml-auto font-mono">{{tip.f.type}}</span></div>
    <p class="mt-2 text-slate-600 leading-relaxed">{{tip.f.desc}}</p>
    <div class="mt-3 text-xs"><span class="text-slate-400">关联标签</span>
