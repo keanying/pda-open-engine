@@ -1,5 +1,5 @@
 <!--
-[INPUT]: pages/<模块>/ 页面目录、mock.currentUser 演示账号、v-tip 提示、共享导航和工作区状态。
+[INPUT]: pages/<模块>/ 页面目录、mock.currentUser 演示账号、v-tip 提示、共享导航和工作区状态。editorSave 在切页前保存编辑内容。
 [OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），提供消散式全局搜索和记录入口。
 [POS]: 页面切换时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,6 +8,7 @@
 import {computed,defineAsyncComponent,ref,onMounted,onUnmounted,watch} from 'vue'
 import {routes,aliases,menus} from './router/routes'
 import {ui,go} from './store/workspace'
+import {flushEditors} from './store/editorSave'
 import {charts} from './mock/charts'
 import {list} from './store/ledger'
 import {resources} from './mock/resources'
@@ -59,6 +60,10 @@ async function renderCharts(){
  })
 }
 function change(){
+ if(!flushEditors()){
+  history.replaceState(null,'','#/'+route.value.page)
+  return
+ }
  clearPlots()
  route.value=resolve()
  closeNav()

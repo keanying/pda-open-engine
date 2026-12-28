@@ -1,7 +1,7 @@
 <!--
-[INPUT]: store/queries 读写查询任务。sqlFile 维护文件头。mock/sqlrun 模拟只读查询与 AI小数对话。
-[OUTPUT]: SqlEditor 编辑 SQL。VanishingInput 发送多行需求。运行时显示日志，成功后展示结果和复制操作。
-[POS]: PDQ 即席查询入口。转为 API 和申请导出只传本次 SQL 正文。
+[INPUT]: store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。sqlFile 维护文件头。mock/sqlrun 提供模拟查询。
+[OUTPUT]: 保存 SQL、文件注释和编辑器写入的脚本。切换查询前保存当前文件。运行时显示日志和结果。
+[POS]: PDQ 即席查询入口。AI小数写入正文。转为 API 和申请导出只传本次 SQL 正文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -11,7 +11,8 @@ import SqlEditor from '../../components/business/SqlEditor.vue'
 import QueryResults from '../../components/business/QueryResults.vue'
 import CodeBlock from '../../components/business/CodeBlock.vue'
 import TaskLog from '../../components/business/TaskLog.vue'
-import {tasks,addTask,saveTask} from '../../store/queries'
+import {tasks,addTask,saveTask,activeTaskId,rememberTask} from '../../store/queries'
+import {useEditorSave} from '../../store/editorSave'
 import {sqlHeader,sqlBody,renameSQLFile,withSQLBody} from '../../store/sqlFile'
 import VanishingInput from '../../components/base/VanishingInput.vue'
 import Dropdown from '../../components/base/dropdown/Dropdown.vue'
@@ -22,15 +23,42 @@ import {commit,list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 import {ui,go,startFlow} from '../../store/workspace'
 const tree=ref(),editor=ref(),grid=ref()
-const current=ref(tasks()[0]?.id||0)
+const current=ref(activeTaskId())
 const task=computed(()=>tasks().find(t=>t.id===current.value))
 const sql=ref(task.value?.values[2]||'')
-const dirty=computed(()=>task.value&&sql.value!==task.value.values[2])
-watch(current,()=>{sql.value=task.value?.values[2]||'';resetOutput()})
+const dirty=computed(()=>!!task.value&&sql.value!==task.value.values[2])
+const fileSave=useEditorSave(()=>{
+ if(!dirty.value)return
+ const saved=saveTask(current.value,sql.value)
+ if(saved&&saved.id!==current.value)openTask(saved.id)
+},target=>!!task.value&&!target.closest?.('dialog,input,select,[contenteditable=true],textarea:not(.sql-input)'))
+const saveState=fileSave.state
+const confirmRevert=ref(false)
+function revert(){
+ if(!confirmRevert.value){confirmRevert.value=true;return}
+ sql.value=task.value.values[2]
+ confirmRevert.value=false
+}
+const saveText={pending:'待保存',auto:'已自动保存',manual:'已保存',failed:'保存失败，请重试'}
+watch(sql,()=>{if(dirty.value)fileSave.schedule();else fileSave.reset()},{flush:'sync'})
+
+function selectTask(id){
+ if(current.value===id||!fileSave.flush())return
+ openTask(id)
+}
+function openTask(id){
+ current.value=id
+ sql.value=task.value?.values[2]??''
+ fileSave.reset()
+ rememberTask(id)
+ resetOutput()
+}
 const header=computed(()=>sqlHeader(sql.value))
 const body=computed(()=>sql.value.slice(header.value.length))
 // 重命名时只更新文件名，保留编辑器尚未保存的修订。
-watch(()=>task.value?.values[0],name=>{if(name)sql.value=renameSQLFile(sql.value,name)})
+watch(task,(next,prev)=>{
+ if(next&&next.id===prev?.id&&next.values[0]!==prev.values[0])sql.value=renameSQLFile(sql.value,next.values[0])
+},{flush:'sync'})
 // 从模型 / 标签 / 其他页面带过来的查询：建在「临时查询」里
 onMounted(()=>{
  let pre=ui.sql&&ui.asset?ui.sql:'',name=ui.asset
@@ -40,7 +68,7 @@ onMounted(()=>{
   if(m)pre=`SELECT *\nFROM ${m.values[M.table]}\nLIMIT 100`
   else if(t)pre=`-- 标签「${name}」的定义\n`+specSql(tagSpec(name),t.values[3])
  }
- if(pre){const r=addTask('临时查询',name+' · 查询',pre);current.value=r.id}
+ if(pre){const r=addTask('临时查询',name+' · 查询',pre);selectTask(r.id)}
  ui.asset='';ui.sql=''
 })
 // --- 查询输出 ---
@@ -71,9 +99,9 @@ function resetOutput(){
 onUnmounted(()=>clearInterval(timer))
 function run(){
  if(running.value||!task.value||!body.value.trim())return
+ if(!fileSave.flush())return
  const text=sql.value,name=task.value.values[0]
  const r=runSql(text)
- saveTask(task.value.id,text)
  list('history',resources.history.seed)
  commit('history',{id:Date.now(),values:[name,'SQL',r.ms+'ms',String(r.rows.length),r.ok?'成功':'失败'],sql:text,log:r.log,at:new Date().toLocaleString('zh-CN',{hour12:false}).replace(/^\d+\//,'')})
 
@@ -90,9 +118,8 @@ function run(){
   tab.value=r.ok?'result':'log'
  },140)
 }
-function save(){if(task.value)saveTask(task.value.id,sql.value)}
 // 转为 API：只带 SQL 正文，到 API 目录打开自定义 SQL 来源的新建弹窗
-function toApi(){ui.sql=body.value;startFlow('new',{source:'自定义 SQL',asset:task.value?.values[0]||''})}
+function toApi(){if(!fileSave.flush())return;ui.sql=body.value;startFlow('new',{source:'自定义 SQL',asset:task.value?.values[0]||''})}
 // ---------- AI小数 ----------
 const ai=ref(false),ask=ref(''),chat=ref([]),ctx=ref(null),box=ref()
 const aiToggle=ref(),promptInput=ref()
@@ -120,7 +147,7 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-1">
  <SideLayout title="查询" width="220px" :count="tasks().length">
   <template #actions><button class="op-icon" v-tip="'新建文件夹'" aria-label="新建文件夹" @click.stop="tree.add('','dir')"><i aria-hidden="true" class="fa-solid fa-folder-plus text-xs"></i></button></template>
-  <template #side><QueryTree ref="tree" v-model="current"/></template>
+  <template #side><QueryTree ref="tree" :model-value="current" @update:model-value="selectTask"/></template>
 
   <div v-fill class="query-workspace">
    <div class="query-main grid gap-4 min-w-0" :class="ai?'lg:grid-cols-[minmax(0,1fr)_min(22rem,40%)]':''">
@@ -129,7 +156,10 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
      <i aria-hidden="true" class="fa-solid fa-file-code text-brand-400"></i>
      <h2 class="font-semibold truncate max-w-[20rem]">{{task?.values[0]||'未选择查询'}}</h2>
      <span v-if="task" class="text-xs text-slate-400 truncate">{{task.values[1]}} · 更新于 {{task.values[3]}}</span>
-     <span v-if="dirty" class="pill !bg-amber-50 !text-amber-700">未保存</span>
+     <span v-if="task&&saveState" role="status" class="text-xs whitespace-nowrap" :class="saveState==='failed'?'text-rose-600':saveState==='pending'?'text-amber-600':'text-slate-500'">{{saveText[saveState]}}</span>
+     <button v-if="saveState==='failed'" type="button" class="op" @click="revert" @blur="confirmRevert=false" @keydown.esc="confirmRevert=false">
+      {{confirmRevert?'确认放弃未保存内容':'恢复上次保存'}}
+     </button>
      <div class="query-tools ml-auto flex flex-wrap items-center justify-end gap-2">
       <Dropdown v-if="header" class="[&_.dd-trigger]:!h-8">
        <template #label><i aria-hidden="true" class="fa-regular fa-file-lines text-xs"></i>文件注释</template>
@@ -142,7 +172,7 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
       <button type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'格式化所选 SQL 或全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
       <button ref="aiToggle" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>
       <button class="minor !h-8" :disabled="!task||!body.trim()" v-tip="'把当前 SQL 作为自定义 SQL 来源新建 API'" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
-      <button class="minor !h-8" :disabled="!dirty" @click="save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
+      <button type="button" class="minor !h-8" :disabled="!dirty" v-tip="'立即保存文件（Ctrl + S）'" aria-keyshortcuts="Control+s Meta+s" @click="fileSave.save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
       <button class="primary !h-8" :disabled="running||!task||!body.trim()" @click="run"><i aria-hidden="true" class="fa-solid text-xs" :class="running?'fa-spinner fa-spin':'fa-play'"></i>运行<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
      </div>
     </div>

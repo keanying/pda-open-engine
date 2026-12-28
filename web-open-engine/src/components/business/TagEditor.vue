@@ -1,12 +1,14 @@
 <!--
 [INPUT]: model 和 field 预填挂载模型与字段。name 选择已有标签。mode 指定定义方式。
-[OUTPUT]: 显示挂载模型及待确认或未划分状态。预览并校验 SQL 或可视化定义。
+[OUTPUT]: 显示挂载模型的划分状态。SQL 草稿保存在本地。正式提交前校验定义。
 [POS]: 数据源浏览、数据领域、标签目录、模型详情和标签定义共用。CodeBlock 渲染预览。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import CodeBlock from './CodeBlock.vue'
 import SqlEditor from './SqlEditor.vue'
+import ScriptDraftStatus from './ScriptDraftStatus.vue'
+import {useScriptDraft} from '../../store/scriptDraft'
 import {ref,reactive,computed,onMounted,watch} from 'vue'
 import {models,confirmed,modelRow,modelSpec,tags,tagSpec,specSql,parseSql,saveTag,previewSpec,TAG_FUNCS,maxLevel,M} from '../../mock/catalog'
 const props=defineProps({model:String,name:String,field:String,type:String,mode:{type:String,default:'visual'}})
@@ -41,6 +43,14 @@ function template(kind){
  const other=pool.value.find(m=>m.values[0]!==form.model)
  form.sql=kind==='join'&&other?`SELECT a.store_id, SUM(a.${f}) AS tag_value\nFROM ${t} a\nLEFT JOIN ${other.values[M.table]} b ON a.store_id = b.store_id\nWHERE a.pay_status = 'SUCCESS'\nGROUP BY a.store_id`
   :`SELECT store_id, SUM(${f}) AS tag_value\nFROM ${t}\nWHERE pay_status = 'SUCCESS'\nGROUP BY store_id`
+}
+if(form.mode==='sql'&&!form.sql)template('single')
+const identity=editing.value?['tag',editing.value.id]:['tag','new',props.model||'',props.field||'',props.type||'']
+const draft=useScriptDraft(form,'mode',dialog,identity)
+function openSQL(){
+ if(form.mode==='sql')return
+ if(!form.sql&&!draft.state.value)template('single')
+ form.mode='sql'
 }
 // 过滤条件：逐条添加（字段下拉 + 运算符 + 值），多条之间为 AND；拼成 field op value 交给标签计算
 const OPS=['=','!=','>','>=','<','<=']
@@ -83,16 +93,18 @@ function submit(){
  const code=form.code.trim()||'TAG_'+(ascii?ascii+'_':'')+Date.now().toString(36).toUpperCase().slice(-5)
  const values=[form.name.trim(),code,form.mode==='sql'?(form.type==='基础'?'SQL':form.type):form.type,form.model,level.value,form.note.trim()||sql.value.split('\n')[0],old?.[6]||'草稿']
  const row=saveTag(values,spec.value,editing.value?.id)
+ draft.clear()
  emit('saved',row.values[0]);dialog.value.close();emit('close')
 }
-onMounted(()=>{dialog.value.showModal();if(form.mode==='sql'&&!form.sql)template('single')})
+onMounted(()=>dialog.value.showModal())
 </script>
 <template>
-<dialog ref="dialog" class="semi-modal w-[clamp(920px,68vw,1280px)]" :aria-label="editing?'编辑标签定义':'新建标签'" @close="emit('close')" @click.stop>
+<dialog ref="dialog" class="semi-modal w-[clamp(920px,68vw,1280px)]" :aria-label="editing?'编辑标签定义':'新建标签'" @close="draft.flush()?emit('close'):dialog.showModal()" @click.stop>
  <form @submit.prevent="submit">
   <header class="semi-modal-h">
    <h2 tabindex="-1" autofocus>{{editing?'编辑标签定义':'新建标签'}}</h2>
    <InfoTip text="标签挂在数据模型上，保存后会出现在该模型的数据阅览中。"/>
+   <ScriptDraftStatus v-if="form.mode==='sql'" :draft="draft" @discard="dialog.close()"/>
    <button type="button" class="op-icon ml-auto" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
   </header>
   <div class="semi-modal-b grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,30%)]">
@@ -110,7 +122,7 @@ onMounted(()=>{dialog.value.showModal();if(form.mode==='sql'&&!form.sql)template
     </div>
     <div class="semi-tabs" role="tablist" aria-label="定义方式">
      <button type="button" role="tab" :aria-selected="form.mode==='visual'" :class="{on:form.mode==='visual'}" @click="form.mode='visual'"><i aria-hidden="true" class="fa-solid fa-sliders"></i>可视化新建</button>
-     <button type="button" role="tab" :aria-selected="form.mode==='sql'" :class="{on:form.mode==='sql'}" @click="form.mode='sql';form.sql||template('single')"><i aria-hidden="true" class="fa-solid fa-code"></i>SQL 新建</button>
+     <button type="button" role="tab" :aria-selected="form.mode==='sql'" :class="{on:form.mode==='sql'}" @click="openSQL"><i aria-hidden="true" class="fa-solid fa-code"></i>SQL 新建</button>
     </div>
     <div v-if="form.mode==='visual'" id="tag-visual" class="space-y-3">
      <div class="grid gap-3 sm:grid-cols-3">

@@ -8,5 +8,6 @@
 - floating.test.js 模拟视口和浮层尺寸。验证菜单与提示的翻转、边界、箭头对齐和高度恢复。
 - sqlEditor.test.js 验证后端词表驱动的补全和着色。检查光标、引号、注释、TSV 转义和异步复制反馈。
 - sqlFile.test.js 验证自动带入、手填字段、保存、更名、历史另开和正文隔离。
+- editorSave.test.js 验证连续编辑、快捷键、离开、保存失败、窗口冲突和本地草稿隔离。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

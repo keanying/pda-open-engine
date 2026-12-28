@@ -3,7 +3,7 @@
 
 ## 入口
 main.js 加载本地字体和图标，注册统一页头、提示图标、侧面板布局、底部结果窗口、Semi 风格基础组件和 v-fill、v-tip 指令，挂载 Vue。
-App.vue 按路由从 pages/<模块>/ 加载页面。主侧栏与目录共用圆角收展样式。顶栏从 mock.currentUser 读取账号。用 ModuleSwitch 切换模块，用 VanishingInput 发起全局搜索。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。图表跟随容器调整尺寸。切页时释放图表和观察器。
+App.vue 按路由从 pages/<模块>/ 加载页面。主侧栏与目录共用圆角收展样式。顶栏从 mock.currentUser 读取账号。用 ModuleSwitch 切换模块，用 VanishingInput 发起全局搜索。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。图表跟随容器调整尺寸。切页前调用 flushEditors。写入失败时保留编辑器。切页后释放图表和观察器。
 api.js 读取运行时配置。为服务状态和 SQL 辅助封装同源请求与超时。
 
 ## styles/ 全局样式
@@ -13,10 +13,12 @@ style.css 定义代码高亮的明暗配色、桌面整体缩放（根字号 81%
 routes.js 定义模块分组、导航和路由标识；aliases 把旧页面标识跳到新页面。
 
 ## store/ 跨页面状态
-queries.js 保存三级文件夹和查询任务。addTask 统一生成文件头。renameTask 只同步文件名。
+queries.js 保存三级文件夹和查询任务。addTask 统一生成文件头。renameTask 只同步文件名。按标签页记住当前文件。保存前读取最新列表，冲突时另存副本。
+editorSave.js 合并连续输入。处理保存快捷键、页面切换、窗口失焦、离开和失败重试。
+scriptDraft.js 按接口、标签或新建入口区分本地 SQL 草稿。恢复表单后继续编辑，提交或放弃时清除。
 sqlFile.js 生成带 # 注释的 SQL 文件。分离文件头与正文，计算手填字段位置和变更列宽。
 workspace.js 保存跨页面选择，调用 mock.js 读写演示记录；startFlow 记下「新建 / 编辑 API」意图（来源类型、引用资产、目录）并跳到 API 目录，由那里打开 ApiEditor 弹窗；apiDirs 保存 API 目录树（路径表示层级），dirTree 按先序展开。
-ledger.js 同步响应式列表和浏览器存储（键前缀 pda.tables.v7.），生成下载文件。
+ledger.js 同步响应式列表和浏览器存储（键前缀 pda.tables.v7.），生成下载文件。readList 和 writeList 用于查询文件的快照读写。
 
 ## directives/ 指令
 fill.js v-fill 让桌面端侧面板和即席查询右栏各自延伸到视口底部。
