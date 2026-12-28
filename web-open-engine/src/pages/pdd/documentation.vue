@@ -1,6 +1,6 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。CopyButton 复制 curl。当前 API 行、apiService 的规格与示例、apiParams 的参数路径和 OpenAPI 结构。
-[OUTPUT]: 按接口定义展示多条件关联、嵌套请求参数、curl、标准输出和错误码。下载的 OpenAPI 保留数组元素和各层必填字段。
+[INPUT]: CodeBlock 渲染代码。CopyButton 复制 curl。当前 API 行、apiService 的规格、请求头名与示例、apiParams 的参数路径和 OpenAPI 结构。
+[OUTPUT]: 按接口定义展示多条件关联、嵌套请求参数、curl、标准输出和错误码。下载的 OpenAPI 声明同一 API Key 请求头，保留数组元素和各层必填字段。
 [POS]: PDD 运行与治理 · 接口文档；API 详情的「接口文档」跳到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -12,7 +12,7 @@ import ApiDebug from '../../components/business/ApiDebug.vue'
 import {download,list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 import {ui} from '../../store/workspace'
-import {apiSpecOf,DEFAULT_PARAMS,CODES,SCHEMA_VERSION,sampleArgs,curlOf,joinText} from '../../mock/apiService'
+import {apiSpecOf,API_KEY_HEADER,DEFAULT_PARAMS,CODES,SCHEMA_VERSION,sampleArgs,curlOf,joinText} from '../../mock/apiService'
 import {objectSchema,paramRows} from '../../mock/apiParams'
 const rows=list('endpoints',resources.endpoints.seed)
 const sections=['概述','调用方式','请求参数','请求示例','标准输出','错误码']
@@ -33,7 +33,7 @@ function save(){
  const operation={summary:title,operationId:spec.value.id,security:[{apiKey:[]}],responses:{200:{description:'标准输出',content:{'application/json':{example:JSON.parse(sample.value)}}}}}
  if(method==='POST')operation.requestBody={required:true,content:{'application/json':{schema,example:args.value}}}
  else operation.parameters=params.value.map(p=>({name:p.name,in:'query',required:!p.nullable,schema:schema.properties[p.name],description:p.desc}))
- download('openapi.json',JSON.stringify({openapi:'3.0.3',info:{title,version:row.value.values[3]},components:{securitySchemes:{apiKey:{type:'apiKey',in:'header',name:'X-API-Key'}}},paths:{[path]:{[method.toLowerCase()]:operation}}},null,2))
+ download('openapi.json',JSON.stringify({openapi:'3.0.3',info:{title,version:row.value.values[3]},components:{securitySchemes:{apiKey:{type:'apiKey',in:'header',name:API_KEY_HEADER}}},paths:{[path]:{[method.toLowerCase()]:operation}}},null,2))
 }
 </script>
 <template>
@@ -69,8 +69,8 @@ function save(){
    <section>
     <h3 id="chapter-1" class="doc-h">调用方式</h3>
     <ul class="mt-2 space-y-1.5 text-sm text-slate-700 list-disc pl-5">
-     <li>请求头 <code class="text-xs">X-API-Key</code>：全局 API Key，创建一次对全部 API 生效（API 目录 / 订阅管理页头可创建）。</li>
-     <li>参数 <code class="text-xs">apiId</code> 必带，值为 <code class="text-xs">{{spec.id}}</code>；API 须已上线且已订阅。</li>
+     <li>在请求头 <code class="text-xs">{{API_KEY_HEADER}}</code> 中传入 API Key。可在「API 目录」或「订阅管理」中创建，全局共用。</li>
+     <li>参数 <code class="text-xs">apiId</code> 必填，值为 <code class="text-xs">{{spec.id}}</code>。调用前请确认 API 已上线且已订阅。</li>
      <li>{{spec.method==='POST'?'POST：参数放在 JSON 请求体，Content-Type: application/json，支持 array / object 复杂参数。':'GET：参数放在查询字符串，类型为 number / string / bool。'}}</li>
     </ul>
    </section>
