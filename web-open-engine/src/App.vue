@@ -1,6 +1,6 @@
 <!--
-[INPUT]: pages/<模块>/ 页面目录、mock.currentUser 演示账号、v-tip 提示、共享导航和工作区状态。editorSave 在切页前保存编辑内容。
-[OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），提供消散式全局搜索和记录入口。
+[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。mock.currentUser 提供演示账号。editorSave 在切页前保存编辑内容。
+[OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，提供消散式全局搜索和记录入口。
 [POS]: 浏览器标题由 index.html 固定。切页时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -15,6 +15,7 @@ import {resources} from './mock/resources'
 import {mock} from './mock/mock'
 import Actions from './components/shell/Actions.vue'
 import ModuleSwitch from './components/shell/ModuleSwitch.vue'
+import ModuleIcon from './components/shell/ModuleIcon.vue'
 import VanishingInput from './components/base/VanishingInput.vue'
 
 const unread=computed(()=>list('messages',resources.messages.seed).filter(r=>r.values[2]==='未读').length)
@@ -96,22 +97,22 @@ onUnmounted(()=>{
   :class="[drawer?'block':'hidden lg:block',mini?'w-[calc(76px*var(--z))]':'w-[244px] lg:w-[calc(184px*var(--z))]']">
   <aside id="sidebar" class="flex flex-col h-full rounded-[16px] bg-white shadow-sm ring-1 ring-slate-900/5" :class="{mini}">
    <a href="#/home" class="flex items-center gap-2.5 h-14 shrink-0 border-b border-slate-100 rounded-t-[16px]" :class="mini?'justify-center':'px-4'" :aria-label="moduleName" v-tip="mini?{text:moduleName,place:'right'}:''">
-    <span class="grid place-items-center w-8 h-8 shrink-0 rounded-lg bg-brand-500 text-white"><i aria-hidden="true" class="fa-solid fa-cubes-stacked text-sm"></i></span>
+    <img src="../favicon.svg" alt="" class="w-8 h-8 shrink-0">
     <b v-if="!mini" class="min-w-0 truncate text-15 text-slate-900">{{moduleName}}</b>
    </a>
    <div class="relative shrink-0 pt-3 pb-1 lg:hidden" :class="mini?'px-2':'px-3'">
     <button type="button" class="flex w-full items-center gap-2.5 rounded-xl border border-slate-200 text-left hover:bg-slate-50" :class="mini?'justify-center p-1.5':'px-2.5 py-2'"
      v-tip="picker?'':'切换模块 · 当前：'+moduleName" aria-haspopup="menu" :aria-expanded="picker" @click="picker=!picker">
-     <span class="grid place-items-center w-8 h-8 shrink-0 rounded-lg bg-brand-50 text-brand-600 font-mono font-bold text-10">{{group}}</span>
-     <span v-if="!mini" class="min-w-0 flex-1 leading-tight"><b class="block truncate text-sm text-slate-800">{{moduleName}}</b><small class="text-11 text-slate-500">{{description[group]}}</small></span>
+     <ModuleIcon :badge="group" class="w-8 h-8 shrink-0 rounded-lg bg-brand-50 text-brand-600"/>
+     <span v-if="!mini" class="min-w-0 flex-1 leading-tight"><b class="block truncate text-sm text-slate-800">{{moduleName}}</b><small class="text-11 text-slate-500">{{group}} · {{description[group]}}</small></span>
      <i v-if="!mini" aria-hidden="true" class="fa-solid fa-chevron-down text-10 text-slate-400 transition-transform" :class="{'rotate-180':picker}"></i>
     </button>
     <div v-if="picker" role="menu" class="popup-panel absolute z-50 overflow-y-auto max-h-[calc(100dvh-10rem)] p-1.5" :class="mini?'left-full top-3 ml-2 w-60':'left-3 right-3 top-full mt-1'">
      <div class="px-2.5 pt-1.5 pb-1 text-11 text-slate-400">切换模块</div>
      <component :is="m.page?'a':'div'" v-for="m in modules" :key="m.badge" role="menuitem" :href="m.page?'#/'+m.page:undefined" @click="picker=false"
       class="flex items-center gap-2.5 rounded-lg px-2.5 py-2" :class="!m.page?'opacity-50 cursor-not-allowed':group===m.badge?'bg-brand-50':'hover:bg-slate-50'">
-      <span class="grid place-items-center w-8 h-8 shrink-0 rounded-lg font-mono font-bold text-10" :class="group===m.badge?'bg-brand-500 text-white':'bg-slate-100 text-slate-500'">{{m.badge}}</span>
-      <span class="min-w-0 flex-1 leading-tight"><b class="block text-sm" :class="group===m.badge?'text-brand-700':'text-slate-800'">{{m.label}}</b><small class="text-11 text-slate-500">{{description[m.badge]}}</small></span>
+      <ModuleIcon :badge="m.badge" class="w-8 h-8 shrink-0 rounded-lg" :class="group===m.badge?'bg-brand-500 text-white':'bg-slate-100 text-slate-500'"/>
+      <span class="min-w-0 flex-1 leading-tight"><b class="block text-sm" :class="group===m.badge?'text-brand-700':'text-slate-800'">{{m.label}}</b><small class="text-11 text-slate-500">{{m.badge}} · {{description[m.badge]}}</small></span>
       <i v-if="group===m.badge" aria-hidden="true" class="fa-solid fa-check text-xs text-brand-500"></i>
      </component>
     </div>
