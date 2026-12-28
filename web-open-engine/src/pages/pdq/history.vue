@@ -1,6 +1,6 @@
 <!--
 [INPUT]: ledger 的执行快照、sqlFile 文件头、mock/sqlrun 的 runSql 和 QueryResults。
-[OUTPUT]: 预览 SQL 正文并按需展开原文件头。日志与结果沿用即席查询的复制提示。
+[OUTPUT]: 预览 SQL 正文并按需展开原文件头。日志与结果沿用即席查询的复制提示。切换记录时重置日志滚动位置。
 [POS]: PDQ 查询历史。另开文件时从历史正文创建新任务，保留原快照。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -86,7 +86,7 @@ function reopen(){
      </div>
      <EmptyState v-else :text="run.ok?'没有返回行':'查询失败'" :hint="run.error||''"/>
     </div>
-    <TaskLog class="!min-h-[16rem]" :name="picked.values[0]" :lines="log"/>
+    <TaskLog :key="picked.id" class="!min-h-[16rem]" :name="picked.values[0]" :lines="log"/>
    </div>
   </section>
  </div>
