@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
 [INPUT]: 文旅订单样本和腾讯云广州首年预算基准。年费以元计，按未取整金额合计。
-[OUTPUT]: 采购与使用分表汇总。测算依据按基础参数、采购公式、使用公式逐行核算。
+[OUTPUT]: 分表列出采购和使用成本。对比自建调度与采购 WeData 的首年总额。采购附表拆分版本费和调度资源费。
 [POS]: 数据方案的独立汇报页。主表打印一页 A4，按需附三页测算依据。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -219,6 +219,20 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
  .refs{margin-top:9px}
 }
 
+/* ---- 两种调度方案共用采集服务器和使用成本 ---- */
+.total+.total{margin-top:5px;background:#e8f5f1;color:#075e55}
+.total+.total p{color:#23594f}
+@media screen and (max-width:510px){
+ .total h2{font-size:15px}
+ .total strong{font-size:20px}
+}
+@media print{
+ section,.total{margin-top:12px}
+ main th,main td,main thead th{padding-block:7px}
+ .total{padding-block:8px}
+ #appendix .purchase :is(th,td){padding-block:3px}
+ #appendix .purchase h3{margin-block:6px 4px}
+}
 </style>
 </head>
 <body>
@@ -236,7 +250,7 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
 <section aria-labelledby="purchase-title">
  <div class="band">
   <h2 id="purchase-title"><span>01</span>采购成本</h2>
-  <p>固定订购资源按 12 个月折算</p>
+  <p>自建调度方案，固定资源按 12 个月折算</p>
   <strong>170,387<small>元</small></strong>
  </div>
  <table aria-labelledby="purchase-title">
@@ -246,7 +260,7 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
    <tr><th scope="row">StarRocks 服务器</th><td>支撑看板和报表查询</td><td>6 台 × 1,589.76 元/台/月 × 12 个月</td><td>114,463</td></tr>
    <tr><th scope="row">StarRocks 云硬盘</th><td>系统盘和业务结果存储</td><td>2,100 GiB × 1 元/GiB/月 × 12 个月</td><td>25,200</td></tr>
    <tr><th scope="row">Oceanus 实时计算</th><td>全天更新当日指标</td><td>14 CU × 168 元/CU/月 × 12 个月</td><td>28,224</td></tr>
-   <tr><th scope="row">调度服务器</th><td>运行开源调度和采集任务</td><td>1 台 × 2,500 元/年</td><td>2,500</td></tr>
+   <tr><th scope="row">调度与采集服务器</th><td>改用 WeData 后仅用于采集</td><td>1 台 × 2,500 元/年</td><td>2,500</td></tr>
   </tbody>
  </table>
 </section>
@@ -267,7 +281,8 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
   </tbody>
  </table>
 </section>
-<div class="total"><h2>首年合计</h2><p>采购成本 170,387 元 ＋ 使用成本 10,232 元</p><strong>180,619<small>元</small></strong></div>
+<div class="total"><h2>自建调度 · 首年合计</h2><p>采购 170,387 元 ＋ 使用 10,232 元</p><strong>180,619<small>元</small></strong></div>
+<div class="total"><h2>WeData · 首年合计</h2><p>采购 239,867 元 ＋ 使用 10,232 元，较自建增加 69,480 元/年</p><strong>250,099<small>元</small></strong></div>
 <footer>CU 为计算单元。StarRocks 查询不按次收费。预算不含人力、迁移及节假日临时扩容，采购以实际报价为准。</footer>
 </main>
 
@@ -310,9 +325,9 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
 <p class="note tip">实时更新当日指标，次日日结后覆盖同日暂估值。业务查询层只保留加工结果，三副本占用量和预购磁盘容量分开计算。</p>
 <div class="refs">数据来源　业务订单样本<a target="_blank" rel="noopener" href="https://www.beijing.gov.cn/zhengce/zhengcefagui/202511/t20251104_4258873.html">2026 年放假安排</a></div>
 </article>
-<article class="sheet" role="tabpanel" id="buy" aria-labelledby="tab-buy" tabindex="0" hidden>
+<article class="sheet purchase" role="tabpanel" id="buy" aria-labelledby="tab-buy" tabindex="0" hidden>
 <h2>测算依据 · 采购公式<small>腾讯云广州　／　附表 2</small></h2>
-<h3>固定资源年费<small>月单价 × 数量 × 12 个月，按年报价的资源直接计入</small></h3>
+<h3>自建调度方案 · 固定资源年费<small>月单价 × 数量 × 12 个月，按年报价的资源直接计入</small></h3>
 <table class="calc four">
 <thead><tr><th scope="col">采购项目</th><th scope="col">规格及数量</th><th scope="col">计价公式（元）</th><th scope="col">首年金额（元）</th></tr></thead>
 <tbody>
@@ -323,7 +338,17 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
 </tbody>
 <tfoot><tr><th scope="row">采购小计</th><td colspan="2">114,462.72 ＋ 25,200 ＋ 28,224 ＋ 2,500 ≈ 170,387 元</td><td>170,386.72</td></tr></tfoot>
 </table>
-<p class="note">StarRocks 每台按 16 核、64 GB 估算，节点价格仅计 CPU 和内存。CU 为计算单元。Oceanus 按 7×24 小时运行。调度服务器运行 DolphinScheduler 和 SeaTunnel。</p>
+<p class="note">StarRocks 每台按 16 核、64 GB 估算，节点价格仅计 CPU 和内存。Oceanus 按 7×24 小时运行。</p>
+<h3>采购 WeData · 每年增加 69,480 元<small>广州刊例价，按新购 12 个月计算，未计折扣</small></h3>
+<table class="calc four">
+<thead><tr><th scope="col">增购项目</th><th scope="col">规格及数量</th><th scope="col">计价公式（元）</th><th scope="col">首年金额（元）</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="https://cloud.tencent.com/document/product/1267/76048" target="_blank" rel="noopener">WeData 专业版</a></th><td>广州地域 1 份</td><td class="math">4,800 元/月 × 12 个月</td><td>57,600.00</td></tr>
+<tr><th scope="row"><a href="https://cloud.tencent.com/document/product/1267/76053" target="_blank" rel="noopener">调度资源</a></th><td>基础规格 1 组，16 并发</td><td class="math">990 元/月 × 12 个月</td><td>11,880.00</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">采购合计</th><td colspan="2">170,386.72 ＋ 57,600 ＋ 11,880</td><td>239,866.72</td></tr></tfoot>
+</table>
+<p class="note">WeData 替代 DolphinScheduler。原服务器继续运行 SeaTunnel 采集，保留 2,500 元年费。无需另购集成资源，DLC 用量不变。</p>
 <h3>预购云硬盘容量<small>服务器和磁盘按配置计费，查询不另按次数收费</small></h3>
 <table class="calc four">
 <thead><tr><th scope="col">磁盘类型</th><th scope="col">单台容量</th><th scope="col">计算式</th><th scope="col">合计容量</th></tr></thead>
@@ -365,7 +390,7 @@ dialog footer b{color:var(--ink);font-size:15px;white-space:nowrap}
 <div class="refs">价格参考<a href="https://cloud.tencent.com/document/product/1342/50371" target="_blank" rel="noopener">DLC</a><a href="https://cloud.tencent.com/document/product/436/50201" target="_blank" rel="noopener">COS</a><a href="https://cloud.tencent.com/product/events/2618" target="_blank" rel="noopener">调价公告</a>DLC 按原预算单价测算，广州实际报价待确认。</div>
 </article>
  </div>
- <footer><span>按原始精度计算，首页金额四舍五入到元。</span><b>首年合计 180,619 元</b></footer>
+ <footer><span>按原始精度计算，首页金额四舍五入到元。</span><b>自建 180,619 元　WeData 250,099 元</b></footer>
 </dialog>
 <div id="appendix" aria-hidden="true"></div>
 <script>
