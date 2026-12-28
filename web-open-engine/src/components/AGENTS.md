@@ -15,7 +15,7 @@ SearchSelect.vue 带搜索的下拉选择：输入过滤、键盘选择、可清
 
 ## layout/ 页面骨架，main.js 全局注册
 PageHeader.vue 提供无卡片的统一页头：标题、提示图标中的说明和右侧操作。
-SideLayout.vue 提供查询页、数据领域、API 列表和标签目录共用的左侧面板两栏布局：展开时不显示标题文字，顶行为 head 插槽（搜索框等）+ 操作按钮，「收起」固定在面板底部（与左侧导航的「收起侧栏」对齐）；面板贴底并可收起为窄条（不显示标题，只留计数和底部展开按钮）。
+SideLayout.vue 为查询、数据领域、API 和标签目录提供分栏。左侧面板放置 head 和 actions 插槽。底部圆角按钮与主侧栏对齐。收起后保留计数和展开按钮。
 ResultDock.vue 在父栏内收起、拖动和最大化结果窗口。标题插槽容纳页签。reveal 展开窗口，让输出进入视口。
 InfoTip.vue 用叹号收起辅助说明。悬停、聚焦或点击展开。顶层气泡随视口调整，Esc 关闭。
 
@@ -35,9 +35,13 @@ ModelDetail.vue 模型详情抽屉，来源异常时顶部显示变更明细、�
 TagEditor.vue 新建 / 编辑标签弹窗：挂载模型必填；可视化新建（关联模型与关联键、标签函数、字段、粒度、逐条添加的过滤条件）或 SQL 新建（单函数 / 关联其他表模板）；展示 SQL 高亮和样例预览。窄屏预览移到表单下方。模型、标签目录、数据领域、标签定义都用它，不再跳转。
 TagDetail.vue 标签详情抽屉：「编辑定义」打开 TagEditor；来源异常时提示暂停原因；口径、计算规则、来源模型、血缘、版本，按状态提供提交审核 / 发布 / 停用 / 重新启用。
 QueryTree.vue 即席查询文件夹导航：最多 3 层文件夹，查询任务为叶子；悬停「+」新建查询，右键新建查询 / 新建子文件夹 / 更名 / 删除（有内容置灰）。
-CodeBlock.vue 统一渲染只读 SQL、JSON 和编辑器着色层。
+QueryResults.vue 按页展示已返回的查询结果。工作台和历史通过 copyPage 复制当前页。
+resultCopy.js 转义制表符、换行与引号。优先使用浏览器剪贴板接口。
+CodeBlock.vue 统一渲染只读 SQL、JSON 和编辑器着色层。展示 SQL 时按需加载词表。
 highlightJson.js 转义 JSON 原文并标记键、字符串、数字与字面量。
-SqlEditor.vue SQL 和 JSON 编辑器：行号、关键字 / 函数 / 字符串 / 数字 / 注释着色，Tab 缩进，Ctrl + Enter 运行，可只读。
+sqlLanguage.js 根据 PDQ 词表着色。计算光标处的候选项和替换范围。
+sqlTools.js 合并并发词表请求。把待格式化的 SQL 发给 PDQ。
+SqlEditor.vue 同步行号和着色层。可写 SQL 支持补全、格式化和运行。JSON 独立着色。
 TaskList.vue 任务列表 + 右侧 TaskLog，任务中心、标签定义里的标签计算页签、历史与任务共用。
 TaskLog.vue 按时间和级别逐行展示日志，标出警告与错误。支持复制和自动滚动。embedded 模式隐藏独立窗口控件。
 ApprovalFlow.vue 审批流程抽屉：申请信息、数据等级与审批规则、纵向节点（已完成、处理中、驳回、撤回、未执行）。
@@ -48,6 +52,6 @@ Records.vue 以表格展示申请状态、处理意见和批准后的下载，�
 ## shell/ 应用外壳，仅 App.vue 使用
 ModuleSwitch.vue 顶栏浅色图标条模块切换：模块为圆形图标按钮，选中模块展开成「图标 + 代码」靛蓝胶囊，悬停显示深色模块名气泡；只列已启用模块。
 Actions.vue 处理跨模块跳转、查询预览、草稿和头像记录弹窗。
-Status.vue 查询实际 Go 模块的健康状态。
+Status.vue 通过 api.js 读取运行时模块列表并查询各服务的健康状态。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

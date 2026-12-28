@@ -1,6 +1,6 @@
 <!--
 [INPUT]: pages/<模块>/ 页面目录、共享导航和工作区状态。
-[OUTPUT]: 浅色圆角悬浮、可收起的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），提供消散式全局搜索和记录入口。
+[OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），提供消散式全局搜索和记录入口。
 [POS]: 页面切换时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -130,7 +130,7 @@ onUnmounted(()=>{
      </a>
     </template>
    </nav>
-   <button type="button" class="hidden lg:flex items-center gap-2.5 h-11 shrink-0 rounded-b-[16px] border-t border-slate-100 text-xs text-slate-500 hover:text-slate-800 hover:bg-slate-50" :class="mini?'justify-center':'px-5'"
+   <button type="button" class="panel-toggle hidden lg:flex" :class="{'icon-only':mini}" :aria-expanded="!mini"
      v-tip="mini?{text:'展开侧栏',place:'right'}:''" :aria-label="mini?'展开侧栏':'收起侧栏'" @click="collapsed=!collapsed">
     <i aria-hidden="true" class="fa-solid" :class="mini?'fa-angles-right':'fa-angles-left'"></i><span v-if="!mini">收起侧栏</span>
    </button>

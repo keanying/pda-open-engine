@@ -1,6 +1,6 @@
 <!--
-[INPUT]: ledger 的执行记录（history，即席查询每次运行写入一条，含 SQL 和日志）；mock/sqlrun 的 runSql。
-[OUTPUT]: 按关键词和状态筛选执行记录。详情展示 SQL、日志和结果，支持继续编辑。窄屏将列表移到详情上方，宽表在各自区域滚动。
+[INPUT]: ledger 的执行记录、mock/sqlrun 的 runSql 和 QueryResults 结果表。
+[OUTPUT]: 按关键词和状态筛选执行记录。详情展示 SQL、日志和结果，支持复制结果和继续编辑。窄屏将列表移到详情上方，宽表在各自区域滚动。
 [POS]: PDQ 路由内容；记录来自即席查询的运行。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,11 +8,13 @@
 import {ref,computed,watch} from 'vue'
 import SqlEditor from '../../components/business/SqlEditor.vue'
 import TaskLog from '../../components/business/TaskLog.vue'
+import QueryResults from '../../components/business/QueryResults.vue'
 import {list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 import {runSql} from '../../mock/sqlrun'
 import {addTask} from '../../store/queries'
 import {ui,go} from '../../store/workspace'
+const grid=ref()
 const rows=list('history',resources.history.seed)
 // 早期样例没有保存 SQL，按名称给一段示例
 const SAMPLE={门店日报:"SELECT store_id, COUNT(order_id) AS order_cnt\nFROM dwd_order_detail\nGROUP BY store_id",复购统计:"SELECT member_id, COUNT(order_id) AS order_cnt\nFROM dwd_order_detail\nWHERE pay_status = 'SUCCESS'\nGROUP BY member_id\nHAVING order_cnt > 1",订单分析:"SELECT channel, SUM(pay_amt) AS pay_amt_sum\nFROM dwd_order_detail\nGROUP BY channel",销售趋势:"SELECT pay_time, SUM(pay_amt) AS pay_amt_sum\nFROM dwd_order_detail\nGROUP BY pay_time\nORDER BY pay_time",会员明细:"SELECT member_id, buyer_mobile\nFROM dim_member_x\nLIMIT 50",验证SQL:"SELECT *\nFROM dwd_order_detail\nLIMIT 5"}
@@ -60,12 +62,11 @@ function reopen(){const r=addTask('临时查询',picked.value.values[0]+' · 历
    <div class="h-40"><SqlEditor :model-value="sqlOf(picked)" readonly label="历史 SQL"/></div>
    <div class="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
     <div class="min-w-0">
-     <h3 class="drawer-h">查询结果<span v-if="run.ok" class="ml-2 font-normal text-slate-400">{{run.rows.length}} 行</span></h3>
+     <h3 class="drawer-h flex items-center">查询结果<span v-if="run.ok" class="ml-2 font-normal text-slate-400">{{run.rows.length}} 行</span>
+      <button v-if="run.ok&&run.rows.length" class="ml-auto minor !h-7 !text-xs" type="button" title="复制本页（含字段名）" @click="grid?.copyPage()"><i aria-hidden="true" class="fa-regular fa-copy"></i>复制本页</button>
+     </h3>
      <div v-if="run.ok&&run.rows.length" class="overflow-auto max-h-80 rounded-lg border border-slate-100">
-      <table class="semi-table w-full text-sm">
-       <thead><tr><th v-for="c in run.columns" :key="c" class="text-left whitespace-nowrap font-mono">{{c}}</th></tr></thead>
-       <tbody><tr v-for="(r,i) in run.rows" :key="i"><td v-for="(v,j) in r" :key="j" class="whitespace-nowrap">{{v===''?'—':v}}</td></tr></tbody>
-      </table>
+      <QueryResults ref="grid" :result="run"/>
      </div>
      <EmptyState v-else :text="run.ok?'没有返回行':'查询失败'" :hint="run.error||''"/>
     </div>
