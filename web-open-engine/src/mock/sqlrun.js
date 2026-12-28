@@ -1,6 +1,6 @@
 /**
  * [INPUT]: mock.currentUser、sqlFile 正文、mock/catalog 的模型、字段与样例行；用户输入的 SQL 或自然语言需求。
- * [OUTPUT]: runSql 在模型样例行上执行只读 SQL（SELECT 列 / 聚合 FROM 表 [WHERE，含 IN / NOT IN 列表] [GROUP BY] [ORDER BY] [LIMIT]），返回列、行和查询日志；assist 为 AI小数生成查询。从需求识别统计口径、维度、条件和 TopN 写出 SQL，需求不清楚时追问，可在上一轮基础上继续修改。
+ * [OUTPUT]: runSql 返回只读查询的样例结果和日志。assist 依据当前语句与追问生成分行 SQL，或检查订单明细的投影和分组。
  * [POS]: PDQ 即席查询、查询历史和 PDD 的模拟 SQL API 共用；只在浏览器里模拟，不连接数据库，也不调用外部模型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -33,6 +33,9 @@ function cond(c,get){
  return {'=':both?a===b:x===v,'!=':both?a!==b:x!==v,'<>':both?a!==b:x!==v,'>':both&&a>b,'<':both&&a<b,'>=':both&&a>=b,'<=':both&&a<=b}[op]
 }
 
+const cleanSQL=sql=>sqlBody(sql||'').replace(/^[ \t]*#(?!\{)[^\r\n]*/gm,'').replace(/--[^\n]*/g,'').replace(/\s+/g,' ').trim().replace(/;$/,'')
+const selectParts=clean=>clean.replace(/'(?:''|[^'])*'|\b[A-Za-z_]\w*\.([A-Za-z_]\w*)/g,(token,field)=>field||token).match(/^select (.+?) from (\w+)(?: (?:as )?(?!where\b|group\b|order\b|limit\b)\w+)?(?: where (.+?))?(?: group by (.+?))?(?: order by (.+?))?(?: limit (\d+))?$/i)
+
 // 执行只读 SQL；返回 {ok, columns, rows, log, ms, table, model}
 export function runSql(sql,{user=mock.currentUser.name}={}){
  const log=[],start=Date.now()
@@ -40,10 +43,10 @@ export function runSql(sql,{user=mock.currentUser.name}={}){
  const add=(level,text,s=0)=>log.push({time:at(s),level,text})
  const fail=e=>{add('ERROR',e);return {ok:false,columns:[],rows:[],log,ms:0,error:e}}
  add('INFO',`查询已提交 · 提交人 ${user} · 只读会话`)
- const clean=sqlBody(sql||'').replace(/^[ \t]*#(?!\{)[^\r\n]*/gm,'').replace(/--[^\n]*/g,'').replace(/\s+/g,' ').trim().replace(/;$/,'')
+ const clean=cleanSQL(sql)
  if(!clean)return fail('SQL 为空')
  if(!/^select\b/i.test(clean))return fail('只支持只读查询（SELECT），已拒绝执行')
- const m=clean.replace(/'(?:''|[^'])*'|\b[A-Za-z_]\w*\.([A-Za-z_]\w*)/g,(token,field)=>field||token).match(/^select (.+?) from (\w+)(?: (?:as )?(?!where\b|group\b|order\b|limit\b)\w+)?(?: where (.+?))?(?: group by (.+?))?(?: order by (.+?))?(?: limit (\d+))?$/i)
+ const m=selectParts(clean)
  if(!m)return fail('语法解析失败：支持 SELECT … FROM 表 [WHERE] [GROUP BY] [ORDER BY] [LIMIT]')
  const [,sel,tname,where,group,order,limit]=m
  const t=table(tname)
@@ -104,36 +107,128 @@ export function runSql(sql,{user=mock.currentUser.name}={}){
 
 // ---------- AI小数（本地规则模拟） ----------
 const METRICS=[[/客单价|平均(金额|实付)?|均值/,'AVG(pay_amt)','avg_pay_amt','客单价（平均实付金额）'],[/金额|实付|销售额|GMV|营收/i,'SUM(pay_amt)','pay_amt_sum','实付金额合计'],[/人数|会员数|用户数|买家数/,'COUNT(DISTINCT member_id)','member_cnt','支付会员数'],[/件数|商品数|销量/,'SUM(goods_cnt)','goods_cnt_sum','商品件数'],[/订单数|单量|多少单|笔数/,'COUNT(order_id)','order_cnt','订单数']]
-const DIMS=[[/门店/,'store_id','门店'],[/渠道/,'channel','下单渠道'],[/状态/,'pay_status','支付状态'],[/会员(?!数)/,'member_id','会员'],[/(按|每)(天|日)|日期/,'pay_time','支付时间']]
-const FILTERS=[[/(支付)?成功|已支付/,"pay_status = 'SUCCESS'",'支付成功'],[/退款/,"pay_status = 'REFUND'",'退款'],[/关闭|取消/,"pay_status = 'CLOSED'",'已关闭'],[/小程序/,"channel = '小程序'",'小程序'],[/外卖/,"channel = '外卖平台'",'外卖平台'],[/门店渠道|线下|到店/,"channel = '门店'",'门店渠道']]
+const DIMS=[[/门店(?!渠道)/,'store_id','门店'],[/(?<!门店)渠道/,'channel','下单渠道'],[/(?<!全部)状态/,'pay_status','支付状态'],[/会员(?!数)/,'member_id','会员'],[/(按|每)(天|日)|日期/,'pay_time','支付时间']]
+const FILTERS=[[/(支付)?成功|已支付/,"pay_status = 'SUCCESS'",'支付成功'],[/退款/,"pay_status = 'REFUND'",'退款'],[/关闭|取消订单/,"pay_status = 'CLOSED'",'已关闭'],[/小程序/,"channel = '小程序'",'小程序'],[/外卖/,"channel = '外卖平台'",'外卖平台'],[/门店渠道|线下|到店/,"channel = '门店'",'门店渠道']]
 const TABLE='dwd_order_detail'
-export function assist(text,prev){
- const s=(text||'').trim()
- const ctx=prev?{...prev,filters:[...prev.filters]}:{metric:null,dim:null,filters:[],top:0}
- if(/重新|清空|重来/.test(s))Object.assign(ctx,{metric:null,dim:null,filters:[],top:0})
- const metric=METRICS.find(([re])=>re.test(s));if(metric)ctx.metric=metric
- const dim=DIMS.find(([re])=>re.test(s));if(dim)ctx.dim=dim
- if(/不分组|整体|总计|汇总/.test(s))ctx.dim=null
- if(/不过滤|全部状态|去掉(条件|过滤)/.test(s))ctx.filters=[]
- for(const f of FILTERS)if(f[0].test(s)&&!ctx.filters.some(x=>x[1]===f[1])){ctx.filters=ctx.filters.filter(x=>x[1].split(' ')[0]!==f[1].split(' ')[0]);ctx.filters.push(f)}
- const top=s.match(/(?:前|top\s*)(\d+)/i);if(top)ctx.top=Number(top[1])
- if(/全部|不限|取消排名/.test(s))ctx.top=0
- // 缺少统计口径时追问。
+const fresh=()=>({metric:null,dim:null,filters:[],top:0,total:false})
+const examples=['各门店实付金额合计','各渠道订单数','支付成功的会员数','实付金额前 3 的门店']
+const dimensions=['按门店','按渠道','按支付状态','整体汇总']
+const compact=s=>s.replace(/\s+/g,'').toLowerCase()
+
+// 仅识别样例模型的简单投影。无法理解用户的表达式时不擅自重写。
+function readQuery(sql){
+ const parts=selectParts(cleanSQL(sql))
+ if(!parts||parts[2]!==TABLE)return
+ const [,select,,where,group,order,limit]=parts
+ const cols=splitTop(select)
+ const ctx=fresh()
+ const dim=DIMS.find(d=>d[1]===cols[0])
+ if(dim&&cols.length===2)ctx.dim=dim
+ else if(cols.length!==1)return
+ const [expr,alias]=cols.at(-1).split(/\s+as\s+/i)
+ ctx.metric=METRICS.find(m=>compact(m[1])===compact(expr))
+ if(!ctx.metric&&select!=='*')return
+ if(alias&&!/^[A-Za-z_]\w*$/.test(alias))return
+ ctx.alias=alias
+ ctx.detail=select==='*'
+ if(group&&group!==ctx.dim?.[1])return
+ if(order&&(!ctx.metric||order.toLowerCase()!==(alias||ctx.metric[2]).toLowerCase()+' desc'))return
+ ctx.total=!!ctx.metric&&!ctx.dim
+ ctx.top=Number(limit||0)
+ for(const condition of where?.split(/\s+and\s+/i)||[]){
+  const filter=FILTERS.find(f=>compact(f[1])===compact(condition))
+  if(!filter)return
+  ctx.filters.push(filter)
+ }
+ return ctx
+}
+
+// 只有能从当前投影唯一判断的错误才自动修正。字符串、注释与其他语句保持原文。
+function checkQuery(sql){
+ const parts=selectParts(cleanSQL(sql))
+ if(!parts||parts[2]!==TABLE||/--|#|\/\*|["']/.test(parts[1])){
+  return {ask:'暂时无法确认这条语句的修改方式，已保留原文。请描述要统计的指标和维度。',options:examples}
+ }
+ const fixed=[]
+ let candidate=sql.replace(/^(\s*select\s+)([\s\S]+?)(\s+from\s+)/i,(_,prefix,cols,from)=>{
+  const projection=cols.replace(/,\s*$/,'').replace(/\b(sum|avg)\(\s*pay_amount\s*\)/ig,'$1(pay_amt)')
+  if(projection!==cols)fixed.push('修正了查询列')
+  return prefix+projection+from
+ })
+ const ctx=readQuery(candidate)
+ if(!ctx)return {ask:'这条语句超出了订单明细示例的检查范围，已保留原文。',options:examples}
+ if(ctx.dim&&!parts[4]){
+  const clause='GROUP BY '+ctx.dim[1]
+  candidate=candidate.replace(/(\s+order\s+by\s+[\s\S]*|\s+limit\s+\d+|$)$/i,tail=>'\n'+clause+tail)
+  fixed.push('补全了 '+clause)
+ }
+ if(!fixed.length)return {reply:'已检查订单明细的查询列和分组，未发现可确定的错误。',ctx}
+ return {sql:candidate,reply:fixed.join('，')+'。',ctx}
+}
+
+function writeQuery(ctx){
+ const {metric,dim,filters,top}=ctx
+ const alias=ctx.alias||metric?.[2]
+ const cols=metric?[dim?.[1],metric[1]+' AS '+alias].filter(Boolean):['*']
+ const lines=['SELECT','  '+cols.join(',\n  '),'FROM '+TABLE]
+ if(filters.length)lines.push('WHERE '+filters.map(f=>f[1]).join('\n  AND '))
+ if(dim)lines.push('GROUP BY '+dim[1])
+ if(metric&&(top||dim))lines.push('ORDER BY '+alias+' DESC')
+ if(top)lines.push('LIMIT '+top)
+ const summary=[metric?(dim?'按'+dim[2]+'统计':'汇总')+metric[3]:'查询订单明细']
+ if(filters.length)summary.push('筛选条件：'+filters.map(f=>f[2]).join('、'))
+ if(top)summary.push((metric?'按结果降序取前 ':'最多返回 ')+top+(metric?' 名':' 行'))
+ const options=[dim?.[1]==='channel'?'改成按门店':'改成按渠道',filters.some(f=>f[2]==='小程序')?'去掉筛选条件':'只看小程序',top?'取消排名':'取前 3']
+ return {sql:lines.join('\n'),reply:summary.join('\n'),options,ctx}
+}
+
+// 明确的新查询从空条件开始。追问优先延续当前语句，不复用其他文件的选择。
+export function assist(text,prev,sql=''){
+ const input=(text||'').trim()
+ if(/检查|纠错|修复|修正|改错|报错/.test(input))return checkQuery(sql)
+ // “把门店改成渠道”仅匹配目标维度。同一字段的筛选互相替换。
+ const s=input.replace(/^.*(?:改成|改为|换成|换为)/,'')
+ const metric=METRICS.find(([re])=>re.test(s))
+ const dim=DIMS.find(([re])=>re.test(s))
+ const filters=FILTERS.filter(([re])=>re.test(s))
+ const total=/不分组|整体|总计|汇总/.test(s)&&!dim
+ const clear=/不过滤|去掉(筛选)?(条件|过滤)|清空筛选/.test(s)
+ const top=s.match(/(?:前\s*|top\s*)(\d+)/i)
+ const noTop=/不限|取消排名|去掉排名|全部显示/.test(s)
+ if(!metric&&!dim&&!filters.length&&!total&&!clear&&!top&&!noTop&&!/全部状态/.test(s)){
+  return {ask:'想统计什么？可以指定门店、渠道或支付状态。',options:examples,ctx:prev}
+ }
+ if(top&&(!Number.isSafeInteger(Number(top[1]))||Number(top[1])<1)){
+  return {ask:'要取前几名？请输入正整数。',options:['前 3','前 5','前 10'],ctx:prev}
+ }
+ const restart=/重新|重来|新查询/.test(input)
+ const existing=!prev&&!restart&&(!metric||s!==input)?readQuery(sql):null
+ const base=restart?null:prev||existing
+ const ctx=base?{...base,filters:[...base.filters]}:fresh()
+ if(metric){
+  if(ctx.metric!==metric)ctx.alias=undefined
+  ctx.metric=metric
+  ctx.detail=false
+ }
+ if(dim){ctx.dim=dim;ctx.total=false}
+ if(total){ctx.dim=null;ctx.total=true}
+ if(clear)ctx.filters=[]
+ if(/全部状态/.test(s))ctx.filters=ctx.filters.filter(f=>!f[1].startsWith('pay_status '))
+ for(const f of filters){
+  ctx.filters=ctx.filters.filter(x=>x[1].split(' ')[0]!==f[1].split(' ')[0])
+  ctx.filters.push(f)
+ }
+ if(top)ctx.top=Number(top[1])
+ if(noTop)ctx.top=0
  if(!ctx.metric){
-  const asks=dim?`按${dim[2]}统计什么？`:'想统计什么？按什么维度看？'
-  return {ask:asks+'目前可以查订单明细模型（dwd_order_detail）上的数据。',options:dim?['实付金额合计','订单数','支付会员数','客单价']:['各门店实付金额合计','各渠道订单数','支付成功的会员数','实付金额前 3 的门店'],ctx}
+  if(!ctx.dim&&!total&&(existing||ctx.detail)){
+   ctx.detail=true
+   return writeQuery(ctx)
+  }
+  return {ask:ctx.dim?'按'+ctx.dim[2]+'统计什么？':'想统计什么指标？',options:['实付金额合计','订单数','支付会员数','客单价'],ctx}
  }
- if(!ctx.dim&&!prev&&!/整体|总计|汇总/.test(s)){
-  return {ask:`「${ctx.metric[3]}」要按什么维度看？`,options:['按门店','按渠道','按支付状态','整体汇总'],ctx}
+ if(!ctx.dim&&!ctx.total){
+  return {ask:'「'+ctx.metric[3]+'」要按什么维度看？',options:dimensions,ctx}
  }
- const [,expr,alias,label]=ctx.metric
- const cols=[ctx.dim?ctx.dim[1]:'',`${expr} AS ${alias}`].filter(Boolean)
- const lines=[`-- ${ctx.dim?'按'+ctx.dim[2]+'统计':'整体'}${label}${ctx.filters.length?'（'+ctx.filters.map(f=>f[2]).join('、')+'）':''}${ctx.top?'，取前 '+ctx.top:''}`,`SELECT ${cols.join(', ')}`,`FROM ${TABLE}`]
- if(ctx.filters.length)lines.push('WHERE '+ctx.filters.map(f=>f[1]).join('\n  AND '))
- if(ctx.dim)lines.push('GROUP BY '+ctx.dim[1])
- if(ctx.top||ctx.dim)lines.push(`ORDER BY ${alias} DESC`)
- if(ctx.top)lines.push('LIMIT '+ctx.top)
- const sql=lines.join('\n')
- const said=[ctx.dim?`按${ctx.dim[2]}分组`:'不分组',`统计${label}`,...ctx.filters.map(f=>'只看'+f[2]),ctx.top?`按结果降序取前 ${ctx.top}`:''].filter(Boolean).join('，')
- return {sql,reply:`已写好查询：${said}。可以直接运行，也可以接着说「改成按渠道」「只看小程序」「取前 3」继续修改。`,ctx}
+ return writeQuery(ctx)
 }
