@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 前端提交的目录、任务、工作流、运维及查询快照。
- * [OUTPUT]: 创建分层目录，校验参数、引用、分组、基线告警、调度目标和有向无环图。
+ * [OUTPUT]: 限制开发目录五层，校验参数、引用、分组、基线告警、调度目标和有向无环图。
  * [POS]: 在替换已提交的工作区前校验，不解析或执行脚本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,9 +16,6 @@ import (
 
 func emptyWorkspace(name string) json.RawMessage {
 	folders := []map[string]string{{"id": "root", "name": name}}
-	for i, label := range []string{"工作流", "ODS", "DIM", "DWD", "DWS", "ADS", "实时作业", "数据质量", "调度控制"} {
-		folders = append(folders, map[string]string{"id": fmt.Sprintf("folder%d", i), "parentId": "root", "name": label})
-	}
 	data, _ := json.Marshal(map[string]any{"folders": folders, "tasks": []any{}, "flows": []any{}})
 	return data
 }
@@ -53,6 +50,10 @@ type graph struct {
 }
 
 type folder struct{ ID, Name, ParentID string }
+
+// root 是兼容存储的挂载点。用户创建的一级目录从它的子级开始计算。
+const maxFolderDepth = 5
+
 type task struct {
 	ID, Name, FolderID, Type, Mode, Code string
 	Parameters                           []parameter
@@ -71,6 +72,16 @@ func directories(folders []folder, root string) (map[string]string, error) {
 	}
 	if len(parents) == 0 || !validTree(parents) {
 		return nil, errors.New("目录父级无效或出现循环")
+	}
+	if root == "root" {
+		for id := range parents {
+			for depth := 0; id != root; depth++ {
+				if depth >= maxFolderDepth {
+					return nil, errors.New("开发目录最多支持 5 层")
+				}
+				id = parents[id]
+			}
+		}
 	}
 	return parents, nil
 }

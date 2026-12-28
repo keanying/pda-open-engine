@@ -1,6 +1,6 @@
 <!--
-[INPUT]: session 的开发目录和选中页签。catalogRows 过滤并展平树。
-[OUTPUT]: 搜索目录、点击收展、打开任务，向父组件请求编辑或创建。
+[INPUT]: session 的开发目录和选中页签。catalogRows 和目录深度上限。
+[OUTPUT]: 在最外层创建目录或文件。分开触发重命名、移动与任务设置。保存后定位条目。
 [POS]: 数据开发的左侧导航。任务拖到画布时只传标识。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,31 +10,57 @@ import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
 import { doc } from './session'
 import Dock from './Dock.vue'
-import { catalogRows, iconOf, isFlow } from './design'
+import { catalogRows, MAX_FOLDER_DEPTH, isFlow } from './design'
 import { taskLabel } from './tasks'
+import TaskIcon from './TaskIcon.vue'
 const props = defineProps({ active: String })
 const emit = defineEmits(['open', 'action'])
 const term = ref(''),
   menu = ref(),
   row = shallowRef(),
   list = ref()
-const root = computed(() => doc.value.folders.find((f) => !f.parentId))
-const expanded = ref(new Set([root.value?.id, ...doc.value.flows.map((f) => f.folderId)]))
+const expanded = ref(new Set(doc.value.flows.map((f) => f.folderId)))
 const rows = computed(() => catalogRows(doc.value, expanded.value, term.value))
-const targetFolder = computed(() => row.value?.item?.id || root.value?.id)
+const targetFolder = computed(() => row.value?.item?.id || 'root')
+const atLimit = computed(() => row.value?.type === 'folders' && row.value.level + 1 >= MAX_FOLDER_DEPTH)
+function reveal(folderId) {
+  let folder = doc.value.folders.find((f) => f.id === folderId)
+  while (folder) {
+    expanded.value.add(folder.id)
+    folder = doc.value.folders.find((f) => f.id === folder.parentId)
+  }
+}
+const activeFolder = computed(
+  () => [...doc.value.tasks, ...doc.value.flows].find((t) => t.id === props.active)?.folderId
+)
 watch(
-  () => props.active,
-  async (id) => {
-    const d = [...doc.value.tasks, ...doc.value.flows].find((t) => t.id === id)
-    let folder = doc.value.folders.find((f) => f.id === d?.folderId)
-    while (folder) {
-      expanded.value.add(folder.id)
-      folder = doc.value.folders.find((f) => f.id === folder.parentId)
-    }
+  [() => props.active, activeFolder],
+  async ([, folderId]) => {
+    reveal(folderId)
     await nextTick()
     list.value?.querySelector('.on')?.scrollIntoView({ block: 'nearest' })
   },
   { immediate: true }
+)
+
+async function revealEntry(type, item) {
+  term.value = ''
+  reveal(item.parentId || item.folderId)
+  await nextTick()
+  const index = rows.value.findIndex((r) => r.type === type && r.item.id === item.id)
+  list.value?.children[index]?.scrollIntoView({ block: 'nearest' })
+}
+defineExpose({ revealEntry })
+
+// 新建目录时也允许在弹窗里更换上级目录。
+watch(
+  () => doc.value.folders,
+  (folders, before) => {
+    if (folders.length <= before.length) return
+    const known = new Set(before.map((f) => f.id))
+    const added = folders.find((f) => !known.has(f.id))
+    if (added) revealEntry('folders', added)
+  }
 )
 function select(r) {
   const id = r.item.id
@@ -51,7 +77,7 @@ function more(event, r) {
   menu.value.open(event.clientX || b.right, event.clientY || b.bottom)
 }
 function create(kind) {
-  expanded.value.add(targetFolder.value)
+  if (kind === 'folder' && atLimit.value) return
   term.value = ''
   emit('action', { kind, folderId: targetFolder.value })
 }
@@ -60,11 +86,14 @@ function edit(kind) {
 }
 </script>
 <template>
-  <Dock class="dev-tree" title="开发目录" icon="fa-folder-tree" preference="pda.pdg.treePinned">
+  <Dock initially-open class="dev-tree" title="开发目录" icon="fa-folder-tree" preference="pda.pdg.treePinned">
     <div class="tree-body dg-stack flex-1">
       <div class="dg-bar">
         <h2>开发目录</h2>
-        <button class="op-icon ml-auto" v-tip="'新建'" aria-label="新建目录内容" @click="more($event, null)">
+        <a href="#/projectQuery" class="op-icon ml-auto" aria-label="数据查询" v-tip="'数据查询'"
+          ><i class="fa-solid fa-terminal"></i
+        ></a>
+        <button class="op-icon" v-tip="'新建'" aria-label="新建目录内容" @click="more($event, null)">
           <i class="fa-solid fa-plus"></i>
         </button>
       </div>
@@ -87,11 +116,7 @@ function edit(kind) {
             :draggable="r.type === 'tasks'"
             @dragstart="$event.dataTransfer.setData('application/x-pdg-task', r.item.id)"
             v-tip="
-              r.type === 'tasks'
-                ? r.item.name + ' · ' + taskLabel(r.item) + ' · ' + r.item.table
-                : r.item.id === root.id
-                  ? '根目录'
-                  : r.item.name
+              r.type === 'tasks' ? r.item.name + ' · ' + taskLabel(r.item) + ' · ' + r.item.table : r.item.name
             "
             @click="select(r)"
           >
@@ -101,23 +126,16 @@ function edit(kind) {
               :class="{ 'rotate-90': r.open }"
             ></i>
             <i
-              class="fa-solid shrink-0"
-              :class="
-                r.type === 'folders'
-                  ? r.open
-                    ? 'fa-folder-open text-amber-400'
-                    : 'fa-folder text-amber-400'
-                  : iconOf(r.item) + (isFlow(r.item) ? ' text-brand-500' : ' text-slate-500')
-              "
+              v-if="r.type === 'folders'"
+              class="fa-solid shrink-0 text-amber-400"
+              :class="r.open ? 'fa-folder-open' : 'fa-folder'"
             ></i>
-            <span class="truncate">{{ r.item.id === root.id ? '根目录' : r.item.name }}</span>
+            <i v-else-if="isFlow(r.item)" class="fa-solid fa-diagram-project text-brand-500"></i>
+            <TaskIcon v-else :task="r.item" />
+            <span class="truncate">{{ r.item.name }}</span>
             <small v-if="r.type === 'folders'" class="ml-auto text-slate-400">{{ r.count }}</small>
           </button>
-          <button
-            class="op-icon more"
-            :aria-label="'操作 ' + (r.item.id === root.id ? '根目录' : r.item.name)"
-            @click="more($event, r)"
-          >
+          <button class="op-icon more" :aria-label="'操作 ' + r.item.name" @click="more($event, r)">
             <i class="fa-solid fa-ellipsis"></i>
           </button>
         </div>
@@ -128,14 +146,18 @@ function edit(kind) {
       <template v-if="!row || row.type === 'folders'">
         <DropdownItem @click="create('task')">新建任务</DropdownItem>
         <DropdownItem @click="create('flow')">新建工作流</DropdownItem>
-        <DropdownItem @click="create('folder')">新建文件夹</DropdownItem>
+        <DropdownItem :disabled="atLimit" hint="目录最多 5 层" @click="create('folder')">{{
+          !row ? '新建一级目录' : atLimit ? '已达 5 层上限' : '新建子目录'
+        }}</DropdownItem>
       </template>
       <template v-else>
         <DropdownItem @click="select(row)">打开</DropdownItem>
         <DropdownItem v-if="row.type === 'tasks'" @click="edit('attach')">加入工作流</DropdownItem>
       </template>
-      <template v-if="row && row.item.id !== root?.id">
-        <DropdownItem @click="edit('edit')">{{ row.type === 'tasks' ? '任务设置' : '重命名与移动' }}</DropdownItem>
+      <template v-if="row">
+        <DropdownItem v-if="row.type === 'tasks'" @click="edit('edit')">任务设置</DropdownItem>
+        <DropdownItem @click="edit('rename')">重命名</DropdownItem>
+        <DropdownItem @click="edit('move')">移动</DropdownItem>
         <DropdownItem @click="edit('delete')">删除</DropdownItem>
       </template>
     </ContextMenu>

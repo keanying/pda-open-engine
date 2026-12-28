@@ -1,16 +1,17 @@
 <!--
-[INPUT]: 目录或画布的操作、目标任务、当前工作流与插入坐标。
-[OUTPUT]: 校验名称和标识。新建代码使用当前账号生成文件头，更名只同步文件名。
+[INPUT]: 目录或画布的操作、候选目录、TaskChoices 类型与引擎选项。
+[OUTPUT]: 新建时填写文件头。任务设置仅修改分层、引擎和运行模式。
 [POS]: 工作流引用目录任务，删除任务时同步清理所有引用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, ref, reactive, watch } from 'vue'
 import { doc, uid, update, put, remove, notify, project, reload } from './session'
-import { layers, folderOptions, appendNodes } from './design'
-import { TASK_TYPES, SQL_ENGINES, normalizeTask, taskTemplate, taskLabel, defaultMode } from './tasks'
+import { layers, folderOptions, folderTargets, appendNodes } from './design'
+import { normalizeTask, taskTemplate, taskLabel, defaultMode } from './tasks'
+import TaskIcon from './TaskIcon.vue'
+import TaskChoices from './TaskChoices.vue'
 import { removeNodes } from './graph'
-import { renameSQLFile } from '../../../store/sqlFile'
 import { mock } from '../../../mock/mock'
 import Modal from './Modal.vue'
 const props = defineProps({ spec: { type: Object, required: true } })
@@ -24,7 +25,7 @@ const titles = {
   task: '新建开发任务',
   flow: '新建工作流',
   folder: '新建文件夹',
-  edit: isTask ? '任务设置' : '重命名与移动',
+  edit: '任务设置',
   delete: '确认删除',
   attach: '加入工作流',
   add: '添加已有任务',
@@ -34,8 +35,6 @@ const error = ref(''),
   search = ref(''),
   selected = ref([]),
   busy = ref(false)
-const available = computed(() => folderOptions(doc.value.folders))
-const root = doc.value.folders.find((f) => !f.parentId)
 const form = reactive({
   name: item?.name || '',
   table: item?.table || '',
@@ -44,23 +43,15 @@ const form = reactive({
     item?.folderId ||
     item?.parentId ||
     props.spec.folderId ||
-    doc.value.folders.find((f) => f.name === (isTask ? 'DWD' : '工作流'))?.id ||
-    root.id,
+    doc.value.flows.find((f) => f.id === flowId)?.folderId ||
+    'root',
   type: item?.type || 'sql',
   engine: item?.engine || 'spark',
   mode: item?.mode || 'batch',
   flowId: flowId || '',
   join: !!flowId
 })
-const excluded = computed(() => {
-  const ids = new Set()
-  if (editing && isFolder) {
-    ids.add(item.id)
-    for (const row of available.value) if (ids.has(row.parentId)) ids.add(row.id)
-  }
-  return ids
-})
-const options = computed(() => available.value.filter((o) => !excluded.value.has(o.id)))
+const options = computed(() => (isFolder ? folderTargets(doc.value.folders) : folderOptions(doc.value.folders)))
 const flow = computed(() => doc.value.flows.find((f) => f.id === form.flowId))
 const match = computed(() => {
   const used = new Set(flow.value?.nodes.map((n) => n.taskId))
@@ -108,38 +99,35 @@ function drop() {
   update(changes)
 }
 function save() {
+  if (editing) {
+    update([put('tasks', normalizeTask({ ...item, layer: form.layer, engine: form.engine, mode: form.mode }))])
+    return
+  }
   const name = form.name.trim()
   if (!name) throw Error('请输入名称')
-  if (
-    doc.value[targetList].some(
-      (x) => x.id !== item?.id && x.name === name && (x.parentId || x.folderId) === form.folderId
-    )
-  )
+  if (!options.value.some((o) => o.id === form.folderId)) throw Error('请选择有效的上级目录，目录最多 5 层')
+  if (doc.value[targetList].some((x) => x.name === name && (x.parentId || x.folderId) === form.folderId))
     throw Error('同一目录中已有同名内容')
-  const id = item?.id || uid()
-  const next = { ...(item || {}), name, id }
+  const id = uid()
+  const next = { name, id }
   if (isFolder) next.parentId = form.folderId
   else next.folderId = form.folderId
   const changes = []
   if (isTask) {
     const table = form.table.trim()
-    if (!editing && !/^[a-zA-Z_][\w]*$/.test(table))
-      throw Error('任务标识只能使用字母、数字和下划线，且不能以数字开头')
-    if (table !== item?.table && doc.value.tasks.some((t) => t.table === table)) throw Error('任务标识已存在')
+    if (!/^[a-zA-Z_][\w]*$/.test(table)) throw Error('任务标识只能使用字母、数字和下划线，且不能以数字开头')
+    if (doc.value.tasks.some((t) => t.table === table)) throw Error('任务标识已存在')
     Object.assign(
       next,
       normalizeTask({ ...next, table, layer: form.layer, type: form.type, mode: form.mode, engine: form.engine })
     )
-    if (editing && name !== item.name) next.code = renameSQLFile(next.code, name)
-    if (!editing) {
-      next.parameters = []
-      next.code = taskTemplate(next, mock.currentUser.name)
-      if (form.join) changes.push(attach([id]))
-    }
-  } else if (!isFolder && !editing) Object.assign(next, { nodes: [], edges: [], groups: [], parameters: [] })
+    next.parameters = []
+    next.code = taskTemplate(next, mock.currentUser.name)
+    if (form.join) changes.push(attach([id]))
+  } else if (!isFolder) Object.assign(next, { nodes: [], edges: [], groups: [], parameters: [] })
   changes.unshift(put(targetList, next))
   update(changes)
-  if (!isFolder && !editing) emit('open', isTask && form.join ? form.flowId : id)
+  if (!isFolder) emit('open', isTask && form.join ? form.flowId : id)
 }
 async function submit() {
   error.value = ''
@@ -212,7 +200,7 @@ async function submit() {
           <tbody>
             <tr v-for="t in match" :key="t.id">
               <td><input type="checkbox" :aria-label="'选择 ' + t.name" v-model="selected" :value="t.id" /></td>
-              <td>{{ t.name }}</td>
+              <td><TaskIcon :task="t" decorative class="mr-2" />{{ t.name }}</td>
               <td>{{ t.table }}</td>
               <td>{{ taskLabel(t) }}</td>
             </tr>
@@ -223,7 +211,11 @@ async function submit() {
       <small>已选 {{ selected.length }} 个任务，任务的代码与配置在各工作流间共享。</small>
     </template>
     <template v-else>
-      <div class="dg-grid">
+      <div v-if="editing" class="flex items-center gap-2 min-w-0">
+        <TaskIcon :task="form" /><strong class="truncate">{{ item.name }}</strong
+        ><small class="dg-chip shrink-0">{{ taskLabel(form) }}</small>
+      </div>
+      <div v-else class="dg-grid">
         <label
           >{{ isTask ? '任务' : isFolder ? '文件夹' : '工作流' }}名称<input
             v-model.trim="form.name"
@@ -234,7 +226,7 @@ async function submit() {
         /></label>
         <label
           >{{ isFolder ? '上级目录' : '保存目录'
-          }}<select v-model="form.folderId" required>
+          }}<select v-model="form.folderId" :aria-label="isFolder ? '上级目录' : '保存目录'" required>
             <option v-for="f in options" :key="f.id" :value="f.id">{{ f.label }}</option>
           </select></label
         >
@@ -255,16 +247,6 @@ async function submit() {
               <option v-for="l in layers" :key="l">{{ l }}</option>
             </select></label
           >
-          <label
-            >任务类型<select v-model="form.type" :disabled="editing">
-              <option v-for="t in TASK_TYPES" :value="t.id" :key="t.id">{{ t.label }}</option>
-            </select></label
-          >
-          <label v-if="form.type === 'sql'"
-            >执行引擎<select v-model="form.engine">
-              <option v-for="e in SQL_ENGINES" :value="e.id" :key="e.id">{{ e.label }}</option>
-            </select></label
-          >
           <label v-if="form.type === 'flink_jar' || (form.type === 'sql' && form.engine === 'flink')"
             >运行模式<select v-model="form.mode">
               <option value="streaming">实时</option>
@@ -272,6 +254,8 @@ async function submit() {
             </select></label
           >
         </div>
+        <TaskChoices v-if="!editing" v-model="form.type" />
+        <TaskChoices v-if="form.type === 'sql'" engine v-model="form.engine" />
         <template v-if="!editing && doc.flows.length">
           <label class="inline"><input type="checkbox" v-model="form.join" />加入工作流</label>
           <label v-if="form.join"

@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 任务类型、执行引擎、运行模式、创建人和平台文件头。
- * [OUTPUT]: 新建 SQL、Python、Shell 时生成文件头与正文。JAR 只校验配置。
+ * [OUTPUT]: 将任务类型与 SQL 引擎映射到附件中的 SVG 标识。新建代码生成文件头。JAR 只校验配置。
  * [POS]: 沿用案例的任务约定。由目录、编辑器和模拟运行共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { createSQLFile } from '../../../store/sqlFile.js'
 
 export const TASK_TYPES = [
-  { id: 'sql', label: 'SQL', extension: 'sql', description: 'Spark / Flink / Presto / StarRocks / MySQL' },
+  { id: 'sql', label: 'SQL', extension: 'sql', description: 'Spark / Hive / Flink / Presto / StarRocks / MySQL' },
   { id: 'python', label: 'Python', extension: 'py', description: 'Python 脚本' },
   { id: 'spark_jar', label: 'Spark JAR', extension: 'jar', description: 'Spark 程序包', jar: true },
   { id: 'flink_jar', label: 'Flink JAR', extension: 'jar', description: 'Flink 程序包', jar: true },
@@ -15,18 +15,29 @@ export const TASK_TYPES = [
 ]
 export const SQL_ENGINES = [
   { id: 'spark', label: 'Spark' },
+  { id: 'hive', label: 'Hive' },
   { id: 'flink', label: 'Flink' },
   { id: 'presto', label: 'Presto' },
   { id: 'starrocks', label: 'StarRocks' },
-  { id: 'mysql', label: 'MySQL' }
+  { id: 'mysql', label: 'MySQL' },
+  { id: 'sql', label: '通用' }
 ]
 export const typeOf = (t) => TASK_TYPES.find((k) => k.id === t.type) || TASK_TYPES[0]
 export const isJar = (t) => !!typeOf(t).jar
 export const modeLabel = (t) => (t.mode === 'streaming' ? '实时' : '离线')
-export const taskLabel = (t) =>
-  t.type === 'sql'
-    ? `${(SQL_ENGINES.find((e) => e.id === t.engine) || SQL_ENGINES[0]).label} SQL`
-    : typeOf(t).label
+export function taskLabel(t) {
+  if (t.type !== 'sql') return typeOf(t).label
+  const engine = SQL_ENGINES.find((e) => e.id === t.engine)?.label
+  if (!engine) return 'SQL'
+  return engine.endsWith('SQL') ? engine : engine + ' SQL'
+}
+const sqlIcons = { hive: 'icon-Hive', spark: 'icon-sparkSQL', flink: 'icon-Flink' }
+export function taskIcon(task) {
+  if (isJar(task)) return 'icon-jar-ract'
+  if (task.type === 'python') return 'icon-python'
+  if (task.type === 'shell') return 'icon-shell'
+  return Object.hasOwn(sqlIcons, task.engine) ? sqlIcons[task.engine] : 'icon-SQL'
+}
 export const defaultMode = (type, engine) =>
   type === 'flink_jar' || (type === 'sql' && engine === 'flink') ? 'streaming' : 'batch'
 export function normalizeTask(t) {

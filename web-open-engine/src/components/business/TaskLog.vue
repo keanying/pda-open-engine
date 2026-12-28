@@ -1,14 +1,14 @@
 <!--
-[INPUT]: CopyButton 复制按钮、任务名称、类型、状态与 mock/catalog 日志，或传入的查询日志行。
+[INPUT]: CopyButton 复制按钮、任务名称、类型、状态与 mock/catalog 日志，或传入的查询和开发运行日志行。
 [OUTPUT]: 每条日志占一行。正文独立横向滚动，新增日志时滚到底部。嵌入页签保留复制，隐藏独立窗口控件。
-[POS]: 任务中心、标签计算点击任务时在列表右侧打开；即席查询、查询历史用它显示查询日志（lines）。
+[POS]: 任务中心、标签计算在列表右侧打开。即席查询、查询历史及数据开发传入 lines。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {ref,watch,nextTick,onUnmounted} from 'vue'
 import {taskLog} from '../../mock/catalog'
 import CopyButton from './CopyButton.vue'
-// lines：直接给出日志行（即席查询的查询日志），不给时按任务生成
+// 调用方传入日志行时只负责展示。缺省时按任务生成。
 const props=defineProps({name:String,kind:String,status:String,lines:Array,embedded:Boolean})
 const emit=defineEmits(['close'])
 const lines=ref([]),box=ref()

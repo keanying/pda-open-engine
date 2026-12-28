@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 工作流、任务字典、几何投影、视口和模拟运行状态。
-[OUTPUT]: 编辑分组与依赖、定位节点、展示上下游和运行进度。
+[INPUT]: TaskIcon 标识任务引擎。工作流、任务字典、几何投影、视口和模拟运行状态。
+[OUTPUT]: 编辑分组和依赖。通过独立菜单触发工作流或任务的改名与移动。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,13 +9,14 @@ import { computed, ref, shallowRef, nextTick, watch, onMounted, onBeforeUnmount 
 import { modify, taskMap, notify, uid } from './session'
 import { useViewport } from './viewport'
 import { useGestures } from './gestures'
-import { arrange, arrangeGroup, direction, nest, ungroup, toggleGroup, removeLinks, iconOf } from './design'
+import { arrange, arrangeGroup, direction, nest, ungroup, toggleGroup, removeLinks } from './design'
 import { edgeStyle, viewDir, levelBadges } from './links'
 import { groupBounds, removeNodes } from './graph'
 import { projection, routes, highlight, statusMap, preview, neighbors } from './viewGraph'
 import { run, start } from './run'
 import { labels } from './plan'
 import { taskLabel } from './tasks'
+import TaskIcon from './TaskIcon.vue'
 import Modal from './Modal.vue'
 import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
@@ -45,6 +46,11 @@ const {
   select,
   tool
 } = useGestures(props, view, graph, edit)
+const flowMenu = ref()
+function showFlowMenu(event) {
+  const { left, bottom } = event.currentTarget.getBoundingClientRect()
+  flowMenu.value.open(left, bottom)
+}
 const menu = ref(),
   subject = shallowRef(),
   position = ref(),
@@ -70,7 +76,9 @@ const group = computed(() => props.flow.groups.find((g) => g.id === subject.valu
 const wrapper = computed(
   () =>
     group.value &&
-    [...Object.values(props.flow.layout?.laneGroups || {}), props.flow.layout?.branch?.group].includes(group.value.id)
+    [...Object.values(props.flow.layout?.laneGroups || {}), props.flow.layout?.branch?.group].includes(
+      group.value.id
+    )
 )
 const titles = {
   rename: '重命名分组',
@@ -373,8 +381,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
     <button
       class="op-icon"
       aria-label="工作流设置"
-      v-tip="'重命名与移动'"
-      @click="emit('action', { kind: 'edit', list: 'flows', item: flow })"
+      aria-haspopup="menu"
+      v-tip="'工作流设置'"
+      @click="showFlowMenu"
     >
       <i class="fa-solid fa-gear"></i>
     </button>
@@ -466,7 +475,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
           @pointerdown.prevent.stop="port($event, i)"
         ></button>
         <div class="node-name">
-          <i class="fa-solid type-icon" :class="i.groupId ? 'fa-layer-group' : iconOf(i.task)"></i>
+          <i v-if="i.groupId" class="fa-solid type-icon fa-layer-group"></i>
+          <span v-else class="type-icon"><TaskIcon :task="i.task" /></span>
           <b class="truncate">{{ shortName(i) }}</b>
           <span v-if="i.groupId" class="node-count">{{ i.ids.length }}</span>
           <button
@@ -502,7 +512,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
     </div>
     <div v-if="selection.size || linkHint || edge" class="selection-tip" @pointerdown.stop>
       <span>{{ linkHint || (edge ? '已选中依赖' : '已选 ' + selection.size + ' 个任务') }}</span>
-      <span v-if="selection.size && !linkHint" class="hint">上游 {{ adjacent.up }} · 下游 {{ adjacent.down }}</span>
+      <span v-if="selection.size && !linkHint" class="hint"
+        >上游 {{ adjacent.up }} · 下游 {{ adjacent.down }}</span
+      >
       <button
         v-if="selection.size && !linkHint"
         :disabled="run?.status === 'running'"
@@ -530,6 +542,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
       </button>
     </div>
   </footer>
+  <ContextMenu ref="flowMenu">
+    <DropdownItem @click="emit('action', { kind: 'rename', list: 'flows', item: flow })">重命名</DropdownItem>
+    <DropdownItem @click="emit('action', { kind: 'move', list: 'flows', item: flow })">移动</DropdownItem>
+  </ContextMenu>
   <ContextMenu ref="menu">
     <template v-if="edge"><DropdownItem @click="prompt('edge')">删除依赖</DropdownItem></template>
     <template v-else-if="subject">
@@ -545,6 +561,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         <DropdownItem @click="emit('open', subject.ids[0])">打开任务</DropdownItem>
         <DropdownItem @click="emit('action', { kind: 'edit', item: subject.task, list: 'tasks' })"
           >任务设置</DropdownItem
+        >
+        <DropdownItem @click="emit('action', { kind: 'rename', item: subject.task, list: 'tasks' })"
+          >重命名</DropdownItem
+        >
+        <DropdownItem @click="emit('action', { kind: 'move', item: subject.task, list: 'tasks' })"
+          >移动到目录</DropdownItem
         >
       </template>
       <DropdownItem v-if="selection.size > 1" @click="prompt('group')">创建分组</DropdownItem>

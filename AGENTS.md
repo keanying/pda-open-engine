@@ -20,7 +20,9 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
   自动填写文件名、作者和创建日期。用途、说明和变更记录由用户手填。
   PDQ 自动保存查询文件。PDD 和 PDT 的 SQL 编辑器自动保存本地草稿。三处都支持 Ctrl+S。
   PDG 直达数据开发。Ctrl+S 提交开发或查询草稿。数据基线与数据运维共用运维版本。
-  服务端存储目录由 services.pdg.storage 指定。本机导入数据不进入 Git 或构建产物。
+  services.pdg.storage 默认使用 .pda-data/pdg-demo。原 .pda-data/pdg 保留本机案例。
+  开发目录最多五层。模拟运行在编辑区底部展示进度与日志入口。
+  本机导入数据不进入 Git 或构建产物。
 - docs/ 集中存放产品、技术与后续开发文档。新增文档同步维护 docs/README.md 和 docs/AGENTS.md。
 - 数据方案/ 存放汇报、预算、经营分析、行业报告和大屏样例，不参与构建。
 - bin/ 存放本机构建产物，Git 忽略此目录。
@@ -29,7 +31,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 - config.yaml 声明服务地址、API 前缀、前端代理和后端数据连接。
 - go.mod 和 go.sum 定义模块路径并校验依赖。
-- build.ps1 用 pnpm 按锁文件安装依赖并构建前端，再编译六个程序。
+- build.ps1 调用 `pnpm run build` 同步锁定的依赖并构建前端，再编译六个程序。
 - README.md 提供快速启动和文档入口。
 - docs/MODULES.md 记录 V1.0 模块定位、功能分组、职责边界、操作路径和已确认的产品规则。
 - .gitignore 排除生成文件和 IDE 配置。

@@ -1,19 +1,13 @@
 /**
- * [INPUT]: 项目字段定义、查询参数与业务日期。
+ * [INPUT]: 工作区字段、查询参数和 timeParams 的本地日历取值。
  * [OUTPUT]: 按字段类型生成只读演示行，展开查询文本中的调度参数。
  * [POS]: 只向浏览器查询器提供模拟数据。不会加载仓库里的真实分区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-export function resolveDate(value, now = new Date()) {
-  return String(value ?? '').replace(/\$\[(yyyy-?MM-?dd)([+-]\d+)?\]/g, (_, format, step) => {
-    const date = new Date(now)
-    date.setDate(date.getDate() + Number(step || 0))
-    const pad = (n) => String(n).padStart(2, '0')
-    return [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join(format.includes('-') ? '-' : '')
-  })
-}
-export function injectParams(code, parameters, now) {
-  const vars = new Map(parameters.map((p) => [p.name, p.type === 'expression' ? resolveDate(p.value, now) : p.value]))
+import { resolveDate, resolveParameter } from './timeParams.js'
+export { resolveDate }
+export function injectParams(code, parameters, now = new Date()) {
+  const vars = new Map(parameters.map((p) => [p.name, resolveParameter(p, now)]))
   return code.replace(/\$\{([\w.]+)\}/g, (raw, name) => vars.get(name) ?? raw)
 }
 function synthetic(c, i, now) {

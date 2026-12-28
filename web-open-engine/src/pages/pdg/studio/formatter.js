@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 当前任务的语言、执行引擎和无文件头的源码。
+ * [INPUT]: 任务语言、Hive 等 SQL 方言和无文件头的源码。
  * [OUTPUT]: 在独立工作线程中返回排版后的文本或格式错误。
  * [POS]: 只做语法排版。Python 和 Shell 的 WASM 来自本地构建资源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,7 +11,9 @@ import initShell, { format as shell } from '@wasm-fmt/shfmt/vite'
 async function format({ code, type, engine }) {
   if (type === 'sql') {
     const language =
-      { spark: 'spark', presto: 'trino', mysql: 'mysql', starrocks: 'mysql', flink: 'sql' }[engine] || 'sql'
+      { spark: 'spark', hive: 'hive', presto: 'trino', mysql: 'mysql', starrocks: 'mysql', flink: 'sql' }[
+        engine
+      ] || 'sql'
     return sql(code, {
       language,
       tabWidth: 2,
