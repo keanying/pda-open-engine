@@ -22,7 +22,7 @@ calculation.vue 用 TaskList 展示 PDT 的标签计算，点击任务看执行�
 标签预览、质量管理、生命周期、资产血缘不再单设页面：血缘在 ModelView 和 TagDetail 中查看。
 
 ## pdq/ PDQ 即席分析，3 页（旧查询页由 routes.js 的 aliases 跳到即席查询）
-query.vue 即席查询：QueryTree 文件夹导航（最多 3 层）、SqlEditor 着色编辑器（高度随结果窗口变化）、AI 辅助查询面板（需求 → SQL，不清楚时追问，可连续修改）；运行后 ResultDock 左边结果、右边查询日志，并写入查询历史；结果可申请导出。
+query.vue 左侧 QueryTree 展示三级文件夹。右侧 SqlEditor 与 AI 辅助面板随 ResultDock 伸缩。运行时切到查询日志，成功后切到查询结果，失败保留日志。执行时记录 SQL，导出复用该次查询。
 history.vue 查询历史：执行记录列表，点一条看 SQL、查询日志和结果，可回到即席查询继续编辑。
 export.vue 导出记录：Records 展示导出申请（点名称看审批流程）；「新建导出申请」展开申请表，从即席查询过来时以结果列为输出字段；脱敏字段可选明文（须已有明文权限），侧栏 ApprovalRule。
 

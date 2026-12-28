@@ -15,7 +15,7 @@ SearchSelect.vue 带搜索的下拉选择：输入过滤、键盘选择、可清
 ## layout/ 页面骨架，main.js 全局注册
 PageHeader.vue 提供无卡片的统一页头：标题、提示图标中的说明和右侧操作。
 SideLayout.vue 提供查询页、数据领域、API 列表和标签目录共用的左侧面板两栏布局：展开时不显示标题文字，顶行为 head 插槽（搜索框等）+ 操作按钮，「收起」固定在面板底部（与左侧导航的「收起侧栏」对齐）；面板贴底并可收起为窄条（不显示标题，只留计数和底部展开按钮）。
-ResultDock.vue 提供查询页共用的结果窗口：桌面端固定在底部，可拖动、收起和最大化；窄屏排在内容之后。
+ResultDock.vue 在父栏内收起、拖动和最大化结果窗口。标题插槽容纳页签。reveal 展开窗口，让输出进入视口。
 InfoTip.vue 用叹号收起辅助说明。悬停、聚焦或点击打开顶层气泡，Esc 关闭。
 
 ## business/ 业务组件，页面按需导入
@@ -38,7 +38,7 @@ CodeBlock.vue 统一渲染只读 SQL、JSON 和编辑器着色层。
 highlightJson.js 转义 JSON 原文并标记键、字符串、数字与字面量。
 SqlEditor.vue SQL 和 JSON 编辑器：行号、关键字 / 函数 / 字符串 / 数字 / 注释着色，Tab 缩进，Ctrl + Enter 运行，可只读。
 TaskList.vue 任务列表 + 右侧 TaskLog，任务中心、标签定义里的标签计算页签、历史与任务共用。
-TaskLog.vue 深色执行日志面板：时间、级别、内容逐行，WARN / ERROR 着色，运行中持续追加；也可直接传入日志行（查询日志）。
+TaskLog.vue 按时间和级别逐行展示日志，标出警告与错误。支持复制和自动滚动。embedded 模式隐藏独立窗口控件。
 ApprovalFlow.vue 审批流程抽屉：申请信息、数据等级与审批规则、纵向节点（已完成、处理中、驳回、撤回、未执行）。
 ApprovalRule.vue 权限申请页、导出页侧栏：按等级和是否明文显示本次审批链与 F1～F4 规则对照。
 Conditions.vue 共享模型、标签和可视化查询的条件组。
