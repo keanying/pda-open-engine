@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地列表（业务域、数据域、数据源、模型、标签）与演示样例。
- * [OUTPUT]: 业务域→数据域树、数据源的表与被引用关系、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和是否明文生成审批链）与节点和消息正文。
+ * [OUTPUT]: 业务域→数据域树、模型的下游服务、数据源的表与汇总引用、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和是否明文生成审批链）与节点和消息正文。
  * [POS]: 来源变化：syncTables 比对删表与结构变化，tagIssue / modelIssue 给出暂停计算的标签、受影响下游与通知对象。模型预划分：matchDomain / syncTables（规则配在数据域上，命中为待确认，确认后进目录）。授权期限：addPeriod / expiryState / grant（N 年最长 3 年，通过时起算，续期顺延）。PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -175,7 +175,7 @@ const specs={
   ['order_id','订单编号','VARCHAR(32)','订单唯一编号，主键'],
   ['store_id','门店编号','VARCHAR(16)','下单门店，关联门店档案 dim_store'],
   ['member_id','会员编号','VARCHAR(20)','下单会员，非会员为空'],
-  ['pay_time','支付时间','DATETIME','支付成功时间，作为支付类指标的时间口径'],
+  ['pay_time','支付时间','DATETIME','支付成功时间，作为支付类标签的时间口径'],
   ['pay_amt','实付金额','DECIMAL(18,2)','单笔订单实付金额，单位元，不含退款冲减'],
   ['pay_status','支付状态','VARCHAR(12)','SUCCESS 支付成功、REFUND 已退款、CLOSED 已关闭'],
   ['channel','下单渠道','VARCHAR(12)','小程序、门店、外卖平台'],
@@ -247,7 +247,7 @@ export function modelSpec(name){
 }
 // 字段所在模型：按字段名在已知模型中查找
 export function fieldModel(field){return models().find(m=>(specs[m.values[M.table]]?.fields||[]).some(f=>f[0]===field))?.values[0]||''}
-// 字段被哪些标签引用（模型的列就是指标：基础标签直接对应字段）
+// 基础标签直接对应模型字段。其他标签按定义记录引用字段。
 const tagFieldMap={
  支付金额合计:['pay_amt','pay_status','pay_time'],支付人数:['member_id','pay_status'],客单价:['pay_amt','member_id','pay_status'],
  大额订单:['pay_amt'],复购人数:['member_id','pay_time'],单笔实付金额:['pay_amt']
@@ -351,12 +351,22 @@ export function sourceTables(source){
  const gone=models().filter(m=>m.values[M.source]===source&&m.values[M.src]==='来源已删除').map(m=>({table:m.values[M.table],cn:m.values[0],count:'—',model:m.values[0],domain:m.values[M.domain],pending:'',src:'来源已删除'}))
  return [...now,...gone]
 }
-const extraRefs={订单源库:[['API','门店支付金额日汇总接口'],['API','会员首单支付金额'],['查询方案','门店支付金额 · 近 30 日'],['查询方案','复购校验.sql']],交易集群:[['查询方案','支付渠道对账']],门店分析库:[['API','门店日报接口']]}
+// 服务按模型登记。浏览模型只看自身依赖，数据源列表汇总各模型的引用。
+const serviceRefs={
+ 订单明细模型:[['API','门店支付金额日汇总接口'],['API','会员首单支付金额'],['查询方案','门店支付金额 · 近 30 日'],['查询方案','复购校验.sql']],
+ 支付流水:[['查询方案','支付渠道对账']],
+ 门店日汇总:[['API','门店日报接口']]
+}
+export function modelServices(model){
+ return (serviceRefs[model]||[]).map(([kind,name])=>({
+  kind,name,detail:kind==='API'?'PDD 已发布接口':'PDQ 查询方案',page:kind==='API'?'endpoints':'plans'
+ }))
+}
 export function sourceRefs(source){
  const ms=models().filter(m=>m.values[M.source]===source)
  const out=ms.map(m=>({kind:'模型',name:m.values[0],detail:m.values[M.table]+' · '+(m.values[M.domain]||UNASSIGNED),page:'models'}))
  for(const m of ms)for(const t of tagsOf(m.values[0]))out.push({kind:'标签',name:t.values[0],detail:t.values[2]+'标签 · 引用 '+m.values[0],page:'definition'})
- for(const [kind,name] of extraRefs[source]||[])out.push({kind,name,detail:kind==='API'?'PDD 已发布接口':'PDQ 查询方案',page:kind==='API'?'endpoints':'plans'})
+ for(const m of ms)out.push(...modelServices(m.values[M.name]))
  return out
 }
 

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: mock.currentUser、sqlFile 正文、mock/catalog 的模型、字段与样例行；用户输入的 SQL 或自然语言需求。
- * [OUTPUT]: runSql 在模型样例行上执行只读 SQL（SELECT 列 / 聚合 FROM 表 [WHERE，含 IN / NOT IN 列表] [GROUP BY] [ORDER BY] [LIMIT]），返回列、行和查询日志；assist 模拟 AI 辅助查询：从需求识别指标、维度、条件和 TopN 写出 SQL，需求不清楚时追问，可在上一轮基础上继续修改。
+ * [OUTPUT]: runSql 在模型样例行上执行只读 SQL（SELECT 列 / 聚合 FROM 表 [WHERE，含 IN / NOT IN 列表] [GROUP BY] [ORDER BY] [LIMIT]），返回列、行和查询日志；assist 模拟 AI 辅助查询：从需求识别统计口径、维度、条件和 TopN 写出 SQL，需求不清楚时追问，可在上一轮基础上继续修改。
  * [POS]: PDQ 即席查询、查询历史和 PDD 的模拟 SQL API 共用；只在浏览器里模拟，不连接数据库，也不调用外部模型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -86,7 +86,7 @@ export function runSql(sql,{user=mock.currentUser.name}={}){
     const v={SUM:ns.reduce((a,b)=>a+b,0),AVG:ns.reduce((a,b)=>a+b,0)/ns.length,MAX:Math.max(...ns),MIN:Math.min(...ns)}[i.agg]
     return fmt2(v)
    }))
-   add('INFO',`聚合完成：${keys.length?'按 '+keys.join('、')+' 分组 '+out.length+' 组':'整表 1 组'}，指标 ${items.filter(i=>i.agg).map(i=>i.name).join('、')||'—'}`,1)
+   add('INFO',`聚合完成：${keys.length?'按 '+keys.join('、')+' 分组 '+out.length+' 组':'整表 1 组'}，聚合列 ${items.filter(i=>i.agg).map(i=>i.name).join('、')||'—'}`,1)
   }else out=rows.map(r=>items.map(i=>r[i.field]??''))
   if(order){
    const [col,dir]=order.trim().split(/\s+/),idx=items.findIndex(i=>i.name===col||i.field===col)
@@ -118,9 +118,9 @@ export function assist(text,prev){
  for(const f of FILTERS)if(f[0].test(s)&&!ctx.filters.some(x=>x[1]===f[1])){ctx.filters=ctx.filters.filter(x=>x[1].split(' ')[0]!==f[1].split(' ')[0]);ctx.filters.push(f)}
  const top=s.match(/(?:前|top\s*)(\d+)/i);if(top)ctx.top=Number(top[1])
  if(/全部|不限|取消排名/.test(s))ctx.top=0
- // 需求不清：缺指标时追问
+ // 缺少统计口径时追问。
  if(!ctx.metric){
-  const asks=dim?`按${dim[2]}统计哪个指标？`:'想统计哪个指标？按什么维度看？'
+  const asks=dim?`按${dim[2]}统计什么？`:'想统计什么？按什么维度看？'
   return {ask:asks+'目前可以查订单明细模型（dwd_order_detail）上的数据。',options:dim?['实付金额合计','订单数','支付会员数','客单价']:['各门店实付金额合计','各渠道订单数','支付成功的会员数','实付金额前 3 的门店'],ctx}
  }
  if(!ctx.dim&&!prev&&!/整体|总计|汇总/.test(s)){

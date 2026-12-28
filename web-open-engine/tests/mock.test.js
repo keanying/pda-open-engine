@@ -1,7 +1,7 @@
 /**
-[INPUT]: Node 测试框架、列表接口与本地查询。。
-[OUTPUT]: 回归验证样例数据、搜索、筛选、权限、审批规则、授权期限、模型预划分、来源变化、多级文件夹和标签计算。
-[POS]: 使用进程内存储，测试不修改用户数据。。
+[INPUT]: Node 测试框架、列表接口与本地查询。
+[OUTPUT]: 回归验证样例数据、搜索、筛选、标签授权、审批、模型预划分、下游依赖、来源变化、目录和标签计算。
+[POS]: 使用进程内存储，测试不修改用户数据。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 */
 import {test} from 'node:test'
@@ -10,7 +10,7 @@ import {preview} from '../src/mock/queries.js'
 import {list,commit} from '../src/store/ledger.js'
 import {resources} from '../src/mock/resources.js'
 import {mock} from '../src/mock/mock.js'
-import {approvalChain,approvalNodes,plainAllowed,hasPlain,addPeriod,expiryState,grant,matchDomain,modelsIn,syncTables,models,M,tagIssue,modelIssue,setSource,modelSpec,tagValues,saveTag,specSql,parseSql,flatDomains,domainPath,moveTargets,folderEmpty,moveFolder,renameFolder,moveModel,tagDomain,moveTag} from '../src/mock/catalog.js'
+import {approvalChain,approvalNodes,plainAllowed,hasPlain,addPeriod,expiryState,grant,matchDomain,modelsIn,syncTables,models,M,tagIssue,modelIssue,setSource,sourceRefs,modelServices,modelSpec,tagValues,saveTag,specSql,parseSql,flatDomains,domainPath,moveTargets,folderEmpty,moveFolder,renameFolder,moveModel,tagDomain,moveTag} from '../src/mock/catalog.js'
 
 const store=new Map()
 Object.defineProperty(globalThis,'localStorage',{value:{
@@ -26,18 +26,29 @@ test('列表字段与样例列数一致',()=>{
 test('新增、编辑、删除同步到资产检索与本地存储',()=>{
  const rows=list('definition',resources.definition.seed)
  const initial=rows.length
- const row={id:999,values:['验收指标','TEST','基础','门店','F1','样例','已发布']}
+ const row={id:999,values:['验收标签','TEST','基础','门店','F1','样例','已发布']}
  commit('definition',row)
- assert.equal(mock.search('验收指标','标签','F1').length,1)
+ assert.equal(mock.search('验收标签','标签','F1').length,1)
  commit('definition',{...row,values:['新名称',...row.values.slice(1)]})
- assert.equal(mock.search('验收指标','标签','').length,0)
+ assert.equal(mock.search('验收标签','标签','').length,0)
  assert.equal(mock.search('新名称','标签','').length,1)
  commit('definition',row,true)
  assert.equal(JSON.parse(store.get('pda.tables.v7.definition')).length,initial)
  assert.equal(mock.search('新名称','标签','').length,0)
 })
-test('审批记录按编号更新，查询权限改变指标输出',()=>{
+test('模型下游不混入同一数据源的其他模型，数据源引用数仍汇总所有模型',()=>{
+ const orders=modelServices('订单明细模型')
+ assert.deepEqual(orders.map(r=>r.kind),['API','API','查询方案','查询方案'])
+ assert.deepEqual(modelServices('订单退款'),[])
+ const services=sourceRefs('订单源库').filter(r=>['API','查询方案'].includes(r.kind))
+ assert.deepEqual(services,orders)
+ assert.deepEqual(modelServices('门店库存'),[])
+ assert.equal(modelServices('门店日汇总')[0].name,'门店日报接口')
+})
+test('审批记录按编号更新，查询权限改变标签输出',()=>{
  const ui={records:mock.list(),filters:[],metrics:['支付金额合计','支付人数']}
+ assert.throws(()=>preview('analysis',{...ui,metrics:[]}),/请至少选择一个标签/)
+ assert.throws(()=>preview('analysis',{...ui,metrics:['支付金额合计']}),/当前标签需要查询授权/)
  assert.ok(!('支付金额合计' in preview('analysis',ui)[0]))
  const approval=ui.records.find(r=>r.kind==='权限申请'&&r.name==='支付金额合计')
  ui.records=mock.save({...approval,status:'已通过'})

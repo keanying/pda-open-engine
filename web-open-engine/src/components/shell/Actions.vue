@@ -1,7 +1,7 @@
 <!--
 [INPUT]: CodeBlock 渲染代码。路由、共享工作区和本地 Mock 接口。
 [OUTPUT]: 查询预览、草稿编辑和头像打开的记录弹窗。
-[POS]: 集中处理跨模块动作，演示审批仅改变本地记录。
+[POS]: 标签等跨模块入口按操作名跳转。演示审批仅改变本地记录。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -104,7 +104,7 @@ const links={
  'SQL 模式':'sql','模型模式':'modelQuery','标签模式':'analysis','成果复用':'reuse',
  '转为 API 草稿':'api','转为 API':'api','下一步：返回配置':'response','查看申请':'approvals',
  '申请导出 Excel / CSV':'export','图表':'results','去 PDQ 处理':'history',
- '编辑新版本':'definition','添加指标':'tags','查看生成 SQL':'sql','查看 SQL':'sql',
+ '编辑新版本':'definition','添加标签':'tags','查看生成 SQL':'sql','查看 SQL':'sql',
  '更换方案':'plans','查看详情':'catalog','接口调试':'debug'
 }
 function handle(event){

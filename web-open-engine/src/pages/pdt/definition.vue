@@ -31,7 +31,7 @@ const onAction=(a,r)=>{if(a!=='编辑')return false;editor.value={name:r.values[
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="标签定义" desc="标签就是指标，必须挂在一个数据模型上。新建标签的所有方式都在这里；提交审核、发布、停用和标签计算任务也在这里完成。"/>
+ <PageHeader title="标签定义" desc="每个标签都要挂载到一个数据模型。可在这里新建标签、提交审核、发布或停用标签，并查看计算任务。"/>
  <section class="panel !py-3" aria-label="新建标签">
   <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2.5"><h2 class="font-semibold text-sm">新建标签</h2><InfoTip text="选择挂载模型并填写口径，保存后标签会出现在模型的数据阅览中。"/></div>
   <div id="tag-ways" class="grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
