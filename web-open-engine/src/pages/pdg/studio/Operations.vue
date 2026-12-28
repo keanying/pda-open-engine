@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 工作区运维记录、开发文档、模拟运行器与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
-[OUTPUT]: 编辑周期任务，查看模拟运行明细。基线监控复用 Baselines。
+[INPUT]: 工作区运维记录、开发文档、服务端实例与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
+[OUTPUT]: 编辑周期任务，查看实例来源、节点状态和日志。基线监控复用 Baselines。
 [POS]: 只修改运维版本，不替换用户未提交的开发草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,7 +8,8 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { project, findDoc, notify, describe } from './session'
 import Baselines from './Baselines.vue'
-import { run, start, updateOps, refreshOps } from './run'
+import { run, start, stop, records, mode, timezone, executionLabel, scheduler, updateOps, refreshOps } from './run'
+import TaskLog from '../../../components/business/TaskLog.vue'
 import { toDev } from './tabs'
 import { cycles } from './schedule'
 import RunBar from './RunBar.vue'
@@ -27,12 +28,25 @@ const busy = ref(false),
   active = shallowRef()
 const detailSearch = ref(''),
   detailState = ref('')
-const rows = computed(() => project.value.ops[part.value])
+const rows = computed(() => (part.value === 'instances' ? records.value : project.value.ops[part.value]))
+watch(records, (next) => {
+  if (modal.value === 'detail') active.value = next.find((r) => r.id === active.value.id) || active.value
+})
+const needsReview = (r) => !!mode.value && (r.execution || 'preview') !== mode.value
 const schedules = computed(() => part.value === 'schedules')
 const instances = computed(() => part.value === 'instances')
-const status = (r) => (instances.value ? r.status : r.enabled ? '已启用' : '已暂停')
+const status = (r) => (instances.value ? r.status : needsReview(r) ? '待确认' : r.enabled ? '已启用' : '已暂停')
 const tone = (s) =>
-  ({ 成功: 'good', 失败: 'bad', 已启用: 'good', 跳过: 'warn', 已停止: 'gray', 已暂停: 'gray' })[s] || 'gray'
+  ({
+    成功: 'good',
+    失败: 'bad',
+    待核对: 'warn',
+    待确认: 'warn',
+    已启用: 'good',
+    跳过: 'warn',
+    已停止: 'gray',
+    已暂停: 'gray'
+  })[s] || 'gray'
 const options = computed(() => [...new Set(rows.value.map(status))])
 const filtered = computed(() =>
   rows.value.filter(
@@ -49,7 +63,8 @@ const details = computed(() =>
       n.name.toLowerCase().includes(detailSearch.value.trim().toLowerCase())
   )
 )
-const date = (t) => (t ? new Date(t).toLocaleString('zh-CN', { hour12: false }) : '—')
+const date = (t) =>
+  t ? new Date(t).toLocaleString('zh-CN', { hour12: false, timeZone: timezone.value || undefined }) : '—'
 const elapsed = (n) => (n.start && n.end ? ((n.end - n.start) / 1000).toFixed(1) + ' s' : '—')
 watch(part, () => {
   filter.value = ''
@@ -101,7 +116,9 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
 <template>
   <header class="dg-bar">
     <h2>数据运维</h2>
-    <span class="dg-chip warn" v-tip="'仅保存配置和模拟运行记录，未接入执行引擎'">调度未接入</span>
+    <span class="dg-chip" :class="scheduler ? 'good' : 'warn'"
+      >{{ executionLabel }} · {{ scheduler ? '定时已开启' : '定时已关闭' }}</span
+    >
     <button class="minor ml-auto" @click="toDev()"><i class="fa-solid fa-diagram-project"></i>数据开发</button>
     <button v-if="instances" class="primary" :disabled="busy" @click="refresh">
       <i class="fa-solid fa-rotate"></i>刷新实例
@@ -114,7 +131,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
   <section class="panel dg-stack flex-1 !p-0 overflow-hidden">
     <nav class="dg-tabs px-4">
       <button v-for="(label, key) in sections" :key="key" :class="{ on: part === key }" @click="part = key">
-        {{ label }} <small>{{ project.ops[key].length }}</small>
+        {{ label }} <small>{{ key === 'instances' ? records.length : project.ops[key].length }}</small>
       </button>
     </nav>
     <Baselines v-if="part === 'baselines'" embedded />
@@ -122,8 +139,10 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
       <div class="dg-bar px-4 py-3">
         <span class="hint">{{
           instances
-            ? '最近 60 次手动模拟运行，点击详情查看节点耗时和失败原因。'
-            : '周期配置仅用于演示，启用后仍需手动模拟运行。'
+            ? '最多保留 60 条，运行中优先。详情包含节点耗时与日志。'
+            : mode === 'dlc'
+              ? 'DLC 使用已提交的 SQL，切换模式后需重新保存调度。'
+              : '按调度时区校验最新提交的任务和依赖，不执行脚本。'
         }}</span>
         <label class="dg-search ml-auto"
           ><i class="fa-solid fa-magnifying-glass"></i
@@ -143,7 +162,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
             <tr>
               <th>名称</th>
               <th v-if="schedules">调度对象</th>
-              <th>{{ schedules ? '周期与时间' : '开始时间' }}</th>
+              <th>{{ schedules ? '周期与时间' : '开始时间 · ' + timezone }}</th>
               <th v-if="instances">成功 / 总数</th>
               <th v-if="schedules">重试 / 超时</th>
               <th>状态</th>
@@ -154,6 +173,11 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
             <tr v-for="r in visible" :key="r.id">
               <td>
                 <b>{{ r.name }}</b>
+                <div class="dg-desc" v-if="instances">
+                  {{ r.trigger === 'schedule' ? '定时' : '手动' }} ·
+                  {{ r.mode === 'dlc' ? 'DLC' : r.mode ? '本地校验' : '旧版模拟' }}{{ r.draft ? ' · 草稿' : ''
+                  }}{{ r.partial ? ' · 局部' : '' }}
+                </div>
                 <div v-if="r.sla" class="dg-desc">{{ r.sla }}</div>
               </td>
               <td v-if="schedules">
@@ -175,6 +199,9 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
                 <div class="dg-actions">
                   <template v-if="instances">
                     <button class="dg-link" @click="open('detail', r)">详情</button>
+                    <button v-if="r.status === '运行中'" class="dg-link !text-rose-600" @click="stop(r.id)">
+                      停止
+                    </button>
                     <button class="dg-link" :disabled="!findDoc(r.target)" @click="toDev(r.target)">
                       查看任务
                     </button>
@@ -184,12 +211,12 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
                     <button
                       class="dg-link"
                       v-if="schedules"
-                      :disabled="!findDoc(r.target) || run?.status === 'running'"
-                      @click="start(findDoc(r.target))"
+                      :disabled="needsReview(r) || !findDoc(r.target) || run?.status === 'running'"
+                      @click="start(findDoc(r.target), undefined, r.id)"
                     >
-                      模拟运行
+                      {{ mode === 'dlc' ? '运行 DLC' : '立即校验' }}
                     </button>
-                    <button class="dg-link" :disabled="busy" @click="toggle(r)">
+                    <button class="dg-link" :disabled="busy || needsReview(r)" @click="toggle(r)">
                       {{ r.enabled ? '暂停' : '启用' }}
                     </button>
                     <button class="dg-link !text-rose-600" :disabled="busy" @click="open('delete', r)">
@@ -209,7 +236,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
   <ScheduleDialog v-if="modal === 'schedule'" :item="active" @close="modal = ''" />
   <Modal
     v-else-if="modal"
-    :title="modal === 'delete' ? '删除配置' : '模拟运行详情'"
+    :title="modal === 'delete' ? '删除配置' : '运行详情'"
     :wide="modal === 'detail'"
     :dismiss="modal === 'detail'"
     :danger="modal === 'delete'"
@@ -229,10 +256,15 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
         >
       </div>
       <div class="dg-bar">
+        <span v-if="active.planned" class="hint"
+          >逻辑时间 {{ active.planned }} · {{ active.draft ? '草稿' : '版本 ' + active.revision }}</span
+        >
         <input type="search" v-model="detailSearch" placeholder="搜索节点" />
         <select v-choice v-model="detailState">
           <option value="">全部状态</option>
-          <option v-for="s in ['成功', '失败', '跳过', '已停止']" :key="s">{{ s }}</option></select
+          <option v-for="s in ['等待', '运行中', '成功', '失败', '跳过', '已停止', '待核对']" :key="s">
+            {{ s }}
+          </option></select
         ><span>共 {{ details.length }} 条</span>
       </div>
       <div class="dg-table-wrap max-h-[45vh]">
@@ -241,7 +273,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
             <tr>
               <th>任务</th>
               <th>状态</th>
-              <th>开始时间</th>
+              <th>开始时间 · {{ timezone }}</th>
               <th>耗时</th>
               <th>说明</th>
             </tr>
@@ -254,11 +286,15 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
               </td>
               <td>{{ date(n.start) }}</td>
               <td>{{ elapsed(n) }}</td>
-              <td class="wrap">{{ n.error || '—' }}</td>
+              <td class="wrap">
+                {{ n.error || '—' }}<small v-if="n.attempt > 1"> · 第 {{ n.attempt }} 次尝试</small
+                ><code v-if="n.taskId" class="block">{{ n.taskId }}</code>
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+      <TaskLog v-if="active.log?.length" class="mt-3 max-h-60" embedded :name="active.name" :lines="active.log" />
     </template>
   </Modal>
 </template>

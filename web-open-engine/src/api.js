@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 同源 runtime-config.json 和浏览器 HTTP 接口。
- * [OUTPUT]: readJSON 区分连接失败、超时和接口响应错误。servicePath 和 serviceRequest 复用运行时前缀。
+ * [OUTPUT]: readJSON 区分连接失败、超时、请求过多和接口响应错误。servicePath 和 serviceRequest 复用运行时前缀。
  * [POS]: 服务状态、SQL 编辑和 PDG 项目共用。只缓存成功读取的路由配置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,7 +14,7 @@ export async function readJSON(path,options={}){
   throw error
  }
  if(!response.ok){
-  const reason=[400,409,413,422].includes(response.status)?(await response.text()).trim():''
+  const reason=response.status===403?'当前身份未获执行授权':[400,409,413,422,429].includes(response.status)?(await response.text()).trim():''
   throw Object.assign(new Error(reason||'服务暂不可用，请稍后重试'),{status:response.status})
  }
  try {

@@ -20,6 +20,41 @@ services:
     # 精简样例使用独立目录。原导入案例和提交保留在 .pda-data/pdg。
     storage: .pda-data/pdg-demo
 
+# 服务端执行。默认只编排校验任务和查询内存样例，不创建云资源。
+# 开启 dlc 前请阅读 docs/PDG与PDQ运行手册.md。只配置环境变量名。
+execution:
+  pdg:
+    mode: preview
+    scheduler: true
+    timezone: Asia/Shanghai
+    dlc:
+      region: ""
+      database: ""
+      catalog: DataLakeCatalog
+      engine: ""
+      resource_group: ""
+      task_type: SparkSQLTask
+      secret_id_env: PDA_PDG_DLC_SECRET_ID
+      secret_key_env: PDA_PDG_DLC_SECRET_KEY
+      token_env: ""
+      gateway_key_env: PDA_PDG_GATEWAY_KEY
+  pdq:
+    mode: local
+    max_rows: 1000
+    timeout_seconds: 60
+    ttl_minutes: 10
+    dlc:
+      region: ""
+      database: ""
+      catalog: DataLakeCatalog
+      engine: ""
+      resource_group: ""
+      task_type: SQLTask
+      secret_id_env: PDA_PDQ_DLC_SECRET_ID
+      secret_key_env: PDA_PDQ_DLC_SECRET_KEY
+      token_env: ""
+      gateway_key_env: PDA_PDQ_GATEWAY_KEY
+
 # 仅后端使用。密码取自指定环境变量，本地无密码时留空。
 data:
   timeout: 5s

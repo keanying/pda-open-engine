@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前基线、开发对象与运维快照。v-choice 筛选保障对象，DatePicker 选择保障时间。
+[INPUT]: 当前基线、服务时区、开发对象与运维快照。v-choice 筛选保障对象，DatePicker 选择保障时间。
 [OUTPUT]: 保存保障对象、每日截止时间、负责人和页面告警规则。
 [POS]: 只写运维版本。草稿中的新对象需先在数据开发提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,7 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { doc, project, uid, describe, notify } from './session'
-import { updateOps } from './run'
+import { updateOps, timezone } from './run'
 import { events, checkBaseline } from './baseline'
 import Modal from './Modal.vue'
 
@@ -105,7 +105,11 @@ async function save() {
         />分钟预警
       </label>
       <p class="hint">
-        按浏览器本地时间判断。告警展示在数据基线和基线监控中，不向负责人发送外部消息。取消所有勾选可仅跟踪状态。
+        按
+        {{
+          timezone || '服务时区'
+        }}
+        判断。告警展示在数据基线和基线监控中，不向负责人发送外部消息。取消所有勾选可仅跟踪状态。
       </p>
     </fieldset>
   </Modal>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 前端提交的目录、任务、工作流、运维及查询快照。
- * [OUTPUT]: 限制开发目录五层，校验参数、引用、分组、基线告警、调度目标和有向无环图。
+ * [OUTPUT]: 限制开发目录五层，校验参数、引用、分组、基线告警、调度时区、Cron、目标和有向无环图。
  * [POS]: 在替换已提交的工作区前校验，不解析或执行脚本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/keanying/pda-open-engine/common-open-engine/execution"
 )
 
 func emptyWorkspace(name string) json.RawMessage {
@@ -20,23 +22,8 @@ func emptyWorkspace(name string) json.RawMessage {
 	return data
 }
 
-type parameter struct{ Name string }
-
-var paramName = regexp.MustCompile(`^[A-Za-z_][a-zA-Z0-9_.]*$`)
-
-func validParameters(rows []parameter) bool {
-	seen := map[string]bool{}
-	for _, p := range rows {
-		if seen[p.Name] || !paramName.MatchString(p.Name) {
-			return false
-		}
-		seen[p.Name] = true
-	}
-	return true
-}
-
 type graph struct {
-	Parameters         []parameter
+	Parameters         []execution.Parameter
 	ID, Name, FolderID string
 	Nodes              []struct {
 		TaskID string
@@ -55,8 +42,9 @@ type folder struct{ ID, Name, ParentID string }
 const maxFolderDepth = 5
 
 type task struct {
-	ID, Name, FolderID, Type, Mode, Code string
-	Parameters                           []parameter
+	ID, Name, FolderID, Type, Mode, Code, Engine string
+	Jar                                          struct{ URI, MainClass string }
+	Parameters                                   []execution.Parameter
 }
 
 func directories(folders []folder, root string) (map[string]string, error) {
@@ -105,7 +93,7 @@ func validate(data []byte) ([2]int, error) {
 		if _, ok := parents[t.FolderID]; !ok || t.ID == "" || tasks[t.ID] || strings.TrimSpace(t.Name) == "" {
 			return empty, errors.New("任务标识、名称或目录无效")
 		}
-		if !validParameters(t.Parameters) {
+		if !execution.ValidNames(t.Parameters) {
 			return empty, fmt.Errorf("%s：参数名无效或重复", t.Name)
 		}
 		switch t.Type {
@@ -120,7 +108,7 @@ func validate(data []byte) ([2]int, error) {
 		if _, ok := parents[f.FolderID]; !ok || f.ID == "" || flows[f.ID] || tasks[f.ID] || strings.TrimSpace(f.Name) == "" {
 			return empty, errors.New("工作流标识、名称或目录无效")
 		}
-		if f.Nodes == nil || f.Edges == nil || f.Groups == nil || !validParameters(f.Parameters) {
+		if f.Nodes == nil || f.Edges == nil || f.Groups == nil || !execution.ValidNames(f.Parameters) {
 			return empty, fmt.Errorf("%s：工作流内容不完整或参数名无效", f.Name)
 		}
 		flows[f.ID] = true
@@ -239,16 +227,25 @@ func validateOperations(data, workspace []byte) error {
 	if len(ops.Schedules) == 0 && len(ops.Baselines) == 0 {
 		return nil
 	}
-	var doc struct{ Tasks, Flows []struct{ ID, Mode string } }
+	var doc struct {
+		Tasks []task
+		Flows []graph
+	}
 	if json.Unmarshal(workspace, &doc) != nil {
 		return errors.New("工作区内容无效")
 	}
 	available := map[string]bool{}
-	for _, f := range doc.Flows {
-		available[f.ID] = true
-	}
 	for _, t := range doc.Tasks {
 		available[t.ID] = t.Mode != "streaming"
+	}
+	for _, f := range doc.Flows {
+		available[f.ID] = true
+		for _, n := range f.Nodes {
+			if !available[n.TaskID] {
+				available[f.ID] = false
+				break
+			}
+		}
 	}
 	names := map[string]bool{}
 	for _, b := range ops.Baselines {
@@ -276,12 +273,16 @@ func validateOperations(data, workspace []byte) error {
 			}
 		}
 	}
-	for _, s := range ops.Schedules {
+	schedules, err := readSchedules(data)
+	if err != nil {
+		return err
+	}
+	for _, s := range schedules {
 		if !available[s.Target] {
 			return fmt.Errorf("请先调整周期任务「%s」的调度对象", s.Name)
 		}
-		if len(strings.Fields(s.Cron)) != 5 {
-			return fmt.Errorf("调度「%s」需要五段 Cron 表达式", s.Name)
+		if _, err := s.parse(); err != nil {
+			return fmt.Errorf("调度「%s」%w", s.Name, err)
 		}
 	}
 	return nil
@@ -301,7 +302,7 @@ func validateQueries(data []byte) error {
 	}
 	seen := map[string]bool{}
 	for _, t := range q.Tasks {
-		if _, ok := parents[t.FolderID]; !ok || t.ID == "" || seen[t.ID] || strings.TrimSpace(t.Name) == "" || t.Type != "sql" || !validParameters(t.Parameters) {
+		if _, ok := parents[t.FolderID]; !ok || t.ID == "" || seen[t.ID] || strings.TrimSpace(t.Name) == "" || t.Type != "sql" || !execution.ValidNames(t.Parameters) {
 			return errors.New("查询文件标识、目录或参数无效")
 		}
 		seen[t.ID] = true

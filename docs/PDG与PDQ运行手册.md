@@ -1,0 +1,97 @@
+<!--
+[INPUT]: config.yaml、PDG 工作区和运行实例、PDQ 执行接口与 Vue 页面。
+[OUTPUT]: 提供默认模式验收、接口调用、数据边界与 DLC 联调步骤。
+[POS]: 当前实现说明。候选能力与云 API 差异见同目录接口调研。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+
+# PDG 与 PDQ 运行手册
+
+[文档中心](README.md) · [开发和启动](开发指南.md) · [界面操作](PDG数据开发.md) · [Oceanus 与 DLC 调研](腾讯云Oceanus与DLC执行和查询API.md)
+
+## 先跑本地样例
+
+运行根目录的 `.\build.ps1`，成功后启动 `.\bin\pda-open-engine-app.exe`。默认入口是 [8089](http://127.0.0.1:8089/)。前端开发使用 pnpm。独立部署时需同时启动 PDG 和 PDQ，才能从数据开发进入数据查询。默认运行无需腾讯云、MySQL、Kafka 或 StarRocks 凭据。
+
+| 页面 | 默认行为 | 验证方式 |
+| --- | --- | --- |
+| [数据开发](http://127.0.0.1:8089/#/development) | `preview` 在 Go 服务调度依赖，校验单条 SQL、参数、脚本正文和 JAR 配置 | 选中「门店日报」，点「运行」。到齐检查后并行推进订单和门店节点。打开底部日志，核对 5 个节点与业务日。 |
+| [数据运维](http://127.0.0.1:8089/#/operations) | 每分钟检查启用的计划。只用最新提交版本 | 看运行实例及节点详情。用独立的测试目录，将样例调度设为 `* * * * *`，关闭浏览器后到下个整分钟再打开。检查只产生一个定时实例。验证后恢复原计划。 |
+| [数据基线](http://127.0.0.1:8089/#/baselines) | 对当前运行模式，按服务时钟和 `execution.pdg.timezone` 比较当天的保障时间 | 选择门店日报。仅已提交、完整且未跳过的实例参与。草稿和局部成功不能解除告警。告警在页面显示。 |
+| [即席查询](http://127.0.0.1:8089/#/query) | `local` 在服务端内存 SQLite 查询脱敏样例 | 运行下方 SQL，上海金额为 1548。查看日志和查询历史。切换历史、刷新、翻页均不重新提交。 |
+| [开发中的数据查询](http://127.0.0.1:8089/#/projectQuery) | 使用与 PDQ 相同的只读接口，独立维护查询文件与历史 | 选区优先。无选区时运行全文中的单条 SQL。编辑器方言仅用于编辑。Ctrl+S 保存到工作区，历史最多 40 条。导入表可另选「数仓字段模拟」。 |
+
+```sql
+SELECT s.city, SUM(o.pay_amt) AS amount
+FROM dwd_order_detail o
+JOIN dim_store s ON s.store_id = o.store_id
+WHERE o.pay_status = 'SUCCESS'
+GROUP BY s.city
+ORDER BY amount DESC;
+```
+
+`preview` 不执行任务脚本，不调用操作系统或提交云任务。校验成功只说明编排和输入检查通过。SQL 词法检查无法替代目的引擎的语义分析。`local` 只读内嵌的 `pdq-open-engine/sample.json`。新增模型、真实业务表和导入案例不会自动进入 SQLite。导入表模拟使用字段定义生成样例行，必须显式选择。服务端失败不会改用模拟行。
+
+## PDG 运行与调度
+
+下列路径相对默认前缀 `/api/pdg`。POST 和 PUT 发送 JSON。先用 `GET /workspace` 读 `id` 和 `revision`。勿将 `opsRevision` 或 `queryRevision` 当开发版本。
+
+| 方法 | 路径 | 内容 |
+| --- | --- | --- |
+| GET | `/workspace/{id}/runs` | `mode`、`scheduler`、`timezone`、服务时间 `now`、最多 60 条 `runs` 和当日已移出列表的基线摘要 `earlier` |
+| POST | `/workspace/{id}/runs` | `target`、`revision`、`mode`。可选 `selection`、`draft` 或 `scheduleId`。接受后返回 HTTP 202 与 `id` |
+| GET | `/workspace/{id}/runs/{run}` | 本地状态、逻辑时间、节点顺序、依赖、开始和结束毫秒、尝试次数、日志及云端回执标识 |
+| POST | `/workspace/{id}/runs/{run}/cancel` | 传 `{}`。停止派发并请求取消进行中节点。继续查状态，不能以 HTTP 成功作为云端已停的依据 |
+
+以默认演示为例，实际标识与版本以工作区响应为准。
+
+```json
+{"target":"flow_day","revision":1,"mode":"preview"}
+```
+
+- 不带 `selection` 时运行全部节点，选区仅保留选中节点之间的边。手工预览可带 `draft`。按调度立即运行传 `scheduleId`。周期和云端运行只用提交版本。
+- 单条 SQL 支持 `${bizdate}` 等值槽位。先合并工作流和任务参数，同名以任务为准。数字和布尔值保留原类型，文本和日期作为单引号值。禁止替换表名或语法片段。日志只显示推算时间，不回显普通参数。
+- 以触发时刻冻结参数。`T-1` 表示所选单位的前一周期。按月偏移遇到短月取月末。兼容 `$[yyyyMMdd-1]`。计划用自身时区，手工执行和数据查询用 `execution.pdg.timezone`。
+- `execution.pdg.scheduler` 默认开启，按分钟解释五段 Cron。生效时间含起点，失效时间不含终点。默认演示在上海时间 07:00 校验。进程停机不补跑。流任务及含流任务的工作流不参加周期调度。
+- 同一计划可选 `skip`、`queue`、`parallel`。同一工作区限制 16 个活动实例，普通手动运行同时只允许一个。每个实例最多 4 个并发节点，每个进程最多 8 个。超时包含排队。未设超时时按 240 分钟处理。
+- 上游失败、停止或待核对时阻断依赖分支。只对云端明确返回失败的只读 SQL 按计划重试。写入任务和提交结果不明的任务不重放。日志保留最近 240 条。
+- 主入口与独立 PDG 使用同一台机器、相同模式、相同 `services.pdg.storage` 时，共用 `runs.db`。以工作区、调度标识与逻辑分钟去重。停止信号可跨进程传递。心跳中断超过 45 秒记为待核对。重启后不会接管或重放旧任务。该文件不提供跨主机分布式调度。
+- 运维优先显示活动实例，剩余位置展示最近的终态。完整记录移出列表时，每个目标按运行模式保留当天最近一次完整提交运行的结果摘要。跨日重新判断。
+- 工作区文件保留最新提交，运行记录保存版本号和节点摘要，不是代码版本库。备份、迁移或切换存储前先停止共用目录的服务，成组保留工作区和 SQLite 文件。
+
+## PDQ 查询协议
+
+路径相对 `/api/pdq`。使用同一浏览器会话或同一可信用户。浏览器只传本地查询标识。所有状态与结果都由创建该实例的 PDQ 进程提供。跨实例负载均衡需保持会话黏性。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/queries/options` | 查询 `mode`、`engine`、`timezone`、`maxRows`、`ttlMinutes`。先显示数据来源 |
+| POST | `/queries` | 传 `sql`、`mode`，可选 `parameters`。HTTP 202 返回本地 `id` 与初始状态 |
+| GET | `/queries/{id}` | `running`、`canceling`、`success`、`failed`、`canceled` 或 `unknown`。含日志、耗时、`total` 和 `truncated` |
+| GET | `/queries/{id}/rows?offset=0&limit=10` | 成功后读取 `columns` 和二维 `rows`。偏移从 0 开始，每页 1 至 1000 行 |
+| POST | `/queries/{id}/cancel` | 发送 `{}`，轮询终态。取消和执行完成可能同时到达 |
+
+```json
+{
+  "mode": "local",
+  "sql": "SELECT order_id, pay_amt FROM dwd_order_detail WHERE store_id = ${store} ORDER BY order_id",
+  "parameters": [{"name":"store","type":"string","value":"SH001"}]
+}
+```
+
+- 只允许单条 `SELECT` 或只读 `WITH`。SQL 正文与文件头合计不超过 512 KiB。PDQ 编辑器从多语句文件中选出光标所在的一条。取消和失败时不保留旧结果。
+- 默认预览 1000 行，超时 60 秒，终态快照最多 10 分钟。`execution.pdq.max_rows`、`timeout_seconds`、`ttl_minutes` 上限依次为 10000、3600、60。单个预览最多 128 列，行数据累计最多 2 MiB。`total` 表示预览行数。`truncated` 为真时不能当作完整计数。
+- 同一进程最多 8 个活动查询，每个会话或可信用户最多 2 个。最多保留 32 个实例，满时优先淘汰较早完成的快照。关闭页面不会重放查询。PDG 数据查询离开时对未完成的预览发送停止请求。PDQ 可在查询历史继续查看。
+- 本地通过 HttpOnly 会话 Cookie 隔离查询。过期、重启、切换会话或被淘汰均可能导致 404。历史保留 SQL 和摘要，不持久化结果行。刷新历史不会重新计费。输入 SQL、草稿和历史不得含密钥或真实敏感值。
+- HTTP 409 表示版本、模式或状态有变化。422 表示开发配置未通过检查。429 表示活动查询已满。`unknown` 表示云端状态待核对，先查回执与产出再决定是否重试。
+
+## 仅在隔离环境联调 DLC
+
+根配置中 `execution.pdg` 和 `execution.pdq` 独立选择 `mode: dlc`。默认不启用。当前没有 Oceanus 运行器。Flink、JAR、Python、Shell、Hive 专用任务或混合工作流不会作为 DLC SQL 下发。实时作业单独参考[接口调研](腾讯云Oceanus与DLC执行和查询API.md)。
+
+1. 使用隔离库、专用引擎和脱敏测试表。PDQ 只授予受控视图的只读权限，PDG 使用另一套身份。上游网关完成登录、权限与跨站请求校验。后端只对该网关开放。云端和本地使用不同存储目录，不共用浏览器站点。
+2. 在模块的 `dlc` 下设置 `region`、`database`、`engine`、`catalog` 与 `task_type`。Presto 选 `SQLTask`，Spark 选 `SparkSQLTask`。只有 Spark 可填 `resource_group`。PDG 的任务引擎须匹配。首轮关闭自动调度，手工运行隔离查询。
+3. `secret_id_env`、`secret_key_env`、可选 `token_env`、`gateway_key_env` 填环境变量名称。通过受信任的运行环境注入值。网关密钥独立且至少 32 字节。短期凭据更新后重新启动服务。不能将密钥放进前端、Git 或 SQL。
+4. 网关移除客户端同名头，按授权注入 `X-PDA-User` 与对应模块的 `X-PDA-Gateway-Key`。未获授权的调用返回 403。DLC 模式保护 PDG 的整个工作区与 PDQ 的执行及结果路由。匿名健康检查和 SQL 编辑辅助不允许执行。网关需按角色限制 PDG 工作区读写，用户共享开发工作区。
+5. 重启后检查显示的模式。提交请求必须与服务模式匹配。旧的本地计划不会自动转为付费任务。先用 `SELECT 1` 验证提交、查状态和取数，再验证取消、空集、权限拒绝及跨页。云端单条 SQL 去除结束符后不能再含分号或反斜线。核对费用与产出后再按需保存新模式的周期计划。
+6. 错误时用 PDG 节点回执或 PDQ 服务端查询标识关联云端任务。网络超时不能证明提交失败。先查云端再重跑。本版不自动补数、恢复云任务、发布 Flink 或下载云结果。PDS 与导出审批仍为前端演示，未接真实行列授权和导出服务。生产前须补齐审计、鉴权与导出闭环。

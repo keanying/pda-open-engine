@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前工作区、可选的工作流或任务、原调度记录。v-choice 展开选项。DatePicker 选择运行时间与有效期。
-[OUTPUT]: 编辑调度周期、重试策略、有效时间和并发策略。
+[OUTPUT]: 保存服务端执行模式、调度周期、重试策略、有效时间和并发策略。
 [POS]: 开发和运维共用。先提交未保存的引用，再写入运维版本。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,7 +8,7 @@
 import { computed, ref, reactive } from 'vue'
 import { project, doc, uid, notify, state, commit, describe } from './session'
 import { targets, cycles, zones, cron, validCron, scheduleError, streaming } from './schedule'
-import { updateOps } from './run'
+import { updateOps, scheduler, mode, executionLabel } from './run'
 import { invalidParameters } from './parameters'
 import Modal from './Modal.vue'
 
@@ -45,6 +45,7 @@ function retarget() {
 }
 async function save() {
   error.value = scheduleError(form)
+  if (!mode.value) error.value = '尚未获取执行模式，请稍后重试'
   if (!current.value) error.value = '请选择有效的工作流或离线任务'
   if (error.value || busy.value) return
   busy.value = true
@@ -58,6 +59,7 @@ async function save() {
     const data = project.value.ops
     const item = {
       ...form,
+      execution: mode.value,
       id: form.id || uid(),
       name: form.name.trim(),
       cron: expression.value,
@@ -98,7 +100,9 @@ async function save() {
           required
         >
           <optgroup label="工作流">
-            <option v-for="t in doc.flows" :key="t.id" :value="t.id">{{ t.name }}</option>
+            <option v-for="t in doc.flows.filter((f) => !streaming(f, doc.tasks))" :key="t.id" :value="t.id">
+              {{ t.name }}
+            </option>
           </optgroup>
           <optgroup label="离线任务">
             <option v-for="t in doc.tasks.filter((t) => !streaming(t))" :key="t.id" :value="t.id">
@@ -164,7 +168,13 @@ async function save() {
         >Cron　{{ expression }} · {{ form.timezone }}</span
       >
     </div>
-    <p class="hint">当前保存调度配置，可手动模拟运行。未连接执行引擎，不会定时执行脚本。</p>
+    <p class="hint">
+      {{ executionLabel }} ·
+      {{ scheduler ? '启用后按所选时区触发，使用最新提交版本。' : '当前服务未启用定时触发。'
+      }}{{
+        mode === 'dlc' ? '仅自动重试已明确失败的只读查询，云执行可能产生费用。' : '只检查任务和依赖，不执行脚本。'
+      }}
+    </p>
     <p v-if="state.dirty" class="text-amber-700">保存调度会同时提交所有未提交的开发内容。</p>
   </Modal>
 </template>

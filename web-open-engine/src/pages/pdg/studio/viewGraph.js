@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作流投影、待拖动的任务集合和运行快照。
- * [OUTPUT]: 构造外框、卡片、连线、直接邻居计数和聚合运行状态。
+ * [OUTPUT]: 构造外框、卡片、连线、直接邻居计数和聚合运行状态。无法确认的节点单独标记。
  * [POS]: 手势过程只生成预览。松开鼠标后由画布写入历史。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -38,7 +38,8 @@ export function statusMap(items, run) {
     if (!stat.total) continue
     let status = 'waiting'
     if (stat.running) status = 'running'
-    else if (stat.failed) status = 'failed'
+    else if (stat.unknown) status = 'unknown'
+      else if (stat.failed) status = 'failed'
     else if (stat.stopped) status = 'stopped'
     else if (stat.skipped) status = 'skipped'
     else if (stat.success === stat.total) status = 'success'

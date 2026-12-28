@@ -1,5 +1,5 @@
 <!--
-[INPUT]: run 的当前模拟实例、节点进度和阶段日志。TaskLog 展示逐行记录。
+[INPUT]: run 的当前服务端实例、节点进度和阶段日志。TaskLog 展示逐行记录。
 [OUTPUT]: 进度条点击后打开实时日志。支持停止、清除和定位运行对象。
 [POS]: 数据开发常驻编辑区底部。运维仅在存在实例时展示。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -15,7 +15,7 @@ defineProps({ active: String, persistent: Boolean })
 defineEmits(['open'])
 const showLog = ref(false)
 const stats = computed(() => run.value && counts(run.value))
-const percent = computed(() => runPercent(run.value, clock.value))
+const percent = computed(() => runPercent(run.value))
 const elapsed = computed(() => ((run.value.end || clock.value) - run.value.start) / 1000)
 const summary = computed(() => {
   if (!run.value) return '暂无运行记录'
@@ -35,19 +35,21 @@ const summary = computed(() => {
       @click="showLog = true"
       v-tip="run ? summary + ' · 点击查看运行日志' : ''"
     >
-      <span class="run-status">{{ run ? '模拟' + labels[run.status] : '未运行' }}</span>
+      <span class="run-status">{{
+        run ? (run.mode === 'dlc' ? 'DLC · ' : '校验') + labels[run.status] : '未运行'
+      }}</span>
       <b v-if="run" class="run-title truncate">{{ run.name }}</b>
       <progress :value="percent" max="100" aria-label="运行进度"></progress>
       <span class="run-percent">{{ percent }}%</span>
       <template v-if="run">
         <span class="run-count"
-          >{{ stats.finished - stats.stopped }}/{{ stats.total }} · {{ elapsed.toFixed(1) }}s</span
+          >{{ stats.finished - stats.stopped - stats.unknown }}/{{ stats.total }} · {{ elapsed.toFixed(1) }}s</span
         >
         <span class="dg-link"><i class="fa-solid fa-list-ul mr-1"></i>日志</span>
       </template>
     </button>
     <button v-if="run && active !== run.target" class="dg-link" @click="$emit('open', run.target)">定位</button>
-    <button v-if="run?.status === 'running' && !persistent" class="dg-link !text-rose-600" @click="stop">
+    <button v-if="run?.status === 'running' && !persistent" class="dg-link !text-rose-600" @click="stop()">
       停止
     </button>
     <button
@@ -71,14 +73,14 @@ const summary = computed(() => {
   >
     <div class="dg-bar">
       <span class="dg-chip" :class="{ bad: run.status === 'failed', good: run.status === 'success' }"
-        >模拟{{ labels[run.status] }}</span
+        >{{ run.mode === 'dlc' ? 'DLC · ' : '校验' }}{{ labels[run.status] }}</span
       >
       <span>{{ summary }}</span
       ><b class="ml-auto">{{ percent }}%</b>
     </div>
     <TaskLog class="run-log" :name="run.name" :lines="run.log" embedded />
     <template #footer
-      ><button v-if="run.status === 'running'" type="button" class="minor !text-rose-600" @click="stop">
+      ><button v-if="run.status === 'running'" type="button" class="minor !text-rose-600" @click="stop()">
         停止运行
       </button></template
     >

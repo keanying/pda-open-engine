@@ -1,7 +1,12 @@
 # pdq-open-engine/
 > L2 | Parent: ../AGENTS.md
 
-module.go 通过 Service.Register 注册 SQL 编辑辅助接口。
+module.go 注册 SQL 编辑接口和独立查询实例。启动时校验本模块执行配置。
+sample.json 为资产目录与本地 SQL 提供同一份脱敏行和表定义。
+local.go 为每次查询建立只读内存库，按固定数据表、函数和资源上限执行。
+queries.go 解析开发参数，维护会话归属、实例终态、取消和短时快照。失败历史不重新执行。
+query_api.go 校验请求并按会话读取状态和结果页。仅在服务端消费 DLC 任务 ID。
+queries_test.go 验证本地 SQL、参数绑定、取消、快照、隔离、截断与分页。
 sql_api.go 收发 JSON。限制请求体大小。不执行或记录 SQL。
 sql_catalog.go 定义关键词、函数签名和说明。与格式化器共用词表。
 sql_tokens.go 区分标识符、字面量、注释、参数和运算符。

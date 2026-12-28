@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 每日保障时间、告警规则、模拟实例与浏览器本地时间。
+ * [INPUT]: 每日保障时间、告警规则、当前执行模式的完整实例与服务端时区和时钟。
  * [OUTPUT]: 计算基线状态、告警内容和本次告警标识。
  * [POS]: 基线列表与运维监控共用。局部运行不代表整个工作流已就绪。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,28 +16,52 @@ export function checkBaseline(row, rows) {
   return ''
 }
 
-export function evaluateBaseline(row, instances, now) {
+// 将同一时区的年月日与钟点映射到可比较的数字，浏览器所在位置不参与判断。
+function wallClock(zone) {
+  const format = new Intl.DateTimeFormat('en-GB', {
+    timeZone: zone,
+    dateStyle: 'short',
+    timeStyle: 'medium',
+    hourCycle: 'h23'
+  })
+  return (stamp) => {
+    const p = Object.fromEntries(format.formatToParts(stamp).map(({ type, value }) => [type, Number(value)]))
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) + (stamp % 1000)
+  }
+}
+
+export function evaluateBaseline(row, instances, now, zone, mode = 'preview') {
   if (!row.enabled) return { status: '已暂停', tone: 'gray' }
   if (!row.target) return { status: '待配置', tone: 'gray' }
   const [hour, minute] = row.time.split(':').map(Number)
-  const day = new Date(now)
-  const start = day.setHours(0, 0, 0, 0)
-  const deadline = day.setHours(hour, minute)
+  const local = wallClock(zone)
+  const current = local(now)
+  const start = new Date(current).setUTCHours(0, 0, 0, 0)
+  const deadline = start + (hour * 60 + minute) * 60000
   // 实例按完成时间倒序保存。新一轮完整运行覆盖同一天的旧状态。
   const last = instances.find(
-    (r) => r.target === row.target && !r.partial && r.finished >= start && r.finished <= now
+    (r) =>
+      r.target === row.target &&
+      !r.partial &&
+      !r.draft &&
+      r.status !== '跳过' &&
+      r.finished &&
+      r.finished <= now &&
+      local(r.finished) >= start
   )
   if (last?.status === '成功')
-    return last.finished <= deadline ? { status: '已就绪', tone: 'good' } : { status: '延迟就绪', tone: 'warn' }
-  const failed = last?.status === '失败'
-  const late = now >= deadline
-  const near = !late && now >= deadline - row.lead * 60000
+    return local(last.finished) <= deadline
+      ? { status: '已就绪', tone: 'good' }
+      : { status: '延迟就绪', tone: 'warn' }
+  const failed = last?.status === '失败' || last?.status === '待核对'
+  const late = current >= deadline
+  const near = !late && current >= deadline - row.lead * 60000
   const triggers = []
   const enabled = row.events ?? []
   if (failed && enabled.includes('failed')) triggers.push('failed')
   if (late && enabled.includes('late')) triggers.push('late')
   if (near && enabled.includes('warning')) triggers.push('warning')
-  const key = triggers.length ? [deadline, ...triggers, failed ? last.id : ''].join('/') : ''
+  const key = triggers.length ? [mode, zone, deadline, ...triggers, failed ? last.id : ''].join('/') : ''
   return {
     status: failed ? '运行失败' : late ? '已超时' : near ? '即将到期' : '等待就绪',
     tone: failed || late ? 'bad' : near ? 'warn' : 'gray',

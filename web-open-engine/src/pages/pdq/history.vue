@@ -1,6 +1,6 @@
 <!--
-[INPUT]: ledger 的执行快照、sqlFile 文件头和只读视图、mock/sqlrun 的 runSql 和 QueryResults。v-choice 选择执行状态。
-[OUTPUT]: 预览 SQL 正文并按需展开原文件头。日志与结果沿用即席查询的复制提示。切换记录时重置日志滚动位置。
+[INPUT]: ledger 的执行快照、sqlFile 文件头和只读视图、queryRun 的状态与快照接口。静态演示记录沿用 runSql。v-choice 选择执行状态。
+[OUTPUT]: 预览 SQL 正文并按需展开原文件头。日志与结果沿用即席查询的复制提示。切换记录时停止旧轮询。结果失效时保留执行摘要。
 [POS]: PDQ 查询历史。另开文件时从历史正文创建新任务，保留原快照。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -12,6 +12,8 @@ import QueryResults from '../../components/business/QueryResults.vue'
 import {list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 import {runSql} from '../../mock/sqlrun'
+import {cancelQuery,failure} from '../../queryExecution'
+import {followQuery} from './queryRun'
 import {addTask} from '../../store/queries'
 import {sqlHeader,fileView} from '../../store/sqlFile'
 import {ui,go} from '../../store/workspace'
@@ -25,15 +27,63 @@ const filtered=computed(()=>rows.filter(r=>(!keyword.value||r.values[0].includes
 const visible=computed(()=>filtered.value.slice((page.value-1)*size.value,page.value*size.value))
 watch([keyword,state],()=>page.value=1)
 const pickedId=ref(filtered.value[0]?.id)
-const picked=computed(()=>rows.find(r=>r.id===pickedId.value))
+const picked=computed(()=>visible.value.find(r=>r.id===pickedId.value))
+watch(visible,items=>{
+ if(!items.some(r=>r.id===pickedId.value))pickedId.value=items[0]?.id
+})
 const snapshot=computed(()=>picked.value?sqlOf(picked.value):'')
 const header=computed(()=>sqlHeader(snapshot.value))
 const expanded=ref(false)
 const preview=computed(()=>fileView(snapshot.value,header.value,!expanded.value).text)
 watch(pickedId,()=>expanded.value=false)
-// 结果在样例上重新计算。日志优先读取运行时的记录。
-const run=computed(()=>picked.value?runSql(snapshot.value):null)
-const log=computed(()=>picked.value?.log||run.value?.log||[])
+// 只有系统预置的无 SQL 样例需要生成演示结果。实际历史禁止重放查询。
+const run=ref({}),busy=ref(false),stopping=ref(false)
+const log=computed(()=>run.value.log||picked.value?.log||[])
+watch(pickedId,async(id,_,cleanup)=>{
+ let live=true
+ cleanup(()=>live=false)
+ const entry=picked.value
+ stopping.value=false
+ busy.value=false
+ run.value={}
+ if(!entry)return
+ if(!entry.queryId){
+  run.value=entry.sql
+   ? {status:'旧版记录未保留结果快照',error:'可以在即席查询中打开原语句重新运行'}
+   : runSql(snapshot.value)
+  return
+ }
+ if(['failed','canceled','unknown','expired'].includes(entry.status)){
+  run.value={status:entry.values[4],error:entry.error}
+  return
+ }
+ busy.value=true
+ run.value={status:'正在读取历史结果'}
+ try{
+  const out=await followQuery(entry,()=>live,v=>{
+   run.value={status:'运行中',log:v.log}
+   if(v.status==='canceling')stopping.value=true
+  })
+  if(live)run.value=out
+ }catch(e){
+  if(live){
+   run.value=failure(e)
+   run.value.log=[...(entry.log||[]),...run.value.log]
+  }
+ }finally{if(live)busy.value=false}
+},{immediate:true})
+async function stop(){
+ const id=picked.value?.queryId
+ if(!id||stopping.value)return
+ stopping.value=true
+ try{await cancelQuery(id)}
+ catch(e){
+  if(picked.value?.queryId===id){
+   stopping.value=false
+   run.value={...run.value,log:[...log.value,...failure(e).log]}
+  }
+ }
+}
 function reopen(){
  addTask('临时查询',picked.value.values[0]+' · 历史',snapshot.value)
  ui.asset=''
@@ -48,7 +98,7 @@ function reopen(){
    <div class="flex flex-wrap items-center gap-2 mb-3">
     <h2 class="font-semibold mr-auto">执行记录 <small class="text-xs text-slate-400 font-normal">{{filtered.length}}</small></h2>
     <label class="search-box !w-36"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" placeholder="查询名称" aria-label="搜索查询历史"></label>
-    <select v-choice v-model="state" class="control" aria-label="状态"><option value="">全部状态</option><option>成功</option><option>失败</option><option>运行中</option></select>
+    <select v-choice v-model="state" class="control" aria-label="状态"><option value="">全部状态</option><option>成功</option><option>失败</option><option>运行中</option><option>已取消</option><option>待核对</option><option>已失效</option></select>
    </div>
    <div class="overflow-x-auto">
     <table class="semi-table w-full text-sm history-table">
@@ -79,13 +129,14 @@ function reopen(){
    </div>
    <div class="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
     <div class="min-w-0">
-     <h3 class="drawer-h flex items-center">查询结果<span v-if="run.ok" class="ml-2 font-normal text-slate-400">{{run.rows.length}} 行</span>
-      <button v-if="run.ok&&run.rows.length" class="ml-auto minor !h-7 !text-xs" type="button" v-tip.top="'复制本页（含字段名）'" @click="grid?.copyPage()"><i aria-hidden="true" class="fa-regular fa-copy"></i>复制本页</button>
+     <h3 class="drawer-h flex items-center">查询结果<span v-if="run.ok" class="ml-2 font-normal text-slate-400">{{run.truncated?'仅预览 ':''}}{{run.total??run.rows.length}} 行</span>
+      <button v-if="busy&&run.status==='运行中'" type="button" class="ml-auto minor !h-7" :disabled="stopping" @click="stop">{{stopping?'取消中':'停止'}}</button>
+      <button v-if="run.ok&&run.rows.length" class="ml-auto minor !h-7 !text-xs" type="button" v-tip.top="'复制本页（含字段名）'" :disabled="grid?.loading||!!grid?.error" @click="grid?.copyPage()"><i aria-hidden="true" class="fa-regular fa-copy"></i>复制本页</button>
      </h3>
      <div v-if="run.ok&&run.rows.length" class="overflow-auto max-h-80 rounded-lg border border-slate-100">
       <QueryResults ref="grid" :result="run"/>
      </div>
-     <EmptyState v-else :text="run.ok?'没有返回行':'查询失败'" :hint="run.error||''"/>
+     <EmptyState v-else :text="run.ok?'没有返回行':run.status||'查询失败'" :hint="run.error||''"/>
     </div>
     <TaskLog :key="picked.id" class="!min-h-[16rem]" :name="picked.values[0]" :lines="log"/>
    </div>
