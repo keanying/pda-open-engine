@@ -1,7 +1,7 @@
 # pda-open-engine - 数据平台引擎
 
 Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
-本机构建使用 Go 1.27.4、Node 22.22.0 和 npm 10.9.4。
+本机构建使用 Go 1.27.4、Node 22.22.0 和 pnpm 10.28.0。
 数据客户端使用 go-sql-driver/mysql 1.9.3、go-redis 9.17.2 和 franz-go 1.18.1。
 
 ## 目录
@@ -23,7 +23,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 - config.yaml 声明服务地址、API 前缀、前端代理和后端数据连接。
 - go.mod 和 go.sum 定义模块路径并校验依赖。
-- build.ps1 先构建前端，再编译五个程序。
+- build.ps1 用 pnpm 按锁文件安装依赖并构建前端，再编译五个程序。
 - README.md 提供快速启动和文档入口。
 - docs/MODULES.md 记录 V1.0 模块定位、功能分组、职责边界、操作路径和已确认的产品规则。
 - .gitignore 排除生成文件和 IDE 配置。

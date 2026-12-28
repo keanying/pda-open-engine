@@ -6,7 +6,7 @@ Go 主入口组合数据服务、标签中心、即席分析、知识服务和 V
 
 ## Windows 快速启动
 
-在仓库根目录使用 PowerShell。
+前端使用 pnpm 10.28.0。准备好 Go、Node.js 和 pnpm 后，在仓库根目录使用 PowerShell。
 
 ```powershell
 .\build.ps1
@@ -14,5 +14,7 @@ Go 主入口组合数据服务、标签中心、即席分析、知识服务和 V
 ```
 
 访问 [本地工作台](http://127.0.0.1:8089/)。前端业务流程使用本地 Mock，勿输入真实凭证或敏感数据。
+
+单独开发前端时，进入 `web-open-engine`，执行 `pnpm install --frozen-lockfile` 和 `pnpm run dev`。测试和预览命令见[前端开发](docs/开发指南.md#前端开发)。
 
 项目产品、技术和后续开发文档统一维护在 [docs/](docs/README.md)。汇报、预算与行业报告见 [数据方案](数据方案/AGENTS.md)。
