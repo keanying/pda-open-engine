@@ -10,6 +10,6 @@
 - sqlFile.test.js 验证自动带入、手填字段、折叠行号与原文还原、保存、更名、历史另开和正文隔离。
 - queryAssistant.test.js 校验语句定位、连续追问、纠错和生成 SQL 的样例结果。
 - editorSave.test.js 验证连续编辑、快捷键、离开、保存失败、窗口冲突和本地草稿隔离。
-- pdg.test.js 用内嵌样例校验工作流、分组、连线、模拟运行、参数、调度、查询与撤销。
+- pdg.test.js 用内嵌样例校验工作流、分组、连线、模拟运行、参数、调度、查询与撤销。另测入口、基线告警和多行选区。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -1,11 +1,11 @@
 <!--
-[INPUT]: session 的工作区与提交状态，tabs 的文档定位和 run 的运行记录。
+[INPUT]: session 的开发工作区与提交状态，tabs 的文档定位和 run 的运行记录。
 [OUTPUT]: 组合开发目录、多标签编辑、画布、参数与调度操作。
-[POS]: 项目开发视图。持久化由 session 完成，节点或任务组件只操作草稿。
+[POS]: 数据开发视图。持久化由 session 完成，节点或任务组件只操作草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { computed, ref, shallowRef, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { computed, ref, shallowRef, onMounted, onBeforeUnmount } from 'vue'
 import { project, doc, state, commit, notify, download, historyState, undo } from './session'
 import { listOf, isFlow, iconOf } from './design'
 import { useTabs } from './tabs'
@@ -22,7 +22,6 @@ import ScheduleDialog from './ScheduleDialog.vue'
 
 const { target, active, tabs, strip, location, open, close } = useTabs()
 const dialog = shallowRef(),
-  params = ref(),
   schedule = ref(false),
   canvas = ref()
 const running = computed(() => run.value?.status === 'running')
@@ -41,8 +40,7 @@ function save() {
   const invalid = invalidParameters(doc.value)
   if (!invalid) return commit()
   open(invalid.id)
-  nextTick(() => params.value?.open())
-  notify(invalid.message, true)
+  notify(invalid.message + '，请展开参数面板检查', true)
 }
 function discard() {
   dialog.value = { kind: 'discard' }
@@ -73,11 +71,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
 
 <template>
   <header class="dg-bar studio-bar">
-    <a class="dg-link truncate max-w-[18vw]" v-tip="'返回项目列表'" href="#/projects"
-      ><i class="fa-solid fa-angle-left mr-2"></i>{{ project.name }}</a
-    >
-    <span class="text-slate-300">/</span>
-    <h2>项目开发</h2>
+    <h2>数据开发</h2>
+    <a class="minor" href="#/projectQuery"><i class="fa-solid fa-terminal"></i>数据查询</a>
     <button class="minor" @click="create('flow')"><i class="fa-solid fa-plus"></i>新建工作流</button>
     <button class="minor" @click="create('task')"><i class="fa-solid fa-plus"></i>新建任务</button>
     <div class="dg-actions ml-auto">
@@ -87,7 +82,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
         v-tip="'自动保存到本地浏览器，提交后同步至服务端'"
         >{{ saveText }}</span
       >
-      <button class="op-icon" :disabled="!historyState.past" aria-label="撤销" v-tip="'撤销 Ctrl+Z'" @click="undo()">
+      <button
+        class="op-icon"
+        :disabled="!historyState.past"
+        aria-label="撤销"
+        v-tip="'撤销 Ctrl+Z'"
+        @click="undo()"
+      >
         <i class="fa-solid fa-rotate-left"></i>
       </button>
       <button
@@ -104,7 +105,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
         class="op-icon"
         v-tip="'导出本地草稿'"
         aria-label="导出本地草稿"
-        @click="download(project.name + '.json', doc)"
+        @click="download('数据开发草稿.json', doc)"
       >
         <i class="fa-solid fa-file-arrow-down"></i>
       </button>
@@ -121,7 +122,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
       <button
         class="minor"
         :disabled="!state.dirty || state.submitting || state.conflict"
-        v-tip="'提交项目 Ctrl+S'"
+        v-tip="'提交开发内容 Ctrl+S'"
         @click="save"
       >
         <i class="fa-solid fa-floppy-disk"></i>提交
@@ -135,13 +136,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
         <i class="fa-regular fa-clock"></i>调度
       </button>
       <button v-if="running" class="primary danger" @click="stop"><i class="fa-solid fa-stop"></i>停止</button>
-      <button v-else class="primary" :disabled="!target" @click="start(target)" v-tip="'按依赖模拟运行 Ctrl+Enter'">
+      <button
+        v-else
+        class="primary"
+        :disabled="!target"
+        @click="start(target)"
+        v-tip="'按依赖模拟运行 Ctrl+Enter'"
+      >
         <i class="fa-solid fa-play"></i>运行
       </button>
     </div>
   </header>
   <RunBar :active="active" @open="open" />
-  <div class="flex flex-1 min-h-0 min-w-0 gap-3">
+  <div class="dg-workbench flex flex-1 min-h-0 min-w-0 gap-2">
     <DevTree :active="active" @open="open" @action="dialog = $event" />
     <section class="canvas-panel panel dg-stack flex-1 !p-0 overflow-hidden">
       <nav v-if="tabs.length" class="tab-strip" aria-label="打开的工作流和任务" ref="strip">
@@ -174,7 +181,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
       </template>
       <div v-else class="m-auto text-center grid gap-4 justify-items-center">
         <i class="fa-solid fa-diagram-project text-4xl text-indigo-400"></i>
-        <h2>{{ project.name }}</h2>
+        <h2>数据开发</h2>
         <p class="hint">从开发目录打开文件，或创建工作流来编排任务。</p>
         <button v-if="doc.flows.length" class="minor" @click="open(doc.flows[0].id)">
           打开 {{ doc.flows[0].name }}
@@ -182,7 +189,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
         <button v-else class="primary" @click="create('flow')">创建第一个工作流</button>
       </div>
     </section>
-    <Parameters v-if="target" :target="target" ref="params" />
+    <Parameters v-if="target" :target="target" />
   </div>
   <EntryDialog v-if="dialog" :spec="dialog" @close="dialog = null" @open="open" />
   <ScheduleDialog v-if="schedule" :item="currentSchedule" :initial="active" @close="schedule = false" />
@@ -190,6 +197,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
 <style scoped>
 .studio-bar {
   gap: 0.55rem;
+}
+@media (max-width: 1023px) {
+  .studio-bar,
+  .studio-bar .dg-actions {
+    gap: 0.35rem;
+  }
+  .studio-bar :is(.primary, .minor) {
+    padding-inline: 0.5rem;
+    font-size: 12px;
+  }
 }
 .tab-strip {
   display: flex;

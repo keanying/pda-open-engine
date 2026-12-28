@@ -1,7 +1,7 @@
 <!--
-[INPUT]: useProject 恢复项目会话。工作区由页面插槽提供。
-[OUTPUT]: 给开发、运维和查询页提供统一的加载、重试和返回入口。
-[POS]: 使用主应用布局和 v-fill，项目切换完成后才挂载编辑组件。
+[INPUT]: useProject 恢复唯一工作区。工作区由页面插槽提供。
+[OUTPUT]: 给开发、查询、基线与运维提供加载与重试。
+[POS]: 使用主应用布局和 v-fill，草稿恢复完成后才挂载编辑组件。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -14,9 +14,9 @@ const { error, ready, load } = useProject()
     <Notice />
     <section v-if="error" class="panel text-center m-auto">
       <p role="alert" class="mb-3">{{ error }}</p>
-      <a class="minor" href="#/projects">返回项目列表</a> <button class="primary" @click="load">重试</button>
+      <button class="primary" @click="load">重试</button>
     </section>
-    <section v-else-if="!ready" class="panel m-auto" role="status">正在加载项目…</section>
+    <section v-else-if="!ready" class="panel m-auto" role="status">正在加载工作区…</section>
     <div v-else v-fill class="dg-frame" :key="project.id"><slot /></div>
   </main>
 </template>

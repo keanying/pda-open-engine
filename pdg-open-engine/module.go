@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 服务配置提供存储目录。优先使用本地案例，默认嵌入零售演示与只读元数据。
- * [OUTPUT]: 注册项目、工作区、运维、项目查询、元数据和程序包接口。
+ * [OUTPUT]: 注册工作区、运维、查询、元数据和程序包接口。兼容旧版存储。
  * [POS]: PDA 主服务与独立 PDG 进程共用，不执行上传的代码。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -95,6 +95,11 @@ func (s *store) register(mux *http.ServeMux, _ *common.Clients) {
 		}
 		w.Write(s.metadata)
 	})
+	mux.HandleFunc("GET /workspace", s.projects)
+	mux.HandleFunc("PUT /workspace/{id}/{part}", s.projects)
+	mux.HandleFunc("POST /workspace/{id}/jars", s.upload)
+	mux.HandleFunc("GET /workspace/{id}/jars/{file}", s.download)
+	// 保留旧链接的读写入口，不迁移已有记录或更改草稿标识。
 	for _, route := range []string{"GET /projects", "POST /projects", "GET /projects/{id}", "PATCH /projects/{id}", "DELETE /projects/{id}", "PUT /projects/{id}/{part}"} {
 		mux.HandleFunc(route, s.projects)
 	}
@@ -152,6 +157,19 @@ func (s *store) read() ([]project, error) {
 	return rows, err
 }
 
+// 旧版清空过列表时提供空目录。首次提交前不写盘，也不恢复已删案例。
+func workspaceRows(rows []project) []project {
+	if len(rows) != 0 {
+		return rows
+	}
+	return []project{{
+		summary:   summary{ID: "default", Name: "数据开发"},
+		Workspace: emptyWorkspace("根目录"),
+		Ops:       json.RawMessage(`{"schedules":[],"instances":[],"baselines":[]}`),
+		Queries:   json.RawMessage(`{}`),
+	}}
+}
+
 func (s *store) save(rows []project) error {
 	f, err := os.CreateTemp(s.dir, "catalog-*.tmp")
 	if err != nil {
@@ -192,7 +210,7 @@ func (s *store) projects(w http.ResponseWriter, r *http.Request) {
 		lock := filepath.Join(s.dir, ".writing")
 		f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
-			http.Error(w, "项目存储忙或不可写，请稍后重试", 503)
+			http.Error(w, "工作区存储忙或不可写，请稍后重试", 503)
 			return
 		}
 		f.Close()
@@ -200,10 +218,26 @@ func (s *store) projects(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.read()
 	if err != nil {
-		http.Error(w, "项目读取失败", 500)
+		http.Error(w, "工作区读取失败", 500)
 		return
 	}
 	key := r.PathValue("id")
+	if strings.HasPrefix(r.Pattern, r.Method+" /workspace") {
+		rows = workspaceRows(rows)
+		// 优先使用导入的工作区。旧目录的其他条目原样保留。
+		current := rows[0].ID
+		for _, row := range rows {
+			if row.HasMetadata {
+				current = row.ID
+				break
+			}
+		}
+		if key != "" && key != current {
+			http.Error(w, "工作区已更换，请刷新页面", 409)
+			return
+		}
+		key = current
+	}
 	at := -1
 	for i := range rows {
 		if rows[i].ID == key {
@@ -270,7 +304,7 @@ func (s *store) projects(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows[:at], rows[at+1:]...)
 	case "PUT":
 		if len(in.Data) == 0 || in.Data[0] != '{' {
-			http.Error(w, "缺少项目内容", 422)
+			http.Error(w, "缺少提交内容", 422)
 			return
 		}
 		switch part {

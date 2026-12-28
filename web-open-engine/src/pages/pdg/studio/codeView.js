@@ -1,10 +1,11 @@
 /**
- * [INPUT]: CodeMirror 6 语言包、任务类型、字段目录与平台 SQL 文件头字段。
- * [OUTPUT]: 提供查找、换行、撤销、文件头跳转与变更记录追加。
- * [POS]: 开发和查询共用实例工厂。编辑行为与项目数据分离。
+ * [INPUT]: CodeMirror 6 语言包、任务类型、selection 多选行为、字段目录与平台 SQL 文件头字段。
+ * [OUTPUT]: 提供批量选择、查找、换行、撤销、文件头跳转与变更记录追加。
+ * [POS]: 开发和查询共用实例工厂。编辑行为与工作区数据分离。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { basicSetup } from 'codemirror'
+import { selectionKeys } from './selection'
 import { EditorState, Compartment, Prec } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { undo, redo, indentWithTab } from '@codemirror/commands'
@@ -19,19 +20,21 @@ const dark = EditorView.theme(
     '&': { height: '100%', color: '#c7d0df', backgroundColor: '#1e1f22', fontSize: '13px' },
     '&.cm-focused': { outline: 'none' },
     '.cm-scroller': {
-      fontFamily: '"JetBrains Mono", Consolas, monospace',
+      fontFamily: '"JetBrains Mono", "PDG CJK", Consolas, monospace',
       lineHeight: '1.4',
       fontVariantLigatures: 'none',
       overflow: 'auto',
       scrollbarWidth: 'none'
     },
     '.cm-gutters': { color: '#7e889a', background: '#1e1f22', borderRight: '1px solid #363a41' },
-    '.cm-activeLine,.cm-activeLineGutter': { backgroundColor: '#282b31' },
+    // 选区由 CodeMirror 画在文本下方。当前行必须透出选区，浏览器不再重复涂色。
+    '.cm-activeLine': { backgroundColor: 'rgba(143, 164, 205, 0.085)' },
+    '.cm-activeLineGutter': { backgroundColor: '#282b31' },
     '.cm-content': { caretColor: '#f4f5f6', padding: '6px 0' },
     '.cm-cursor': { borderLeftColor: '#f4f5f6' },
     '.cm-line': { padding: '0 6px' },
-    '.cm-selectionBackground,&.cm-focused .cm-selectionBackground,.cm-content ::selection': {
-      backgroundColor: '#304775 !important'
+    '.cm-selectionBackground,&.cm-focused .cm-selectionBackground': {
+      backgroundColor: '#325997 !important'
     },
     '.cm-searchMatch': { background: '#665216', outline: '1px solid #a29561' },
     '.cm-scroller::-webkit-scrollbar': { display: 'none' },
@@ -42,7 +45,10 @@ const dark = EditorView.theme(
 const highlight = syntaxHighlighting(
   HighlightStyle.define([
     { tag: [t.keyword, t.operatorKeyword, t.controlKeyword, t.modifier], color: '#f29967' },
-    { tag: [t.function(t.variableName), t.function(t.propertyName), t.standard(t.variableName)], color: '#69baff' },
+    {
+      tag: [t.function(t.variableName), t.function(t.propertyName), t.standard(t.variableName)],
+      color: '#69baff'
+    },
     { tag: [t.typeName, t.className, t.namespace, t.number, t.bool], color: '#56bbc4' },
     { tag: [t.propertyName, t.attributeName, t.definition(t.variableName)], color: '#ce8ed7' },
     { tag: [t.string, t.regexp, t.special(t.string)], color: '#82af6d' },
@@ -125,7 +131,8 @@ export function codeView(parent, { task, schema, readonly, format, change, statu
   function report(state) {
     const selection = state.selection.main
     const line = state.doc.lineAt(selection.head)
-    const size = selection.to - selection.from
+    const ranges = state.selection.ranges
+    const size = ranges.reduce((n, range) => n + range.to - range.from, 0)
     status(
       '行 ' +
         line.number +
@@ -134,6 +141,7 @@ export function codeView(parent, { task, schema, readonly, format, change, statu
         ' · ' +
         state.doc.lines +
         ' 行' +
+        (ranges.length > 1 ? ' · ' + ranges.length + ' 个选区' : '') +
         (size ? ' · 已选 ' + size + ' 个字符' : '')
     )
   }
@@ -141,6 +149,7 @@ export function codeView(parent, { task, schema, readonly, format, change, statu
     parent,
     doc: task.code || '',
     extensions: [
+      selectionKeys,
       basicSetup,
       dark,
       highlight,

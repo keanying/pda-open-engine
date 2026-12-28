@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 前端提交的目录、任务、工作流、运维及项目查询快照。
- * [OUTPUT]: 创建分层目录，校验参数、引用、分组、调度目标和有向无环图。
+ * [INPUT]: 前端提交的目录、任务、工作流、运维及查询快照。
+ * [OUTPUT]: 创建分层目录，校验参数、引用、分组、基线告警、调度目标和有向无环图。
  * [POS]: 在替换已提交的工作区前校验，不解析或执行脚本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -83,7 +83,7 @@ func validate(data []byte) ([2]int, error) {
 	}
 	var empty [2]int
 	if json.Unmarshal(data, &d) != nil || len(d.Folders) == 0 || d.Tasks == nil || d.Flows == nil {
-		return empty, errors.New("项目结构不完整")
+		return empty, errors.New("工作区结构不完整")
 	}
 	parents, err := directories(d.Folders, "root")
 	if err != nil {
@@ -203,9 +203,15 @@ func (f graph) check(tasks map[string]bool) error {
 	return nil
 }
 
-// 只检查调度目标。运行历史允许保留已被删除的任务。
+var clockTime = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+
+// 校验调度和基线的目标。运行历史允许保留已被删除的任务。
 func validateOperations(data, workspace []byte) error {
-	type row struct{ ID, Name, Target, Cron, Cycle, Time string }
+	type row struct {
+		ID, Name, Target, Cron, Cycle, Time string
+		Lead                                int
+		Events                              []string
+	}
 	var ops struct{ Schedules, Instances, Baselines []row }
 	if json.Unmarshal(data, &ops) != nil || ops.Schedules == nil || ops.Instances == nil || ops.Baselines == nil {
 		return errors.New("运维内容不完整")
@@ -219,12 +225,12 @@ func validateOperations(data, workspace []byte) error {
 			ids[r.ID] = true
 		}
 	}
-	if len(ops.Schedules) == 0 {
+	if len(ops.Schedules) == 0 && len(ops.Baselines) == 0 {
 		return nil
 	}
 	var doc struct{ Tasks, Flows []struct{ ID, Mode string } }
 	if json.Unmarshal(workspace, &doc) != nil {
-		return errors.New("项目内容无效")
+		return errors.New("工作区内容无效")
 	}
 	available := map[string]bool{}
 	for _, f := range doc.Flows {
@@ -232,6 +238,32 @@ func validateOperations(data, workspace []byte) error {
 	}
 	for _, t := range doc.Tasks {
 		available[t.ID] = t.Mode != "streaming"
+	}
+	names := map[string]bool{}
+	for _, b := range ops.Baselines {
+		name := strings.TrimSpace(b.Name)
+		if names[name] || !clockTime.MatchString(b.Time) {
+			return errors.New("基线名称重复或保障时间无效")
+		}
+		names[name] = true
+		// 旧版仅记录名称和时间。保留这些基线，待用户补充保障对象。
+		if b.Target == "" && b.Events == nil {
+			continue
+		}
+		if _, ok := available[b.Target]; !ok {
+			return fmt.Errorf("基线「%s」需要已提交的保障对象", name)
+		}
+		for _, event := range b.Events {
+			switch event {
+			case "warning":
+				if b.Lead < 1 || b.Lead > 1440 {
+					return errors.New("提前预警时间应为 1 至 1440 分钟")
+				}
+			case "late", "failed":
+			default:
+				return errors.New("不支持的基线告警规则")
+			}
+		}
 	}
 	for _, s := range ops.Schedules {
 		if !available[s.Target] {

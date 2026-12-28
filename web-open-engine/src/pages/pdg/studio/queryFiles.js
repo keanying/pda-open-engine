@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 当前项目查询版本、PDA 查询文件头和编辑器保存钩子。
- * [OUTPUT]: 按项目恢复查询草稿、文件夹、打开的文件与历史。手动保存校验服务端版本。
+ * [INPUT]: 当前工作区查询版本、PDA 查询文件头和编辑器保存钩子。
+ * [OUTPUT]: 按工作区恢复查询草稿、文件夹、打开的文件与历史。手动保存校验服务端版本。
  * [POS]: 与开发草稿分开存储。关闭页签不删除文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -25,7 +25,11 @@ function file(name, folderId, code = template) {
   }
 }
 function fresh() {
-  return { folders: [{ name: '查询目录', id: root, parentId: '' }], tasks: [file('门店订单数', root)], history: [] }
+  return {
+    folders: [{ name: '查询目录', id: root, parentId: '' }],
+    tasks: [file('门店订单数', root)],
+    history: []
+  }
 }
 function get(key) {
   try {
@@ -162,7 +166,7 @@ export function useQueries() {
         reset()
         if (get(key)?.stamp === submitted) localStorage.removeItem(key)
       } else saveLocal()
-      notify('项目查询已保存')
+      notify('数据查询已保存')
     } catch (e) {
       if (e.status === 409) conflict.value = true
       notify(describe(e), true)

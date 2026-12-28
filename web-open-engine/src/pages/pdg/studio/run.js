@@ -1,7 +1,7 @@
 /**
- * [INPUT]: session 当前项目与 plan 的拓扑执行计划。
- * [OUTPUT]: 维护跨标签页签的运行状态。结束时保存实例摘要和异常任务。
- * [POS]: 开发画布与运维页共用。发送的仅为实例记录。
+ * [INPUT]: session 当前工作区与 plan 的拓扑执行计划。
+ * [OUTPUT]: 维护模拟运行。保存运行范围、实例摘要和异常任务，刷新运维记录。
+ * [POS]: 开发、基线和运维按同一运维版本保存记录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { computed, shallowReactive, ref } from 'vue'
@@ -18,13 +18,21 @@ export function clearRun() {
 export function stop() {
   if (run.value?.status === 'running') run.value.stop()
 }
+export async function refreshOps() {
+  const fresh = await loadProject()
+  if (fresh.id !== project.value.id) throw Error('工作区已更换，请刷新页面')
+  if (fresh.opsRevision >= project.value.opsRevision)
+    project.value = { ...project.value, ops: fresh.ops, opsRevision: fresh.opsRevision }
+}
 export async function updateOps(data, p = project.value) {
   const res = await savePart(p.id, 'ops', p.opsRevision, data)
   if (project.value?.id === p.id) project.value = { ...project.value, ops: data, opsRevision: res.opsRevision }
 }
 async function logRun(r) {
-  const p = project.value?.id === r.project ? project.value : await loadProject(r.project)
+  const p = project.value?.id === r.project ? project.value : await loadProject()
+  if (p.id !== r.project) throw Error('工作区已切换')
   const record = {
+    partial: r.partial,
     id: r.id,
     name: r.name,
     target: r.target,
@@ -45,7 +53,7 @@ async function logRun(r) {
 }
 export function start(target, selection) {
   try {
-    if (run.value?.status === 'running') throw Error('本项目已有运行中的实例')
+    if (run.value?.status === 'running') throw Error('已有运行中的实例')
     if (!target) throw Error('运行对象已被移除')
     const flow = isFlow(target) ? target : { nodes: [{ taskId: target.id }], edges: [] }
     const data = plan(flow, doc.value.tasks, selection)
@@ -53,6 +61,7 @@ export function start(target, selection) {
       ...data,
       id: uid(),
       target: target.id,
+      partial: data.order.length !== flow.nodes.length,
       project: project.value.id,
       name: target.name,
       status: 'running',

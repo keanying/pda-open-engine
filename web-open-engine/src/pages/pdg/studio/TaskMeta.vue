@@ -59,7 +59,7 @@ const nodeLabels = {
 function go(name, column) {
   const t = target(name) || doc.value.flows.find((f) => f.id === name)
   if (t) emit('open', t.id, column ? { column } : null)
-  else notify('当前项目中未找到 ' + name, true)
+  else notify('未找到对应的开发任务 ' + name, true)
 }
 watch(
   () => props.column,
@@ -82,7 +82,7 @@ async function copy(s) {
   <div class="meta dg-stack flex-1 min-h-0">
     <div v-if="part === 'deps'" class="scroll-meta">
       <h2>
-        调度依赖 <small>当前项目 · {{ deps.length }} 个工作流</small>
+        调度依赖 <small>{{ deps.length }} 个工作流</small>
       </h2>
       <div v-for="s in cycles" :key="s.id" class="dg-bar my-3">
         <a class="dg-link" href="#/operations">{{ s.name }}</a
@@ -98,7 +98,13 @@ async function copy(s) {
           <div v-for="[key, label] in groups" :key="key">
             <b>{{ label }} · {{ d[key].length }}</b>
             <div class="dg-bar mt-2">
-              <button v-for="id in d[key]" :key="id" class="ref-link" @click="go(id)" v-tip="taskMap.get(id)?.table">
+              <button
+                v-for="id in d[key]"
+                :key="id"
+                class="ref-link"
+                @click="go(id)"
+                v-tip="taskMap.get(id)?.table"
+              >
                 {{ taskMap.get(id)?.name || id }}
               </button>
               <span v-if="!d[key].length" class="hint">无</span>
@@ -136,7 +142,8 @@ async function copy(s) {
         <header class="dg-bar">
           <span class="hint">{{ r.id }}</span
           ><span class="dg-chip">{{ r.code }}</span>
-          <span class="dg-chip" :class="r.level === '强' ? 'bad' : 'warn'">{{ r.level }}规则</span><b>{{ r.name }}</b>
+          <span class="dg-chip" :class="r.level === '强' ? 'bad' : 'warn'">{{ r.level }}规则</span
+          ><b>{{ r.name }}</b>
           <button
             v-if="taskMap.has(ruleTarget(r)) && ruleTarget(r) !== task.id"
             class="dg-link ml-auto"

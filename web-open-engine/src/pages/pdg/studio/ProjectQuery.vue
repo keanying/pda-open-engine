@@ -1,7 +1,7 @@
 <!--
-[INPUT]: 项目查询文件和参数、数仓字段、PDQ 只读样例查询及共用结果表格。
+[INPUT]: 数据查询文件和参数、数仓字段、PDQ 只读样例查询及共用结果表格。
 [OUTPUT]: 查询编辑、运行或停止、结果复制和历史重开。
-[POS]: 只读计算留在浏览器。查询文档与历史按项目单独保存。
+[POS]: 只读计算留在浏览器。查询文档与历史使用独立的查询版本。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -135,29 +135,32 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <header class="dg-bar">
-    <a class="dg-link truncate max-w-[21vw]" href="#/projects"
-      ><i class="fa-solid fa-angle-left"></i> {{ project.name }}</a
-    >
-    <span class="text-slate-300">/</span>
-    <h2>项目查询</h2>
+    <a class="dg-link" href="#/development"><i class="fa-solid fa-angle-left"></i> 数据开发</a>
+    <h2>数据查询</h2>
     <span class="dg-chip warn" v-tip="'只读 SELECT。PDA 使用样例行，数仓表按字段定义生成模拟行，未连接数据库。'"
       >模拟数据</span
     >
     <button class="minor" @click="nav.create()"><i class="fa-solid fa-plus"></i>新建查询</button>
     <div class="dg-actions ml-auto">
       <span class="hint" :class="{ '!text-rose-600': conflict }">{{ status }}</span>
-      <button v-if="conflict" class="minor" @click="download(project.name + '-queries.json', files)">导出草稿</button>
+      <button v-if="conflict" class="minor" @click="download('数据查询草稿.json', files)">导出草稿</button>
       <button v-if="conflict" class="minor" @click="confirm = true">重新加载</button>
-      <button class="minor" :disabled="busy || conflict" v-tip="'将查询和历史保存到项目 Ctrl+S'" @click="save">
+      <button class="minor" :disabled="busy || conflict" v-tip="'保存查询和历史 Ctrl+S'" @click="save">
         <i class="fa-regular fa-floppy-disk"></i>保存
       </button>
       <button v-if="running" class="primary danger" @click="stop"><i class="fa-solid fa-stop"></i>停止查询</button>
-      <button v-else class="primary" :disabled="!active" v-tip="'运行所选或完整 SQL · Ctrl+Enter'" @click="execute">
+      <button
+        v-else
+        class="primary"
+        :disabled="!active"
+        v-tip="'运行所选或完整 SQL · Ctrl+Enter'"
+        @click="execute"
+      >
         <i class="fa-solid fa-play"></i>运行查询
       </button>
     </div>
   </header>
-  <div class="flex min-w-0 min-h-0 flex-1 gap-3">
+  <div class="dg-workbench flex flex-1 min-h-0 min-w-0 gap-2">
     <QueryNav
       ref="nav"
       :files="files"

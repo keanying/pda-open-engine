@@ -12,12 +12,12 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 - pdt-open-engine/ 提供标签中心。
 - pdq-open-engine/ 提供即席分析的 SQL 词表和格式化接口。查询在前端样例数据上运行。
 - pdk-open-engine/ 提供知识服务。
-- pdg-open-engine/ 提供数据开发。保存项目、工作流、查询、调度和程序包。
+- pdg-open-engine/ 提供单一开发工作区。保存工作流、查询、调度、基线告警和程序包。
 - pda-open-engine-app/ 组合五个服务和前端，提供 HTTP 启动逻辑。
 - web-open-engine/ 构建 40 个 Vue 页面（源码在 src/，页面按模块分目录），提供本地列表、模拟查询和审批、独立代理和 Go 嵌入接口。
   PDQ 新建 SQL 文件统一通过 addTask 生成文件头。名称、作者和创建日期自动填写。用途、说明和变更记录由用户手填。
   PDQ 自动保存查询文件。PDD 和 PDT 的 SQL 编辑器自动保存本地草稿。三处都支持 Ctrl+S。
-  PDG 在浏览器自动保存草稿。Ctrl+S 提交当前项目的开发或查询内容。
+  PDG 直达数据开发。Ctrl+S 提交开发或查询草稿。数据基线与数据运维共用运维版本。
   服务端存储目录由 services.pdg.storage 指定。本机导入数据不进入 Git 或构建产物。
 - docs/ 集中存放产品、技术与后续开发文档。新增文档同步维护 docs/README.md 和 docs/AGENTS.md。
 - 数据方案/ 存放汇报、预算、经营分析、行业报告和大屏样例，不参与构建。

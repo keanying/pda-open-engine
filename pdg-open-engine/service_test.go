@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 内嵌项目、临时目录和 HTTP 测试请求。
- * [OUTPUT]: 验证完整样例、读写冲突、项目隔离、运维与程序包往返。
+ * [OUTPUT]: 验证单工作区、旧存储兼容、读写冲突、基线告警与程序包往返。
  * [POS]: 只操作临时数据，不接入数据库或作业引擎。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -171,4 +171,64 @@ func TestInterleavedUpdates(t *testing.T) {
 		t.Fatal(err)
 	}
 	call(t, serverA, "POST", "/projects", request{Name: "项目乙"}, 503, nil)
+}
+
+func TestWorkspaceBaseline(t *testing.T) {
+	dir := t.TempDir()
+	h := testStore(t, dir)
+	var p project
+	call(t, h, "GET", "/workspace", nil, 200, &p)
+	if p.ID != "retail-demo" || p.TaskCount != 13 {
+		t.Fatal("应直接加载内嵌工作区")
+	}
+	var doc struct{ Flows []struct{ ID string } }
+	if err := json.Unmarshal(p.Workspace, &doc); err != nil || len(doc.Flows) == 0 {
+		t.Fatal("未找到工作流")
+	}
+	b := map[string]any{"id": "b", "name": "日报", "time": "08:00", "target": doc.Flows[0].ID, "events": []string{"warning", "late", "failed"}, "lead": 15}
+	save := func(revision, status int) {
+		data, err := json.Marshal(map[string]any{"schedules": []any{}, "instances": []any{}, "baselines": []any{b}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		call(t, h, "PUT", "/workspace/retail-demo/ops", request{Revision: revision, Data: data}, status, nil)
+	}
+	save(0, 200)
+	save(0, 409)
+	b["lead"] = 0
+	save(1, 422)
+	b["lead"] = 5
+	b["time"] = "25:00"
+	save(1, 422)
+	b["time"] = "08:00"
+	b["target"] = "gone"
+	save(1, 422)
+	call(t, h, "PUT", "/workspace/retail-demo/workspace", request{Revision: p.Revision, Data: emptyWorkspace("根目录")}, 422, nil)
+	var got project
+	call(t, testStore(t, dir), "GET", "/workspace", nil, 200, &got)
+	if got.OpsRevision != 1 || !bytes.Contains(got.Ops, []byte("warning")) {
+		t.Fatal("基线设置未保存")
+	}
+	delete(b, "events")
+	delete(b, "target")
+	save(1, 200)
+}
+
+func TestEmptyWorkspace(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "projects.json"), []byte("[]"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h := testStore(t, dir)
+	var p project
+	call(t, h, "GET", "/workspace", nil, 200, &p)
+	if p.ID != "default" || p.TaskCount != 0 || p.HasMetadata {
+		t.Fatal("空目录不应恢复已删除的案例")
+	}
+	call(t, h, "PUT", "/workspace/default/workspace", request{Data: p.Workspace}, 200, nil)
+	call(t, h, "PUT", "/workspace/other/workspace", request{Data: p.Workspace}, 409, nil)
+	call(t, testStore(t, dir), "GET", "/workspace", nil, 200, &p)
+	if p.Revision != 1 {
+		t.Fatal("空目录首次提交失败")
+	}
 }

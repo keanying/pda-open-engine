@@ -1,10 +1,14 @@
 /**
  * [INPUT]: 内嵌零售项目和 PDG 的纯函数。
- * [OUTPUT]: 验证目录、工作流、运行、调度、参数、项目查询和草稿历史。
+ * [OUTPUT]: 验证工作流、模拟运行、调度、基线告警、查询、代码多选与草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { test } from 'node:test'
+import { EditorState, EditorSelection } from '@codemirror/state'
+import { splitLines } from '../src/pages/pdg/studio/selection.js'
+import { evaluateBaseline, checkBaseline } from '../src/pages/pdg/studio/baseline.js'
+import { routes as pages, menus, aliases } from '../src/router/routes.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createSQLFile } from '../src/store/sqlFile.js'
@@ -272,4 +276,85 @@ test('字段血缘、质检和动态依赖来自同一张表，预览数据独�
   assert.equal(sample.rows.length, 12)
   assert(sample.generated)
   assert.equal(sampleModel({ columns: [{ name: 'email', type: 'string' }] }).rows[0].email, '******')
+})
+
+test('PDG 直达数据开发，查询保留独立地址，旧项目入口重定向', () => {
+  assert.equal(menus.PDA.find((m) => m.badge === 'PDG').page, 'development')
+  assert.deepEqual(
+    menus.PDG.map((m) => m.label),
+    ['数据开发', '数据基线', '数据运维']
+  )
+  assert.equal(aliases.projects, 'development')
+  assert.ok(pages.some((r) => r.page === 'projectQuery'))
+  assert.ok(!pages.some((r) => r.page === 'projects'))
+})
+
+test('基线按本地日期计算，临近、超时和失败各自确认，局部成功不能解除告警', () => {
+  const at = (day, h, m) => new Date(2026, 11, day, h, m).getTime()
+  const b = {
+    id: 'b',
+    name: '日报',
+    target: 'flow',
+    time: '08:00',
+    enabled: true,
+    events: ['warning', 'late', 'failed'],
+    lead: 15
+  }
+  const record = { id: 'i', target: 'flow', finished: at(28, 7, 55), status: '成功' }
+  const now = at(28, 7, 55)
+  assert.equal(evaluateBaseline(b, [], at(28, 7, 44)).alert, '')
+  const warn = evaluateBaseline(b, [{ ...record, partial: true }], now)
+  assert.equal(warn.alert, '临近保障时间')
+  b.ack = warn.key
+  assert.ok(evaluateBaseline(b, [], now).acknowledged)
+  const late = evaluateBaseline(b, [], at(28, 8, 0))
+  assert.equal(late.alert, '超时未就绪')
+  assert.equal(late.acknowledged, false)
+  assert.equal(evaluateBaseline(b, [record], now).status, '已就绪')
+  assert.equal(evaluateBaseline(b, [record], at(29, 7, 55)).acknowledged, false)
+  assert.equal(evaluateBaseline(b, [{ ...record, finished: at(28, 8, 2) }], at(28, 8, 3)).status, '延迟就绪')
+  const failed = { ...record, status: '失败' }
+  const alarm = evaluateBaseline(b, [failed], now)
+  assert.match(alarm.alert, /运行失败/)
+  assert.ok(!evaluateBaseline({ ...b, ack: alarm.key }, [{ ...failed, id: 'retry' }], now).acknowledged)
+  assert.ok(!evaluateBaseline({ ...b, enabled: false }, [failed], now).alert)
+  assert.ok(!evaluateBaseline({ ...b, events: [] }, [failed], now).alert)
+  assert.equal(evaluateBaseline({ enabled: true, time: '09:00' }, [], now).status, '待配置')
+})
+
+test('基线名称、时间、保障对象和预警分钟数校验', () => {
+  const b = { name: '交易明细', target: 'task', time: '23:59', events: ['warning'], lead: 1 }
+  assert.equal(checkBaseline(b, []), '')
+  assert.match(checkBaseline(b, [{ ...b, id: 'existing' }]), /重复/)
+  for (const change of [
+    { name: '   ' },
+    { target: '' },
+    { time: '25:00' },
+    { lead: 0 },
+    { lead: 1.5 },
+    { lead: 1441 }
+  ])
+    assert.ok(checkBaseline({ ...b, ...change }, []))
+})
+
+test('拆分多行选区保留首尾边界与空行，不误选行尾的下一行', () => {
+  const doc = '前缀foo\n\nbar\nbaz'
+  const select = (from, to) => {
+    const state = EditorState.create({
+      doc,
+      selection: EditorSelection.single(from, to),
+      extensions: EditorState.allowMultipleSelections.of(true)
+    })
+    let result
+    splitLines({
+      state,
+      dispatch: (spec) => {
+        result = state.update(spec).state
+      }
+    })
+    return result.selection.ranges.map((r) => result.sliceDoc(r.from, r.to))
+  }
+  assert.deepEqual(select(2, 11), ['foo', '', 'bar'])
+  assert.deepEqual(select(9, 2), ['foo', '', 'ba'])
+  assert.deepEqual(select(0, 0), [''])
 })

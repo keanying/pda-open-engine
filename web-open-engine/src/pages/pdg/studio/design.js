@@ -29,7 +29,7 @@ export function folderOptions(folders) {
   function walk(parentId, path) {
     for (const f of folders)
       if ((f.parentId || '') === parentId) {
-        const label = path ? path + ' / ' + f.name : f.name
+        const label = path ? path + ' / ' + f.name : '根目录'
         out.push({ ...f, label })
         walk(f.id, label)
       }

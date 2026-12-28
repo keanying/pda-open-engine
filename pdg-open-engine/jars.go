@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 所属项目标识与 JAR 二进制流。
- * [OUTPUT]: 返回项目内的文件标识，按标识下载，限制 50 MiB。
+ * [INPUT]: 工作区标识与 JAR 二进制流。
+ * [OUTPUT]: 返回工作区内的文件标识，按标识下载，限制 50 MiB。
  * [POS]: 仅在配置的存储目录中读写。上传内容不进入程序执行路径。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -25,7 +25,7 @@ func (s *store) jarDir(key string) string {
 	if err != nil {
 		return ""
 	}
-	for _, p := range rows {
+	for _, p := range workspaceRows(rows) {
 		if p.ID == key {
 			return filepath.Join(s.dir, "jars", key)
 		}

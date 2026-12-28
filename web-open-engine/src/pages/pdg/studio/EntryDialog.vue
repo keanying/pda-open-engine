@@ -93,6 +93,8 @@ function drop() {
       [...doc.value.flows, ...doc.value.tasks].some((t) => t.folderId === item.id))
   )
     throw Error('请先移动或删除文件夹内的内容')
+  if (project.value.ops.baselines.some((b) => b.target === item.id))
+    throw Error('已有基线引用，请先在数据基线中调整保障对象')
   if (project.value.ops.schedules.some((s) => s.target === item.id))
     throw Error('已有周期任务引用，请先在数据运维中移除调度')
   const changes = [remove(list, item.id)]
@@ -171,12 +173,12 @@ async function submit() {
     @close="$emit('close')"
   >
     <p v-if="kind === 'delete'">
-      确认从项目删除「{{ item.name }}」？<span v-if="isTask && parentFlowNames.length"
+      确认删除「{{ item.name }}」？<span v-if="isTask && parentFlowNames.length"
         >同时移除其在 {{ parentFlowNames.join('、') }} 中的节点和连线。</span
       >
       提交前可撤销。
     </p>
-    <p v-else-if="kind === 'discard'">将用最近提交的版本替换当前项目的本地草稿并清空撤销记录。需要保留时请先导出。</p>
+    <p v-else-if="kind === 'discard'">将用最近提交的版本替换本地开发草稿并清空撤销记录。需要保留时请先导出。</p>
     <label v-else-if="kind === 'attach'"
       >工作流<select v-model="form.flowId" required>
         <option value="">请选择</option>

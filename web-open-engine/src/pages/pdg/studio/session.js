@@ -1,6 +1,6 @@
 /**
  * [INPUT]: client 的服务端快照、cache 的浏览器草稿与 history 的增量记录。
- * [OUTPUT]: 同一项目的开发、查询与运维共享会话。显式提交使用独立版本号。
+ * [OUTPUT]: 开发、查询、基线和运维共享单一工作区。显式提交使用独立版本号。
  * [POS]: 页面仅持有界面状态，切页不销毁任务和模拟运行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,10 +8,8 @@ import { computed, reactive, shallowRef, onMounted, onBeforeUnmount, ref, toRaw 
 import { loadProject, savePart, getMetadata } from './client'
 import { restore, persist, clearDraft, newId } from './cache'
 import { remember, replay } from './history'
-import { go } from '../../../store/workspace'
 import './studio.css'
 
-const activeKey = 'pda.pdg.current'
 export const project = shallowRef()
 export const doc = shallowRef()
 export const metadata = shallowRef()
@@ -27,16 +25,15 @@ export const state = reactive({
 })
 const empty = () => ({ past: [], future: [] })
 let history = empty(),
-  pending,
   timer,
   version = 0,
   baseRevision,
   noticeTimer,
   metaRequest,
   loading
-export const selectedId = () => sessionStorage.getItem(activeKey) || ''
 export const uid = newId
-export const findDoc = (id) => doc.value?.flows.find((f) => f.id === id) || doc.value?.tasks.find((t) => t.id === id)
+export const findDoc = (id) =>
+  doc.value?.flows.find((f) => f.id === id) || doc.value?.tasks.find((t) => t.id === id)
 export const taskMap = computed(() => new Map(doc.value?.tasks.map((t) => [t.id, t]) || []))
 export const taskByTable = computed(() => new Map(doc.value?.tasks.map((t) => [t.table, t]) || []))
 export function notify(message, failure = false) {
@@ -51,7 +48,7 @@ export function notify(message, failure = false) {
   )
 }
 export function describe(e) {
-  return e.status === 404 ? '项目或数据开发服务不存在，请检查当前项目' : e.message || '操作失败'
+  return e.status === 404 ? '数据开发服务不可用，请检查服务地址' : e.message || '操作失败'
 }
 export function getMeta() {
   if (!project.value?.hasMetadata) return Promise.resolve()
@@ -111,42 +108,9 @@ export function undo(back = true) {
     changed()
   }
 }
-export async function enter(id, page = 'development') {
-  if (id !== selectedId()) await flush()
-  sessionStorage.setItem(activeKey, id)
-  go(page)
-}
-export function forget(id) {
-  if (id === selectedId()) sessionStorage.removeItem(activeKey)
-  if (project.value?.id === id) {
-    project.value = null
-    doc.value = null
-    clearTimeout(timer)
-    state.pending = false
-  }
-  return clearDraft(id, true)
-}
-export async function renamed(saved, previousRevision) {
-  if (project.value?.id !== saved.id) return
-  if (project.value.revision !== previousRevision) {
-    await flush()
-    project.value = null
-    doc.value = null
-    return
-  }
-  const { name, description, owner, revision, updatedAt } = saved
-  project.value = { ...project.value, name, description, owner, revision, updatedAt }
-  if (!state.conflict) {
-    baseRevision = revision
-    if (state.dirty) {
-      state.pending = true
-      await flush()
-    }
-  }
-}
-async function read(id, fresh) {
-  const [p, saved] = await Promise.all([fresh || loadProject(id), fresh ? {} : restore(id).catch(() => ({}))])
-  if (id !== selectedId()) return
+async function read(fresh) {
+  const p = fresh || (await loadProject())
+  const saved = fresh ? {} : await restore(p.id).catch(() => ({}))
   const { workspace, ...record } = p
   const draft = saved.latest
   project.value = record
@@ -156,28 +120,20 @@ async function read(id, fresh) {
   state.dirty = !!draft
   state.pending = false
   state.localError = ''
-  history = saved.own?.revision === p.revision && (!draft || draft.at === saved.own.at) ? saved.own.history : empty()
+  history =
+    saved.own?.revision === p.revision && (!draft || draft.at === saved.own.at) ? saved.own.history : empty()
   version++
   counts()
 }
-export async function ensure() {
-  const id = selectedId()
-  if (!id) {
-    go('projects')
-    return
-  }
-  if (project.value?.id === id) return
-  if (pending === id && loading) return loading
-  await flush()
-  pending = id
-  loading = read(id).finally(() => {
-    if (pending === id) loading = null
-  })
-  return loading
+async function ensure() {
+  if (project.value) return
+  return (loading ??= read().finally(() => {
+    loading = null
+  }))
 }
 export function useProject() {
   const error = ref('')
-  const ready = computed(() => !!project.value && project.value.id === selectedId() && !!doc.value)
+  const ready = computed(() => !!project.value && !!doc.value)
   async function load() {
     error.value = ''
     try {
@@ -199,11 +155,11 @@ export function useProject() {
 }
 export async function reload() {
   const id = project.value.id
-  const fresh = await loadProject(id)
-  if (id !== selectedId()) return
+  const fresh = await loadProject()
+  if (fresh.id !== id) throw Error('工作区已更换，请刷新页面')
   clearTimeout(timer)
   await clearDraft(id)
-  await read(id, fresh)
+  await read(fresh)
 }
 export async function commit() {
   if (!project.value || state.submitting || !state.dirty) return
@@ -240,7 +196,9 @@ export async function saveSection(part, data) {
 }
 export function download(name, data, type = 'application/json') {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([typeof data === 'string' ? data : JSON.stringify(data, null, 2)], { type }))
+  a.href = URL.createObjectURL(
+    new Blob([typeof data === 'string' ? data : JSON.stringify(data, null, 2)], { type })
+  )
   a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1500)

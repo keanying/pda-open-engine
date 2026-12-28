@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 工作台模块入口和工作区交互。PDG 链接打开项目列表。
+[INPUT]: 工作台模块入口和工作区交互。PDG 链接直达数据开发。
 [OUTPUT]: 工作台页面：问候页头、模块概览、最近工作与待办。
 [POS]: PDA 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -43,10 +43,10 @@ import { ui } from "../../store/workspace.js"
           <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">7</span><span class="text-xs text-slate-500">我的待办</span></div>
           <div class="mt-1 text-xs text-slate-500 truncate">待我处理 3 · 我的申请 2 · 到期 2</div>
         </a>
-        <a href="#/projects" class="panel group hover:ring-brand-200 transition">
+        <a href="#/development" class="panel group hover:ring-brand-200 transition">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-violet-500 text-white grid place-items-center font-mono font-bold text-10">PDG</span><span class="font-semibold text-slate-900">数据开发</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-3 text-base font-semibold text-slate-900">进入开发项目</div>
-          <div class="mt-1 text-xs text-slate-500">工作流 · 任务开发 · 调度运维</div>
+          <div class="mt-3 text-base font-semibold text-slate-900">进入数据开发</div>
+          <div class="mt-1 text-xs text-slate-500">工作流 · 数据基线 · 数据运维</div>
         </a>
         <div class="rounded-card border border-dashed border-slate-300 p-4 text-slate-400">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-slate-200 text-slate-500 grid place-items-center font-mono font-bold text-10">PDK</span><span class="font-semibold text-slate-500">知识服务</span></div>

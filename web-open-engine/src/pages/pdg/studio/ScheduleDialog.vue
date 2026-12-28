@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前项目、可选的工作流或任务、原调度记录。
+[INPUT]: 当前工作区、可选的工作流或任务、原调度记录。
 [OUTPUT]: 编辑调度周期、重试策略、有效时间和并发策略。
 [POS]: 开发和运维共用。先提交未保存的引用，再写入运维版本。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -80,7 +80,7 @@ async function save() {
 <template>
   <Modal
     :title="item ? '编辑周期任务' : '新建周期任务'"
-    :ok="state.dirty ? '提交项目并保存' : '保存调度'"
+    :ok="state.dirty ? '提交开发内容并保存' : '保存调度'"
     wide
     :error="error"
     :busy="busy"
@@ -153,6 +153,6 @@ async function save() {
       >
     </div>
     <p class="hint">当前保存调度配置，可手动模拟运行。未连接执行引擎，不会定时执行脚本。</p>
-    <p v-if="state.dirty" class="text-amber-700">保存调度会同时提交本项目所有未提交的开发内容。</p>
+    <p v-if="state.dirty" class="text-amber-700">保存调度会同时提交所有未提交的开发内容。</p>
   </Modal>
 </template>

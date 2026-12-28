@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 视口单位 --pixel、节点状态和依赖投影。
- * [OUTPUT]: 绘制开发画布。小比例下保留任务名、进度和连接端口。
+ * [OUTPUT]: 绘制开发画布。小比例下保留任务名、进度和连接端口。工具栏按可用宽度收紧。
  * [POS]: 坐标以工作流像素为准。工具栏沿用 PDA 按钮和表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -64,6 +64,28 @@
   color: #53657d;
   font-size: max(11px, 0.83rem);
   gap: 1.3rem;
+}
+@container (max-width: 510px) {
+  .pdg .flow-toolbar,
+  .pdg .canvas-foot {
+    padding: 5px;
+    gap: 3px;
+  }
+  .pdg .flow-toolbar :is(.minor, .op-icon) {
+    width: 25px;
+    height: 26px;
+    font-size: 12px;
+  }
+  .pdg .flow-toolbar .dg-search {
+    width: clamp(98px, 26cqw, 130px);
+    height: 26px;
+  }
+  .pdg .canvas-foot {
+    font-size: 11px;
+  }
+  .pdg .canvas-foot .dg-actions {
+    gap: 2px;
+  }
 }
 .pdg .found-nodes {
   position: absolute;
