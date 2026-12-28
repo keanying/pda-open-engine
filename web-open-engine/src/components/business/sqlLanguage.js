@@ -1,7 +1,7 @@
 /**
  * [INPUT]: PDQ 下发的词条、SQL 原文和光标位置。
- * [OUTPUT]: 词表索引、着色、补全和光标所在的语句范围。
- * [POS]: SQL 编辑器和 AI小数共用词法边界。词表由 PDQ 下发。
+ * [OUTPUT]: 词表索引、着色区间、HTML 着色、补全和光标所在的语句范围。
+ * [POS]: 即席查询、普通 SQL 编辑器和 AI小数共用词法边界。词表由 PDQ 下发。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export function compileCatalog(terms){
@@ -23,19 +23,24 @@ function literalType(token){
  if(/^[\d.]/.test(token))return 'n'
 }
 
-export function highlightSQL(text,catalog){
- let html='',last=0
+export function* sqlTokens(text,catalog){
  for(const match of text.matchAll(tokens)){
   const word=match[0],start=match.index,end=start+word.length
-  html+=escapeHTML(text.slice(last,start))
   let type=literalType(word)
   if(!type&&text[start-1]!=='.'&&text[end]!=='.'){
    const name=word.toUpperCase()
    if(catalog.functions.has(name)&&/^\s*\(/.test(text.slice(end)))type='f'
    else if(catalog.keywords.has(name))type='k'
   }
-  const safe=escapeHTML(word)
-  html+=type?'<span class="tk-'+type+'">'+safe+'</span>':safe
+  if(type)yield {start,end,type}
+ }
+}
+
+export function highlightSQL(text,catalog){
+ let html='',last=0
+ for(const {start,end,type} of sqlTokens(text,catalog)){
+  html+=escapeHTML(text.slice(last,start))
+  html+='<span class="tk-'+type+'">'+escapeHTML(text.slice(start,end))+'</span>'
   last=end
  }
  return html+escapeHTML(text.slice(last))

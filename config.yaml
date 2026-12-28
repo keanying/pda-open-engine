@@ -15,6 +15,10 @@ services:
     domain: http://127.0.0.1:8083
   pdk:
     domain: http://127.0.0.1:8084
+  pdg:
+    domain: http://127.0.0.1:8085
+    # 相对配置文件的目录。只存本机开发项目和程序包。
+    storage: .pda-data/pdg
 
 # 仅后端使用。密码取自指定环境变量，本地无密码时留空。
 data:

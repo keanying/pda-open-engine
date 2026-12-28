@@ -1,5 +1,5 @@
 <!--
-[INPUT]: api.js 的 readJSON、同源运行时配置和各模块健康检查。
+[INPUT]: api.js 的 readJSON、运行时模块列表、各模块健康检查和 PDG 离线名称。
 [OUTPUT]: 展示服务可用性和刷新时间。
 [POS]: 在工作区弹窗中展示真实服务状态。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,7 +11,7 @@ import { readJSON } from '../../api.js'
 const rows = ref([])
 const busy = ref(false)
 const message = ref('')
-const names = { pdd: '数据服务', pdt: '标签中心', pdq: '即席分析', pdk: '知识服务' }
+const names = { pdd: '数据服务', pdt: '标签中心', pdq: '即席分析', pdg: '数据开发', pdk: '知识服务' }
 
 async function refresh() {
   busy.value = true

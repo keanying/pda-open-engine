@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前查询名、SQL 正文、SqlEditor 的光标和编辑接口。sqlrun.assist 提供本地建议。
+[INPUT]: 当前查询名、SQL 正文、QueryEditor 的主光标和编辑接口。sqlrun.assist 提供本地建议。
 [OUTPUT]: 追问缺少的条件，直接更新当前语句。修改或撤销后通知页面清除旧结果。
 [POS]: 即席查询按文件挂载。关闭面板保留草稿。对话只在本页生效，不触发查询。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。sqlFile 维护文件头。QueryAssistant 按文件协助编辑。
+[INPUT]: store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。
 [OUTPUT]: 在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。用户运行光标所在的语句后显示日志和结果。
 [POS]: PDQ 即席查询入口。mock/sqlrun 模拟只读查询。转为 API 和申请导出只传本次 SQL 正文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,7 @@
 <script setup>
 import {ref,computed,watch,onMounted,onUnmounted} from 'vue'
 import QueryTree from '../../components/business/QueryTree.vue'
-import SqlEditor from '../../components/business/SqlEditor.vue'
+import QueryEditor from '../../components/business/QueryEditor.vue'
 import QueryResults from '../../components/business/QueryResults.vue'
 import QueryAssistant from '../../components/business/QueryAssistant.vue'
 import TaskLog from '../../components/business/TaskLog.vue'
@@ -29,7 +29,7 @@ const fileSave=useEditorSave(()=>{
  if(!dirty.value)return
  const saved=saveTask(current.value,sql.value)
  if(saved&&saved.id!==current.value)openTask(saved.id)
-},target=>!!task.value&&!target.closest?.('dialog,input,select,[contenteditable=true],textarea:not(.sql-input)'))
+},target=>!!task.value&&!target.closest?.('dialog,input,select,[contenteditable=true]:not(.cm-content),textarea'))
 const saveState=fileSave.state
 const confirmRevert=ref(false)
 function revert(){
@@ -147,7 +147,7 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
       {{confirmRevert?'确认放弃未保存内容':'恢复上次保存'}}
      </button>
      <div class="query-tools ml-auto flex flex-wrap items-center justify-end gap-2">
-      <button type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'格式化所选 SQL 或全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
+      <button type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'单选格式化所选 SQL，多选或无选区时格式化全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
       <button ref="aiToggle" :disabled="!task" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>
       <button class="minor !h-8" :disabled="!task||!body.trim()" v-tip="'把当前 SQL 作为自定义 SQL 来源新建 API'" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
       <button type="button" class="minor !h-8" :disabled="!dirty" v-tip="'立即保存文件（Ctrl + S）'" aria-keyshortcuts="Control+s Meta+s" @click="fileSave.save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
@@ -155,7 +155,7 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
      </div>
     </div>
     <div class="sql-box">
-     <SqlEditor v-if="task" ref="editor" :key="current" v-model="sql" :file-header="header" @run="run"/>
+     <QueryEditor v-if="task" ref="editor" :key="current" v-model="sql" @run="run"/>
      <EmptyState v-else text="还没有查询" hint="在左侧文件夹悬停点「+」新建查询"/>
     </div>
    </section>

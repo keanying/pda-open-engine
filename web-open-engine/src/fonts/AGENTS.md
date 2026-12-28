@@ -19,6 +19,6 @@ JetBrains Mono 字体来自 1.0.3 的 TTF 文件。
 pda-icon.ttf 来自 pda/iconfont.ttf。U+E6A4 对应 pda_logo.svg 图形。仅用于 PDA 导航。
 module-icons.ttf 来自 ICON.zip 的 iconfont.ttf。仅 ModuleIcon 使用。
 PDQ 用搜索，PDT 用点阵，PDD 用代码窗口，PDS 用锁。
-PDG 保留流式数据开发图标，未启用入口。
+PDG 用叠层图标进入数据开发。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

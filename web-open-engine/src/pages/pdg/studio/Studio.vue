@@ -1,0 +1,255 @@
+<!--
+[INPUT]: session 的开发工作区与提交状态，tabs 的文档定位和 run 的运行记录。
+[OUTPUT]: 组合开发目录、多标签编辑、画布、参数与调度操作。
+[POS]: 数据开发视图。持久化由 session 完成，节点或任务组件只操作草稿。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<script setup>
+import { computed, ref, shallowRef, onMounted, onBeforeUnmount } from 'vue'
+import { project, doc, state, commit, notify, download, historyState, undo } from './session'
+import { listOf, isFlow, iconOf } from './design'
+import { useTabs } from './tabs'
+import { run, start, stop } from './run'
+import { invalidParameters } from './parameters'
+import { streaming } from './schedule'
+import DevTree from './DevTree.vue'
+import EntryDialog from './EntryDialog.vue'
+import RunBar from './RunBar.vue'
+import TaskEditor from './TaskEditor.vue'
+import FlowCanvas from './FlowCanvas.vue'
+import Parameters from './Parameters.vue'
+import ScheduleDialog from './ScheduleDialog.vue'
+
+const { target, active, tabs, strip, location, open, close } = useTabs()
+const dialog = shallowRef(),
+  schedule = ref(false),
+  canvas = ref()
+const running = computed(() => run.value?.status === 'running')
+const saveText = computed(() =>
+  state.submitting
+    ? '正在提交'
+    : state.conflict
+      ? '版本有冲突'
+      : state.localError || (state.pending ? '保存草稿中…' : state.dirty ? '草稿已保存' : '已提交')
+)
+const currentSchedule = computed(() => project.value.ops.schedules.find((s) => s.target === active.value))
+function create(kind) {
+  dialog.value = { kind }
+}
+function save() {
+  const invalid = invalidParameters(doc.value)
+  if (!invalid) return commit()
+  open(invalid.id)
+  notify(invalid.message + '，请展开参数面板检查', true)
+}
+function discard() {
+  dialog.value = { kind: 'discard' }
+}
+function keyboard(e) {
+  if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open]')) return
+  const key = e.key.toLowerCase()
+  if (!e.ctrlKey && !e.metaKey) return
+  if (key === 's') {
+    e.preventDefault()
+    save()
+    return
+  }
+  if (key === 'enter') {
+    e.preventDefault()
+    if (target.value && !running.value) start(target.value)
+    return
+  }
+  if (e.target.closest('input,textarea,select,[contenteditable]')) return
+  if (['z', 'y'].includes(key)) {
+    e.preventDefault()
+    undo(key === 'z' && !e.shiftKey)
+  }
+}
+onMounted(() => window.addEventListener('keydown', keyboard, true))
+onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
+</script>
+
+<template>
+  <header class="dg-bar studio-bar">
+    <h2>数据开发</h2>
+    <a class="minor" href="#/projectQuery"><i class="fa-solid fa-terminal"></i>数据查询</a>
+    <button class="minor" @click="create('flow')"><i class="fa-solid fa-plus"></i>新建工作流</button>
+    <button class="minor" @click="create('task')"><i class="fa-solid fa-plus"></i>新建任务</button>
+    <div class="dg-actions ml-auto">
+      <span
+        class="hint"
+        :class="{ '!text-rose-600': state.localError || state.conflict }"
+        v-tip="'自动保存到本地浏览器，提交后同步至服务端'"
+        >{{ saveText }}</span
+      >
+      <button
+        class="op-icon"
+        :disabled="!historyState.past"
+        aria-label="撤销"
+        v-tip="'撤销 Ctrl+Z'"
+        @click="undo()"
+      >
+        <i class="fa-solid fa-rotate-left"></i>
+      </button>
+      <button
+        class="op-icon"
+        :disabled="!historyState.future"
+        aria-label="重做"
+        v-tip="'重做 Ctrl+Y'"
+        @click="undo(false)"
+      >
+        <i class="fa-solid fa-rotate-right"></i>
+      </button>
+      <button
+        v-if="state.dirty"
+        class="op-icon"
+        v-tip="'导出本地草稿'"
+        aria-label="导出本地草稿"
+        @click="download('数据开发草稿.json', doc)"
+      >
+        <i class="fa-solid fa-file-arrow-down"></i>
+      </button>
+      <button
+        v-if="state.dirty"
+        class="op-icon"
+        v-tip="'放弃修改并重新加载'"
+        aria-label="放弃修改"
+        :disabled="state.submitting"
+        @click="discard"
+      >
+        <i class="fa-solid fa-clock-rotate-left"></i>
+      </button>
+      <button
+        class="minor"
+        :disabled="!state.dirty || state.submitting || state.conflict"
+        v-tip="'提交开发内容 Ctrl+S'"
+        @click="save"
+      >
+        <i class="fa-solid fa-floppy-disk"></i>提交
+      </button>
+      <button
+        class="minor"
+        :disabled="!target || streaming(target, doc.tasks)"
+        v-tip="target && streaming(target, doc.tasks) ? '实时作业不使用周期调度' : '设置周期调度'"
+        @click="schedule = true"
+      >
+        <i class="fa-regular fa-clock"></i>调度
+      </button>
+      <button v-if="running" class="primary danger" @click="stop"><i class="fa-solid fa-stop"></i>停止</button>
+      <button
+        v-else
+        class="primary"
+        :disabled="!target"
+        @click="start(target)"
+        v-tip="'按依赖模拟运行 Ctrl+Enter'"
+      >
+        <i class="fa-solid fa-play"></i>运行
+      </button>
+    </div>
+  </header>
+  <RunBar :active="active" @open="open" />
+  <div class="dg-workbench flex flex-1 min-h-0 min-w-0 gap-2">
+    <DevTree :active="active" @open="open" @action="dialog = $event" />
+    <section class="canvas-panel panel dg-stack flex-1 !p-0 overflow-hidden">
+      <nav v-if="tabs.length" class="tab-strip" aria-label="打开的工作流和任务" ref="strip">
+        <div v-for="t in tabs" class="file-tab" :class="{ on: active === t.id }" :key="t.id">
+          <button class="truncate" @click="open(t.id)" v-tip="t.name" @auxclick.middle.prevent="close(t.id)">
+            <i class="fa-solid mr-2" :class="iconOf(t)"></i>{{ t.name }}
+          </button>
+          <button :aria-label="'关闭 ' + t.name" class="close" @click="close(t.id)">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </nav>
+      <template v-if="target">
+        <FlowCanvas
+          v-if="isFlow(target)"
+          :key="active"
+          ref="canvas"
+          :flow="target"
+          @open="open"
+          @action="dialog = $event"
+        />
+        <TaskEditor
+          v-else
+          :key="active"
+          :task="target"
+          :location="location"
+          @open="open"
+          @settings="dialog = { kind: 'edit', item: target, list: listOf(target) }"
+        />
+      </template>
+      <div v-else class="m-auto text-center grid gap-4 justify-items-center">
+        <i class="fa-solid fa-diagram-project text-4xl text-indigo-400"></i>
+        <h2>数据开发</h2>
+        <p class="hint">从开发目录打开文件，或创建工作流来编排任务。</p>
+        <button v-if="doc.flows.length" class="minor" @click="open(doc.flows[0].id)">
+          打开 {{ doc.flows[0].name }}
+        </button>
+        <button v-else class="primary" @click="create('flow')">创建第一个工作流</button>
+      </div>
+    </section>
+    <Parameters v-if="target" :target="target" />
+  </div>
+  <EntryDialog v-if="dialog" :spec="dialog" @close="dialog = null" @open="open" />
+  <ScheduleDialog v-if="schedule" :item="currentSchedule" :initial="active" @close="schedule = false" />
+</template>
+<style scoped>
+.studio-bar {
+  gap: 0.55rem;
+}
+@media (max-width: 1023px) {
+  .studio-bar,
+  .studio-bar .dg-actions {
+    gap: 0.35rem;
+  }
+  .studio-bar :is(.primary, .minor) {
+    padding-inline: 0.5rem;
+    font-size: 12px;
+  }
+}
+.tab-strip {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  overflow: auto;
+  border-bottom: 1px solid var(--dg-line);
+  min-height: 3rem;
+  scrollbar-width: thin;
+}
+.file-tab {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: none;
+  max-width: 24rem;
+  padding: 0 0.65rem 0 0.95rem;
+  border-right: 1px solid var(--dg-line);
+  border-top: 2px solid transparent;
+  color: #627088;
+}
+.file-tab > button:first-child {
+  height: 100%;
+  text-align: left;
+}
+.file-tab.on {
+  color: #4f51de;
+  background: #f6f6ff;
+  border-top-color: var(--dg-accent);
+  font-weight: 600;
+}
+.file-tab:hover {
+  background: #f4f5fb;
+}
+.close {
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
+  color: #93a1b7;
+  border-radius: 4px;
+}
+.close:hover {
+  color: #3c4563;
+  background: #e3e6f5;
+}
+</style>

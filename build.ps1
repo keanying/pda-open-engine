@@ -16,7 +16,7 @@ try {
     New-Item -ItemType Directory -Force bin | Out-Null
     go build -o bin/pda-open-engine-app.exe ./pda-open-engine-app
     if ($LASTEXITCODE) { throw 'App build failed' }
-    foreach ($id in 'pdd','pdt','pdq','pdk') {
+    foreach ($id in 'pdd','pdt','pdq','pdk','pdg') {
         go build -o "bin/$id-open-engine.exe" "./$id-open-engine/cmd"
         if ($LASTEXITCODE) { throw "Build failed: $id" }
     }
