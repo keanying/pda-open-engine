@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 侧栏与浏览器标签页共用 favicon.png。页面来自 pages/<模块>/。mock.currentUser 提供演示账号。editorSave 在切页前保存编辑内容。
+[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。页面来自 pages/<模块>/。mock.currentUser 提供演示账号。editorSave 在切页前保存编辑内容。
 [OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），提供消散式全局搜索和记录入口。
 [POS]: 浏览器标题由 index.html 固定。切页时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -96,7 +96,7 @@ onUnmounted(()=>{
   :class="[drawer?'block':'hidden lg:block',mini?'w-[calc(76px*var(--z))]':'w-[244px] lg:w-[calc(184px*var(--z))]']">
   <aside id="sidebar" class="flex flex-col h-full rounded-[16px] bg-white shadow-sm ring-1 ring-slate-900/5" :class="{mini}">
    <a href="#/home" class="flex items-center gap-2.5 h-14 shrink-0 border-b border-slate-100 rounded-t-[16px]" :class="mini?'justify-center':'px-4'" :aria-label="moduleName" v-tip="mini?{text:moduleName,place:'right'}:''">
-    <img src="../favicon.png" alt="" class="w-8 h-8 shrink-0 rounded-lg">
+    <img src="../favicon.svg" alt="" class="w-8 h-8 shrink-0">
     <b v-if="!mini" class="min-w-0 truncate text-15 text-slate-900">{{moduleName}}</b>
    </a>
    <div class="relative shrink-0 pt-3 pb-1 lg:hidden" :class="mini?'px-2':'px-3'">

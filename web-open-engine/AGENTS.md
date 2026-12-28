@@ -8,7 +8,7 @@ vite.config.js 从根配置生成代理和运行时配置。生产构建将字�
 tailwind.config.js 定义扫描范围、圆角、颜色和字号。界面与代码首选 JetBrains Mono，中文使用系统字体。
 postcss.config.js 编译 Tailwind 工具类并补齐浏览器前缀。
 index.html 固定浏览器标题「数据平台引擎」，引用图标并加载 src/main.js。
-favicon.png 提供 128×128 的平台 Logo。浏览器标签页与主侧栏共用此图。
+favicon.svg 内嵌 128×128 的原始 PNG，用同一圆角裁剪路径显示标签页和主侧栏的 Logo。
 embed.go 将 pnpm 构建的静态资源交给 Go 主入口。
 
 ## 目录
