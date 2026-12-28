@@ -1,6 +1,6 @@
 <!--
 [INPUT]: store/queries 查询任务、sqlFile 文件头、SqlEditor 编辑器、mock/sqlrun 只读查询与 AI 辅助。
-[OUTPUT]: 编辑文件头与 SQL。运行时显示日志，成功后切换结果表。历史保留完整文件。
+[OUTPUT]: 编辑文件头与 SQL。运行时显示日志，成功后显示结果和带范围提示的复制操作。
 [POS]: PDQ 即席查询入口。转为 API 和申请导出只传本次 SQL 正文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -131,9 +131,9 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
        <DropdownItem @click="editor?.addChange()">新增变更记录</DropdownItem>
        <DropdownItem @click="editor?.focusField('body')">跳到 SQL 正文</DropdownItem>
       </Dropdown>
-      <button type="button" class="minor !h-8" aria-label="格式化 SQL" title="格式化所选 SQL 或全文 (Shift + Alt + F)" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
+      <button type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'格式化所选 SQL 或全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
       <button class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-pressed="ai" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI 辅助</button>
-      <button class="minor !h-8" :disabled="!task||!body.trim()" title="把当前 SQL 作为自定义 SQL 来源新建 API" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
+      <button class="minor !h-8" :disabled="!task||!body.trim()" v-tip="'把当前 SQL 作为自定义 SQL 来源新建 API'" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
       <button class="minor !h-8" :disabled="!dirty" @click="save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
       <button class="primary !h-8" :disabled="running||!task||!body.trim()" @click="run"><i aria-hidden="true" class="fa-solid text-xs" :class="running?'fa-spinner fa-spin':'fa-play'"></i>运行<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
      </div>
@@ -187,7 +187,7 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
     </template>
     <template #actions>
      <template v-if="tab==='result'&&result?.ok&&result.rows.length">
-      <button class="minor !h-7 !text-xs !px-2 sm:!px-3" type="button" title="复制本页（含字段名）" aria-label="复制本页" @click.stop="grid?.copyPage()"><i aria-hidden="true" class="fa-regular fa-copy"></i><span class="hidden sm:inline">复制本页</span></button>
+      <button class="minor !h-7 !text-xs !px-2 sm:!px-3" type="button" v-tip.top="'复制本页（含字段名）'" aria-label="复制本页" @click.stop="grid?.copyPage()"><i aria-hidden="true" class="fa-regular fa-copy"></i><span class="hidden sm:inline">复制本页</span></button>
       <button class="primary danger !h-7 !text-xs !px-2 sm:!px-3" aria-label="申请导出" @click.stop="exportResult"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span class="hidden sm:inline">申请导出</span></button>
      </template>
     </template>

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 标题、标题插槽、状态、操作和结果内容。父容器划定窗口范围。
+[INPUT]: 标题、标题插槽、状态、操作和结果内容。v-tip 说明窗口操作。父容器划定窗口范围。
 [OUTPUT]: 结果窗口在当前栏内拖动、收起和最大化。reveal 展开收起的窗口并滚到可见位置。
 [POS]: 即席查询的右栏下半区。浏览器记住窗口状态和拖动高度。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -52,8 +52,8 @@ const icon='grid place-items-center w-7 h-7 rounded-md text-slate-400 hover:bg-s
   <div class="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-2">
    <slot name="actions"/>
    <span class="hidden sm:block mx-1 h-5 w-px bg-slate-200"></span>
-   <button type="button" :class="icon" :title="state==='min'?'展开结果窗口':'收起结果窗口'" :aria-label="state==='min'?'展开结果窗口':'收起结果窗口'" @click.stop="toggle('min')"><i aria-hidden="true" class="fa-solid text-xs" :class="state==='min'?'fa-chevron-up':'fa-chevron-down'"></i></button>
-   <button type="button" :class="icon" :title="state==='max'?'还原结果窗口':'最大化结果窗口'" :aria-label="state==='max'?'还原结果窗口':'最大化结果窗口'" @click.stop="toggle('max')"><i aria-hidden="true" class="fa-solid text-xs" :class="state==='max'?'fa-down-left-and-up-right-to-center':'fa-up-right-and-down-left-from-center'"></i></button>
+   <button type="button" :class="icon" v-tip.top="state==='min'?'展开结果窗口':'收起结果窗口'" :aria-label="state==='min'?'展开结果窗口':'收起结果窗口'" @click.stop="toggle('min')"><i aria-hidden="true" class="fa-solid text-xs" :class="state==='min'?'fa-chevron-up':'fa-chevron-down'"></i></button>
+   <button type="button" :class="icon" v-tip.top="state==='max'?'还原结果窗口':'最大化结果窗口'" :aria-label="state==='max'?'还原结果窗口':'最大化结果窗口'" @click.stop="toggle('max')"><i aria-hidden="true" class="fa-solid text-xs" :class="state==='max'?'fa-down-left-and-up-right-to-center':'fa-up-right-and-down-left-from-center'"></i></button>
   </div>
  </header>
  <div v-show="state!=='min'" class="min-h-0 flex-1 overflow-auto rounded-b-card"><slot/></div>

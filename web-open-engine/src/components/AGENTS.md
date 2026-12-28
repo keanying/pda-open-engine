@@ -8,8 +8,8 @@ UserCell.vue 首字头像加名称。
 EmptyState.vue 空状态插画、说明和下一步提示；列表、申请记录、资产检索和标签目录筛选无结果时提供「清空筛选」。
 VanishingInput.vue 消散式搜索框：占位文字轮换，提交时文字化为粒子散开。
 Drawer.vue 提供右侧抽屉。标题、内容与底部操作分别适配可用高度。Esc 或遮罩关闭。
-floating.js 读取浮层实际尺寸和触发位置。positionPopup 选择展开方向并限制菜单高度。
-dropdown/ Dropdown 在浏览器顶层按触发器定位。响应窗口缩放和方向键。点击外部或按 Esc 收起。closeOnLeave 启用鼠标移出收起。DropdownItem 支持选中、禁用和危险项。DropdownDivider 分隔菜单项。
+floating.js 按触发点和视口限制浮层尺寸。positionPopup 决定菜单方向。positionTip 让提示靠边时翻转并对齐箭头。
+dropdown/ Dropdown 在顶层展开菜单。响应窗口缩放、方向键、外部点击和 Esc。closeOnLeave 启用移出收起。DropdownItem 用 v-tip 说明禁用原因。DropdownDivider 分隔选项。
 ContextMenu.vue 在鼠标位置展开右键菜单。窗口缩放时重新定位。复用 DropdownItem。
 SearchSelect.vue 带搜索的下拉选择：输入过滤、键盘选择、可清除，选项可带头像（非全局注册，按需导入）。
 
@@ -17,10 +17,10 @@ SearchSelect.vue 带搜索的下拉选择：输入过滤、键盘选择、可清
 PageHeader.vue 提供无卡片的统一页头：标题、提示图标中的说明和右侧操作。
 SideLayout.vue 为查询、数据领域、API 和标签目录提供分栏。左侧面板放置 head 和 actions 插槽。底部圆角按钮与主侧栏对齐。收起后保留计数和展开按钮。
 ResultDock.vue 在父栏内收起、拖动和最大化结果窗口。标题插槽容纳页签。reveal 展开窗口，让输出进入视口。
-InfoTip.vue 用叹号收起辅助说明。悬停、聚焦或点击展开。顶层气泡随视口调整，Esc 关闭。
+InfoTip.vue 用叹号收起较长的说明。点击固定，Esc 关闭。与 v-tip 共用 float-tip 样式和 positionTip 定位。
 
 ## business/ 业务组件，页面按需导入
-DataList.vue 按列定义渲染 Semi 风格列表：状态标签、头像、空状态、贴底分页、按触发位置展开的操作菜单和确认；名称点击、新增和行操作（onAction）可由父组件接管，可按 scope 限定行、覆盖弹窗下拉选项（options）和单元格展示（display）、高亮当前行（active）、名称后红色异常标记（flagFor）、按行给出操作（actionsFor）、隐藏新增按钮（creatable）、在工具栏插槽加按钮；标签定义页接收「从字段新建标签」的预填。
+DataList.vue 按列定义渲染 Semi 风格列表：状态标签、头像、空状态、贴底分页、与下拉菜单共用 dd-menu 的行操作和确认；名称点击、新增和行操作（onAction）可由父组件接管，可按 scope 限定行、覆盖弹窗下拉选项（options）和单元格展示（display）、高亮当前行（active）、名称后红色异常标记（flagFor）、按行给出操作（actionsFor）、隐藏新增按钮（creatable）、在工具栏插槽加按钮；标签定义页接收「从字段新建标签」的预填。
 SourceExplorer.vue 桌面分列展示数据源、模型和内容。窄屏选择框沿用当前选择。模型提供 DDL 复制、数据阅览、下游依赖和指标。新增数据源后自动打开。
 ApiDetail.vue 展示 API ID、关联条件、嵌套参数路径、映射、返回结构和错误码。提供编辑、调试、订阅和文档入口。
 ApiEditor.vue 配置标签、模型和 SQL 来源。每个关联独立编辑多组 ON 条件。请求页预览 POST JSON，返回页预览分页和输出。保存草稿或上线前校验各页配置。 窄屏和矮屏允许表单整体滚动，保留底部操作。
@@ -35,22 +35,23 @@ ModelDetail.vue 模型详情抽屉，来源异常时顶部显示变更明细、�
 TagEditor.vue 新建 / 编辑标签弹窗：挂载模型必填；可视化新建（关联模型与关联键、标签函数、字段、粒度、逐条添加的过滤条件）或 SQL 新建（单函数 / 关联其他表模板）；展示 SQL 高亮和样例预览。窄屏预览移到表单下方。模型、标签目录、数据领域、标签定义都用它，不再跳转。
 TagDetail.vue 标签详情抽屉：「编辑定义」打开 TagEditor；来源异常时提示暂停原因；口径、计算规则、来源模型、血缘、版本，按状态提供提交审核 / 发布 / 停用 / 重新启用。
 QueryTree.vue 即席查询文件夹导航：最多 3 层文件夹，查询任务为叶子；悬停「+」新建查询，右键新建查询 / 新建子文件夹 / 更名 / 删除（有内容置灰）。
-QueryResults.vue 按页展示已返回的查询结果。工作台和历史通过 copyPage 复制当前页。
-resultCopy.js 转义制表符、换行与引号。优先使用浏览器剪贴板接口。
+QueryResults.vue 为即席查询和历史详情展示分页结果。复制字段名、列值、单元格和整行的图标共用 v-tip.top。copyPage 复制本页和表头。
+CopyButton.vue 用 hint 展示复制范围。text 接收文本或取值函数。日志、DDL、API ID、密钥和请求示例共用。
+resultCopy.js 将表格数据转为 TSV。writeClipboard 写入剪贴板。useCopyFeedback 只显示最近一次操作的结果，切页或卸载时清除。
 CodeBlock.vue 统一渲染只读 SQL、JSON 和编辑器着色层。展示 SQL 时按需加载词表。
 highlightJson.js 转义 JSON 原文并标记键、字符串、数字与字面量。
 sqlLanguage.js 根据 PDQ 词表着色。计算光标处的候选项和替换范围。
 sqlTools.js 合并并发词表请求。把待格式化的 SQL 发给 PDQ。
 SqlEditor.vue 同步行号和着色层。按 fileHeader 跳转手填字段、追加变更行。补全和格式化作用于 SQL 正文。JSON 独立着色。
 TaskList.vue 任务列表 + 右侧 TaskLog，任务中心、标签定义里的标签计算页签、历史与任务共用。
-TaskLog.vue 按时间和级别逐行展示日志，标出警告与错误。支持复制和自动滚动。embedded 模式隐藏独立窗口控件。
+TaskLog.vue 按时间和级别逐行展示日志，标出警告与错误。CopyButton 按点击时的日志内容复制。新增日志时自动滚动。embedded 模式隐藏独立窗口控件。
 ApprovalFlow.vue 审批流程抽屉：申请信息、数据等级与审批规则、纵向节点（已完成、处理中、驳回、撤回、未执行）。
 ApprovalRule.vue 权限申请页、导出页侧栏：按等级和是否明文显示本次审批链与 F1～F4 规则对照。
 Conditions.vue 共享模型、标签和可视化查询的条件组。
 Records.vue 以表格展示申请状态、处理意见和批准后的下载，分页贴底；点击申请名称打开 ApprovalFlow；按审批链逐级通过，状态下显示当前节点，任一级驳回即结束。已通过的权限申请显示到期日并可续期（重新审批，从原到期日顺延）。记录存于 pda.mock.v3。
 
 ## shell/ 应用外壳，仅 App.vue 使用
-ModuleSwitch.vue 顶栏浅色图标条模块切换：模块为圆形图标按钮，选中模块展开成「图标 + 代码」靛蓝胶囊，悬停显示深色模块名气泡；只列已启用模块。
+ModuleSwitch.vue 仅展示已启用模块。选中项显示图标和代码。v-tip 在悬停和键盘聚焦时显示模块名。
 Actions.vue 处理跨模块跳转、查询预览、草稿和头像记录弹窗。
 Status.vue 通过 api.js 读取运行时模块列表并查询各服务的健康状态。
 

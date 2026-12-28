@@ -1,7 +1,7 @@
 <!--
 [INPUT]: v-model 选中值、可选项、占位文字。
 [OUTPUT]: 带搜索的下拉选择：输入过滤选项，键盘上下选择、回车确认、Esc 关闭，可清除；选项可带头像。
-[POS]: 「负责人」等需要从较多人员或对象中选一个的筛选项。
+[POS]: 复用 popup-panel 样式。用于「负责人」等需要从较多人员或对象中选一个的筛选项。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -27,7 +27,7 @@ function key(e){
   <i v-if="modelValue" role="button" tabindex="0" aria-label="清除" class="fa-solid fa-circle-xmark ml-auto text-slate-300 hover:text-slate-500" @click.stop="emit('update:modelValue','')" @keydown.enter.stop="emit('update:modelValue','')"></i>
   <i v-else aria-hidden="true" class="fa-solid fa-chevron-down ml-auto text-10 text-slate-400"></i>
  </button>
- <div v-if="open" class="absolute z-30 mt-1 w-full rounded-lg bg-white p-1 shadow-lg ring-1 ring-slate-200" @click.stop>
+ <div v-if="open" class="absolute z-30 mt-1 w-full popup-panel p-1" @click.stop>
   <label class="flex items-center gap-2 px-2 py-1.5 border-b border-slate-100"><i aria-hidden="true" class="fa-solid fa-magnifying-glass text-11 text-slate-400"></i><input ref="input" v-model="term" class="w-full bg-transparent outline-none text-sm" placeholder="搜索" aria-label="搜索选项" @keydown="key"></label>
   <ul role="listbox" class="max-h-56 overflow-y-auto py-1">
    <li v-for="(o,i) in shown" :key="o" role="option" :aria-selected="o===modelValue" tabindex="-1" class="flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer text-sm" :class="i===active?'bg-brand-50 text-brand-700':'text-slate-700'" @mouseenter="active=i" @mousedown.prevent="pick(o)">

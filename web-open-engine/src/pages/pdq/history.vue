@@ -1,6 +1,6 @@
 <!--
 [INPUT]: ledger 的执行快照、sqlFile 文件头、mock/sqlrun 的 runSql 和 QueryResults。
-[OUTPUT]: 预览 SQL 正文，可展开原文件头。展示日志、结果和复制操作。
+[OUTPUT]: 预览 SQL 正文并按需展开原文件头。日志与结果沿用即席查询的复制提示。
 [POS]: PDQ 查询历史。另开文件时从历史正文创建新任务，保留原快照。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -79,7 +79,7 @@ function reopen(){
    <div class="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
     <div class="min-w-0">
      <h3 class="drawer-h flex items-center">查询结果<span v-if="run.ok" class="ml-2 font-normal text-slate-400">{{run.rows.length}} 行</span>
-      <button v-if="run.ok&&run.rows.length" class="ml-auto minor !h-7 !text-xs" type="button" title="复制本页（含字段名）" @click="grid?.copyPage()"><i aria-hidden="true" class="fa-regular fa-copy"></i>复制本页</button>
+      <button v-if="run.ok&&run.rows.length" class="ml-auto minor !h-7 !text-xs" type="button" v-tip.top="'复制本页（含字段名）'" @click="grid?.copyPage()"><i aria-hidden="true" class="fa-regular fa-copy"></i>复制本页</button>
      </h3>
      <div v-if="run.ok&&run.rows.length" class="overflow-auto max-h-80 rounded-lg border border-slate-100">
       <QueryResults ref="grid" :result="run"/>

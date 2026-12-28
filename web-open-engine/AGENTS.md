@@ -23,4 +23,13 @@ public/ 保存构建产物。
 - 长表单在窗口内滚动，保留可用的关闭和提交入口。宽表和代码在各自区域滚动。
 - 在桌面浏览器中检查全屏、分屏和小窗口。分别验证 100% 和 90% 缩放。缩小窗口宽高后再放大，确认操作仍可用。
 
+## 各模块共用的提示、菜单和弹窗
+
+- 新增或修改页面时沿用以下组件。各模块共用 style.css 中的圆角、阴影和入场动效。
+- 图标操作写明 aria-label，用 `v-tip` 提示用途。结果表优先用 `v-tip.top`。同一按钮只保留一套提示。
+- 普通复制按钮用 CopyButton。表格多种复制范围用 useCopyFeedback。提示只说明操作，不包含数据值或密钥。
+- 可点击固定的说明用 InfoTip。下拉菜单用 Dropdown，右键菜单用 ContextMenu。浮层位置由 floating.js 按视口计算。
+- 其余带交互的浮层沿用 popup-panel 外观。模态弹窗用 `dialog.semi-modal`。避免在页面中单独定义阴影和动效。
+- 检查鼠标悬停、Tab 聚焦、Esc 关闭、滚动和边缘翻转。开启减少动态效果时关闭浮层动效。
+
 [PROTOCOL]: Update this header on change, then check AGENTS.md

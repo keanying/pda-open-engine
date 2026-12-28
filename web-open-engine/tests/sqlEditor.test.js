@@ -1,13 +1,14 @@
 /**
- * [INPUT]: PDQ 词表索引、SQL 补全与着色函数、结果复制工具。
- * [OUTPUT]: 验证动态词条、光标替换、引号和注释保护、表格转义。
- * [POS]: 在 Node 中独立检查编辑器与剪贴板数据，不依赖 DOM。
+ * [INPUT]: PDQ 词表、SQL 补全与着色、结果复制工具和 Vue 作用域。
+ * [OUTPUT]: 验证补全、着色、表格转义以及剪贴板写入成功、失败和过期反馈。
+ * [POS]: 使用内存写入函数验证复制行为，测试不访问系统剪贴板。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {compileCatalog,suggestSQL,completeSQL,highlightSQL} from '../src/components/business/sqlLanguage.js'
-import {toTSV} from '../src/components/business/resultCopy.js'
+import {effectScope} from 'vue'
+import {toTSV,useCopyFeedback} from '../src/components/business/resultCopy.js'
 
 const select={name:'SELECT',kind:'keyword'}
 const udf={name:'TEAM_TOTAL',kind:'function',signature:'TEAM_TOTAL(expr)'}
@@ -70,4 +71,35 @@ test('复制保留脱敏值、零值和空格，按表格格式转义引号、�
  assert.equal(toTSV([['名称','手机号','数量','日期'],['上海','138****6789',0,null]]),'名称\t手机号\t数量\t日期\n上海\t138****6789\t0\t')
  assert.equal(toTSV([['A\tB','"x"','a\nb','  保留  ',false]]),'"A\tB"\t"""x"""\t"a\nb"\t  保留  \tfalse')
  assert.equal(toTSV([]),'')
+})
+
+test('确认写入后才显示成功，之前的异步结果不能覆盖新提示',async t=>{
+ const scope=effectScope()
+ t.after(()=>scope.stop())
+ let finish
+ const write=text=>text==='slow'?new Promise(resolve=>finish=resolve):Promise.reject(new Error('denied'))
+ const {copy,notice,failed}=scope.run(()=>useCopyFeedback(write))
+ const first=copy('slow','字段名')
+ assert.equal(notice.value,'')
+ await copy('denied','本行')
+ assert.equal(failed.value,true)
+ assert.equal(notice.value,'复制失败')
+ finish()
+ await first
+ assert.equal(notice.value,'复制失败')
+})
+
+test('复制提示只说明范围，切页和卸载清除状态',async()=>{
+ const scope=effectScope()
+ let result
+ const {copy,notice,reset}=scope.run(()=>useCopyFeedback(value=>{result=value}))
+ await copy(()=>0,'单元格')
+ assert.equal(result,'0')
+ assert.equal(notice.value,'已复制单元格')
+ reset()
+ assert.equal(notice.value,'')
+ const pending=copy('test')
+ scope.stop()
+ await pending
+ assert.equal(notice.value,'')
 })

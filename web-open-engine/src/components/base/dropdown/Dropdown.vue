@@ -1,7 +1,7 @@
 <!--
 [INPUT]: tag 和 label 指定触发器。placement 指定对齐方式。默认插槽提供菜单项。
 [OUTPUT]: 点击展开，方向键切换。点选项、点外部或按 Esc 收起。closeOnLeave 启用鼠标移出收起。
-[POS]: 筛选和新建入口共用。positionPopup 按视口定位顶层菜单。
+[POS]: 筛选和新建入口共用。positionPopup 定位顶层菜单。dd-menu 提供统一动效。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -57,8 +57,6 @@ defineExpose({close})
  </component>
  <!-- 填补触发器和菜单间的 4px 空隙，慢速移入菜单也不会误收起。 -->
  <span v-if="open&&closeOnLeave" aria-hidden="true" class="absolute inset-x-0 h-[4px] z-[60]" :class="upward?'bottom-full':'top-full'"></span>
- <Transition name="dd">
-  <div v-if="open" ref="menu" class="dd-menu" popover="manual" role="menu"><slot/></div>
- </Transition>
+ <div v-if="open" ref="menu" class="dd-menu" popover="manual" role="menu"><slot/></div>
 </div>
 </template>
