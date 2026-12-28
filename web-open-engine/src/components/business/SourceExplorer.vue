@@ -1,6 +1,6 @@
 <!--
 [INPUT]: CodeBlock 渲染代码。source 初始选中的数据源，fresh 是否刚新增；本地数据源列表；mock/catalog 的数据源表、模型规格、标签与被引用关系。
-[OUTPUT]: 数据源浏览小窗（Semi Modal）：左列数据源（类型、连接状态、模型数，刚新增的标「新增」）；点数据源，中列列出它的数据模型（已建模的表，未建模表只计数）；点模型，右侧四个页签：DDL（按字段生成建表语句，可复制）、数据阅览（样例行，字段列后附加标签列）、下游依赖（标签、API、查询方案）、指标（基于该模型建的标签及状态，可新建）。未选模型时右侧显示数据源概况与被引用清单。
+[OUTPUT]: 数据源浏览弹窗。桌面端分列展示数据源、模型和内容。窄屏通过选择框切换数据源和模型。保留 DDL、数据阅览、下游依赖和指标页签。
 [POS]: 数据源管理页：新增数据源后自动打开，点列表中的数据源也打开；点下游 / 指标可打开模型详情或标签详情。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -43,16 +43,29 @@ onMounted(()=>dialog.value.showModal())
 const tabs=computed(()=>[['ddl','DDL'],['data','数据阅览'],['down','下游依赖 '+downstream.value.length],['tags','指标 '+tags.value.length]])
 </script>
 <template>
-<dialog ref="dialog" class="semi-modal w-[1100px]" aria-label="数据源浏览" @close="emit('close')" @click.stop>
- <div class="flex flex-col h-[min(640px,86dvh)]">
+<dialog ref="dialog" class="semi-modal work-modal" aria-label="数据源浏览" @close="emit('close')" @click.stop>
+ <div class="work-body">
   <header class="semi-modal-h !pb-3">
-   <h2>{{fresh?'数据源已添加':'数据源浏览'}}</h2>
+   <h2 tabindex="-1" autofocus>{{fresh?'数据源已添加':'数据源浏览'}}</h2>
    <InfoTip :text="(fresh?'采集元数据后，表会出现在这里。':'')+'点数据源查看数据模型，点模型查看 DDL、数据阅览、下游依赖和指标。'"/>
    <button type="button" class="op-icon ml-auto" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
   </header>
-  <div class="src-x flex-1 min-h-0 grid grid-cols-[13rem_14rem_minmax(0,1fr)] border-t border-slate-100">
+  <div class="grid grid-cols-2 shrink-0 gap-3 px-4 pb-2 text-xs text-slate-500 lg:hidden">
+   <label>数据源
+    <select v-model="current" class="field" aria-label="选择数据源">
+     <option v-for="s in sources" :key="s.id" :value="s.values[0]">{{s.values[0]}} · {{s.values[1]}} · {{s.values[4]}}</option>
+    </select>
+   </label>
+   <label>数据模型 {{modelled.length}}
+    <select v-model="model" :disabled="!modelled.length" class="field" aria-label="选择数据模型">
+     <option v-if="!modelled.length" value="">暂无模型</option>
+     <option v-for="t in modelled" :key="t.table" :value="t.model">{{t.model}} · {{t.table}}</option>
+    </select>
+   </label>
+  </div>
+  <div class="src-x flex-1 min-h-[18rem] grid grid-cols-1 lg:grid-cols-[13rem_14rem_minmax(0,1fr)] grid-rows-1 border-t border-slate-100">
    <!-- 数据源 -->
-   <nav class="min-h-0 overflow-y-auto border-r border-slate-100 p-2" aria-label="数据源">
+   <nav class="hidden lg:block min-h-0 overflow-y-auto border-r border-slate-100 p-2" aria-label="数据源">
     <button v-for="s in sources" :key="s.id" class="src-item" :class="{on:current===s.values[0]}" @click="current=s.values[0]">
      <span class="src-ico" :class="s.values[4]==='异常'?'bg-rose-50 text-rose-500':'bg-slate-800 text-white'"><i aria-hidden="true" class="fa-solid fa-database"></i></span>
      <span class="min-w-0 flex-1"><b class="flex items-center gap-1.5 truncate text-sm font-medium">{{s.values[0]}}<span v-if="fresh&&s.values[0]===source" class="pill !text-10 !bg-emerald-50 !text-emerald-600">新增</span></b><small class="block truncate text-11 text-slate-400">{{s.values[1]}} · 模型 {{modelCount(s.values[0])}}</small></span>
@@ -60,7 +73,7 @@ const tabs=computed(()=>[['ddl','DDL'],['data','数据阅览'],['down','下游�
     </button>
    </nav>
    <!-- 数据模型 -->
-   <div class="min-h-0 overflow-y-auto border-r border-slate-100 p-2">
+   <div class="hidden lg:block min-h-0 overflow-y-auto border-r border-slate-100 p-2">
     <p class="px-2 pt-1 pb-2 text-11 text-slate-400">数据模型 {{modelled.length}}<template v-if="tables.length>modelled.length"> · 未建模表 {{tables.length-modelled.length}}</template></p>
     <button v-for="t in modelled" :key="t.table" class="src-item" :class="{on:model===t.model}" @click="model=t.model">
      <i aria-hidden="true" class="fa-solid fa-table text-sky-500 w-4"></i>
@@ -70,16 +83,16 @@ const tabs=computed(()=>[['ddl','DDL'],['data','数据阅览'],['down','下游�
     <EmptyState v-if="!modelled.length" :text="tables.length?'表还没有建模':'还没有采集到表'" :hint="tables.length?'到模型管理把表划分到数据域':'在数据源列表点「采集」，采集到的表会预划分到模型管理'"/>
    </div>
    <!-- 模型内容 -->
-   <section class="min-h-0 min-w-0 flex flex-col p-4">
+   <section class="min-h-0 min-w-0 flex flex-col p-3 sm:p-4">
     <template v-if="model">
      <div class="flex flex-wrap items-start gap-2 mb-2">
       <div class="min-w-0 flex-1"><h3 class="font-semibold">{{model}}</h3><p class="text-xs text-slate-500"><code>{{mrow[M.table]}}</code> · {{mrow[M.level]}} · {{mrow[M.domain]||UNASSIGNED}}</p></div>
       <button class="minor !h-7" @click="emit('open-model',model)">模型详情</button>
      </div>
-     <div class="semi-tabs mb-3" role="tablist" aria-label="模型内容"><button v-for="[k,l] in tabs" :key="k" role="tab" :aria-selected="tab===k" :class="{on:tab===k}" @click="tab=k">{{l}}</button></div>
+     <div class="semi-tabs shrink-0 mb-2" role="tablist" aria-label="模型内容"><button v-for="[k,l] in tabs" :key="k" role="tab" :aria-selected="tab===k" :class="{on:tab===k}" @click="tab=k">{{l}}</button></div>
      <div class="flex-1 min-h-0 overflow-auto">
-      <div v-if="tab==='ddl'" id="src-ddl" class="relative">
-       <button class="minor !h-7 absolute top-2 right-2" @click="copy"><i aria-hidden="true" class="fa-regular text-xs" :class="copied?'fa-circle-check':'fa-copy'"></i>{{copied?'已复制':'复制'}}</button>
+      <div v-if="tab==='ddl'" id="src-ddl" class="flex flex-col gap-1">
+       <button class="minor !h-7 self-end" @click="copy"><i aria-hidden="true" class="fa-regular text-xs" :class="copied?'fa-circle-check':'fa-copy'"></i>{{copied?'已复制':'复制'}}</button>
        <CodeBlock class="sql-block" :text="ddl"/>
       </div>
       <table v-else-if="tab==='data'" class="semi-table w-full text-sm">

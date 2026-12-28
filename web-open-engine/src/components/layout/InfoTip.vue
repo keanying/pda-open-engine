@@ -1,20 +1,17 @@
 <!--
-[INPUT]: text 提供当前控件的补充说明。
+[INPUT]: text 提供控件说明。positionPopup 计算可用空间。
 [OUTPUT]: 叹号按钮支持悬停、聚焦、点击和 Esc 关闭。
-[POS]: 通过浏览器顶层展示提示，避开模态框和表格裁切。
+[POS]: 在浏览器顶层显示提示，随视口重新定位。宽度约束确保气泡在边界内换行。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {onBeforeUnmount,ref,useId} from 'vue'
+import {positionPopup} from '../base/floating'
 defineProps({text:String,label:{type:String,default:'查看说明'}})
 const button=ref(),bubble=ref(),id=useId()
 let pinned=false
 function position(){
- const rect=button.value.getBoundingClientRect()
- const tip=bubble.value
- const left=Math.max(8,Math.min(rect.left,document.documentElement.clientWidth-tip.offsetWidth-8))
- const top=rect.bottom+8+tip.offsetHeight>innerHeight?rect.top-tip.offsetHeight-8:rect.bottom+8
- Object.assign(tip.style,{left:left+'px',top:Math.max(8,top)+'px'})
+ positionPopup(bubble.value,button.value.getBoundingClientRect(),{gap:8})
 }
 function show(){
  if(!bubble.value.matches(':popover-open'))bubble.value.showPopover()
@@ -53,5 +50,5 @@ onBeforeUnmount(close)
  </span>
 </template>
 <style scoped>
-.tip-content{position:fixed;inset:auto;margin:0;padding:8px 12px;border:0;border-radius:7px;max-width:min(320px,90vw);background:#20283a;color:#fff;font-size:12px;line-height:1.65;white-space:normal;overflow-wrap:anywhere;box-shadow:0 4px 14px #17223e22;pointer-events:none}
+.tip-content{position:fixed;inset:auto;margin:0;padding:8px 12px;border:0;border-radius:7px;width:max-content;max-width:min(320px,calc(100vw - 16px));max-height:calc(100dvh - 16px);background:#20283a;color:#fff;font-size:12px;line-height:1.65;white-space:normal;overflow-wrap:anywhere;box-shadow:0 4px 14px #17223e22;pointer-events:none}
 </style>

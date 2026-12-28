@@ -1,6 +1,6 @@
 <!--
 [INPUT]: CodeBlock 渲染代码。model（挂载模型，可改）、name（编辑已有标签时传入）、field（从字段新建时预填）、mode（sql / visual）；mock/catalog 的模型、字段、标签定义。
-[OUTPUT]: 新建 / 编辑标签弹窗（Semi Modal 规格）：基本信息（名称、编码、类型、挂载模型、等级、口径）+ 两种定义方式——SQL 新建（单函数模板或关联其他表模板）、可视化新建（选主模型、可选关联模型与关联键、标签函数、字段、统计粒度、过滤条件（逐条添加：字段下拉 + 运算符 + 值，多条为 AND），实时生成 SQL）；右侧预览前几行样例值；保存后标签挂到模型上，数据阅览中出现该标签列。
+[OUTPUT]: 标签定义弹窗。表单随视口调整，窄屏将预览放在表单下方。按 SQL 或可视化条件生成并预览标签，提交前校验定义。
 [POS]: 数据领域、标签目录、模型详情、标签定义共用；不再跳转到标签定义页填写。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -82,14 +82,14 @@ function submit(){
 onMounted(()=>{dialog.value.showModal();if(form.mode==='sql'&&!form.sql)template('single')})
 </script>
 <template>
-<dialog ref="dialog" class="semi-modal w-[920px]" :aria-label="editing?'编辑标签定义':'新建标签'" @close="emit('close')" @click.stop>
- <form class="flex flex-col max-h-[86dvh]" @submit.prevent="submit">
+<dialog ref="dialog" class="semi-modal w-[clamp(920px,68vw,1280px)]" :aria-label="editing?'编辑标签定义':'新建标签'" @close="emit('close')" @click.stop>
+ <form @submit.prevent="submit">
   <header class="semi-modal-h">
-   <h2>{{editing?'编辑标签定义':'新建标签'}}</h2>
+   <h2 tabindex="-1" autofocus>{{editing?'编辑标签定义':'新建标签'}}</h2>
    <InfoTip text="标签挂在数据模型上，保存后会出现在该模型的数据阅览中。"/>
    <button type="button" class="op-icon ml-auto" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
   </header>
-  <div class="semi-modal-b grid gap-5 lg:grid-cols-[minmax(0,1fr)_17rem] overflow-y-auto">
+  <div class="semi-modal-b grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,30%)]">
    <div class="space-y-4 min-w-0">
     <div class="grid gap-3 sm:grid-cols-2">
      <label class="text-sm">标签名称<span class="text-coral-500">*</span><input v-model="form.name" class="field" placeholder="如：门店支付金额" aria-label="标签名称"></label>
@@ -148,3 +148,10 @@ onMounted(()=>{dialog.value.showModal();if(form.mode==='sql'&&!form.sql)template
  </form>
 </dialog>
 </template>
+<style scoped>
+@media(max-width:540px){
+ .cond-row{display:grid;grid-template-columns:4.5rem minmax(0,1fr) 2rem;gap:.375rem}
+ .cond-row select:first-of-type{grid-column:2/4}
+ .cond-row .field{width:100%;margin-bottom:0}
+}
+</style>

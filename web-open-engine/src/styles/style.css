@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 工具类。
- * [OUTPUT]: 全局外观（桌面端内容区左边距与导航外边距一致）、模态弹窗按视口居中、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、查询右栏内的结果窗口和窄屏适配。
+ * [OUTPUT]: 全局外观（桌面端内容区左边距与导航外边距一致）、模态弹窗居中并随视口调整，抽屉靠右且内容可滚动、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、消散式搜索框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏、查询右栏内的结果窗口和窄屏适配。
  * [POS]: 补充设计稿中的公共样式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -46,7 +46,20 @@ main#main{max-width:none;width:100%;min-width:0}
 #doc pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #doc header>div:first-child{min-width:0}
 #doc{overflow-wrap:anywhere}
-dialog{max-height:88dvh;overflow:auto}
+/* --- 窗口尺寸随视口变化。内容过长时保持页面和弹窗独立滚动。 --- */
+dialog{--dialog-limit:88dvh;max-height:var(--dialog-limit);overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+dialog :is(input,textarea,select),dialog .grid>*{min-width:0}
+@media(max-width:639px),(max-height:540px){
+ dialog{--dialog-limit:calc(100dvh - 24px)}
+}
+aside[role=dialog][aria-modal=true]{max-height:100dvh;overflow-wrap:anywhere}
+aside[role=dialog]>:is(header,footer){flex:none;max-height:32dvh;overflow:auto}
+aside[role=dialog]>.overflow-y-auto{min-height:0;overscroll-behavior:contain}
+@media(max-width:480px),(max-height:480px){
+ aside[role=dialog]>:is(header,footer,.overflow-y-auto){padding:.75rem}
+ aside[role=dialog]>footer{gap:.375rem}
+ aside[role=dialog]>footer button{padding-inline:.5rem}
+}
 /* 父级 space-y-* 会覆盖弹窗的上下自动外边距。仅模态弹窗固定在视口中心。 */
 dialog:modal{position:fixed;inset:0;margin:auto!important}
 @media(max-width:1023px){
@@ -59,12 +72,18 @@ dialog:modal{position:fixed;inset:0;margin:auto!important}
  #doc{padding:1rem}
 }
 @media(max-width:640px){
+ #module-entries .items-baseline{flex-wrap:wrap;row-gap:.125rem}
+ #module-entries .panel{padding:.75rem}
  #main :is(h1,h2){overflow-wrap:anywhere}
  #main section>div.flex:not(.flex-col){flex-wrap:wrap}
  #main .grid-cols-3,#main .grid-cols-4{grid-template-columns:repeat(2,minmax(0,1fr))}
  #main .flex>*{min-width:0}
  .topbar{padding-inline:.75rem;gap:.5rem}
  .topbar kbd{display:none}
+}
+@media(max-width:400px){
+ #module-entries .fa-arrow-right{display:none}
+ #module-entries>*>div:first-child{gap:.375rem;font-size:14px}
 }
 
 /* Semi 风格输入、表格、标签、分页 */
@@ -152,10 +171,9 @@ main#main .dock.is-min{height:auto}
 .ms-tip{position:absolute;left:50%;top:calc(100% + .55rem);z-index:30;padding:.375rem .75rem;border-radius:6px;background:rgb(65,70,76);color:#fff;font-size:max(11px,.75rem);font-weight:500;white-space:nowrap;box-shadow:0 4px 12px rgba(15,23,42,.18);opacity:0;visibility:hidden;transform:translate(-50%,-.25rem);transition:opacity .18s,transform .18s,visibility .18s;pointer-events:none}
 .ms-btn:hover .ms-tip,.ms-btn:focus-visible .ms-tip{opacity:1;visibility:visible;transform:translate(-50%,0);transition-delay:.12s}
 /* v-tip：同款气泡挂在 body 上，固定定位 */
-.float-tip{position:fixed;z-index:80}
-.float-tip.is-right{transform:translate(-.25rem,-50%)}
-.float-tip.on{opacity:1;visibility:visible;transform:translate(-50%,0)}
-.float-tip.is-right.on{transform:translate(0,-50%)}
+.float-tip{position:fixed;z-index:80;width:max-content;max-width:calc(100vw - 16px);white-space:normal;overflow-wrap:anywhere;transform:translateY(-.25rem)}
+.float-tip.is-right{transform:translateX(-.25rem)}
+.float-tip.on{opacity:1;visibility:visible;transform:none}
 @media(prefers-reduced-motion:reduce){.ms-btn,.ms-code,.ms-tip{transition:none}}
 
 /* 消散式全局搜索：圆角白底，占位文字上滑轮换，提交按钮有内容时变为深色 */
@@ -175,14 +193,26 @@ main#main .dock.is-min{height:auto}
 .vi-submit.ready{background:#1f1f21;color:#fff}
 @media(max-width:767px){.vi-kbd{display:none}.vi-field{padding-right:2.6rem}.vi-placeholder{right:2.6rem}}
 
-/* 资产表格：按表格自身宽度隐藏次要列，保证操作列完整可见 */
+/* 资产表按容器宽度与根字号分配列宽。窄屏将操作排在名称下方。 */
 .asset-wrap{container-type:inline-size}
-@container (max-width:1150px){.asset-table .c-attr{display:none}}
-@container (max-width:900px){.asset-table .c-desc{display:none}}
 .asset-table .c-name{min-width:12rem}
-@container (max-width:640px){.asset-table .c-domain,.asset-table .c-level{display:none}}
-@container (max-width:560px){.asset-table .c-owner{display:none}.asset-table .c-name{min-width:9rem}.asset-table .c-ops{white-space:normal}.asset-table .c-ops>div{flex-wrap:wrap;justify-content:flex-end;row-gap:.25rem}}
-@container (max-width:460px){.asset-table .c-type,.asset-table .c-access{display:none}.asset-table .c-name{min-width:8rem}}
+@container (max-width:90rem){.asset-table .c-attr{display:none}}
+@container (max-width:75rem){.asset-table .c-desc{display:none}}
+@container (max-width:60rem){
+ .asset-table :is(th,td){padding-inline:.625rem}
+ .asset-table .c-name{min-width:9rem}
+ .asset-table .c-ops>div{gap:.5rem}
+}
+@container (max-width:52rem){.asset-table .c-domain,.asset-table .c-level{display:none}}
+@container (max-width:42rem){.asset-table .c-owner{display:none}}
+@container (max-width:36rem){.asset-table .c-type,.asset-table .c-access{display:none}}
+@container (max-width:24rem){
+ .asset-table,.asset-table tbody,.asset-table tr{display:block}
+ .asset-table thead{display:none}
+ .asset-table tr{padding:.5rem 0;border-top:1px solid rgba(28,31,35,.08)}
+ .asset-table td:first-child,.asset-table td.c-ops{display:block;width:100%;padding:.25rem 0;border:0}
+ .asset-table .c-ops>div{display:flex;flex-wrap:wrap;justify-content:flex-start;column-gap:1rem}
+}
 
 /* 深色底（如统一搜索横幅）上的提示图标 */
 .info-tip-light button{color:rgba(255,255,255,.7)}
@@ -258,8 +288,8 @@ button.dir-caret:hover{color:#334155;background:#e2e8f0}
 
 /* 下拉菜单与右键菜单（Dropdown / ContextMenu）：按 Semi Design Dropdown 规格——圆角 6px、浮层阴影、选项 8px 16px、悬浮 fill-0、选中加粗 */
 .dd-trigger{display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap}
-.dd-menu{position:absolute;top:calc(100% + 4px);z-index:60;min-width:9rem;max-width:280px;max-height:20rem;overflow-y:auto;padding:4px 0;border-radius:6px;background:#fff;box-shadow:0 0 1px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.1);font-size:max(11.5px,.8125rem)}
-.dd-item{display:flex;align-items:center;gap:9px;width:100%;min-height:2.125rem;padding:8px 16px;color:rgba(28,31,35,1);text-align:left;white-space:nowrap}
+.dd-menu{position:fixed;inset:auto;margin:0;border:0;z-index:60;width:max-content;min-width:min(9rem,calc(100vw - 16px));max-width:min(280px,calc(100vw - 16px));max-height:20rem;overflow:auto;overscroll-behavior:contain;padding:4px 0;border-radius:6px;background:#fff;box-shadow:0 0 1px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.1);font-size:max(11.5px,.8125rem)}
+.dd-item{display:flex;align-items:center;gap:9px;width:100%;min-height:2.125rem;padding:8px 16px;color:rgba(28,31,35,1);text-align:left;white-space:normal;overflow-wrap:anywhere}
 .dd-item:hover,.dd-item:focus-visible{background:rgba(46,50,56,.05);outline:none}
 .dd-item:active{background:rgba(46,50,56,.09)}
 .dd-item.on{color:#4f46e5;font-weight:600}
@@ -271,16 +301,26 @@ button.dir-caret:hover{color:#334155;background:#e2e8f0}
 .dd-enter-active,.dd-leave-active{transition:opacity .14s,transform .14s}
 .dd-enter-from,.dd-leave-to{opacity:0;transform:translateY(-.25rem)}
 
-/* Semi Modal：圆角 12px、浮层阴影、蒙层 rgba(22,22,26,.6)；头 24px、内容左右 24px、底部按钮间距 12px */
-dialog.semi-modal{max-width:calc(100vw - 32px);padding:0;border:0;border-radius:12px;background:#fff;box-shadow:0 0 1px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.1);color:rgba(28,31,35,1)}
+/* --- Semi 弹窗共用可用高度，编辑与调试窗口在大屏上增加工作区。 --- */
+dialog.semi-modal{--dialog-gap:16px;max-width:calc(100% - 2 * var(--dialog-gap));padding:0;border:0;border-radius:12px;background:#fff;box-shadow:0 0 1px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.1);color:rgba(28,31,35,1)}
 dialog.semi-modal::backdrop{background:rgba(22,22,26,.6)}
-.semi-modal-h{display:flex;align-items:center;gap:.75rem;padding:20px 24px 16px}
+.semi-modal.work-modal{width:clamp(1080px,80vw,1800px)}
+.work-modal>.work-body{display:flex;flex-direction:column;height:min(var(--dialog-limit),1080px);overflow:auto}
+.semi-modal>form:has(>.semi-modal-b){display:flex;flex-direction:column;max-height:var(--dialog-limit)}
+.semi-modal-h{display:flex;flex:none;align-items:center;gap:.75rem;padding:20px 24px 16px}
+.semi-modal-h .op-icon{flex:none}
 .semi-modal-h h2{font-size:16px;font-weight:600;line-height:24px}
-.semi-modal-b{padding:0 24px 8px}
-.semi-modal-f{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:16px 24px 20px}
+.semi-modal-b{min-height:0;overflow:auto;padding:0 24px 8px}
+.semi-modal-f{display:flex;flex:none;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;padding:16px 24px 20px}
+@media(max-width:480px),(max-height:540px){
+ dialog.semi-modal{--dialog-gap:10px}
+ .semi-modal-h,.semi-modal-f{padding:12px 16px;gap:.5rem}
+ .semi-modal-b{padding-inline:16px}
+ .semi-modal-f [role=alert]{max-height:18dvh;overflow:auto}
+}
 /* Semi Tabs（线条式）：底部 1px 轨道，选中文字加深并显示 2px 主色标示线 */
-.semi-tabs{display:flex;gap:24px;border-bottom:1px solid rgba(28,31,35,.08)}
-.semi-tabs>button{display:inline-flex;align-items:center;gap:.4rem;padding:8px 0;margin-bottom:-1px;border-bottom:2px solid transparent;color:rgba(28,31,35,.62);font-size:max(12px,.875rem)}
+.semi-tabs{display:flex;flex-wrap:wrap;gap:4px clamp(10px,3vw,24px);border-bottom:1px solid rgba(28,31,35,.08)}
+.semi-tabs>button{display:inline-flex;white-space:nowrap;align-items:center;gap:.4rem;padding:8px 0;margin-bottom:-1px;border-bottom:2px solid transparent;color:rgba(28,31,35,.62);font-size:max(12px,.875rem)}
 .semi-tabs>button:hover{color:rgba(28,31,35,1);border-bottom-color:rgba(46,50,56,.05)}
 .semi-tabs>button.on{color:rgba(28,31,35,1);font-weight:600;border-bottom-color:#4f46e5}
 .semi-tabs>button.on i{color:#4f46e5}

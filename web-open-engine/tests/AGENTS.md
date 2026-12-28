@@ -1,0 +1,10 @@
+# tests/
+> L2 | Parent: ../AGENTS.md
+
+使用 Node 内置测试框架。执行 `npm test` 运行全部用例。
+
+- mock.test.js 验证资产、查询、审批和标签计算。用内存存储隔离用户数据。
+- apiService.test.js 验证 API 关联与参数树。核对调试、文档和旧规格兼容性。
+- floating.test.js 模拟视口和浮层尺寸。验证菜单翻转、边界定位和高度恢复。
+
+[PROTOCOL]: Update this header on change, then check AGENTS.md

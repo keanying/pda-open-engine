@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 本地业务域 / 数据域、已确认划分的模型和标签；ModelView 的数据阅览、字段、标签与血缘。
-[OUTPUT]: 标签目录：左侧可收起的数据目录面板（SideLayout，不显示标题，顶行为搜索框和收起按钮），CatalogTree 以业务域分组 → 数据域文件夹 → 模型叶子展示（右侧为模型数，模型显示标签徽标，顶部可搜索模型或表名），点数据域展开并选中第一个模型；右侧直接阅览所选模型的数据（列就是指标，列头悬停看字段描述和关联标签），可切到字段、标签、血缘，可新建标签、模型查询。选业务域时列出其数据域。
+[OUTPUT]: 目录树按业务域、数据域、模型组织。右侧阅览模型并提供查询和新建标签入口。窄屏将模型信息和操作分行显示。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供；新建的标签在「标签定义」中维护；待确认划分和已归档的模型不进目录，来源异常的模型在树上标红。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -69,7 +69,7 @@ function query(){ui.asset=model.value;ui.sql='SELECT *\nFROM '+row.value[M.table
    <!-- 选中模型：数据阅览 / 字段 / 标签 / 血缘 -->
    <section v-else id="model-view" class="panel">
     <div class="flex flex-wrap items-start gap-3 mb-4">
-     <div class="min-w-0 flex-1">
+     <div class="min-w-0 w-full sm:flex-1 [overflow-wrap:anywhere]">
       <p class="text-xs text-slate-400">{{crumbs}}</p>
       <h2 class="!text-base font-semibold mt-0.5">{{model}}</h2>
       <p class="text-xs text-slate-500 mt-0.5"><code>{{row[M.source]}} · {{row[M.table]}}</code> · {{row[M.level]}} · 字段 {{row[M.count]}} · 标签 {{tagsOf(model).length}}</p>
