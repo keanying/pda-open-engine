@@ -53,7 +53,7 @@ Conditions.vue 共享模型、标签和可视化查询的条件组。
 Records.vue 以表格展示申请状态、处理意见和批准后的下载，分页贴底；点击申请名称打开 ApprovalFlow；按审批链逐级通过，状态下显示当前节点，任一级驳回即结束。已通过的权限申请显示到期日并可续期（重新审批，从原到期日顺延）。记录存于 pda.mock.v3。
 
 ## shell/ 应用外壳
-ModuleIcon.vue 为顶栏和抽屉映射模块图标。PDA 和 PDK 沿用 Font Awesome。
+ModuleIcon.vue 为顶栏和抽屉映射模块图标。PDA 和业务模块共用本地图标字体族。PDK 沿用 Font Awesome。
 ModuleSwitch.vue 用 ModuleIcon 展示已启用模块。选中项显示图标和代码。v-tip 在悬停和键盘聚焦时显示模块名。
 Actions.vue 处理跨模块跳转、查询预览、草稿和头像记录弹窗。
 Status.vue 通过 api.js 读取运行时模块列表并查询各服务的健康状态。

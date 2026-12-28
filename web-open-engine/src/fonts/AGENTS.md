@@ -16,6 +16,7 @@ JetBrains Mono 字体来自 1.0.3 的 TTF 文件。
 替换文件后核对字重、字形、字符映射和许可。
 生产构建直接使用 WOFF2，无需 Python。
 
+pda-icon.ttf 来自 pda/iconfont.ttf。U+E6A4 对应 pda_logo.svg 图形。仅用于 PDA 导航。
 module-icons.ttf 来自 ICON.zip 的 iconfont.ttf。仅 ModuleIcon 使用。
 PDQ 用搜索，PDT 用点阵，PDD 用代码窗口，PDS 用锁。
 PDG 保留流式数据开发图标，未启用入口。
