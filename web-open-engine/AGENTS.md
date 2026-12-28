@@ -2,16 +2,16 @@
 > L2 | Parent: ../AGENTS.md
 
 ## 根目录：构建与嵌入
-package.json 通过 packageManager 指定 pnpm 10.28.0。仅允许 esbuild 运行依赖构建脚本。firacode 6.2.0 提供两个本地字重。
+package.json 通过 packageManager 指定 pnpm 10.28.0。仅允许 esbuild 运行依赖构建脚本。
 pnpm-lock.yaml 锁定前端依赖。安装时用 `pnpm install --frozen-lockfile`。变更依赖时同步提交此文件。
-vite.config.js 从根配置生成代理和运行时配置。生产构建将字体许可写入 licenses/FiraCode.txt。
-tailwind.config.js 定义扫描范围、圆角、颜色和字号。界面与代码首选 Fira Code，中文使用系统字体。
+vite.config.js 从根配置生成代理和运行时配置。生产构建将字体许可写入 licenses/JetBrainsMono.txt。
+tailwind.config.js 定义扫描范围、圆角、颜色和字号。界面与代码首选 JetBrains Mono，中文使用系统字体。
 postcss.config.js 编译 Tailwind 工具类并补齐浏览器前缀。
 index.html 提供挂载节点，加载 src/main.js。
 embed.go 将 pnpm 构建的静态资源交给 Go 主入口。
 
 ## 目录
-src/ 前端源码，按入口、样式、路由、状态、演示数据、组件和页面分类。
+src/ 前端源码，按入口、本地字体、样式、路由、状态、演示数据、组件和页面分类。
 tests/ 使用 Node 内置测试框架。执行 `pnpm test` 运行全部用例。覆盖本地数据、审批、API、查询文件头、SQL 编辑、自动保存与草稿恢复、结果复制和浮层定位。用例见 tests/AGENTS.md。
 public/ 保存构建产物。
 

@@ -1,23 +1,9 @@
 /**
- * [INPUT]: Tailwind 的界面和代码字体栈。firacode 提供 Medium 和 SemiBold 两个本地字重。编辑器和行号共用紧凑行高与上下边距。
+ * [INPUT]: Tailwind 的界面和代码字体栈。fonts/jetbrains-mono.css 注册本地字重。SqlEditor 提供当前行。
  * [OUTPUT]: 全局外观（桌面端内容区左边距与导航外边距一致）、模态弹窗居中并随视口调整，抽屉靠右且内容可滚动、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、搜索与多行发送共用的输入框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏与圆角收展按钮、查询右栏内的结果窗口和窄屏适配。
  * [POS]: 统一操作提示、菜单、模态弹窗的外观与动效。位置由触发器和可用视口决定。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-@font-face {
- font-family:'Fira Code';
- src:url('firacode/distr/woff2/FiraCode-Medium.woff2') format('woff2');
- font-style:normal;
- font-weight:500;
- font-display:swap;
-}
-@font-face {
- font-family:'Fira Code';
- src:url('firacode/distr/woff2/FiraCode-SemiBold.woff2') format('woff2');
- font-style:normal;
- font-weight:600;
- font-display:swap;
-}
 @tailwind base;
 /* 面板标题默认字号，显式字号类可覆盖 */
 @layer base { h2 { font-size:max(13px,1rem); line-height:1.4; color:#0f172a } }
@@ -31,12 +17,18 @@
  .panel { @apply bg-white rounded-card p-4 shadow-sm ring-1 ring-slate-900/5 }
  .chip { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-sm text-slate-600 cursor-pointer select-none hover:border-brand-200 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50 has-[:checked]:text-brand-700 }
 }
-body { @apply bg-canvas font-sans font-medium text-slate-800 antialiased }
-/* 代码逐字显示。关闭上下文连字，避免高亮分段改变字形。 */
+body {
+ @apply bg-canvas font-sans font-medium text-slate-800 antialiased;
+ font-variant-ligatures:none;
+ font-feature-settings:"calt" 0;
+}
+/* 标点按原字符排版。分段着色和中英文混排都不额外插入间距。 */
 code,pre,kbd,samp,.font-mono,.sql-input,.sql-gutter {
  font-family:theme('fontFamily.mono');
  font-variant-ligatures:none;
- font-feature-settings:"calt" 0;
+ font-feature-settings:"calt" 0,"liga" 0,"clig" 0;
+ text-autospace:no-autospace;
+ text-spacing-trim:space-all;
  font-kerning:none;
  font-synthesis:none;
 }
@@ -390,25 +382,32 @@ dialog.semi-modal{--dialog-gap:16px;max-width:calc(100% - 2 * var(--dialog-gap))
 .src-item:hover{background:rgba(46,50,56,.05)}
 .src-item.on{background:#EEF0FE;color:#4338ca}
 .src-ico{flex:none;display:grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:6px;font-size:.75rem}
-/* 只读代码块（DDL、SQL 预览） */
-.sql-block{margin:0;padding:.5rem .75rem;border-radius:6px;background:#f8fafc;border:1px solid rgba(28,31,35,.08);font-size:13px;line-height:18px;color:#1e293b;white-space:pre;overflow:auto}
+/* 只读代码块和可编辑代码共用字号、行高和制表宽度。 */
+.sql-editor,.sql-block,.ai-sql{--code-line:17px;font-size:13px;line-height:var(--code-line);font-weight:400;tab-size:2}
+.sql-block{margin:0;padding:.5rem .75rem;border-radius:6px;background:#f8fafc;border:1px solid rgba(28,31,35,.08);color:#1e293b;white-space:pre;overflow:auto}
 /* 筛选用下拉触发器：和搜索框同高 */
 .filter-dd .dd-trigger{height:2.25rem;background:rgba(46,50,56,.05);color:rgba(28,31,35,.8);font-weight:500}
 /* 行号、着色层和输入层共用行高与垂直内边距，滚动时逐行对齐。 */
-.sql-editor{--code-inset:6px;display:flex;height:100%;min-height:8rem;border-radius:6px;background:#1e1f24;overflow:hidden}
-.sql-gutter,.sql-layer,.sql-input{font-size:14px;line-height:18px;font-weight:500;letter-spacing:normal}
-.sql-gutter{flex:none;padding:var(--code-inset) 7px;text-align:right;color:#939aaa;user-select:none;overflow:hidden;min-width:2.25rem}
-.sql-layer,.sql-input{position:absolute;inset:0;margin:0;padding:var(--code-inset) 10px var(--code-inset) 2px;white-space:pre;tab-size:2;overflow:auto;border:0}
+.sql-editor{--code-inset:4px;display:flex;height:100%;min-height:8rem;border-radius:6px;background:#1e1f22;overflow:hidden}
+.sql-gutter,.sql-layer,.sql-input{font-size:inherit;line-height:var(--code-line);font-weight:400;letter-spacing:normal;word-spacing:normal}
+.sql-gutter{flex:none;padding:var(--code-inset) 7px;text-align:right;color:#808894;user-select:none;overflow:hidden;min-width:2.25rem;border-right:1px solid #37393e}
+.sql-layer,.sql-input{position:absolute;inset:0;margin:0;padding:var(--code-inset) 10px var(--code-inset) 4px;white-space:pre;tab-size:2;overflow:auto;border:0}
+/* 背景跟随滚动内容，行号和正文共用当前行的零基偏移。 */
+.sql-editor:has(.sql-input:focus) :is(.sql-gutter,.sql-layer){
+ background:linear-gradient(#292c32,#292c32) 0 calc(var(--code-inset) + var(--active-line,0) * var(--code-line)) / 100% var(--code-line) no-repeat local;
+}
+.sql-editor:focus-within .sql-gutter .current{color:#c4c9d2}
 .sql-editor:focus-within{box-shadow:0 0 0 2px #818cf880}
 .code-block:not(.sql-layer,.ai-sql) .tk-k{color:#6941c6}
 .code-block:not(.sql-layer,.ai-sql) .tk-f{color:#1856ae}
 .code-block:not(.sql-layer,.ai-sql) .tk-s{color:#087557}
 .code-block:not(.sql-layer,.ai-sql) .tk-n{color:#b44512}
 .code-block:not(.sql-layer,.ai-sql) .tk-c{color:#64748b}
-.sql-layer{color:#d4d7dd;pointer-events:none}
+.sql-layer{color:#c7cad1;pointer-events:none}
 .sql-input{background:transparent;color:transparent;caret-color:#fff;resize:none;outline:none}
-.sql-input::selection{background:rgba(129,140,248,.35);color:transparent}
-.tk-k{color:#c792ea;font-weight:500}.tk-f{color:#82aaff}.tk-s{color:#c3e88d}.tk-n{color:#f78c6c}.tk-c{color:#a3b4ca}
+.sql-input::selection{background:rgba(53,112,204,.45);color:transparent}
+.tk-k{color:#e09670}.tk-f{color:#65b5ff}.tk-s{color:#8fbe79}.tk-n{color:#42c3ce}.tk-c{color:#969da8}
+.code-block[data-language="sql"] .tk-f{font-style:italic}
 .dir-input{width:100%;height:1.375rem;padding:0 .375rem;border-radius:4px;border:1px solid #a5b4fc;background:#fff;font-size:max(11px,.75rem);outline:none;box-shadow:0 0 0 2px rgba(99,102,241,.15)}
 .dir-row.is-edit{gap:.4rem}
 /* 即席查询：文件夹与右栏各自贴底，编辑器和输出窗口只分配右栏的高度。 */
@@ -431,7 +430,7 @@ dialog.semi-modal{--dialog-gap:16px;max-width:calc(100% - 2 * var(--dialog-gap))
  .query-tools button{padding-inline:.5rem}
  .query-tools .minor i{display:none}
 }
-.ai-sql{margin:0;padding:.5rem .75rem;border-radius:6px;background:#1e1f24;color:#d4d7dd;font-size:13px;line-height:18px;white-space:pre-wrap;word-break:break-all}
+.ai-sql{margin:0;padding:.5rem .75rem;border-radius:6px;background:#1e1f22;color:#c7cad1;white-space:pre-wrap;word-break:break-all}
 .query-log header{padding-top:.375rem;padding-bottom:.375rem}
 /* 查询日志在窄栏里换行，不出横向滚动 */
 .query-log .log-line,#history-detail .log-line{white-space:normal}

@@ -1,6 +1,6 @@
 <!--
-[INPUT]: v-model 原文、sqlFile 的文件头视图、CodeBlock 着色层、共享等宽样式和 PDQ 词表与格式化接口。
-[OUTPUT]: 紧凑的行号、着色和输入层。文件头支持折叠、手填字段跳转与新增变更行。
+[INPUT]: v-model 原文、sqlFile 的文件头视图、CodeBlock 着色层、JetBrains Mono 等宽样式和 PDQ 编辑接口。
+[OUTPUT]: 行号与正文同步滚动。当前行跟随光标和选区方向。文件头支持折叠、手填字段跳转与新增变更行。
 [POS]: 仅 PDQ 可编辑文件允许折叠。折叠只改变显示范围，向父级回传完整原文。标签和 API 共用普通编辑模式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -20,6 +20,7 @@ const canFold=computed(()=>editable.value&&!!props.fileHeader)
 const folded=ref(false)
 const view=computed(()=>fileView(props.modelValue||'',props.fileHeader,folded.value))
 const lines=computed(()=>view.value.text.split('\n').length)
+const activeLine=ref(0)
 const foldLabel=computed(()=>folded.value?'展开文件注释':'收起文件注释')
 const update=text=>emit('update:modelValue',view.value.toFile(text))
 const notice=ref(''),formatting=ref(false)
@@ -30,6 +31,11 @@ function message(text){
  clearTimeout(timer)
  notice.value=text
  timer=setTimeout(()=>notice.value='',3000)
+}
+// 行号按原文件显示，背景按可见正文定位。反向框选时光标在选区开头。
+function trackLine({target}){
+ const caret=target.selectionDirection==='backward'?target.selectionStart:target.selectionEnd
+ activeLine.value=target.value.slice(0,caret).split('\n').length-1
 }
 function sync(){
  const layer=code.value.$el,input=ta.value
@@ -289,9 +295,9 @@ function key(e){
 defineExpose({focus:()=>ta.value?.focus(),format,formatting,focusField,addChange,toggleHeader,foldLabel})
 </script>
 <template>
-<div class="sql-editor relative">
+<div class="sql-editor relative" :style="{'--active-line':activeLine}">
  <div ref="gutter" class="sql-gutter" :class="{'has-header':canFold}">
-  <div v-for="n in lines" :key="n" class="relative">
+  <div v-for="n in lines" :key="n" class="relative" :class="{current:n===activeLine+1}">
    <span aria-hidden="true">{{n+view.lineOffset}}</span>
    <button v-if="n===1&&canFold" type="button" class="fold-header" v-tip="foldLabel"
     :aria-expanded="!folded" :aria-label="foldLabel" @mousedown.prevent @click="toggleHeader">
@@ -304,6 +310,7 @@ defineExpose({focus:()=>ta.value?.focus(),format,formatting,focusField,addChange
   <textarea ref="ta" class="sql-input" :value="view.text" :readonly="readonly" :aria-label="label" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
    :aria-autocomplete="editable?'list':undefined" :aria-controls="completion?listId:undefined" :aria-activedescendant="completion?listId+'-'+active:undefined"
    :aria-keyshortcuts="editable?'Control+Space Alt+Shift+F':undefined"
+   @focus="trackLine" @selectionchange="trackLine"
    @paste="paste" @beforeinput="beforeInput" @input="input" @scroll="sync" @keydown="key" @pointerdown="dismiss" @blur="dismiss"></textarea>
  </div>
  <div v-if="completion" ref="menu" popover="manual" :id="listId" class="sql-menu" role="listbox" aria-label="SQL 补全" @mousedown.prevent @click.stop>

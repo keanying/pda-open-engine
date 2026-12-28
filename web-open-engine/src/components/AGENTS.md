@@ -38,11 +38,11 @@ QueryTree.vue 即席查询文件夹导航：最多 3 层文件夹，查询任务
 QueryResults.vue 为即席查询和历史详情展示分页结果。复制字段名、列值、单元格和整行的图标共用 v-tip.top。copyPage 复制本页和表头。
 CopyButton.vue 用 hint 展示复制范围。text 接收文本或取值函数。日志、DDL、API ID、密钥和请求示例共用。
 resultCopy.js 将表格数据转为 TSV。writeClipboard 写入剪贴板。useCopyFeedback 只显示最近一次操作的结果，切页或卸载时清除。
-CodeBlock.vue 统一渲染只读 SQL、JSON 和编辑器着色层。展示 SQL 时按需加载词表。
+CodeBlock.vue 统一渲染只读 SQL、JSON 和编辑器着色层。展示 SQL 时按需加载词表。按 data-language 限定 SQL 函数使用斜体。
 highlightJson.js 转义 JSON 原文并标记键、字符串、数字与字面量。
 sqlLanguage.js 根据 PDQ 词表着色。计算光标处的候选项和替换范围。
 sqlTools.js 合并并发词表请求。把待格式化的 SQL 发给 PDQ。
-SqlEditor.vue 按输入区可见高度同步行号和着色层。按 fileHeader 折叠注释、跳转手填字段或追加变更行。折叠后保留原行号，回传完整文件。补全和格式化作用于 SQL 正文。JSON 独立着色。与输入层共用等宽样式，关闭浏览器自动纠正和自动大写。
+SqlEditor.vue 按输入区可见高度同步行号和着色层。按光标或选区方向定位当前行。按 fileHeader 折叠注释、跳转手填字段或追加变更行。折叠后保留原行号，回传完整文件。补全和格式化作用于 SQL 正文。JSON 独立着色。与输入层共用等宽样式，关闭浏览器自动纠正和自动大写。
 ScriptDraftStatus.vue 显示 SQL 本地草稿状态。支持立即保存、重试和二次确认放弃。
 TaskList.vue 任务列表 + 右侧 TaskLog，任务中心、标签定义里的标签计算页签、历史与任务共用。
 TaskLog.vue 按时间和级别逐行展示日志，标出警告与错误。CopyButton 按点击时的日志内容复制。新增日志时自动滚动。embedded 模式隐藏独立窗口控件。

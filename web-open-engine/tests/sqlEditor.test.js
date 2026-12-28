@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDQ 词表、SQL 补全、SQL 与 JSON 着色、结果复制工具和 Vue 作用域。
- * [OUTPUT]: 验证补全、引号原文、着色、表格转义及剪贴板成功、失败和过期反馈。
+ * [OUTPUT]: 验证补全、引号和运算符原文、着色、表格转义及剪贴板成功、失败和过期反馈。
  * [POS]: 使用内存写入函数验证复制行为，测试不访问系统剪贴板。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,6 +16,7 @@ const udf={name:'TEAM_TOTAL',kind:'function',signature:'TEAM_TOTAL(expr)'}
 const now={name:'NOW',kind:'function',signature:'NOW()'}
 const group={name:'GROUP BY',kind:'keyword'}
 const catalog=compileCatalog([select,udf,now,group])
+const plainText=html=>html.replace(/<\/?span[^>]*>/g,'').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&')
 const suggest=(s,at=s.length,manual=false)=>suggestSQL(s,at,catalog,manual)
 const insert=(s,at=s.length)=>{
  const c=suggest(s,at)
@@ -65,7 +66,7 @@ test('高亮保留空白、未闭合内容和转义字符，不插入 HTML',()=>
  const result=highlightSQL(source,catalog)
  assert.doesNotMatch(result,/<img>|<b>/)
  assert.equal(result.match(/class="tk-k"/g).length,1)
- assert.equal(result.replace(/<\/?span[^>]*>/g,'').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&'),source)
+ assert.equal(plainText(result),source)
 })
 
 test('SQL 高亮逐字保留双引号、转义、空字符串和中英文标点',()=>{
@@ -75,10 +76,21 @@ test('SQL 高亮逐字保留双引号、转义、空字符串和中英文标点'
  }
 })
 
+test('SQL 函数分段着色仍保留括号、标点、连续运算符和混排空白',()=>{
+ const source=[
+  '-- 门店汇总 / 日期：${bizdate}',
+  'SELECT\tTEAM_TOTAL("pay_amt") AS "实付金额", NOW()',
+  "WHERE a <= 10 AND b >= 1 AND c != '' AND d <> 'A&B';"
+ ].join('\n')
+ const html=highlightSQL(source,catalog)
+ assert.ok(html.includes('<span class="tk-f">TEAM_TOTAL</span>(<span class="tk-s">"pay_amt"</span>)'))
+ assert.equal(plainText(html),source)
+})
+
 test('JSON 请求体的键、值和转义双引号在高亮后保持原文',()=>{
  const source=JSON.stringify({'门店':'"编号"','empty':'','message':'“双引号”'})
  const result=highlightJson(source)
- assert.equal(result.replace(/<\/?span[^>]*>/g,''),source)
+ assert.equal(plainText(result),source)
  assert.ok(result.includes('<span class="tk-f">"门店"</span>'))
 })
 

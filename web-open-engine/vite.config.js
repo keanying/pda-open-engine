@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 根目录 config.yaml、Vue 插件和 firacode 许可文件。
+ * [INPUT]: 根目录 config.yaml、Vue 插件和 本地 JetBrains Mono 许可文件。
  * [OUTPUT]: 开发与预览代理、嵌入目录和随字体分发的许可文件。
  * [POS]: 前端独立运行时复用平台的同源 API 路径。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -25,11 +25,11 @@ function runtime({ middlewares }) {
 
 // CSS 直接引用的字体资产不在 Vite 的模块许可清单里。
 const fontLicense = {
-  name: 'fira-code-license',
+  name: 'jetbrains-mono-license',
   apply: 'build',
   generateBundle() {
-    const source = readFileSync(new URL('./node_modules/firacode/LICENSE', import.meta.url))
-    this.emitFile({ type: 'asset', fileName: 'licenses/FiraCode.txt', source })
+    const source = readFileSync(new URL('./src/fonts/LICENSE.txt', import.meta.url))
+    this.emitFile({ type: 'asset', fileName: 'licenses/JetBrainsMono.txt', source })
   }
 }
 

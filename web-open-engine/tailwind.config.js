@@ -1,5 +1,5 @@
 /**
- * [INPUT]: Vue 模板、style.css 引入的 Fira Code 和设计稿色板。
+ * [INPUT]: Vue 模板、fonts/jetbrains-mono.css 定义的本地字体和设计稿色板。
  * [OUTPUT]: 界面和代码的字体栈、圆角和随 --z 缩放的字号。
  * [POS]: 统一工作台与各模块的视觉规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -17,8 +17,8 @@ export default {
  },
  borderRadius:{xl:'0.5rem','2xl':'0.625rem','3xl':'0.75rem',card:'0.75rem'},
  fontFamily:{
-  sans:['"Fira Code"',...chinese,'sans-serif'],
-  mono:['"Fira Code"','Consolas','"SFMono-Regular"','Menlo',...chinese,'monospace']
+  sans:['"JetBrains Mono"',...chinese,'sans-serif'],
+  mono:['"JetBrains Mono"','Consolas','"SFMono-Regular"','Menlo',...chinese,'monospace']
  },
  colors:{
  ink:{900:'#0F1729',800:'#1A2338',700:'#2A3550'},
