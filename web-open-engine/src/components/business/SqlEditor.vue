@@ -1,6 +1,6 @@
 <!--
 [INPUT]: v-model 原文、sqlFile 的文件头视图、CodeBlock 着色层、JetBrains Mono 等宽样式和 PDQ 编辑接口。
-[OUTPUT]: 行号与正文同步滚动。当前行跟随光标和选区方向。文件头支持折叠、手填字段跳转与新增变更行。
+[OUTPUT]: 行号与正文同步滚动。当前行跟随光标和选区方向。文件头支持折叠、手填字段跳转与新增变更行。 AI小数按正文偏移替换语句，复用原生撤销。
 [POS]: 仅 PDQ 可编辑文件允许折叠。折叠只改变显示范围，向父级回传完整原文。标签和 API 共用普通编辑模式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -292,7 +292,24 @@ function key(e){
   if(indent){e.preventDefault();replace(start,el.selectionEnd,'\n'+indent,start+1+indent.length)}
  }
 }
-defineExpose({focus:()=>ta.value?.focus(),format,formatting,focusField,addChange,toggleHeader,foldLabel})
+// AI 只使用正文的偏移量。与手动格式化共用一次可撤销的编辑。
+function bodyCaret(){
+ const el=ta.value
+ const caret=el.selectionDirection==='backward'?el.selectionStart:el.selectionEnd
+ return Math.max(0,caret-view.value.header.length)
+}
+function editBody(start,length,text){
+ const input=ta.value
+ if(!editable.value||!input||input.value!==view.value.text)return false
+ const offset=view.value.header.length+start
+ // 用户删掉文件头末尾的空行时，先补回 SQL 与注释之间的分隔。
+ const header=view.value.header
+ const prefix=header&&!header.endsWith('\n')?'\n\n':''
+ replace(offset,offset+length,prefix+text,offset+prefix.length)
+ selectField({start:offset+prefix.length,end:offset+prefix.length})
+ return true
+}
+defineExpose({bodyCaret,editBody,focus:()=>ta.value?.focus(),format,formatting,focusField,addChange,toggleHeader,foldLabel})
 </script>
 <template>
 <div class="sql-editor relative" :style="{'--active-line':activeLine}">

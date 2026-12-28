@@ -1,23 +1,23 @@
 <!--
-[INPUT]: store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。sqlFile 维护文件头。mock/sqlrun 提供模拟查询。
-[OUTPUT]: 保存 SQL、文件注释和编辑器写入的脚本。文件注释菜单控制折叠与定位。切换查询前保存当前文件。运行时显示日志和结果。
-[POS]: PDQ 即席查询入口。AI小数写入正文。转为 API 和申请导出只传本次 SQL 正文。
+[INPUT]: store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。sqlFile 维护文件头。QueryAssistant 按文件协助编辑。
+[OUTPUT]: 保存 SQL 和文件注释。切换查询前保存当前文件。AI 修改后清除旧结果。用户运行光标所在的语句后显示日志和结果。
+[POS]: PDQ 即席查询入口。mock/sqlrun 模拟只读查询。转为 API 和申请导出只传本次 SQL 正文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {ref,computed,watch,nextTick,onMounted,onUnmounted} from 'vue'
+import {ref,computed,watch,onMounted,onUnmounted} from 'vue'
 import QueryTree from '../../components/business/QueryTree.vue'
 import SqlEditor from '../../components/business/SqlEditor.vue'
 import QueryResults from '../../components/business/QueryResults.vue'
-import CodeBlock from '../../components/business/CodeBlock.vue'
+import QueryAssistant from '../../components/business/QueryAssistant.vue'
 import TaskLog from '../../components/business/TaskLog.vue'
 import {tasks,addTask,saveTask,activeTaskId,rememberTask} from '../../store/queries'
 import {useEditorSave} from '../../store/editorSave'
 import {sqlHeader,sqlBody,renameSQLFile,withSQLBody} from '../../store/sqlFile'
-import VanishingInput from '../../components/base/VanishingInput.vue'
+import {statementAt} from '../../components/business/sqlLanguage.js'
 import Dropdown from '../../components/base/dropdown/Dropdown.vue'
 import DropdownItem from '../../components/base/dropdown/DropdownItem.vue'
-import {runSql,assist} from '../../mock/sqlrun'
+import {runSql} from '../../mock/sqlrun'
 import {models,tags,tagSpec,specSql,M} from '../../mock/catalog'
 import {commit,list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
@@ -99,8 +99,11 @@ function resetOutput(){
 onUnmounted(()=>clearInterval(timer))
 function run(){
  if(running.value||!task.value||!body.value.trim())return
+ // 多条语句时，运行与 AI 修改同一条。保存仍写入整个文件。
+ const active=statementAt(body.value,editor.value?.bodyCaret()??0)
+ const text=active.multiple?withSQLBody(header.value,active.sql):sql.value
  if(!fileSave.flush())return
- const text=sql.value,name=task.value.values[0]
+ const name=task.value.values[0]
  const r=runSql(text)
  list('history',resources.history.seed)
  commit('history',{id:Date.now(),values:[name,'SQL',r.ms+'ms',String(r.rows.length),r.ok?'成功':'失败'],sql:text,log:r.log,at:new Date().toLocaleString('zh-CN',{hour12:false}).replace(/^\d+\//,'')})
@@ -121,24 +124,9 @@ function run(){
 // 转为 API：只带 SQL 正文，到 API 目录打开自定义 SQL 来源的新建弹窗
 function toApi(){if(!fileSave.flush())return;ui.sql=body.value;startFlow('new',{source:'自定义 SQL',asset:task.value?.values[0]||''})}
 // ---------- AI小数 ----------
-const ai=ref(false),ask=ref(''),chat=ref([]),ctx=ref(null),box=ref()
-const aiToggle=ref(),promptInput=ref()
-const promptHints=computed(()=>chat.value.length
- ?['继续补充查询条件','试试：改成按渠道','试试：只看小程序']
- :['描述想查询的数据','试试：各门店实付金额','试试：各渠道会员数'])
-function focusPrompt(){
- promptInput.value?.focus()
- if(box.value)box.value.scrollTop=box.value.scrollHeight
-}
-watch(ai,open=>{if(open)focusPrompt();else aiToggle.value?.focus()},{flush:'post'})
-function send(s){
- chat.value.push({role:'me',text:s});ask.value=''
- const r=assist(s,ctx.value);ctx.value=r.ctx
- chat.value.push(r.ask?{role:'ai',text:r.ask,options:r.options}:{role:'ai',text:r.reply,sql:r.sql})
- nextTick(focusPrompt)
-}
-function apply(s,andRun){sql.value=withSQLBody(header.value,s);if(andRun)run()}
-function resetAi(){chat.value=[];ctx.value=null;ask.value='';nextTick(focusPrompt)}
+const ai=ref(false),aiToggle=ref()
+watch(ai,open=>{if(!open)aiToggle.value?.focus()},{flush:'post'})
+watch(task,value=>{if(!value)ai.value=false})
 // 导出：带上当前结果去导出记录页发起申请
 function exportResult(){ui.asset=task.value?.values[0]||'即席查询结果';ui.exportDraft={columns:result.value.columns,rows:result.value.rows.length,sql:sqlBody(result.value.sql)};go('export')}
 const status=computed(()=>running.value?'运行中':result.value?(result.value.ok?'成功':'失败'):'')
@@ -150,12 +138,12 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
   <template #side><QueryTree ref="tree" :model-value="current" @update:model-value="selectTask"/></template>
 
   <div v-fill class="query-workspace">
-   <div class="query-main grid gap-4 min-w-0" :class="ai?'lg:grid-cols-[minmax(0,1fr)_min(22rem,40%)]':''">
+   <div class="query-main grid gap-4 min-w-0">
    <section id="editor" class="panel !p-3 flex flex-col min-w-0" @click.stop>
     <div class="flex flex-wrap items-center gap-2 mb-2.5">
      <i aria-hidden="true" class="fa-solid fa-file-code text-brand-400"></i>
      <h2 class="font-semibold truncate max-w-[20rem]">{{task?.values[0]||'未选择查询'}}</h2>
-     <span v-if="task" class="text-xs text-slate-400 truncate">{{task.values[1]}} · 更新于 {{task.values[3]}}</span>
+     <span v-if="task" class="query-file-meta text-xs text-slate-400 truncate">{{task.values[1]}} · 更新于 {{task.values[3]}}</span>
      <span v-if="task&&saveState" role="status" class="text-xs whitespace-nowrap" :class="saveState==='failed'?'text-rose-600':saveState==='pending'?'text-amber-600':'text-slate-500'">{{saveText[saveState]}}</span>
      <button v-if="saveState==='failed'" type="button" class="op" @click="revert" @blur="confirmRevert=false" @keydown.esc="confirmRevert=false">
       {{confirmRevert?'确认放弃未保存内容':'恢复上次保存'}}
@@ -171,10 +159,10 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
        <DropdownItem @click="editor?.focusField('body')">跳到 SQL 正文</DropdownItem>
       </Dropdown>
       <button type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'格式化所选 SQL 或全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
-      <button ref="aiToggle" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>
+      <button ref="aiToggle" :disabled="!task" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>
       <button class="minor !h-8" :disabled="!task||!body.trim()" v-tip="'把当前 SQL 作为自定义 SQL 来源新建 API'" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
       <button type="button" class="minor !h-8" :disabled="!dirty" v-tip="'立即保存文件（Ctrl + S）'" aria-keyshortcuts="Control+s Meta+s" @click="fileSave.save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
-      <button class="primary !h-8" :disabled="running||!task||!body.trim()" @click="run"><i aria-hidden="true" class="fa-solid text-xs" :class="running?'fa-spinner fa-spin':'fa-play'"></i>运行<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
+      <button class="primary !h-8" :disabled="running||!task||!body.trim()" v-tip="'运行光标所在的 SQL（Ctrl + Enter）'" @click="run"><i aria-hidden="true" class="fa-solid text-xs" :class="running?'fa-spinner fa-spin':'fa-play'"></i>运行<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
      </div>
     </div>
     <div class="sql-box">
@@ -183,34 +171,8 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
     </div>
    </section>
 
-   <aside v-if="ai" id="ai-panel" class="panel !p-0 flex flex-col min-w-0 min-h-0 sql-box-h" aria-labelledby="ai-title" @click.stop>
-    <header class="flex items-center gap-2 px-4 py-3 border-b border-slate-100">
-     <span class="grid place-items-center w-7 h-7 rounded-md bg-gradient-to-br from-brand-500 to-violet-500 text-white text-xs"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles"></i></span>
-     <b id="ai-title" class="text-sm">AI小数协助</b>
-     <button class="op ml-auto text-xs" @click="resetAi">新对话</button>
-     <button class="op-icon" aria-label="关闭AI小数协助" v-tip="'关闭AI小数协助'" @click="ai=false"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
-    </header>
-    <div ref="box" role="log" aria-label="AI小数对话" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 text-sm">
-     <div v-if="!chat.length" class="text-xs text-slate-500 space-y-2">
-      <p>告诉我想查什么，我来写 SQL。缺少条件时，我会先问你。</p>
-      <div class="flex flex-wrap gap-1.5"><button v-for="s in ['各门店支付成功的实付金额','各渠道的会员数','实付金额前 3 的门店','帮我查一下数据']" :key="s" class="chip-btn text-xs" @click="send(s)">{{s}}</button></div>
-     </div>
-     <div v-for="(m,i) in chat" :key="i" :class="m.role==='me'?'flex justify-end':''">
-      <p v-if="m.role==='me'" class="max-w-[85%] whitespace-pre-wrap break-words rounded-lg bg-brand-500 text-white px-3 py-2">{{m.text}}</p>
-      <div v-else class="max-w-[95%] rounded-lg bg-slate-50 px-3 py-2 space-y-2">
-       <p class="text-slate-700"><i v-if="m.options" aria-hidden="true" class="fa-regular fa-circle-question text-amber-500 mr-1"></i>{{m.text}}</p>
-       <div v-if="m.options" class="flex flex-wrap gap-1.5"><button v-for="o in m.options" :key="o" class="chip-btn text-xs" @click="send(o)">{{o}}</button></div>
-       <template v-if="m.sql">
-        <CodeBlock class="ai-sql" :text="m.sql"/>
-        <div class="flex flex-wrap gap-2"><button class="minor !h-7 !text-xs" @click="apply(m.sql,false)">写入编辑器</button><button class="primary !h-7 !text-xs" :disabled="running||!task" @click="apply(m.sql,true)"><i aria-hidden="true" class="fa-solid fa-play text-10"></i>写入并运行</button></div>
-       </template>
-      </div>
-     </div>
-    </div>
-    <footer class="shrink-0 p-3 border-t border-slate-100">
-     <VanishingInput ref="promptInput" v-model="ask" multiline label="描述查询需求" :placeholders="promptHints" @submit="send"/>
-    </footer>
-   </aside>
+   <QueryAssistant v-if="task" :key="current" :open="ai" :name="task.values[0]" :body="body" :editor="editor"
+    @close="ai=false" @changed="resetOutput"/>
   </div>
 
    <ResultDock ref="dock" title="查询输出">

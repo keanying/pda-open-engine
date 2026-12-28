@@ -1,7 +1,7 @@
 /**
  * [INPUT]: PDQ 下发的词条、SQL 原文和光标位置。
- * [OUTPUT]: compileCatalog 构建词表索引。highlightSQL 着色。suggestSQL 计算候选和替换范围。completeSQL 计算插入文本与光标。
- * [POS]: SQL 预览、编辑器和 AI小数共用着色规则。词表由 PDQ 下发。
+ * [OUTPUT]: 词表索引、着色、补全和光标所在的语句范围。
+ * [POS]: SQL 编辑器和 AI小数共用词法边界。词表由 PDQ 下发。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export function compileCatalog(terms){
@@ -15,7 +15,7 @@ export function compileCatalog(terms){
 }
 
 // 先匹配注释、引号和参数，再处理数字与单词。输入一半的文字也保留原样。
-const tokens=/--[^\r\n]*|#(?!\{)[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:''|\\[\s\S]|[^'\\])*(?:'|\\?$)|"(?:""|\\[\s\S]|[^"\\])*(?:"|\\?$)|`(?:``|\\[\s\S]|[^`\\])*(?:`|\\?$)|[$#]\{[^}]*\}?|(?::|@@?|\$)[\w.]+|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[\p{L}_][\p{L}\p{M}\p{N}_$]*/gu
+const tokens=/;|--[^\r\n]*|#(?!\{)[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)|'(?:''|\\[\s\S]|[^'\\])*(?:'|\\?$)|"(?:""|\\[\s\S]|[^"\\])*(?:"|\\?$)|`(?:``|\\[\s\S]|[^`\\])*(?:`|\\?$)|[$#]\{[^}]*\}?|(?::|@@?|\$)[\w.]+|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[\p{L}_][\p{L}\p{M}\p{N}_$]*/gu
 const escapeHTML=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 function literalType(token){
  if(/^--|^#(?!\{)|^\/\*/.test(token))return 'c'
@@ -39,6 +39,25 @@ export function highlightSQL(text,catalog){
   last=end
  }
  return html+escapeHTML(text.slice(last))
+}
+
+// 分号只在字符串、注释和占位符外分隔语句。保留每条语句前的说明和原分号。
+export function statementAt(body,caret){
+ const statements=[]
+ let start=0
+ function collect(end){
+  const part=body.slice(start,end),sql=part.trim()
+  if(sql)statements.push({start:start+part.length-part.trimStart().length,sql,end})
+  start=end+1
+ }
+ for(const match of body.matchAll(tokens)){
+  const word=match[0]
+  if(word===';')collect(match.index)
+  else if(literalType(word)==='c'&&!body.slice(start,match.index).trim())start=match.index+word.length
+ }
+ collect(body.length)
+ const target=statements.find(s=>caret<=s.end||(caret===s.end+1&&/\s/.test(body[caret]||'')))||statements.at(-1)
+ return {start:target?.start??body.length,sql:target?.sql??'',multiple:statements.length>1}
 }
 
 function protectedPosition(text,at){

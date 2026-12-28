@@ -35,14 +35,15 @@ ModelDetail.vue 模型详情抽屉，来源异常时顶部显示变更明细、�
 TagEditor.vue 新建或编辑标签时必须指定挂载模型。显示传入模型的划分状态。关联模型只列出已确认项。可视化新建（关联模型与关联键、标签函数、字段、粒度、逐条添加的过滤条件）或 SQL 新建（单函数 / 关联其他表模板）；展示 SQL 高亮和样例预览。SQL 模式可恢复本地表单草稿。窄屏预览移到表单下方。模型、标签目录、数据领域、标签定义都用它，不再跳转。
 TagDetail.vue 标签详情抽屉：「编辑定义」打开 TagEditor；来源异常时提示暂停原因；口径、计算规则、来源模型、血缘、版本，按状态提供提交审核 / 发布 / 停用 / 重新启用。
 QueryTree.vue 即席查询文件夹导航：最多 3 层文件夹，查询任务为叶子；悬停「+」新建查询，右键新建查询 / 新建子文件夹 / 更名 / 删除（有内容置灰）。新建和更名时支持保存快捷键。
+QueryAssistant.vue 向本地 assist 提交需求与当前语句。用 SqlEditor 直接更新和撤销，通知父页清除旧结果。切换文件隔离对话。
 QueryResults.vue 为即席查询和历史详情展示分页结果。复制字段名、列值、单元格和整行的图标共用 v-tip.top。copyPage 复制本页和表头。
 CopyButton.vue 用 hint 展示复制范围。text 接收文本或取值函数。日志、DDL、API ID、密钥和请求示例共用。
 resultCopy.js 将表格数据转为 TSV。writeClipboard 写入剪贴板。useCopyFeedback 只显示最近一次操作的结果，切页或卸载时清除。
 CodeBlock.vue 统一渲染只读 SQL、JSON 和编辑器着色层。展示 SQL 时按需加载词表。按 data-language 限定 SQL 函数使用斜体。
 highlightJson.js 转义 JSON 原文并标记键、字符串、数字与字面量。
-sqlLanguage.js 根据 PDQ 词表着色。计算光标处的候选项和替换范围。
+sqlLanguage.js 根据 PDQ 词表着色。计算光标处的候选项和替换范围。 statementAt 跳过引号与注释内的分号，按正文光标定位语句。
 sqlTools.js 合并并发词表请求。把待格式化的 SQL 发给 PDQ。
-SqlEditor.vue 按输入区可见高度同步行号和着色层。按光标或选区方向定位当前行。按 fileHeader 折叠注释、跳转手填字段或追加变更行。折叠后保留原行号，回传完整文件。补全和格式化作用于 SQL 正文。JSON 独立着色。与输入层共用等宽样式，关闭浏览器自动纠正和自动大写。
+SqlEditor.vue 按输入区可见高度同步行号和着色层。按光标或选区方向定位当前行。按 fileHeader 折叠注释、跳转手填字段或追加变更行。折叠后保留原行号，回传完整文件。补全和格式化作用于 SQL 正文。JSON 独立着色。与输入层共用等宽样式，关闭浏览器自动纠正和自动大写。 bodyCaret 返回正文偏移。editBody 复用原生编辑和撤销。
 ScriptDraftStatus.vue 显示 SQL 本地草稿状态。支持立即保存、重试和二次确认放弃。
 TaskList.vue 任务列表 + 右侧 TaskLog，任务中心、标签定义里的标签计算页签、历史与任务共用。
 TaskLog.vue 每条日志单行显示时间、级别和正文。长行在内容区横向滚动，标题与复制按钮保持原位。CopyButton 按点击时的日志内容复制。新增日志时自动滚动。embedded 模式隐藏独立窗口控件。
