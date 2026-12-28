@@ -1,6 +1,6 @@
 <!--
 [INPUT]: store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。sqlFile 维护文件头。mock/sqlrun 提供模拟查询。
-[OUTPUT]: 保存 SQL、文件注释和编辑器写入的脚本。切换查询前保存当前文件。运行时显示日志和结果。
+[OUTPUT]: 保存 SQL、文件注释和编辑器写入的脚本。文件注释菜单控制折叠与定位。切换查询前保存当前文件。运行时显示日志和结果。
 [POS]: PDQ 即席查询入口。AI小数写入正文。转为 API 和申请导出只传本次 SQL 正文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -163,6 +163,7 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
      <div class="query-tools ml-auto flex flex-wrap items-center justify-end gap-2">
       <Dropdown v-if="header" class="[&_.dd-trigger]:!h-8">
        <template #label><i aria-hidden="true" class="fa-regular fa-file-lines text-xs"></i>文件注释</template>
+       <DropdownItem @click="editor?.toggleHeader()">{{editor?.foldLabel}}</DropdownItem>
        <DropdownItem @click="editor?.focusField('purpose')">填写用途</DropdownItem>
        <DropdownItem @click="editor?.focusField('note')">填写说明</DropdownItem>
        <DropdownItem @click="editor?.focusField('change')">填写变更记录</DropdownItem>

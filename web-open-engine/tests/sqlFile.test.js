@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 查询任务、本地模拟账号、SQL 文件头与样例查询。
- * [OUTPUT]: 验证自动带入、手填内容、另建文件、重命名和执行时的正文边界。
+ * [OUTPUT]: 验证自动带入、手填内容、折叠编辑、另建文件、重命名和执行时的正文边界。
  * [POS]: 使用独立内存存储，旧文件和新模板都不连接真实数据库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,7 +10,7 @@ import {mock} from '../src/mock/mock.js'
 import {runSql} from '../src/mock/sqlrun.js'
 import {addTask,renameTask,saveTask,tasks} from '../src/store/queries.js'
 import {
- createSQLFile,sqlHeader,sqlBody,withSQLBody,fileFields,alignChange,emptyChange
+ createSQLFile,sqlHeader,sqlBody,withSQLBody,fileView,fileFields,alignChange,emptyChange
 } from '../src/store/sqlFile.js'
 
 const storage=new Map()
@@ -38,6 +38,41 @@ test('文件名、当前作者和本地日期自动带入，手填项不预造�
  assert.equal(sqlBody(fresh),body)
  assert.equal(sqlHeader(fresh)+body,fresh)
  assert.match(createSQLFile('门店日结','李四',new Date(2027,0,2,0,15),''),/# 日期   : 2027-01-02\n/)
+})
+
+test('显示与折叠共用同一份原文，正文编辑保留手填注释和实际行号',()=>{
+ const sql=fresh.replace('# 用途   : ','# 用途   : 核对门店')
+ const header=sqlHeader(sql)
+ const open=fileView(sql,header,false)
+ assert.equal(open.text,sql)
+ assert.equal(open.header,header)
+ assert.equal(open.lineOffset,0)
+ assert.equal(open.toFile(sql),sql)
+ const folded=fileView(sql,header,true)
+ assert.equal(folded.text,body)
+ assert.equal(folded.header,'')
+ assert.equal(folded.lineOffset,14)
+ assert.equal(folded.toFile(folded.text),sql)
+ assert.equal(folded.toFile('SELECT "门店"'),header+'SELECT "门店"')
+ assert.equal(folded.toFile(''),header)
+})
+
+test('折叠按实际变更行数计算，空正文和普通注释可原样还原',()=>{
+ const longer=sqlHeader(fresh).replace(emptyChange,emptyChange+'\n'+emptyChange)
+ const view=fileView(longer,sqlHeader(longer),true)
+ assert.equal(view.lineOffset,15)
+ assert.equal(view.text,'')
+ assert.equal(view.toFile(body),longer+body)
+ const trimmed=longer.trimEnd()
+ const empty=fileView(trimmed,sqlHeader(trimmed),true)
+ assert.equal(empty.toFile(''),trimmed)
+ assert.equal(empty.toFile(body),trimmed+'\n'+body)
+ assert.equal(empty.lineOffset,14)
+ const plain='-- 查询说明\n'+body
+ const legacy=fileView(plain,sqlHeader(plain),true)
+ assert.equal(legacy.lineOffset,0)
+ assert.equal(legacy.text,plain)
+ assert.equal(legacy.toFile(body),body)
 })
 
 test('目录创建时按最终名称写入一次，重命名和保存保留手填记录与原作者',()=>{
