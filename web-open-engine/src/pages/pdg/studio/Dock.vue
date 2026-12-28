@@ -1,13 +1,20 @@
 <!--
-[INPUT]: 侧栏名称、方向、折叠偏好键及内容插槽。
+[INPUT]: 侧栏名称、方向、初始开合、折叠偏好键及内容插槽。
 [OUTPUT]: 点击底部按钮收展。窄窗口只改变参数栏的占位方式。
 [POS]: 开发目录和参数面板共用。保留插槽内输入及滚动位置。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { ref } from 'vue'
-const props = defineProps({ title: String, icon: String, preference: String, right: Boolean })
-const expanded = ref(localStorage.getItem(props.preference) === '1')
+const props = defineProps({
+  title: String,
+  icon: String,
+  preference: String,
+  right: Boolean,
+  initiallyOpen: Boolean
+})
+const saved = localStorage.getItem(props.preference)
+const expanded = ref(saved === null ? props.initiallyOpen : saved === '1')
 function toggle() {
   expanded.value = !expanded.value
   localStorage.setItem(props.preference, expanded.value ? '1' : '0')

@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 当前工作流或开发任务。parameters 生成环境变量并校验名称。
-[OUTPUT]: 编辑有类型的参数列表。查询参数交给查询页，其他参数写入开发草稿。
+[INPUT]: 任务、工作流或查询参数。parameters 校验每行。timeParams 提供时间格式和预览。
+[OUTPUT]: 逐行编辑固定值和相对时间。查询页接收参数副本。其他更改写入开发草稿。
 [POS]: 开发和查询的右栏。收展状态交由 Dock 保存。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,14 +9,22 @@ import { computed, ref, nextTick } from 'vue'
 import Dock from './Dock.vue'
 import { modify } from './session'
 import { listOf, isFlow } from './design'
-import { paramError, envOf, types, fieldType } from './parameters'
+import { parameterIssues, envOf, types, fieldType } from './parameters'
+import { formats, units, isTemporal, defaultUnit, resolveParameter } from './timeParams'
 const props = defineProps({ target: { type: Object, required: true }, query: Boolean })
 const emit = defineEmits(['replace'])
 const key = props.query ? 'pda.pdg.queryParamsPinned' : 'pda.pdg.paramsPinned'
 const table = ref()
 const title = computed(() => (props.query ? '查询参数' : isFlow(props.target) ? '工作流参数' : '任务参数'))
 const rows = computed(() => props.target.parameters || [])
-const error = computed(() => paramError(rows.value))
+const issues = computed(() => parameterIssues(rows.value))
+const error = computed(() => issues.value.find(Boolean))
+const hint = computed(
+  () =>
+    error.value ||
+    'T 代表运行时刻。T-1 往前、T+1 往后，按所选单位计算。也可使用 $[yyyyMMdd-1] 表示前一天。' +
+      (props.query ? '参数随查询保存。' : '参数随开发内容提交。')
+)
 function edit(fn, merge) {
   if (props.query) {
     const data = structuredClone(rows.value)
@@ -40,8 +48,17 @@ function change(i, k, v) {
       const p = rows[i]
       p[k] = v
       if (k === 'type') {
-        if (v === 'boolean') p.value = 'true'
-        else if (fieldType(v) !== 'text') p.value = ''
+        delete p.relative
+        delete p.format
+        delete p.unit
+        p.value = v === 'boolean' ? 'true' : ''
+        if (isTemporal(v)) p.format = formats[v][0]
+      }
+      if (k === 'relative') {
+        p.value = v ? 'T' : ''
+        p.format ||= formats[p.type][0]
+        if (v) p.unit = defaultUnit(p.type)
+        else delete p.unit
       }
     },
     'param:' + i + k
@@ -55,20 +72,30 @@ async function add() {
 </script>
 <template>
   <Dock class="param-rail" right :preference="key" :title="title" icon="fa-sliders">
-    <template #badge
-      ><b class="dg-chip !px-1" :class="{ bad: error }">{{ rows.length }}</b></template
-    >
+    <template #badge>
+      <i v-if="error" class="fa-solid fa-circle-exclamation param-alert" v-tip="error" :aria-label="error"></i>
+      <b v-else class="dg-chip !px-1">{{ rows.length }}</b>
+    </template>
     <section class="param-body dg-stack flex-1">
       <header class="dg-bar">
-        <h2>
+        <h2 class="flex items-center gap-1">
           {{ title }} <small>{{ rows.length }}</small>
+          <InfoTip :class="{ 'param-alert': error }" :label="error ? '参数错误' : '参数说明'" :text="hint" />
         </h2>
         <button class="minor ml-auto" @click="add"><i class="fa-solid fa-plus"></i>添加参数</button>
       </header>
-      <p class="hint mt-1 mb-2 truncate">{{ target.name }}</p>
-      <div class="dg-table-wrap" ref="table">
+      <span v-if="error" class="sr-only" role="alert">{{ error }}</span>
+      <div class="dg-table-wrap mt-2" ref="table">
         <p v-if="!rows.length" class="hint py-4 text-center">暂无参数</p>
-        <div class="param-row" v-for="(p, i) in rows" :key="i">
+        <div
+          class="param-row"
+          v-for="(p, i) in rows"
+          :key="i"
+          :class="{ invalid: issues[i] }"
+          role="group"
+          :aria-label="'参数 ' + (i + 1)"
+          :aria-invalid="!!issues[i]"
+        >
           <input
             class="dg-input"
             :aria-label="'参数名 ' + (i + 1)"
@@ -85,8 +112,51 @@ async function add() {
           >
             <option v-for="(label, id) in types" :value="id" :key="id">{{ label }}</option>
           </select>
+          <div v-if="isTemporal(p.type)" class="temporal">
+            <select
+              class="dg-input"
+              :aria-label="'取值方式 ' + (i + 1)"
+              :value="p.relative ? 'relative' : 'fixed'"
+              @change="change(i, 'relative', $event.target.value === 'relative')"
+            >
+              <option value="fixed">固定</option>
+              <option value="relative">相对</option>
+            </select>
+            <select
+              class="dg-input"
+              :aria-label="'时间格式 ' + (i + 1)"
+              :value="p.format || ''"
+              @change="change(i, 'format', $event.target.value)"
+            >
+              <option v-if="!p.format" value="">原始格式</option>
+              <option v-for="f in formats[p.type]" :key="f" :value="f">{{ f }}</option>
+            </select>
+            <div class="temporal-value">
+              <input
+                class="dg-input"
+                :aria-label="'参数值 ' + (i + 1)"
+                :type="p.relative ? 'text' : p.type"
+                :value="p.value"
+                :step="p.relative ? undefined : 1"
+                placeholder="T-1 / T+1"
+                @input="change(i, 'value', $event.target.value)"
+              />
+              <select
+                v-if="p.relative"
+                class="dg-input"
+                :aria-label="'偏移单位 ' + (i + 1)"
+                :value="p.unit || defaultUnit(p.type)"
+                @change="change(i, 'unit', $event.target.value)"
+              >
+                <option v-for="(label, id) in units[p.type]" :key="id" :value="id">{{ label }}</option>
+              </select>
+            </div>
+            <small v-if="p.value && resolveParameter(p)" class="temporal-preview"
+              >预览 {{ resolveParameter(p) }}</small
+            >
+          </div>
           <select
-            v-if="p.type === 'boolean'"
+            v-else-if="p.type === 'boolean'"
             class="dg-input"
             :aria-label="'参数值 ' + (i + 1)"
             :value="p.value"
@@ -124,12 +194,6 @@ async function add() {
           </button>
         </div>
       </div>
-      <p v-if="error" role="alert" class="text-rose-600 py-2">{{ error }}</p>
-      <p class="hint pt-2">
-        时间表达式以调度时间为准，如 $[yyyyMMdd-1] 表示前一天。{{
-          query ? '修改后随查询保存。' : '修改后随开发内容提交。'
-        }}
-      </p>
     </section>
   </Dock>
 </template>
@@ -139,9 +203,47 @@ async function add() {
   grid-template-columns: minmax(0, 1fr) minmax(78px, 38%) 1.8rem;
   gap: 0.38rem;
   align-items: center;
-  padding: 0.65rem 0;
-  border-top: 1px solid var(--dg-line);
+  padding: 0.6rem;
+  background: #f2f4ff;
+  border: 1px solid #e0e5f9;
+  border-radius: 0.6rem;
 }
+.param-row + .param-row {
+  margin-top: 0.55rem;
+}
+.param-row:nth-child(even) {
+  background: #edf8f7;
+  border-color: #dbeeea;
+}
+.param-row.invalid {
+  border-color: #fda4af;
+}
+.param-alert,
+.param-alert :deep(button) {
+  color: #e11d48;
+}
+.param-row .dg-input:not(:focus) {
+  background: white;
+}
+.temporal {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 0.38rem;
+}
+.temporal-value {
+  display: flex;
+  gap: 0.38rem;
+  grid-column: 1/-1;
+}
+.temporal-value select {
+  flex: 0 0 5rem;
+}
+.temporal-preview {
+  grid-column: 1/-1;
+  font-size: inherit;
+  color: #52627a;
+}
+
 .param-row .dg-input {
   width: 100%;
   height: 2rem;

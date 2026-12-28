@@ -1,49 +1,184 @@
 <!--
-[INPUT]: 当前项目的模拟运行和活动文档。
-[OUTPUT]: 展示进度、各状态计数和耗时，允许返回运行对象或停止。
-[POS]: 项目开发和运维页面共用。
+[INPUT]: run 的当前模拟实例、节点进度和阶段日志。TaskLog 展示逐行记录。
+[OUTPUT]: 进度条点击后打开实时日志。支持停止、清除和定位运行对象。
+[POS]: 数据开发常驻编辑区底部。运维仅在存在实例时展示。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { run, clock, clearRun, stop } from './run'
-import { counts, labels } from './plan'
-defineProps({ active: String })
+import { counts, labels, runPercent } from './plan'
+import Modal from './Modal.vue'
+import TaskLog from '../../../components/business/TaskLog.vue'
+
+defineProps({ active: String, persistent: Boolean })
 defineEmits(['open'])
+const showLog = ref(false)
 const stats = computed(() => run.value && counts(run.value))
+const percent = computed(() => runPercent(run.value, clock.value))
+const elapsed = computed(() => ((run.value.end || clock.value) - run.value.start) / 1000)
+const summary = computed(() => {
+  if (!run.value) return '暂无运行记录'
+  const s = stats.value
+  return Object.keys(labels)
+    .filter((key) => s[key])
+    .map((key) => labels[key] + ' ' + s[key])
+    .join(' · ')
+})
 </script>
 <template>
-  <div v-if="run" class="dg-bar run-bar" role="status">
-    <span class="dg-chip" :class="{ bad: run.status === 'failed', good: run.status === 'success' }"
-      >模拟{{ labels[run.status] }}</span
+  <div v-if="persistent || run" class="run-bar" :class="[run?.status, { persistent }]">
+    <button
+      class="run-main"
+      :disabled="!run"
+      :aria-label="run ? '查看运行日志' : '暂无运行记录'"
+      @click="showLog = true"
+      v-tip="run ? summary + ' · 点击查看运行日志' : ''"
     >
-    <b class="max-w-[18rem] truncate">{{ run.name }}</b>
-    <progress :value="stats.finished" :max="stats.total"></progress>
-    <span>{{ stats.finished }} / {{ stats.total }}</span>
-    <span
-      >成功 {{ stats.success }} · 失败 {{ stats.failed }} · 跳过 {{ stats.skipped
-      }}<template v-if="stats.stopped"> · 已停止 {{ stats.stopped }}</template
-      ><template v-if="stats.running"> · 运行中 {{ stats.running }} · 等待 {{ stats.waiting }}</template></span
+      <span class="run-status">{{ run ? '模拟' + labels[run.status] : '未运行' }}</span>
+      <b v-if="run" class="run-title truncate">{{ run.name }}</b>
+      <progress :value="percent" max="100" aria-label="运行进度"></progress>
+      <span class="run-percent">{{ percent }}%</span>
+      <template v-if="run">
+        <span class="run-count"
+          >{{ stats.finished - stats.stopped }}/{{ stats.total }} · {{ elapsed.toFixed(1) }}s</span
+        >
+        <span class="dg-link"><i class="fa-solid fa-list-ul mr-1"></i>日志</span>
+      </template>
+    </button>
+    <button v-if="run && active !== run.target" class="dg-link" @click="$emit('open', run.target)">定位</button>
+    <button v-if="run?.status === 'running' && !persistent" class="dg-link !text-rose-600" @click="stop">
+      停止
+    </button>
+    <button
+      v-if="run && run.status !== 'running'"
+      class="op-icon"
+      @click="clearRun"
+      aria-label="清除运行状态"
+      v-tip="'清除运行状态'"
     >
-    <span>{{ ((run.end || clock) - run.start > 0 ? ((run.end || clock) - run.start) / 1000 : 0).toFixed(1) }}s</span>
-    <button v-if="active !== run.target" class="dg-link" @click="$emit('open', run.target)">查看</button>
-    <button v-if="run.status === 'running'" class="dg-link !text-rose-600 ml-auto" @click="stop">停止</button>
-    <button v-else class="op-icon ml-auto" @click="clearRun" aria-label="清除运行状态" v-tip="'清除运行状态'">
       <i class="fa-solid fa-xmark"></i>
     </button>
   </div>
+  <Modal
+    v-if="showLog && run"
+    title="运行日志"
+    wide
+    dismiss
+    ok="关闭"
+    @submit="showLog = false"
+    @close="showLog = false"
+  >
+    <div class="dg-bar">
+      <span class="dg-chip" :class="{ bad: run.status === 'failed', good: run.status === 'success' }"
+        >模拟{{ labels[run.status] }}</span
+      >
+      <span>{{ summary }}</span
+      ><b class="ml-auto">{{ percent }}%</b>
+    </div>
+    <TaskLog class="run-log" :name="run.name" :lines="run.log" embedded />
+    <template #footer
+      ><button v-if="run.status === 'running'" type="button" class="minor !text-rose-600" @click="stop">
+        停止运行
+      </button></template
+    >
+  </Modal>
 </template>
 <style scoped>
 .run-bar {
+  --track: var(--dg-accent);
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 0.7rem;
+  padding: 0 0.9rem;
+  min-height: 2.55rem;
+  font-size: max(11px, 0.84rem);
   background: white;
-  border: 1px solid #e2e6ee;
-  padding: 0.5rem 0.9rem;
   border-radius: 9px;
-  font-size: max(11px, 0.85rem);
+  border: 1px solid var(--dg-line);
+  white-space: nowrap;
+  container-type: inline-size;
+}
+.persistent {
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--dg-line);
+}
+.run-main {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 1;
+  min-width: 0;
+}
+.run-main:disabled {
+  cursor: default;
+  color: #8693a8;
+}
+.run-main:not(:disabled):hover .dg-link {
+  text-decoration: underline;
+}
+.run-title {
+  max-width: 26%;
+}
+.run-status {
+  color: var(--track);
+  font-weight: 600;
+}
+.run-main:disabled .run-status {
+  color: inherit;
+  font-weight: 400;
+}
+.run-percent {
+  min-width: 4ch;
+  text-align: right;
+}
+.success {
+  --track: #11876c;
+}
+.failed {
+  --track: #dc365b;
+}
+.stopped {
+  --track: #b86b20;
 }
 progress {
-  width: clamp(4rem, 9vw, 14rem);
+  appearance: none;
+  flex: 1;
+  min-width: 1rem;
   height: 6px;
-  accent-color: #5d5fef;
+  background: #e8ebf3;
+  border: none;
+  overflow: hidden;
+  border-radius: 4px;
+}
+progress::-webkit-progress-bar {
+  background: #e8ebf3;
+}
+progress::-webkit-progress-value {
+  background: var(--track);
+  transition: width 0.12s linear;
+}
+progress::-moz-progress-bar {
+  background: var(--track);
+}
+.run-log {
+  height: min(52dvh, 32rem);
+  min-height: 0;
+}
+@container (max-width:510px) {
+  .run-count {
+    display: none;
+  }
+}
+@container (max-width:330px) {
+  .run-title {
+    display: none;
+  }
+  .run-main {
+    gap: 0.4rem;
+  }
 }
 </style>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作流、任务集合和 graph.js 分组几何。
- * [OUTPUT]: 生成目录树、嵌套分组、更新布局和任务引用。
+ * [OUTPUT]: 按目录层级筛选移动位置，生成目录树、嵌套分组、布局和任务引用。
  * [POS]: 不依赖界面。调用者只向这些函数传入可修改的草稿副本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,24 +19,40 @@ import { viewDir, transposeFlow } from './links.js'
 export const layers = ['ODS', 'DIM', 'DWD', 'DWS', 'ADS']
 export const isFlow = (doc) => Array.isArray(doc?.nodes)
 export const listOf = (doc) => (isFlow(doc) ? 'flows' : 'tasks')
-export const iconOf = (t) =>
-  isFlow(t)
-    ? 'fa-diagram-project'
-    : { python: 'fa-file-code', shell: 'fa-terminal', spark_jar: 'fa-cube', flink_jar: 'fa-cubes' }[t.type] ||
-      'fa-database'
+export const MAX_FOLDER_DEPTH = 5
+
+// 开发目录的存储根只表示最外层，不占用可创建的五层。查询目录仍显示原有根节点。
 export function folderOptions(folders) {
   const out = []
-  function walk(parentId, path) {
-    for (const f of folders)
-      if ((f.parentId || '') === parentId) {
-        const label = path ? path + ' / ' + f.name : '根目录'
-        out.push({ ...f, label })
-        walk(f.id, label)
-      }
+  function walk(parentId, path, depth) {
+    for (const f of folders) {
+      if ((f.parentId || '') !== parentId) continue
+      const label = depth ? [...path, f.name].join(' / ') : f.id === 'root' ? '最外层' : '根目录'
+      out.push({ ...f, label, depth })
+      walk(f.id, depth === 0 && f.id === 'root' ? [] : [...path, depth ? f.name : label], depth + 1)
+    }
   }
-  walk('', '')
+  walk('', [], 0)
   return out
 }
+
+// 移动时整棵子树必须放得下。任务和工作流本身不增加目录深度。
+export function folderTargets(folders, movingId) {
+  const options = folderOptions(folders)
+  const blocked = new Set()
+  let height = 1
+  if (movingId) {
+    const origin = options.find((f) => f.id === movingId)
+    if (!origin) return []
+    for (const f of options) {
+      if (f.id !== movingId && !blocked.has(f.parentId)) continue
+      blocked.add(f.id)
+      height = Math.max(height, f.depth - origin.depth + 1)
+    }
+  }
+  return options.filter((f) => !blocked.has(f.id) && f.depth + height <= MAX_FOLDER_DEPTH)
+}
+
 export function catalogRows(doc, expanded, term = '') {
   const needle = term.trim().toLowerCase()
   const rows = [],
@@ -61,7 +77,7 @@ export function catalogRows(doc, expanded, term = '') {
       if (dir && !match && rows.length === at + 1) rows.pop()
     }
   }
-  walk('', 0, !needle)
+  walk(folders.has('root') ? 'root' : '', 0, !needle)
   return rows
 }
 export function nest(flow, newGroup) {

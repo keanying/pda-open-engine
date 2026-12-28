@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前任务代码、共享按键、代码视图、格式化线程和平台文件头。
-[OUTPUT]: 提供代码编辑、批量选择快捷键说明与只读预览。只把格式化结果应用到未再修改的文档。
+[OUTPUT]: 提供代码横向滚动、批量选择说明与只读预览。只把格式化结果应用到未再修改的文档。
 [POS]: 按需加载编辑器。切换任务时销毁实例和进行中的格式化线程。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -130,6 +130,33 @@ defineExpose({ insert: (text) => editor?.insert(text), selection: () => editor?.
   overflow: hidden;
   border-radius: 7px;
   background: #1e1f22;
+}
+/* 仅在不换行且代码溢出时展示底部横向滚动条。 */
+.dg-code .editor-host :deep(.cm-scroller) {
+  scrollbar-width: thin;
+  scrollbar-color: #656c7e #262930;
+}
+@supports selector(::-webkit-scrollbar) {
+  .dg-code .editor-host :deep(.cm-scroller) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .dg-code .editor-host :deep(.cm-scroller::-webkit-scrollbar) {
+    display: block;
+    height: 10px;
+    width: 0;
+  }
+  .dg-code .editor-host :deep(.cm-scroller::-webkit-scrollbar-track) {
+    background: #262930;
+  }
+  .dg-code .editor-host :deep(.cm-scroller::-webkit-scrollbar-thumb) {
+    background: #656c7e;
+    border: 2px solid #262930;
+    border-radius: 6px;
+  }
+  .dg-code .editor-host :deep(.cm-scroller::-webkit-scrollbar-thumb:hover) {
+    background: #8792a9;
+  }
 }
 .dg-code {
   overflow: auto;

@@ -1,6 +1,6 @@
 # sample/
 > L2 | Parent: ../AGENTS.md
 
-demo.json 为独立编写的门店项目。Go 在存储目录缺少 seed.json 时使用它。前端测试复用其任务图、表与规则。
+demo.json 定义 retail-mini 的六个任务。五个任务组成门店日报，另有独立的 Flink 任务。缺少 seed.json 时，Go 加载此样例。前端测试复用其任务图、字段血缘和质量规则。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

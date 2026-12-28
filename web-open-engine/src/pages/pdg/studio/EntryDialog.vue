@@ -1,13 +1,13 @@
 <!--
-[INPUT]: 目录或画布的操作、目标任务、当前工作流与插入坐标。
-[OUTPUT]: 校验名称和标识。新建代码使用当前账号生成文件头，更名只同步文件名。
+[INPUT]: 目录或画布的操作、目标任务、五层目录候选和当前工作流。
+[OUTPUT]: 校验目录、名称和标识。新建代码使用当前账号生成文件头，更名只同步文件名。
 [POS]: 工作流引用目录任务，删除任务时同步清理所有引用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, ref, reactive, watch } from 'vue'
 import { doc, uid, update, put, remove, notify, project, reload } from './session'
-import { layers, folderOptions, appendNodes } from './design'
+import { layers, folderOptions, folderTargets, appendNodes } from './design'
 import { TASK_TYPES, SQL_ENGINES, normalizeTask, taskTemplate, taskLabel, defaultMode } from './tasks'
 import { removeNodes } from './graph'
 import { renameSQLFile } from '../../../store/sqlFile'
@@ -34,8 +34,6 @@ const error = ref(''),
   search = ref(''),
   selected = ref([]),
   busy = ref(false)
-const available = computed(() => folderOptions(doc.value.folders))
-const root = doc.value.folders.find((f) => !f.parentId)
 const form = reactive({
   name: item?.name || '',
   table: item?.table || '',
@@ -44,23 +42,17 @@ const form = reactive({
     item?.folderId ||
     item?.parentId ||
     props.spec.folderId ||
-    doc.value.folders.find((f) => f.name === (isTask ? 'DWD' : '工作流'))?.id ||
-    root.id,
+    doc.value.flows.find((f) => f.id === flowId)?.folderId ||
+    'root',
   type: item?.type || 'sql',
   engine: item?.engine || 'spark',
   mode: item?.mode || 'batch',
   flowId: flowId || '',
   join: !!flowId
 })
-const excluded = computed(() => {
-  const ids = new Set()
-  if (editing && isFolder) {
-    ids.add(item.id)
-    for (const row of available.value) if (ids.has(row.parentId)) ids.add(row.id)
-  }
-  return ids
-})
-const options = computed(() => available.value.filter((o) => !excluded.value.has(o.id)))
+const options = computed(() =>
+  isFolder ? folderTargets(doc.value.folders, editing ? item.id : undefined) : folderOptions(doc.value.folders)
+)
 const flow = computed(() => doc.value.flows.find((f) => f.id === form.flowId))
 const match = computed(() => {
   const used = new Set(flow.value?.nodes.map((n) => n.taskId))
@@ -110,6 +102,7 @@ function drop() {
 function save() {
   const name = form.name.trim()
   if (!name) throw Error('请输入名称')
+  if (!options.value.some((o) => o.id === form.folderId)) throw Error('请选择有效的上级目录，目录最多 5 层')
   if (
     doc.value[targetList].some(
       (x) => x.id !== item?.id && x.name === name && (x.parentId || x.folderId) === form.folderId
@@ -234,7 +227,7 @@ async function submit() {
         /></label>
         <label
           >{{ isFolder ? '上级目录' : '保存目录'
-          }}<select v-model="form.folderId" required>
+          }}<select v-model="form.folderId" :aria-label="isFolder ? '上级目录' : '保存目录'" required>
             <option v-for="f in options" :key="f.id" :value="f.id">{{ f.label }}</option>
           </select></label
         >
