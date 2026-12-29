@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已校验的配置、服务生命周期、公共连接池和可选前端资源。
- * [OUTPUT]: run 在监听前执行 MySQL 结构迁移，向统一身份与业务模块注入共享连接。
+ * [OUTPUT]: run 在监听前执行 MySQL 结构迁移，向统一身份与业务模块注入共享连接。启动与探针共用登录诊断。
  * [POS]: 公共 HTTP 服务。退出时先等待任务再关闭会话和数据连接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -35,6 +35,9 @@ func run(path, addr string, c config, web fs.FS, services []common.Service, chec
 	defer stop()
 	if check {
 		for name, err := range clients.Check(ctx) {
+			if name == "mysql" {
+				err = c.Data.MySQL.MySQLLoginError(err)
+			}
 			if err != nil {
 				result = errors.Join(result, fmt.Errorf("%s: %w", name, err))
 			} else {
@@ -64,7 +67,7 @@ func run(path, addr string, c config, web fs.FS, services []common.Service, chec
 		business, err = storage.Open(initCtx, clients.MySQL, c.Data.MySQL.Database)
 		cancel()
 		if err != nil {
-			return err
+			return c.Data.MySQL.MySQLLoginError(err)
 		}
 	}
 	identity, err := auth.OpenWithStore(filepath.Dir(path), c.Identity, cloud, business)
