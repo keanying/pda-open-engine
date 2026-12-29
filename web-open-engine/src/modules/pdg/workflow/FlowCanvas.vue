@@ -1,6 +1,6 @@
 <!--
 [INPUT]: canvasRun 提供当前版本的执行状态。工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
-[OUTPUT]: 拖入目录条目，编辑分组和依赖。标出空节点和失效引用。向 Studio 传递选区、运行、自检和进入子工作流事件。
+[OUTPUT]: 编辑分组和依赖。仅在运行中的卡片显示流光边框。标出空节点和失效引用。向 Studio 传递选区、运行、自检和进入子工作流事件。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -477,10 +477,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
           @dblclick.stop="toggle(g)"
           @contextmenu.prevent.stop="menuAt($event, g)"
         >
-          <i class="fa-solid fa-chevron-down" @pointerdown.stop @click.stop="toggle(g)"></i>{{ g.name }} ·
-          {{ g.ids.length }}
+          <i class="fa-solid fa-chevron-down" @pointerdown.stop @click.stop="toggle(g)"></i>{{ g.name }}
           <span v-if="status.get(g.key)?.empty">空节点 · 已跳过</span>
-          <span v-else-if="status.has(g.key)">{{ status.get(g.key).finished }} / {{ status.get(g.key).total }}</span>
         </button>
       </section>
       <svg class="wires" aria-hidden="true">
@@ -538,6 +536,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         @keydown.enter.exact.stop="expand(i)"
         @contextmenu.prevent.stop="menuAt($event, i)"
       >
+        <span v-if="status.get(i.key)?.status === 'running'" class="node-beam" aria-hidden="true"></span>
         <button v-if="!readonly" class="port in" aria-label="输入端口" tabindex="-1"></button>
         <button
           v-if="!readonly"
@@ -551,7 +550,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
           <i v-else-if="i.missing" class="fa-solid type-icon fa-triangle-exclamation text-rose-600"></i>
           <span v-else class="type-icon"><TaskIcon :task="i.flow || i.task" :workflow="!!i.flowId" /></span>
           <b class="truncate">{{ shortName(i) }}</b>
-          <span v-if="i.groupId" class="node-count">{{ i.ids.length }}</span>
           <button
             class="node-open"
             :aria-label="(i.missing ? '自检 ' : i.groupId ? '展开分组 ' : i.flowId ? '进入工作流 ' : '打开任务 ') + i.name"
