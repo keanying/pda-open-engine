@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDG 工作流、手势、任务依赖、调度与发布函数。
- * [OUTPUT]: 验证多层引用、点选与拖动、分组标题避线、运行标识、刷新、重复检查和打包边界。
+ * [OUTPUT]: 验证多层引用、点选、拖动及平移时保留选区、分组标题避线、运行标识、刷新、重复检查和打包边界。
  * [POS]: 以离线分层工作流验证同一引用在各页面的含义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -75,11 +75,16 @@ test('任务和工作流混排、连线、分组和移除都保留目录原件',
   assert.deepEqual(ods, original)
 })
 
-test('任务与子工作流共用点选、多选和拖动规则。只读选择不写入坐标', (t) => {
+function canvasGestures(t) {
   const { main, graph } = warehouse()
   arrange(main)
   const props = { flow: main, readonly: false }
-  const view = { camera: { value: { scale: 0.5 } }, point: (e) => ({ x: e.clientX, y: e.clientY }) }
+  const camera = { value: { scale: 0.5, x: 0, y: 0 } }
+  const view = {
+    camera,
+    point: (e) => ({ x: e.clientX, y: e.clientY }),
+    pan: (x, y) => { camera.value = { ...camera.value, x, y } }
+  }
   const scope = effectScope()
   const previous = globalThis.window
   globalThis.window = new EventTarget()
@@ -90,15 +95,20 @@ test('任务与子工作流共用点选、多选和拖动规则。只读选择�
   })
   const model = { value: graph() }
   const edits = []
-  const { node, selection, delta } = scope.run(() =>
+  const gestures = scope.run(() =>
     useGestures(props, view, model, (change) => edits.push(change))
   )
   function press(key, modifiers = {}) {
     const item = model.value.items.find((i) => i.key === key)
-    node({ button: 0, clientX: 0, clientY: 0, ...modifiers }, item)
+    gestures.node({ button: 0, clientX: 0, clientY: 0, ...modifiers }, item)
   }
   const move = () => window.dispatchEvent(Object.assign(new Event('pointermove'), { clientX: 5, clientY: 10 }))
   const release = () => window.dispatchEvent(new Event('pointerup'))
+  return { ...gestures, props, camera, edits, main, press, move, release }
+}
+
+test('任务与子工作流共用点选、多选和拖动规则。只读选择不写入坐标', (t) => {
+  const { props, selection, delta, edits, press, move, release } = canvasGestures(t)
   press('flow:ods')
   release()
   assert.deepEqual([...selection.value], ['ods'])
@@ -128,6 +138,60 @@ test('任务与子工作流共用点选、多选和拖动规则。只读选择�
   release()
   assert.deepEqual([...selection.value], ['ready', 'ods'])
   assert.equal(edits.length, 1)
+})
+
+test('拖动空白处平移画布时保留选区，单击空白处才取消', (t) => {
+  const { blank, camera, selection, select, edits, move, release } = canvasGestures(t)
+  const startPan = () => blank({ button: 0, clientX: 0, clientY: 0 })
+  for (const ids of [['ods'], ['ods', 'ready']]) {
+    select(ids)
+    startPan()
+    assert.deepEqual([...selection.value], ids)
+    move()
+    assert.deepEqual([...selection.value], ids)
+    release()
+    assert.deepEqual([...selection.value], ids)
+    startPan()
+    window.dispatchEvent(new Event('pointercancel'))
+    assert.deepEqual([...selection.value], ids)
+    startPan()
+    release()
+    assert.equal(selection.value.size, 0)
+  }
+  assert.deepEqual(camera.value, { x: 10, y: 20, scale: 0.5 })
+  assert.equal(edits.length, 0)
+})
+
+test('按住多选键拖动已选节点时整体移动，只在单击时移出选区', (t) => {
+  const { main, selection, select, edits, press, move, release, props } = canvasGestures(t)
+  const ids = ['ods', 'ready']
+  for (const key of ['ctrlKey', 'metaKey', 'shiftKey']) {
+    select(ids)
+    const before = structuredClone(main.nodes)
+    press('flow:ods', { [key]: true })
+    assert.deepEqual([...selection.value], ids)
+    move()
+    assert.deepEqual([...selection.value], ids)
+    release()
+    assert.deepEqual([...selection.value], ids)
+    assert.equal(edits.length, 1)
+    edits.pop()(main)
+    for (const [i, n] of before.entries()) {
+      const moved = ids.includes(n.flowId || n.taskId)
+      assert.equal(main.nodes[i].x, n.x + (moved ? 10 : 0))
+      assert.equal(main.nodes[i].y, n.y + (moved ? 20 : 0))
+    }
+    press('flow:ods', { [key]: true })
+    release()
+    assert.deepEqual([...selection.value], ['ready'])
+  }
+  props.readonly = true
+  select(ids)
+  press('flow:ods', { ctrlKey: true })
+  move()
+  release()
+  assert.deepEqual([...selection.value], ids)
+  assert.equal(edits.length, 0)
 })
 
 test('分组标题避开曲线和折线。单列分组按两侧空位避开相邻卡片', () => {

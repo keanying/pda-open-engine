@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 画布只读状态、当前节点投影、视口、选中节点和提交回调。
- * [OUTPUT]: 单击只选中。处理框选、拖动与连线。只读时允许选择。
+ * [OUTPUT]: 点选、框选、连线。拖动节点和平移画布时保留选区。只读时允许选择。
  * [POS]: 每次拖动只产生一次可撤销操作。中途取消不改变工作流。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -46,14 +46,14 @@ export function useGestures(props, view, graph, edit) {
     source.value = ''
     selection.value = new Set()
   }
-  function begin(e, kind, from) {
+  function begin(e, kind, { from, onClick } = {}) {
     gesture = {
       kind,
       from,
       origin: view.point(e),
       base: view.camera.value,
       initial: selection.value,
-      extend: e.ctrlKey || e.shiftKey || e.metaKey
+      onClick
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
@@ -65,16 +65,11 @@ export function useGestures(props, view, graph, edit) {
     if (e.button === 0 && (mode.value === 'select' || e.shiftKey)) {
       if (!e.ctrlKey && !e.metaKey) clear()
       begin(e, 'select')
-    } else {
-      clear()
-      begin(e, 'pan')
-    }
+    } else begin(e, 'pan', { onClick: clear })
   }
   function node(e, item) {
     if (e.button !== 0) return
-    const extend = e.ctrlKey || e.metaKey || e.shiftKey
-    if (props.readonly) return select(item.ids, extend)
-    if (mode.value === 'link' && !item.frame) {
+    if (!props.readonly && mode.value === 'link' && !item.frame) {
       if (source.value) link(source.value, item.key)
       else {
         source.value = item.key
@@ -82,16 +77,19 @@ export function useGestures(props, view, graph, edit) {
       }
       return
     }
-    if (extend) select(item.ids, true)
-    else if (!item.ids.every((id) => selection.value.has(id))) select(item.ids)
-    if (item.ids.every((id) => selection.value.has(id))) begin(e, 'drag', item)
+    // 按下时可以扩选。缩小或取消选区要等松开时确认是单击。
+    const extend = e.ctrlKey || e.metaKey || e.shiftKey
+    const selected = item.ids.every((id) => selection.value.has(id))
+    const pick = () => select(item.ids, extend)
+    if (!selected) pick()
+    begin(e, 'drag', { onClick: selected ? pick : undefined })
   }
   function port(e, item) {
     if (e.button !== 0) return
     clear()
     source.value = item.key
     select(item.ids)
-    begin(e, 'link', item)
+    begin(e, 'link', { from: item })
   }
   function move(e) {
     if (!gesture) return
@@ -102,7 +100,9 @@ export function useGestures(props, view, graph, edit) {
     if (!moving.value && Math.abs(dx) + Math.abs(dy) < 3) return
     moving.value = true
     if (kind === 'pan') view.pan(base.x + dx, base.y + dy)
-    if (kind === 'drag') delta.value = { x: dx / (base.scale * (base.aspect || 1)), y: dy / base.scale }
+    if (kind === 'drag' && !props.readonly) {
+      delta.value = { x: dx / (base.scale * (base.aspect || 1)), y: dy / base.scale }
+    }
     if (kind === 'select') {
       const a = view.world(origin),
         b = world(e)
@@ -121,10 +121,10 @@ export function useGestures(props, view, graph, edit) {
   }
   function end(e) {
     if (!gesture) return
-    const { kind, from, extend, initial } = gesture
-    if (delta.value) edit((f) => moveNodes(f, initial, delta.value))
-    // 拖动已选成员时保留整组选区。只点击时收窄到当前卡片。
-    else if (kind === 'drag' && !extend) select(from.ids)
+    const { kind, from, onClick, initial } = gesture
+    if (!moving.value) onClick?.()
+    const offset = delta.value
+    if (offset) edit((f) => moveNodes(f, initial, offset))
     if (kind === 'link') {
       const dest = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-port-node]')?.dataset.portNode
       if (dest && dest !== from.key) link(from.key, dest)
