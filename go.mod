@@ -1,6 +1,6 @@
 module github.com/keanying/pda-open-engine
 
-go 1.25.0
+go 1.26.0
 
 require (
 	github.com/go-sql-driver/mysql v1.9.3
@@ -12,7 +12,7 @@ require (
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/dlc v1.3.240
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/oceanus v1.3.232
 	github.com/twmb/franz-go v1.18.1
-	golang.org/x/crypto v0.39.0
+	golang.org/x/crypto v0.56.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -27,5 +27,5 @@ require (
 	github.com/pierrec/lz4/v4 v4.1.22 // indirect
 	github.com/tetratelabs/wazero v1.9.0 // indirect
 	github.com/twmb/franz-go/pkg/kmsg v1.9.0 // indirect
-	golang.org/x/sys v0.44.0 // indirect
+	golang.org/x/sys v0.47.0 // indirect
 )
