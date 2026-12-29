@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 零售样例、任务图标 SVG 和 PDG 的纯函数。
- * [OUTPUT]: 验证目录操作、工作流选区、运行中卡片与进度、任务图标、时间参数、实例映射、调度与基线。覆盖文件头、多选、查询及草稿历史。
+ * [OUTPUT]: 验证模块顺序、目录操作、工作流选区、运行中卡片与进度、任务图标、时间参数、实例映射、调度与基线。覆盖文件头、多选、查询及草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -546,6 +546,12 @@ test('字段血缘、质检和动态依赖来自同一张表，预览数据独�
   assert.equal(sample.rows.length, 12)
   assert(sample.generated)
   assert.equal(sampleModel({ columns: [{ name: 'email', type: 'string' }] }).rows[0].email, '******')
+})
+
+test('顶部模块菜单和导航抽屉始终以 PDS 结尾', () => {
+  const modules = menus.PDA.filter((m) => m.badge && !m.icon)
+  assert.equal(modules.at(-1).badge, 'PDS')
+  assert.equal(modules.filter((m) => m.page).at(-1).badge, 'PDS')
 })
 
 test('PDG 直达数据开发，查询保留独立地址，旧项目入口重定向', () => {
