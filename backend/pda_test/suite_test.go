@@ -4,7 +4,7 @@
  * [POS]: 仅测试进程使用。映射隐藏本入口，保证子进程只执行一次。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-package test
+package pda_test
 
 import (
 	"encoding/json"
