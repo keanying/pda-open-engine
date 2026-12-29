@@ -1,5 +1,5 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。路由、共享工作区和本地 Mock 接口。v-choice 选择API 请求方法。
+[INPUT]: CodeBlock 渲染代码。路由、共享工作区和当前账号的本地授权记录。v-choice 选择API 请求方法。
 [OUTPUT]: 查询预览、草稿编辑和头像打开的记录弹窗。
 [POS]: 标签等跨模块入口按操作名跳转。演示审批仅改变本地记录。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -65,13 +65,14 @@ function apply(){
  if(plainAsk&&!plainFields.length)return tip('请选择要申请明文的字段')
  if(plainFields.some(f=>!plainAllowed(fieldLevel(f))))return tip('F4 字段不可申请明文')
  if(plainAsk&&!PLAIN_PERIODS.includes(ui.period))return tip('明文授权期限只能选 7 日或 30 日')
+ if(!permission&&plainFields.length)ui.records=mock.list()
  const missing=permission?[]:plainFields.filter(f=>!hasPlain(ui.records,f))
  if(missing.length)return tip('明文导出须先获得「'+missing.join('、')+'」的明文查看权限')
  const period=ui.period==='N 年'?ui.years+' 年':ui.period
  // 按资产等级生成审批链：F1 访问免审批直接生效，其余从第一级开始
  const kind=permission?'权限申请':'导出申请',level=maxLevel(assetLevel(ui.asset||(permission?'支付金额合计':'门店支付人数趋势')),...plainFields.map(fieldLevel))
  const auto=!approvalChain(kind,level,plainFields.length>0).length
- ui.save({kind,level,plain:plainFields,step:0,period:permission?period:undefined,...(auto?grant({kind,period},[],new Date()):{}),page:page.value,status:auto?'已通过':'审批中',reason,report:!permission&&ui.asset==='平台运营报表'?ui.report:null,fields:permission?null:[...fields],format:ui.format,
+ ui.save({kind,level,...(permission?{applicant:ui.applicant,operations:[...ui.operations],scope:ui.scope}:{}),plain:plainFields,step:0,period:permission?period:undefined,...(auto?grant({kind,period},[],new Date()):{}),page:page.value,status:auto?'已通过':'审批中',reason,report:!permission&&ui.asset==='平台运营报表'?ui.report:null,fields:permission?null:[...fields],format:ui.format,
  name:ui.asset|| (permission?'支付金额合计':'门店支付人数趋势'),
  detail:(permission?[ui.applicant,ui.operations.join('、')+(plainFields.length?'（明文：'+plainFields.join('、')+'）':''),ui.scope,period].join(' · '):[ui.format,fields.join('、')+(plainFields.length?'（明文：'+plainFields.join('、')+'）':'')].join(' · '))+' · '+reason})
  if(permission)ui.reason='';else ui.exportReason=''
@@ -92,7 +93,7 @@ async function query(){
 }
 function resume(row){
  ui.asset=row.name
- if(row.page==='apply')ui.reason=row.detail
+ if(row.page==='apply')ui.reason=row.reason||row.detail
  if(row.page==='export'){ui.exportReason=row.reason||row.detail;if(row.report)ui.report=row.report;else if(row.fields)ui.fields=[...row.fields];ui.format=row.format||'CSV'}
  if(row.page==='sql')ui.sql=row.detail
  jump(row.page)

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台身份、环境、元数据事务、domain 校验规则和 zerolog。
- * [OUTPUT]: 读取工作区，核对锁和版本，提交开发、查询或运维分区。
+ * [OUTPUT]: 读取工作区，核对新任务配置、锁和版本，提交开发、查询或运维分区。
  * [POS]: 旧项目路径只用于兼容性测试。线上仅提供单工作区入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -156,9 +156,19 @@ func (s *Workspace) projects(w http.ResponseWriter, r *http.Request) {
 		}
 		switch part {
 		case "workspace":
-			counts, err := domain.Validate(in.Data)
+			policy, err := repository.ReadTaskPolicy(tx)
 			if err != nil {
-				http.Error(w, err.Error(), 422)
+				log.Ctx(r.Context()).Error().Err(err).Msg("PDG 无法核对新建任务配置")
+				http.Error(w, "无法核对新建任务配置，请重试", 503)
+				return
+			}
+			counts, err := domain.ValidateSubmission(in.Data, p.Workspace, policy.TaskPolicy)
+			if err != nil {
+				status := http.StatusUnprocessableEntity
+				if errors.Is(err, domain.ErrFixedTask) {
+					status = http.StatusLocked
+				}
+				http.Error(w, err.Error(), status)
 				return
 			}
 			if err := domain.ValidateOperations(p.Ops, in.Data); err != nil {

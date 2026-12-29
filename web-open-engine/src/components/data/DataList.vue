@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 列定义、样例数据、业务动作与本地列表接口。positionPopup 定位行操作菜单。v-choice 选择列表筛选和表单枚举。
+[INPUT]: 列定义、本地演示标记、样例数据、业务动作与本地列表接口。positionPopup 定位行操作菜单。v-choice 选择列表筛选和表单枚举。
 [OUTPUT]: Semi 风格列表：检索、筛选、排序、状态标签、头像、空状态、贴底分页、操作收纳和记录弹窗；名称点击、新增和行操作可由父组件接管，可覆盖下拉选项、展示值，工具栏插槽可加按钮，可高亮当前打开的行。
 [POS]: 按资源标识共享列表，日志只读。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,7 +12,7 @@ import {list,commit} from '../../store/ledger'
 import {ui,go,startFlow} from '../../store/workspace'
 // onOpen / onCreate：父组件接管名称点击和新增（如 API 目录打开详情抽屉、新增打开新建弹窗）；scope：父组件限定可见行（如按目录）
 // onAction(动作,行) 返回 true 表示父组件已处理；options 覆盖弹窗下拉选项；display(值数组,列号) 覆盖单元格展示（含等级标签）；active 高亮行名称；creatable=false 隐藏新增按钮（模型只来自数据源采集）；flagFor(值数组) 在名称后显示红色异常标记；actionsFor(值数组) 按行给出操作（模型管理：待确认行多「确认划分」）
-const props=defineProps({source:String,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function,scope:Function,createText:String,onAction:Function,options:Object,display:Function,active:String,creatable:{type:Boolean,default:true},actionsFor:Function,flagFor:Function})
+const props=defineProps({source:String,localOnly:Boolean,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function,scope:Function,createText:String,onAction:Function,options:Object,display:Function,active:String,creatable:{type:Boolean,default:true},actionsFor:Function,flagFor:Function})
 const rows=list(props.source,props.seed)
 const keyword=ref(''),page=ref(1),size=ref(5),sort=ref(-1),direction=ref(1)
 const dialog=ref(),mode=ref(''),draft=ref({}),error=ref(''),filter=ref('')
@@ -145,7 +145,9 @@ defineExpose({show})
 <template>
 <section class="panel ledger flex flex-col" :data-source="source">
  <div class="flex flex-wrap items-center gap-2 mb-3">
-  <h2 class="font-semibold text-base text-slate-900 mr-auto">{{title}} <small class="text-xs text-slate-400 font-normal">{{scoped.length}}</small></h2>
+  <h2 class="font-semibold text-base text-slate-900 mr-auto">{{title}} <small class="text-xs text-slate-400 font-normal">{{scoped.length}}</small>
+   <span v-if="localOnly" class="pill ml-2" v-tip="'样例只保存在当前浏览器，不影响线上策略'">本地演示</span>
+  </h2>
   <button v-if="source==='messages'" class="minor" @click.stop="readAll">全部标为已读</button>
   <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" :aria-label="'查询'+title" placeholder="输入关键词查询"></label>
   <select v-choice v-if="index>=0" v-model="filter" class="control" :aria-label="columns[index]"><option value="">全部{{columns[index]}}</option><option v-for="o in options" :key="o">{{o}}</option></select>

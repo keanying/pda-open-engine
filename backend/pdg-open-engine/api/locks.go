@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。repository 的事务和租约读写。平台身份、编辑器窗口标识、对象令牌和工作区快照。
- * [OUTPUT]: 领取、续期、释放与抢占编辑锁。提交时复核令牌和任务类型。检查运行与调度所涉及的子工作流、任务和上游。
+ * [OUTPUT]: 领取、续期、释放与抢占编辑锁。提交时复核令牌，阻止任务与工作流互换标识。检查运行与调度所涉及的子工作流、任务和上游。
  * [POS]: 开发端写入的统一入口。查看不领取锁。抢占保留旧窗口草稿但废止旧令牌。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -186,8 +186,8 @@ func guardChanges(tx *storage.Tx, p domain.Project, in request, u auth.Principal
 	for k, old := range before {
 		if next, ok := after[k]; ok {
 			a, b := domain.Describe(old), domain.Describe(next)
-			if a.Type != b.Type || a.Mode != b.Mode || a.Engine != b.Engine {
-				return fmt.Errorf("「%s」创建后不能修改任务类型或引擎，请重新创建", a.Name)
+			if a.Type != b.Type {
+				return fmt.Errorf("「%s」不能在任务与工作流之间转换", a.Name)
 			}
 		} else {
 			if require {

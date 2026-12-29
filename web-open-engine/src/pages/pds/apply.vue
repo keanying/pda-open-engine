@@ -1,19 +1,24 @@
 <!--
-[INPUT]: UX Pilot 的权限申请设计和工作区交互。
+[INPUT]: 登录账号、工作区选项和本地权限申请记录。
 [OUTPUT]: 权限申请页面；勾选明文时选择明文字段（F4 不可选）并限制期限为 7 日或 30 日；N 年最长 3 年；侧栏按等级和是否明文显示本次审批链。
 [POS]: PDS 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { ui } from "../../store/workspace.js"
+import {mock} from "../../mock/mock.js"
+import ApprovalFlow from "../../components/approval/ApprovalFlow.vue"
 import ApprovalRule from "../../components/approval/ApprovalRule.vue"
-import {computed,watch} from "vue"
-import {maskedFields,assetLevel,maxLevel,PLAIN_PERIODS,MAX_YEARS} from "../../mock/catalog"
+import {computed,ref,watch} from "vue"
+import {maskedFields,assetLevel,maxLevel,PLAIN_PERIODS,MAX_YEARS,recordStatus} from "../../mock/catalog"
+const recent=computed(()=>ui.records.filter(r=>r.kind==='权限申请').slice(0,5))
+const flow=ref(null)
+const account=[mock.currentUser.name,mock.currentUser.role,mock.currentUser.team].join(' · ')
 const plain=computed(()=>ui.operations.includes('明文'))
 const masked=computed(()=>maskedFields())
 const level=computed(()=>maxLevel(assetLevel(ui.asset||'支付金额合计'),...(plain.value?ui.plainFields.map(f=>masked.value.find(m=>m.field===f)?.level):[])))
 // 明文期限只能 7 日或 30 日
-watch(plain,v=>{if(v&&!PLAIN_PERIODS.includes(ui.period))ui.period='30 日'})
+watch(plain,v=>{if(v&&!PLAIN_PERIODS.includes(ui.period))ui.period='30 日'},{immediate:true})
 function togglePlain(f){ui.plainFields=ui.plainFields.includes(f)?ui.plainFields.filter(x=>x!==f):[...ui.plainFields,f]}
 </script>
 <template>
@@ -23,11 +28,11 @@ function togglePlain(f){ui.plainFields=ui.plainFields.includes(f)?ui.plainFields
         <section id="form" class="panel min-w-0 space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <div><div class="text-xs text-slate-500 mb-1.5">申请主体</div><div class="flex p-1 rounded-2xl bg-canvas/70"><button v-for="name in ['用户','应用']" :key="name" @click.stop="ui.applicant=name" class="flex-1 h-9 rounded-xl" :class="{'bg-white text-brand-600':ui.applicant===name}">{{name}}</button></div></div>
-            <div><div class="text-xs text-slate-500 mb-1.5">申请人</div><div class="h-11 px-4 rounded-2xl bg-canvas/60 flex items-center gap-2"><span class="w-6 h-6 rounded-full object-cover bg-brand-100 text-brand-600 inline-grid place-items-center"><i aria-hidden="true" class="fa-solid fa-user text-xs"></i></span>{{ui.applicant==='用户'?'林晓 · 开发 · 销售数据组':'运营看板应用'}}</div></div>
+            <div><div class="text-xs text-slate-500 mb-1.5">申请人</div><div class="h-11 px-4 rounded-2xl bg-canvas/60 flex items-center gap-2"><span class="w-6 h-6 rounded-full object-cover bg-brand-100 text-brand-600 inline-grid place-items-center"><i aria-hidden="true" class="fa-solid fa-user text-xs"></i></span>{{ui.applicant==='用户'?account:'运营看板应用'}}</div></div>
           </div>
           <div><div class="text-xs text-slate-500 mb-1.5">申请资产</div>
-            <div class="flex flex-wrap gap-2"><span class="h-11 px-4 rounded-2xl bg-brand-50 ring-1 ring-brand-200 flex items-center gap-2 text-sm"><i aria-hidden="true" class="fa-solid fa-tag text-brand-500 text-xs"></i>{{ui.asset||"支付金额合计 v3"}}</span><button @click.stop="ui.keyword='';ui.type='全部';ui.search()" class="h-11 px-4 rounded-2xl border border-dashed border-slate-300 text-xs text-slate-500">选择资产</button></div>
-            <div class="mt-2 text-11 text-slate-400">来源：PDQ 查询方案「门店支付金额 · 近 30 日」，获批后将从通知返回原方案</div>
+            <div class="flex flex-wrap gap-2"><span class="h-11 px-4 rounded-2xl bg-brand-50 ring-1 ring-brand-200 flex items-center gap-2 text-sm"><i aria-hidden="true" class="fa-solid fa-tag text-brand-500 text-xs"></i>{{ui.asset||"支付金额合计"}}</span><button @click.stop="ui.keyword='';ui.type='全部';ui.search()" class="h-11 px-4 rounded-2xl border border-dashed border-slate-300 text-xs text-slate-500">选择资产</button></div>
+            <div class="mt-2 text-xs text-slate-500">本地演示 · 申请仅保存在当前账号的浏览器中，不会授予线上权限。</div>
           </div>
           <div><div class="text-xs text-slate-500 mb-2">申请操作</div>
             <div class="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm">
@@ -61,15 +66,18 @@ function togglePlain(f){ui.plainFields=ui.plainFields.includes(f)?ui.plainFields
           <ApprovalRule kind="权限申请" :asset="ui.asset||'支付金额合计'" :level="level" :plain="plain&&ui.plainFields.length>0"/>
           <section class="panel">
             <h2 class="font-semibold text-slate-900">最近申请</h2>
-            <ul class="mt-3 space-y-2 text-xs">
-              <li class="flex items-center justify-between p-3 rounded-2xl bg-canvas/50"><span>会员档案 · 查询</span><span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">审批中</span></li>
-              <li class="flex items-center justify-between p-3 rounded-2xl bg-canvas/50"><span>订单明细 · 查询</span><span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">已通过</span></li>
-              <li class="flex items-center justify-between p-3 rounded-2xl bg-canvas/50"><span>门店订单 · 导出</span><span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600">已驳回</span></li>
-              <li class="flex items-center justify-between p-3 rounded-2xl bg-canvas/50"><span>手机号 · 明文</span><span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">已撤回</span></li>
-              <li class="flex items-center justify-between p-3 rounded-2xl bg-canvas/50"><span>客单价 · API 发布</span><span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">草稿</span></li>
+            <ul v-if="recent.length" class="mt-3 space-y-2 text-xs">
+              <li v-for="r in recent" :key="r.id">
+                <button class="flex w-full items-center gap-2 justify-between px-3 py-2 rounded-lg bg-slate-50 hover:bg-brand-50" @click.stop="flow=r">
+                  <span class="truncate" :title="r.name">{{r.name}}</span>
+                  <StatusTag :text="recordStatus(r)"/>
+                </button>
+              </li>
             </ul>
+            <div v-else class="mt-3 text-sm text-slate-500">暂无权限申请</div>
           </section>
         </aside>
       </div>
+      <ApprovalFlow v-if="flow" :record="flow" @close="flow=null"/>
     </main>
 </template>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时会话库、进程隔离的测试账号和受信网关请求。
- * [OUTPUT]: 验证跨模块复用、身份失效、角色边界和网关头清除。
+ * [OUTPUT]: 验证跨模块复用、身份失效、管理员账号目录的读权限、角色边界和网关头清除。
  * [POS]: 模拟主入口和独立服务共享会话，不依赖企业身份源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -144,4 +144,30 @@ func TestIdentityModes(t *testing.T) {
 	authRequest(t, s, "POST", "pdg/session", "{}", nil, headers, 405)
 	headers["X-PDA-User"] = "unregistered"
 	authRequest(t, s, "GET", "pdg/workspace", "", nil, headers, 401)
+}
+
+func TestAccountDirectory(t *testing.T) {
+	c := Config{Mode: "demo", Users: []Account{
+		{ID: "director", Name: "管理员", Roles: []string{"admin"}, HashEnv: "PDA_TEST_HASH"},
+		{ID: "test", Name: "开发", Roles: []string{"developer"}},
+	}}
+	s, err := Open(t.TempDir(), c, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	const path = "pdq/session/accounts"
+	authRequest(t, s, "GET", path, "", nil, nil, 401)
+	login := func(id string) *http.Cookie {
+		w := authRequest(t, s, "POST", "pdg/session", `{"id":"`+id+`"}`, nil, nil, 200)
+		return w.Result().Cookies()[0]
+	}
+	authRequest(t, s, "GET", path, "", login("test"), nil, 403)
+	admin := login("director")
+	authRequest(t, s, "PUT", path, "{}", admin, nil, 405)
+	w := authRequest(t, s, "GET", path, "", admin, nil, 200)
+	var rows []Account
+	if json.Unmarshal(w.Body.Bytes(), &rows) != nil || len(rows) != 2 || rows[0].ID != "director" || rows[1].ID != "test" || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("账号目录与统一身份配置不符")
+	}
 }

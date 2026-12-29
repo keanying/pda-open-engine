@@ -1,7 +1,7 @@
 # src/store/
 > L2 | Parent: ../AGENTS.md
 
-identity.js 记录会话和账号。隔离个人存储，切换前触发保存。
+identity.js 记录会话和账号。区分平台管理员和开发、审批、发布、只读角色。隔离个人存储，切换前触发保存。
 pdgEnvironment.js 保留可用环境、当前环境、当前文件与操作权限。
 health.js 并发检查运行时清单中的模块。workspaceError 汇入 PDG 工作区加载错误。
 queries.js 保存三级文件夹和查询任务。addTask 统一生成文件头。renameTask 只同步文件名。按账号和标签页记住当前文件。保存前读取最新列表，冲突时另存副本。

@@ -1,9 +1,11 @@
 /**
-[INPUT]: 工作区选择的字段、标签、条件和页面。
+[INPUT]: 工作区字段、标签、筛选条件及 catalog 的查询授权判定。
 [OUTPUT]: 在固定订单样例上过滤、分组和聚合，按授权范围返回标签。
 [POS]: PDQ 的本地查询预览，不执行用户 SQL。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 */
+import {hasQuery} from './catalog.js'
+
 const samples=[
  ['SH001','上海','小程序',230,10],['SH001','上海','线下',320,20],
  ['HZ014','杭州','小程序',580,30],['NJ007','南京','线下',1230,50]
@@ -36,8 +38,7 @@ export function preview(page,ui){
   return rows.map(row=>Object.fromEntries(ui.columns.map(k=>[k,row[k]])))
  }
  const dims=page==='visual'?ui.dimensions:['门店','支付日期']
- const approved=ui.records.some(r=>r.name==='支付金额合计'&&r.kind==='权限申请'&&r.status==='已通过'&&r.detail.includes('查询'))
- const metrics=ui.metrics.filter(m=>approved||!['支付金额合计','客单价'].includes(m))
+ const metrics=ui.metrics.filter(m=>!['支付金额合计','客单价'].includes(m)||hasQuery(ui.records,m))
  if(ui.metrics.length&&!metrics.length)throw Error('当前标签需要查询授权，请先申请')
  if(!ui.metrics.length)throw Error('请至少选择一个标签')
  const groups=new Map()

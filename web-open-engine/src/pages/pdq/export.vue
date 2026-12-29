@@ -1,6 +1,6 @@
 <!--
 [INPUT]: Records 提供共享审批数据和数据导出设计和工作区交互。v-choice 选择手机号输出方式。
-[OUTPUT]: 导出记录：默认是导出申请记录表（点申请名称看审批流程，获批后下载）；「新建导出申请」展开申请表，从即席查询「申请导出」过来时自动展开并以查询结果的列为输出字段；脱敏字段可选输出明文（须已有明文查看权限，审批链加超级管理员）；侧栏按等级显示导出审批链。
+[OUTPUT]: 导出记录：默认是导出申请记录表（点申请名称看审批流程，获批后七日内核验授权并下载样例）；「新建导出申请」展开申请表，从即席查询「申请导出」过来时自动展开并以查询结果的列为输出字段；脱敏字段可选输出明文（须已有明文查看权限，审批链加超级管理员）；侧栏按等级显示导出审批链。
 [POS]: PDQ 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -22,7 +22,7 @@ const form=ref(!!draft.value)
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
-      <PageHeader title="导出记录" desc="即席查询结果的导出申请都记录在这里，点击申请名称查看审批流程；获批后下载文件。F1 至 F4 均须审批。"><button class="primary" @click.stop="form=!form"><i aria-hidden="true" class="fa-solid text-xs" :class="form?'fa-chevron-up':'fa-plus'"></i>{{form?'收起申请':'新建导出申请'}}</button></PageHeader>
+      <PageHeader title="导出记录" desc="即席查询结果的导出申请都记录在这里，点击申请名称查看审批流程；获批后七日内核验授权并下载样例文件。F1 至 F4 均须审批。"><button class="primary" @click.stop="form=!form"><i aria-hidden="true" class="fa-solid text-xs" :class="form?'fa-chevron-up':'fa-plus'"></i>{{form?'收起申请':'新建导出申请'}}</button></PageHeader>
       <div v-if="form" class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4">
         <section id="apply" class="panel min-w-0 space-y-4">
           <div class="flex flex-wrap items-center gap-3">
@@ -46,14 +46,14 @@ const form=ref(!!draft.value)
           </div>
           <div v-if="plainOn.length" id="plain-export" class="rounded-lg border p-3 text-xs" :class="missing.length?'border-rose-200 bg-rose-50 text-rose-700':'border-amber-200 bg-amber-50/60 text-amber-800'">
             <template v-if="missing.length"><i aria-hidden="true" class="fa-solid fa-lock mr-1"></i>明文导出须先获得「{{missing.join('、')}}」有效的明文查看权限。<button type="button" class="ml-2 font-medium underline" @click.stop="ui.operations=['明文'];ui.plainFields=[...missing];go('apply')">申请明文</button></template>
-            <template v-else><i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i>含明文字段「{{plainOn.join('、')}}」：导出审批链加超级管理员；文件加水印，下载写入访问审计。</template>
+            <template v-else><i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i>含明文字段「{{plainOn.join('、')}}」：导出审批链加超级管理员；下载样例时再次检查明文查看权限。</template>
           </div>
           <div>
             <div class="text-xs text-slate-500 mb-1.5">用途 <span class="text-coral-500">*</span></div>
             <textarea aria-label="用途" class="w-full min-h-[72px] p-4 rounded-2xl bg-canvas/60 text-sm" placeholder="请输入用途" v-model="ui.exportReason"></textarea>
           </div>
           <div class="flex flex-col md:flex-row md:items-center gap-3 md:justify-between pt-1">
-            <div class="text-xs text-slate-500"><i aria-hidden="true" class="fa-solid fa-shield-halved text-rose-400 mr-1"></i>默认输出脱敏值，明文导出须已有明文权限并加签超级管理员；文件 7 日后过期。</div>
+            <div class="text-xs text-slate-500"><i aria-hidden="true" class="fa-solid fa-shield-halved text-rose-400 mr-1"></i>本地样例默认输出脱敏值，明文导出需有效授权和超级管理员加签。文件获批 7 日后过期。</div>
             <div class="flex gap-2"><button class="minor">保存草稿</button><button class="primary danger">提交审批</button></div>
           </div>
         </section>

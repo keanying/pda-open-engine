@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 任务类型、执行引擎、运行模式、创建人和平台文件头。
- * [OUTPUT]: 将任务类型与 SQL 引擎映射到附件中的 SVG 标识。生成文件头和注释示例。自检时区分空正文和未完成的配置。
+ * [INPUT]: 任务类型、执行引擎、创建人和平台文件头。
+ * [OUTPUT]: 将任务类型与 SQL 引擎映射到附件中的 SVG 标识。新建 Flink 固定实时。生成文件头和注释示例。自检时区分空正文和未完成的配置。
  * [POS]: 沿用案例的任务约定。由目录、编辑器和模拟运行共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -52,12 +52,7 @@ export function normalizeTask(t) {
     ...t,
     type,
     engine,
-    mode:
-      defaultMode(type, engine) === 'batch'
-        ? 'batch'
-        : ['batch', 'streaming'].includes(t.mode)
-          ? t.mode
-          : defaultMode(type, engine),
+    mode: defaultMode(type, engine),
     code: typeof t.code === 'string' ? t.code : '',
     jar: { uri: '', mainClass: '', args: '', ...(t.jar || {}) }
   }
@@ -79,7 +74,7 @@ function sourceTemplate(t) {
   if (t.type === 'shell')
     return `set -euo pipefail\n\nBIZ_DATE="\${1:-$(date +%F)}"\nprintf '业务日期: %s\\n' "$BIZ_DATE"\n# 在此编写处理命令\n`
   if (t.engine === 'flink')
-    return `-- 先定义 source_table 和 sink_table 的字段及连接器\nSET 'execution.runtime-mode' = '${t.mode === 'streaming' ? 'STREAMING' : 'BATCH'}';\n\nINSERT INTO sink_table\nSELECT\n    *\nFROM source_table;\n`
+    return `-- 先定义 source_table 和 sink_table 的字段及连接器\nSET 'execution.runtime-mode' = 'STREAMING';\n\nINSERT INTO sink_table\nSELECT\n    *\nFROM source_table;\n`
   if (t.engine === 'spark') return `-- Spark SQL\n\nSELECT\n    *\nFROM source_table\nWHERE dt = '\${bizdate}';\n`
   return `-- ${taskLabel(t)}\n\nSELECT\n    *\nFROM source_table\nLIMIT 100;\n`
 }

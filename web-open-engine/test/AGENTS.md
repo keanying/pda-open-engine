@@ -15,6 +15,8 @@
 - editorSave.test.js 验证连续编辑、快捷键、离开、保存失败、窗口冲突和本地草稿隔离。
 - queryExecution.test.js 验证执行模式、提交次数、原快照翻页、历史归属、切换、取消与过期。
 - pdgEnvironment.test.js 核对切换前保存、账号环境偏好、对比请求和 PDS 操作环境隔离。
+- pdsAccess.test.js 核对账号隔离、角色目录、资产操作范围、权限回收和明文导出有效期。
+- taskPolicy.test.js 核对任务开关、变更清单、Flink 固定实时、账号和审计请求。
 - pdsReleases.test.js 核对上线单筛选、身份分离、操作环境与结束状态。
 - pdgCollaboration.test.js 核对账号隔离、独立修改合并、版本冲突、上游选择、逐行差异、配置顺序和状态标记。
 - pdgInspection.test.js 验证自检定位、草稿修复与撤销、空模板识别和跳过统计。

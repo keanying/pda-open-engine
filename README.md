@@ -47,6 +47,8 @@ if (-not (Test-Path -LiteralPath .\.env)) { Copy-Item -LiteralPath .\.env.exampl
 
 [PDG 与 PDQ 运行手册](docs/PDG与PDQ运行手册.md) 提供本地验收与 DLC 接入说明。[腾讯云 API 调研](docs/腾讯云Oceanus与DLC执行和查询API.md) 对照 Oceanus 实时作业、DLC 离线任务和取数接口。
 
+[PDS 安全中心](docs/PDS安全中心.md) 说明平台管理员如何配置新建任务类型和 SQL 引擎，核对账号和开发审计。
+
 [PDG 数据开发指南](docs/PDG数据开发.md) 说明工作流编辑、批量选择、基线告警、查询、运维和本地案例导入。
 
 单独打包前端时，进入 `web-open-engine`，执行 `pnpm run build`。构建会按锁文件补齐依赖。启动开发服务器时，执行 `pnpm install --frozen-lockfile` 和 `pnpm run dev`。测试和预览命令见[前端开发](docs/开发指南.md#前端开发)。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: testdb 本机空库、临时旧库和调度实例。
- * [OUTPUT]: 验证迁移回滚、调度去重、心跳、取消、结果裁剪与作业回执。
+ * [OUTPUT]: 验证任务配置迁移、审计、调度去重、心跳、取消、结果裁剪与作业回执。
  * [POS]: 使用真实 MySQL 和本机临时 SQLite，不连接云执行器。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -61,6 +61,14 @@ func TestMySQLJournal(t *testing.T) {
 	write(&legacy, func(tx *storage.Tx) error {
 		return repository.SaveLease(tx, space, "dev", domain.Lease{ID: "ready", Owner: "test", Expires: now.Add(time.Hour).UnixMilli()})
 	})
+	write(&legacy, func(tx *storage.Tx) error {
+		initial, err := repository.ReadTaskPolicy(tx)
+		if err != nil {
+			return err
+		}
+		_, err = repository.SaveTaskPolicy(tx, initial, domain.TaskPolicy{TaskTypes: []string{"flink_jar"}, SQLEngines: []string{}}, "old_admin")
+		return err
+	})
 	// 旧服务不能在新库导入时继续写入。解除阻塞后允许原地重试。
 	blocked := func(want string) {
 		t.Helper()
@@ -93,6 +101,22 @@ func TestMySQLJournal(t *testing.T) {
 	}
 	if err := other.OpenWithStore(dir, db); err != nil {
 		t.Fatal("重复启动失败", err)
+	}
+	// 导入后读取原开关，再通过另一实例写入，核对变更流水。
+	write(&other, func(tx *storage.Tx) error {
+		imported, err := repository.ReadTaskPolicy(tx)
+		if err != nil {
+			return err
+		}
+		if imported.Revision != 1 || imported.UpdatedBy != "old_admin" || len(imported.TaskTypes) != 1 || imported.TaskTypes[0] != "flink_jar" || len(imported.SQLEngines) != 0 {
+			t.Fatal("任务配置迁移错误", imported)
+		}
+		_, err = repository.SaveTaskPolicy(tx, imported, domain.DefaultTaskPolicy(), "new_admin")
+		return err
+	})
+	audit, err := repository.ReadAudit(store.DB, "", "taskPolicy.update", 0)
+	if err != nil || len(audit.Entries) != 2 || audit.Entries[0].Actor != "new_admin" || audit.Entries[1].Actor != "old_admin" || !strings.Contains(audit.Entries[0].Detail, "启用引擎 flink") {
+		t.Fatal("跨实例审计不一致", audit, err)
 	}
 	j, err := openJournal(dir, time.UTC, store.DB)
 	if err != nil {

@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 关键词、类型、等级和演示资产。
-[OUTPUT]: 资产表格：点击行打开详情（模型看字段与数据阅览，字段定位到所在模型，标签看口径与血缘，API 看请求与返回），行内主操作、申请权限和收藏，按表格宽度隐藏次要列，分页贴底。
+[INPUT]: 关键词、类型、等级、登录账号的收藏和实时授权状态。
+[OUTPUT]: 资产表格：点击行打开详情（模型看字段与数据阅览，字段定位到所在模型，标签看口径与血缘，API 看请求与返回），行内主操作、按类型申请查询或 API 调用权限和收藏，按表格宽度隐藏次要列，分页贴底。
 [POS]: 数据资产、我的资产共用（types 限定类型、groups 限定数据域范围），传递查询上下文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,7 @@ import {computed,ref,watch} from 'vue'
 import ModelDetail from '../pdt/ModelDetail.vue'
 import TagDetail from '../pdt/TagDetail.vue'
 import ApiDetail from '../pdd/ApiDetail.vue'
-import {fieldModel} from '../../mock/catalog'
+import {fieldModel,assetOperation} from '../../mock/catalog'
 import {mock} from '../../mock/mock'
 import {resources} from '../../mock/resources'
 import {ui,go,startFlow} from '../../store/workspace'
@@ -19,15 +19,26 @@ const emit=defineEmits(['reset'])
 // 清空筛选：交给父组件（数据资产 / 我的资产）清空自己的筛选；无 tab 时清空全局条件
 function reset(){if(props.tab)return emit('reset');Object.assign(ui,{type:'全部',keyword:'',level:'',domains:[],owner:'',access:'全部'})}
 const page=ref(1),size=ref(10)
-const favorites=ref(JSON.parse(localStorage.getItem('pda.favorites')||'[]'))
-function favorite(x){favorites.value=favorites.value.includes(x.name)?favorites.value.filter(n=>n!==x.name):[...favorites.value,x.name];localStorage.setItem('pda.favorites',JSON.stringify(favorites.value))}
-const results=computed(()=>props.tab?mock.search(props.query,props.kind,'').filter(x=>
- (!props.types||props.types.includes(x.type))&&(!props.groups||props.groups.includes(x.domain))&&(!props.domain||x.domain===props.domain)&&({'已收藏':favorites.value.includes(x.name),'我负责的':x.owner==='林晓','我创建的':x.owner==='林晓'&&x.type!=='字段','已获权':x.level==='F1'||ui.records.some(r=>r.name===x.name&&r.status==='已通过')}[props.tab]??true)
- ):mock.search(ui.keyword,ui.type,ui.level).filter(x=>
- (!ui.domains.length||ui.domains.includes(x.domain))&&x.owner.includes(ui.owner.trim())&&(ui.access==='全部'||x.access===ui.access)))
+import {favorites,favorite,matchesTab} from './ownership.js'
+const results=computed(()=>props.tab
+ ?mock.search(props.query,props.kind,'',ui.records).filter(x=>
+   (!props.types||props.types.includes(x.type))&&(!props.groups||props.groups.includes(x.domain))&&
+   (!props.domain||x.domain===props.domain)&&matchesTab(x,props.tab,mock.currentUser.name))
+ :mock.search(ui.keyword,ui.type,ui.level,ui.records).filter(x=>
+   (!ui.domains.length||ui.domains.includes(x.domain))&&x.owner.includes(ui.owner.trim())&&
+   (ui.access==='全部'||x.access===ui.access)))
 watch(results,()=>page.value=1)
 const visible=computed(()=>results.value.slice((page.value-1)*size.value,page.value*size.value))
-function open(item,target){if(item.type==="API"){ui.endpoint=item.values;ui.path=item.code;ui.method=item.values[2]}ui.asset=item.name;go(target)}
+function open(item,target){
+ if(item.type==='API'){ui.endpoint=item.values;ui.path=item.code;ui.method=item.values[2]}
+ if(target==='apply'){
+  ui.applicant='用户'
+  ui.operations=[assetOperation(item)]
+  ui.plainFields=[]
+ }
+ ui.asset=item.name
+ go(target)
+}
 const primary=item=>item.type==='API'?['接口文档','documentation']:item.type==='标签'?['用标签分析','analysis']:['模型查询','modelQuery']
 const look={标签:['fa-tag','bg-brand-500'],模型:['fa-table','bg-sky-500'],字段:['fa-table-columns','bg-teal-500'],API:['fa-code','bg-slate-800']}
 const source={标签:'definition',模型:'models',API:'endpoints'}

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 平台身份、当前账号的会话列表和共享退出接口。
-[OUTPUT]: 展示实际登录方式、有效期和角色。支持核对并退出本人其他会话。
+[OUTPUT]: 展示实际登录方式、有效期和平台角色。支持核对并退出本人其他会话。
 [POS]: PDS 只管理本账号的平台会话，企业网关保留自己的退出入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -62,7 +62,7 @@ onMounted(() => load())
       <article class="panel">
         <i class="fa-solid fa-id-badge"></i>
         <div>
-          <small>PDG 角色</small>
+          <small>平台角色</small>
           <h2>{{ rolesOf(identity.user) }}</h2>
         </div>
       </article>

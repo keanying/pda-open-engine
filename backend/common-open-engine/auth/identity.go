@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
- * [OUTPUT]: 提供统一会话、登录退出、个人会话入口和 Current。角色只根据服务端账号表授予。
+ * [OUTPUT]: 提供统一会话、登录退出、个人会话、管理员账号清单和 Current。角色只根据服务端账号表授予。
  * [POS]: 独立服务与主入口使用同一个会话库。环境切换不签发新身份。访问日志只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -114,8 +114,8 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 			return nil, errors.New("统一登录的账号、姓名或角色无效")
 		}
 		for _, role := range u.Roles {
-			if !slices.Contains([]string{"developer", "reviewer", "publisher", "viewer"}, role) {
-				return nil, fmt.Errorf("未知的发布流程角色 %q", role)
+			if !slices.Contains([]string{"developer", "reviewer", "publisher", "viewer", "admin"}, role) {
+				return nil, fmt.Errorf("未知的平台角色 %q", role)
 			}
 		}
 		s.users[u.ID] = u
@@ -334,6 +334,19 @@ func (s *Identity) Wrap(api string, next http.Handler) http.Handler {
 		}
 		if u.ID == "" {
 			http.Error(w, "登录已失效，请重新登录", 401)
+			return
+		}
+		if knownModule && rest == "session/accounts" {
+			r.Pattern = api + "/session/accounts"
+			w.Header().Set("Cache-Control", "no-store")
+			if r.Method != http.MethodGet {
+				w.Header().Set("Allow", "GET")
+				http.Error(w, "账号清单只支持读取", 405)
+			} else if !u.Can("admin") {
+				http.Error(w, "仅平台管理员可以查看全部账号", 403)
+			} else {
+				common.WriteJSON(w, s.config.Users)
+			}
 			return
 		}
 		if knownModule && (rest == "session/active" || strings.HasPrefix(rest, "session/active/")) {

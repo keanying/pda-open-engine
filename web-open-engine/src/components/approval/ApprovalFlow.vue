@@ -1,12 +1,12 @@
 <!--
-[INPUT]: 申请记录（名称、类型、申请内容、用途、状态、处理意见、时间）。
+[INPUT]: 申请记录、当前申请人和授权有效期。
 [OUTPUT]: 审批详情抽屉：申请信息、数据等级与审批规则说明、纵向流程节点（提交 → 按等级生成的审批链 → 授权生效 / 生成文件），已完成、当前、驳回、撤回、跳过分别着色并显示处理人、时间和意见。
 [POS]: 审批中心、权限审核、权限回收点击申请名称时打开。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed} from 'vue'
-import {approvalNodes,recordChain,recordLevel} from '../../mock/catalog'
+import {approvalNodes,recordChain,recordLevel,recordStatus} from '../../mock/catalog'
 const props=defineProps({record:Object})
 const emit=defineEmits(['close'])
 const nodes=computed(()=>approvalNodes(props.record))
@@ -23,11 +23,11 @@ const look={done:['fa-check','bg-emerald-500 text-white','已完成'],current:['
 <template>
 <Drawer :title="record.name" :subtitle="record.kind+' · '+record.time" width="34rem" @close="emit('close')">
  <template #icon><span aria-hidden="true" class="grid place-items-center w-10 h-10 shrink-0 rounded-lg bg-brand-500 text-white"><i class="fa-solid fa-stamp"></i></span></template>
- <template #meta><StatusTag :text="record.status"/><span>当前节点：{{nodes.find(n=>n.state==='current')?.name||(record.status==='已通过'?'已结束':'—')}}</span></template>
+ <template #meta><StatusTag :text="recordStatus(record)"/><span>当前节点：{{nodes.find(n=>n.state==='current')?.name||(record.status==='已通过'?'已结束':'—')}}</span></template>
  <section class="rounded-lg bg-slate-50 p-4"><dl class="grid grid-cols-[5rem_1fr] gap-y-2">
   <dt class="text-slate-500">申请内容</dt><dd class="text-slate-800 break-words">{{record.detail}} {{record.method}} {{record.path}}</dd>
   <dt class="text-slate-500">用途</dt><dd class="text-slate-800">{{record.reason||'—'}}</dd>
-  <dt class="text-slate-500">申请人</dt><dd><UserCell name="林晓"/></dd>
+  <dt class="text-slate-500">申请人</dt><dd><UserCell :name="nodes[0].who"/></dd>
   <dt class="text-slate-500">数据等级</dt><dd><span class="pill">{{level}}</span></dd>
   <dt class="text-slate-500">审批规则</dt><dd class="text-slate-600 text-xs leading-5 pt-0.5">{{rule}}</dd>
  </dl></section>

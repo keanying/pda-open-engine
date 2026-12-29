@@ -1,17 +1,103 @@
 <!--
-[INPUT]: resources 提供访问日志列与样例。
-[OUTPUT]: 访问日志检索与业务操作。
-[POS]: PDS 路由内容，导航和顶部搜索由 App 提供。
+[INPUT]: 操作审计接口、登录角色、环境与动作名称。
+[OUTPUT]: 按账号、操作和流水游标查询。展示变更说明，隔离样例日志。
+[POS]: 管理员查看全部操作，其他人由服务端限制为本人。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import DataList from "../../components/data/DataList.vue"
-import {resources} from "../../mock/resources"
-import {ui} from "../../store/workspace"
+import { onMounted, ref } from 'vue'
+import { can } from '../../store/identity.js'
+import { loadAudit } from '../../api/pds.js'
+import { stageName } from '../../store/pdgEnvironment.js'
+import { timeOf } from '../../modules/pds/tickets.js'
+import { auditActions } from '../../modules/pds/governance.js'
+import GovernancePage from '../../modules/pds/GovernancePage.vue'
+
+const admin = can('admin')
+const rows = ref([]), cursors = ref(['']), next = ref('')
+const actor = ref(''), action = ref(''), busy = ref(false), error = ref('')
+const filtered = ref({ actor: '', action: '' })
+async function load(stack = ['']) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  const filters = { actor: actor.value.trim(), action: action.value }
+  try {
+    const data = await loadAudit({ ...filters, before: stack.at(-1) })
+    rows.value = data.entries
+    next.value = data.next || ''
+    cursors.value = stack
+    filtered.value = filters
+  } catch (e) {
+    rows.value = []
+    next.value = ''
+    cursors.value = ['']
+    error.value = e.message
+  } finally {
+    busy.value = false
+  }
+}
+function clear() {
+  actor.value = action.value = ''
+  load()
+}
+function turn(forward) {
+  if (filtered.value.actor !== actor.value.trim() || filtered.value.action !== action.value) return load()
+  load(forward ? [...cursors.value, next.value] : cursors.value.slice(0, -1))
+}
+onMounted(() => load())
 </script>
 <template>
-<main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="访问审计" desc="按用户、应用、资源和时间追溯登录、查询、导出、调用与授权变更。审计记录保留授权依据和结果，不记录敏感原文。"/>
- <DataList v-bind="resources.audit"/>
-</main>
+  <GovernancePage title="访问审计" source="audit"
+    :desc="(admin ? '查看全部账号' : '仅查看本人') + '的开发操作，包含编辑占锁、上线审批、实时作业和任务配置变更。'">
+    <template #actions>
+      <a class="minor" href="#/taskPolicy">新建任务配置</a>
+      <button class="minor" :disabled="busy" @click="load()"><i class="fa-solid fa-rotate-right"></i>刷新</button>
+    </template>
+    <section class="panel ledger flex flex-col" :aria-busy="busy">
+      <form class="flex flex-wrap items-center gap-2 mb-3" @submit.prevent="load()">
+        <h2 class="text-base font-semibold mr-auto">操作记录</h2>
+        <label v-if="admin" class="search-box">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="search" aria-label="操作账号" placeholder="输入完整账号" v-model="actor" maxlength="96" :disabled="busy" />
+        </label>
+        <select v-choice class="control" aria-label="操作类型" :disabled="busy" :value="action"
+          @change="action = $event.target.value; load()">
+          <option value="">全部操作</option>
+          <option v-for="(label, key) of auditActions" :key="key" :value="key">{{ label }}</option>
+        </select>
+        <button v-if="admin" type="submit" class="minor" :disabled="busy">查询</button>
+        <button type="button" class="minor" :disabled="busy" @click="clear">重置</button>
+      </form>
+      <p v-if="error" class="text-rose-600" role="alert">{{ error }}</p>
+      <div class="overflow-x-auto">
+        <table class="semi-table">
+          <thead><tr><th>操作时间</th><th>账号</th><th>环境</th><th>操作</th><th>对象</th><th>变更说明</th></tr></thead>
+          <tbody>
+            <tr v-for="row of rows" :key="row.id">
+              <td data-label="操作时间" class="whitespace-nowrap">{{ timeOf(row.at) }}</td>
+              <td data-label="账号"><code class="select-all">{{ row.actor }}</code></td>
+              <td data-label="环境"><span class="pill">{{ row.stage === 'global' ? '全局' : stageName[row.stage] || row.stage }}</span></td>
+              <td data-label="操作">{{ auditActions[row.action] || row.action }}</td>
+              <td data-label="对象"><code class="select-all">{{ row.subject }}</code></td>
+              <td data-label="变更说明">{{ row.detail || '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-if="busy" role="status" class="text-center text-slate-500 p-4">正在读取审计记录…</p>
+        <EmptyState v-else-if="!error && !rows.length" :text="actor || action ? '没有匹配的操作记录' : '暂无操作记录'">
+          <button v-if="actor || action" class="minor" @click="clear">清空筛选</button>
+        </EmptyState>
+      </div>
+      <nav v-if="rows.length" aria-label="审计分页" class="pager">
+        <span class="mr-auto text-slate-500">第 {{ cursors.length }} 页 · 本页 {{ rows.length }} 条</span>
+        <button class="minor" :disabled="busy || cursors.length === 1" @click="turn(false)">上一页</button>
+        <button class="minor" :disabled="busy || !next" @click="turn(true)">下一页</button>
+      </nav>
+    </section>
+  </GovernancePage>
 </template>
+<style scoped>
+.semi-table td { max-width: 27rem; overflow-wrap: anywhere; }
+.semi-table td:last-child { text-align: left; white-space: normal; }
+</style>

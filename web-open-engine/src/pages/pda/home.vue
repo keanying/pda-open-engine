@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前登录账号、工作台模块入口和工作区交互。PDG 链接直达数据开发。
+[INPUT]: 登录账号、本地申请记录、授权时限和工作区任务。PDG 链接直达数据开发。
 [OUTPUT]: 工作台页面：问候页头、模块概览、最近工作与待办。
 [POS]: PDA 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,12 +10,35 @@ import {list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 const tasks=list('tasks',resources.tasks.seed)
 import { ui } from "../../store/workspace.js"
+import {computed,ref} from 'vue'
+import ApprovalFlow from '../../components/approval/ApprovalFlow.vue'
+import {inApprovalScope,expiryState,recordStatus,approvalNodes,assetAccess} from '../../mock/catalog'
+const flow=ref(null)
+const today=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})
+const failed=computed(()=>tasks.filter(t=>t.values[3]==='失败').length)
+const requests=computed(()=>ui.records.filter(r=>inApprovalScope(r,'approvals')))
+const pending=computed(()=>requests.value.filter(r=>r.status==='审批中'))
+const rejected=computed(()=>requests.value.filter(r=>r.status==='已驳回'))
+const expiring=computed(()=>requests.value.filter(r=>
+ r.kind==='权限申请'&&recordStatus(r)==='已通过'&&expiryState(r)?.state==='soon'&&
+ !requests.value.some(item=>item.renewOf===r.id&&['审批中','已通过'].includes(item.status))))
+const todos=computed(()=>[...expiring.value,...rejected.value,...pending.value])
+function hint(record){
+ if(record.status==='已通过')return expiryState(record).date+' 到期'
+ if(record.status==='已驳回')return record.comment||'请修改后重新申请'
+ return approvalNodes(record).find(node=>node.state==='current')?.note||record.detail
+}
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
       <PageHeader>
         <template #title>你好，{{mock.currentUser.name}}</template>
-        <template #desc><i aria-hidden="true" class="fa-regular fa-calendar mr-1.5 text-slate-400"></i>6 月 18 日 星期三 · 数据截至 06:00 · 你有 <a href="#/approvals" class="font-medium text-slate-800 hover:text-brand-600">2 项申请审批中</a>、<a href="#/tasks" class="font-medium text-coral-500 hover:underline">1 个任务失败</a>、<a href="#/apply" class="font-medium text-slate-800 hover:text-brand-600">1 项权限 3 日内到期</a></template>
+        <template #desc>
+          <i aria-hidden="true" class="fa-regular fa-calendar mr-1.5 text-slate-400"></i>{{today}} ·
+          <a href="#/approvals" class="font-medium text-slate-800 hover:text-brand-600">{{pending.length}} 项申请审批中</a>、
+          <a href="#/tasks" class="font-medium text-coral-500 hover:underline">{{failed}} 个任务失败</a>、
+          <a href="#/revoke" class="font-medium text-slate-800 hover:text-brand-600">{{expiring.length}} 项权限即将到期</a>
+        </template>
         <div id="quick-actions" class="contents">
           <button class="minor"><i aria-hidden="true" class="fa-solid fa-tags"></i>用标签分析</button>
           <button class="minor"><i aria-hidden="true" class="fa-solid fa-terminal"></i>新建 SQL 查询</button>
@@ -41,8 +64,8 @@ import { ui } from "../../store/workspace.js"
         </a>
         <a href="#/review" class="panel group hover:ring-brand-200 transition">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-coral-500 text-white grid place-items-center font-mono font-bold text-10">PDS</span><span class="font-semibold text-slate-900">安全中心</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">7</span><span class="text-xs text-slate-500">我的待办</span></div>
-          <div class="mt-1 text-xs text-slate-500 truncate">待我处理 3 · 我的申请 2 · 到期 2</div>
+          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">{{todos.length}}</span><span class="text-xs text-slate-500">我的待办</span></div>
+          <div class="mt-1 text-xs text-slate-500 truncate">待修改 {{rejected.length}} · 审批中 {{pending.length}} · 即将到期 {{expiring.length}}</div>
         </a>
         <a href="#/development" class="panel group hover:ring-brand-200 transition">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-violet-500 text-white grid place-items-center font-mono font-bold text-10">PDG</span><span class="font-semibold text-slate-900">数据开发</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
@@ -75,7 +98,7 @@ import { ui } from "../../store/workspace.js"
                 <div class="flex items-center gap-2 flex-wrap">
                   <span class="font-medium text-slate-800 truncate">门店支付金额 · 近 30 日</span>
                   <span class="text-10 font-mono px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">PDQ · 标签模式</span>
-                  <span class="text-10 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-100"><i aria-hidden="true" class="fa-solid fa-hourglass-half mr-1"></i>F2 权限审批中</span>
+                  <StatusTag :text="assetAccess({name:'支付金额合计',level:'F2'},ui.records)"/>
                 </div>
                 <div class="text-xs text-slate-500 mt-1 truncate">支付金额合计 v3 · 维度：门店 · 支付日期 2025-05-19 ~ 06-17 · 已保留条件</div>
               </div>
@@ -142,47 +165,18 @@ import { ui } from "../../store/workspace.js"
             <a href="#/approvals" class="text-xs text-brand-600 hover:underline">审批中心 <i aria-hidden="true" class="fa-solid fa-arrow-right text-10"></i></a>
           </div>
           <div class="px-5 space-y-3 pb-5">
-            <div id="todo-1" class="p-4 rounded-2xl border border-slate-200">
-              <div class="flex items-center justify-between">
-                <span class="text-11 text-slate-500">我的申请 · 查询权限</span>
-                <span class="text-11 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">审批中</span>
+            <div v-for="r in todos.slice(0,4)" :key="r.id" class="p-4 rounded-2xl border border-slate-200">
+              <div class="flex items-center justify-between text-xs text-slate-500">
+                {{r.kind}} · {{r.level}}<StatusTag :text="r.status==='已通过'?'即将到期':r.status"/>
               </div>
-              <div class="mt-1.5 text-sm font-medium text-slate-800">支付金额合计 <span class="ml-1 text-10 font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">F2</span></div>
-              <div class="mt-2 flex items-center gap-1.5 text-11 text-slate-500">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>已提交
-                <span class="w-4 h-px bg-slate-300"></span>
-                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 ring-2 ring-amber-100"></span><span class="text-amber-700">数据负责人</span>
-                <span class="w-4 h-px bg-slate-300"></span>
-                <span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>生效
-              </div>
-              <div class="mt-2 text-11 text-slate-400">期限 30 日 · 范围：华东区门店</div>
+              <button class="op mt-1.5 text-sm font-medium break-all" @click.stop="flow=r">{{r.name}}</button>
+              <div class="mt-1 text-xs text-slate-500 break-words">{{hint(r)}}</div>
+              <a v-if="r.status==='已通过'" href="#/revoke" class="op mt-1.5">查看授权与续期</a>
+              <a v-else-if="r.status==='已驳回'" href="#/approvals" class="op mt-1.5">查看意见与重新申请</a>
             </div>
-            <div id="todo-2" class="p-4 rounded-2xl border border-rose-100 bg-rose-50/40">
-              <div class="flex items-center justify-between">
-                <span class="text-11 text-slate-500">我的申请 · 数据导出</span>
-                <span class="text-11 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">已驳回</span>
-              </div>
-              <div class="mt-1.5 text-sm font-medium text-slate-800">门店订单明细.csv <span class="ml-1 text-10 font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">F3</span></div>
-              <div class="mt-1.5 text-xs text-slate-600 leading-relaxed">“请移除手机号字段，或单独申请明文导出。” — 王振宇</div>
-              <button class="mt-2 text-xs text-brand-600 font-medium hover:underline">修改范围后重新提交</button>
-            </div>
-            <div id="todo-3" class="p-4 rounded-2xl border border-slate-200">
-              <div class="flex items-center justify-between">
-                <span class="text-11 text-slate-500">待我处理 · 标签审核</span>
-                <span class="text-11 px-1.5 py-0.5 rounded bg-brand-50 text-brand-600">退回修改</span>
-              </div>
-              <div class="mt-1.5 text-sm font-medium text-slate-800">大额订单（规则标签）</div>
-              <div class="mt-1 text-xs text-slate-500">需补充：实付金额 ≥ 1000 元的币种口径</div>
-            </div>
-            <div id="todo-4" class="p-4 rounded-2xl bg-slate-50 flex items-center gap-3">
-              <span class="w-8 h-8 rounded-lg bg-white border border-slate-200 text-rose-500 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-regular fa-clock text-sm"></i></span>
-              <div class="min-w-0 flex-1">
-                <div class="text-sm font-medium text-slate-800 truncate">会员手机号 · 脱敏查询</div>
-                <div class="text-11 text-rose-600">3 日后到期 · 2025-06-21</div>
-              </div>
-              <button class="text-xs h-7 px-2.5 rounded-md bg-white border border-slate-200 hover:border-brand-500 hover:text-brand-600 shrink-0">续期</button>
-            </div>
+            <p v-if="!todos.length" class="text-sm py-4 text-slate-500">暂无待办与到期提醒</p>
           </div>
+          <ApprovalFlow v-if="flow" :record="flow" @close="flow=null"/>
         </div>
       </section>
       <section id="row-tasks" class="grid grid-cols-1 xl:grid-cols-3 gap-4">

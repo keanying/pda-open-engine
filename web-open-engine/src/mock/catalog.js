@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地列表（业务域、数据域、数据源、模型、标签）与 shared/samples/pdq.json 中的脱敏样例。
- * [OUTPUT]: 业务域→数据域树、模型的下游服务、数据源的表与汇总引用、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和是否明文生成审批链）与节点和消息正文。
+ * [OUTPUT]: 业务域→数据域树、模型的下游服务、数据源的表与汇总引用、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和明文范围生成审批链，区分查询与 API 调用，校验有效期和导出资格）与节点和消息正文。
  * [POS]: 来源变化：syncTables 比对删表与结构变化，tagIssue / modelIssue 给出暂停计算的标签、受影响下游与通知对象。模型预划分：matchDomain / syncTables（规则配在数据域上，命中为待确认，确认后进目录）。授权期限：addPeriod / expiryState / grant（N 年最长 3 年，通过时起算，续期顺延）。PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -367,7 +367,6 @@ export function maskedFields(){
  return [...seen].map(([field,level])=>({field,level,allowed:plainAllowed(level)}))
 }
 export const fieldLevel=f=>maskedFields().find(x=>x.field===f)?.level||'F2'
-// 申请人是否已有该字段有效的明文查看权限（已通过、含该字段的明文申请）
 // ---------- 授权期限 ----------
 // N 年最长 3 年；期限从最后一级审批通过时开始计算；到期前 7 天提醒（7 日授权提前 1 天）；
 // 续期即重新提交申请、按当前规则审批，通过后从原到期日顺延（已过期则从通过时起算）。
@@ -388,12 +387,61 @@ export function expiryState(r,now=new Date()){
 }
 // 审批通过时生成授权时间；续期从原授权未过期的到期日顺延
 export function grant(r,records=[],now=new Date()){
+ if(r.kind==='导出申请')return {approvedAt:now.toISOString(),expiresAt:addPeriod(now,'7 日').toISOString()}
  if(r.kind!=='权限申请')return {approvedAt:now.toISOString()}
  const old=r.renewOf&&records.find(x=>x.id===r.renewOf)
  const base=old?.expiresAt&&new Date(old.expiresAt)>now?new Date(old.expiresAt):now
  return {approvedAt:now.toISOString(),startsAt:base.toISOString(),expiresAt:addPeriod(base,r.period).toISOString()}
 }
-export const hasPlain=(records,field)=>records.some(r=>r.kind==='权限申请'&&r.status==='已通过'&&r.plain?.includes(field))
+// ---------- 本地授权 ----------
+export function recordStatus(r,now=new Date()){
+ if(r.status!=='已通过')return r.status
+ if(r.expiresAt&&!(new Date(r.expiresAt)>now))return '已过期'
+ if(r.startsAt&&!(new Date(r.startsAt)<=now))return '待生效'
+ return r.status
+}
+// 旧申请把主体和操作写在说明开头。用途和范围不参与授权判定。
+function personal(r){
+ return r.kind==='权限申请'&&(r.applicant?r.applicant==='用户':!/^(?:续期 · )*应用 · /.test(r.detail||''))
+}
+export function validGrant(r,now=new Date()){
+ return personal(r)&&recordStatus(r,now)==='已通过'
+}
+function requested(r,operation){
+ if(r.operations!=null)return Array.isArray(r.operations)&&r.operations.includes(operation)
+ const head=(r.detail||'').replace(/^(?:(?:用户|续期) · )*/,'').split(' · ')[0]
+ return head.replace(/（明文：.*?）/g,'').replace(/^脱敏查询/,'查询').split('、').includes(operation)
+}
+export function hasPlain(records,field,now=new Date()){
+ return plainAllowed(fieldLevel(field))&&records.some(r=>validGrant(r,now)&&Array.isArray(r.plain)&&
+  r.plain.includes(field)&&(r.operations==null||requested(r,'明文')))
+}
+export function hasQuery(records,name,now=new Date()){
+ return records.some(r=>r.name===name&&validGrant(r,now)&&requested(r,'查询'))
+}
+export const assetOperation=item=>item.type==='API'?'API 调用':'查询'
+export function assetAccess(item,records,now=new Date()){
+ if(item.level==='F1')return '可直接使用'
+ const operation=assetOperation(item)
+ let pending=false
+ for(const r of records){
+  if(r.name!==item.name||!personal(r)||!requested(r,operation))continue
+  if(recordStatus(r,now)==='已通过')return '可直接使用'
+  if(r.status==='审批中')pending=true
+ }
+ return pending?'审批中':'需申请'
+}
+export function inApprovalScope(r,scope){
+ if(!scope)return true
+ if(scope==='export')return r.kind==='导出申请'
+ if(scope==='revoke')return r.kind==='权限申请'&&['已通过','已撤销'].includes(r.status)
+ return r.kind==='权限申请'||r.kind==='导出申请'
+}
+export function approvalBlocker(r,records,now=new Date()){
+ if(r.plain?.some(f=>!plainAllowed(fieldLevel(f))))return '字段等级已变化，无法提供明文'
+ if(r.kind==='导出申请'&&r.plain?.some(f=>!hasPlain(records,f,now)))return '明文查看授权无效，请先重新申请'
+ return ''
+}
 // 资产等级：标签、模型、字段按名称查找；导出报表等未登记的按 F2
 const fieldLevels={实付金额:'F2',手机号:'F3',会员手机号:'F3',门店支付人数趋势:'F2',平台运营报表:'F1'}
 export function assetLevel(name){
@@ -406,7 +454,7 @@ export function approvalNodes(r){
  const chain=recordChain(r),step=r.step||0,trail=r.trail||[]
  const st=r.status
  const finished=/已通过|已撤销|已续期|可下载|生成中/.test(st)
- const nodes=[{name:'提交申请',who:'林晓',role:'申请人',note:r.reason?'用途：'+r.reason:'',time:r.time,state:'done'}]
+ const nodes=[{name:'提交申请',who:r.applicantName||'林晓',role:'申请人',note:r.reason?'用途：'+r.reason:'',time:r.time,state:'done'}]
  chain.forEach((role,i)=>{
   const n={name:role+'审批',who:APPROVERS[role],role,note:'',time:''}
   if(finished||i<step){n.state='done';n.time=trail[i]?.time||r.time;n.note='同意'+(trail[i]?.comment?'：'+trail[i].comment:'')}
@@ -418,6 +466,10 @@ export function approvalNodes(r){
  })
  const last={name:export_?'生成文件':'授权生效',who:'系统',role:'自动',time:'',state:finished?'done':/已驳回|已撤回/.test(st)?'skip':'wait'}
  if(finished)last.note=export_?'已按批准范围生成文件':(chain.length?'授权已生效':'F1 数据免审批，提交即生效')+(r.expiresAt?'，'+ymd(r.startsAt||r.approvedAt||r.expiresAt)+' 起算，'+ymd(r.expiresAt)+' 到期':'')+(r.renewOf?'（续期，从原到期日顺延）':'')
+ const status=recordStatus(r)
+ if(status==='已撤销')last.note='授权已撤销'
+ if(status==='已过期')last.note=export_?'文件已过期':'授权已过期'
+ if(status==='待生效'){last.note='将在 '+ymd(r.startsAt)+' 生效';last.state='wait'}
  nodes.push(last)
  return nodes
 }

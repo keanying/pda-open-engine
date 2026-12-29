@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 平台导航分组、PDG 开发入口与 PDS 上线单。
+ * [INPUT]: 平台导航分组、PDG 开发入口与 PDS 上线单、新建任务配置。
  * [OUTPUT]: routes 和 menus 定义可达页面和标签导航分组。aliases 把已删除的旧页面（PDQ 旧查询页、PDD 六步创建流程页）跳到现有页面。
  * [POS]: 导航、搜索和页面加载共用路由标识。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -139,6 +139,11 @@ export const routes = [
   {
     "page": "roles",
     "title": "功能授权",
+    "group": "PDS"
+  },
+  {
+    "page": "taskPolicy",
+    "title": "新建任务配置",
     "group": "PDS"
   },
   {
@@ -387,6 +392,11 @@ export const menus = {
       "label": "功能授权",
       "icon": "fa-solid fa-user-tag w-4",
       "page": "roles"
+    },
+    {
+      "label": "新建任务配置",
+      "icon": "fa-solid fa-sliders w-4",
+      "page": "taskPolicy"
     },
     {
       "section": "数据权限"

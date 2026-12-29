@@ -1,5 +1,5 @@
 <!--
-[INPUT]: SearchResults；mock 资产与申请记录、本地收藏。
+[INPUT]: SearchResults、当前账号的资产归属规则和本地授权记录。
 [OUTPUT]: 我的资产按归属切换页签。窄屏将页签分为两列。按数据模型、数据标签或 API 筛选资产。
 [POS]: PDA 个人资产入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,10 +16,9 @@ const TABS=[['我创建的','fa-pen-to-square'],['我负责的','fa-user-check']
 const KINDS=[['全部','全部类型','fa-layer-group'],['模型','数据模型','fa-table'],['标签','数据标签','fa-tag'],['API','API','fa-code']]
 const tab=ref('我创建的'),kind=ref('全部'),query=ref('')
 const types=computed(()=>kind.value==='全部'?['模型','标签','API']:[kind.value])
-// 页签数量与 SearchResults 的归属规则一致
-const all=computed(()=>mock.search('','全部','').filter(x=>['模型','标签','API'].includes(x.type)))
-const favs=()=>JSON.parse(localStorage.getItem('pda.favorites')||'[]')
-const count=t=>all.value.filter(x=>({我创建的:x.owner==='林晓',我负责的:x.owner==='林晓',已获权:x.level==='F1'||ui.records.some(r=>r.name===x.name&&r.status==='已通过'),已收藏:favs().includes(x.name)})[t]).length
+import {matchesTab} from '../../modules/pda/ownership.js'
+const all=computed(()=>mock.search('','全部','',ui.records).filter(x=>['模型','标签','API'].includes(x.type)))
+const count=t=>all.value.filter(x=>matchesTab(x,t,mock.currentUser.name)).length
 function reset(){kind.value='全部';query.value=''}
 </script>
 <template>

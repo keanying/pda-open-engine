@@ -1,7 +1,8 @@
 # tasks/
 > L2 | Parent: ../AGENTS.md
 
-tasks.js 为 SQL、Python 和 Shell 生成带文件头和注释示例的模板。区分空正文和未填全的程序包。映射任务类型与 SQL 引擎到图标。定义流批模式和 JAR 校验。
+tasks.js 为 SQL、Python 和 Shell 生成带文件头和注释示例的模板。区分空正文和未填全的程序包。映射任务类型与 SQL 引擎到图标。新建 Flink 固定实时。校验 JAR。
+taskPolicy.js 解析新建任务配置，计算可用选项和变更。PDS 与 PDG 共用。
 TaskIcon.vue 通过 entryIcon 选择同源 SVG 符号。新建入口用 workflow 显式指定工作流。
 task-icons.svg 收录 workflow_logo.zip 的工作流图标和 task_icon.zip 的七个任务图标。保留原始路径和颜色。
 TaskEditor.vue 在代码、元数据和调度依赖间切换。

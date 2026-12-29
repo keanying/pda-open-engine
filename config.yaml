@@ -28,6 +28,7 @@ identity:
     - {id: zhou, name: 周敏, roles: [reviewer], hash_env: PDA_ZHOU_HASH}
     - {id: chen, name: 陈辰, roles: [publisher], hash_env: PDA_CHEN_HASH}
     - {id: guest, name: 只读访客, roles: [viewer], hash_env: PDA_GUEST_HASH}
+    - {id: admin, name: 平台管理员, roles: [admin], hash_env: PDA_ADMIN_HASH}
 services:
   pdd:
     domain: http://127.0.0.1:8081

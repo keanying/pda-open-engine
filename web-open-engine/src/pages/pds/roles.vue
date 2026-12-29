@@ -1,17 +1,39 @@
 <!--
-[INPUT]: resources 提供角色列与样例。
-[OUTPUT]: 角色检索与业务操作。
-[POS]: PDS 路由内容，导航和顶部搜索由 App 提供。
+[INPUT]: 平台登录角色、当前账号和 PDG 操作权限说明。
+[OUTPUT]: 逐项列出作用范围和当前账号的角色，提供开发配置和审批入口。
+[POS]: 展示服务端角色边界。样例授权独立于平台权限。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import DataList from "../../components/data/DataList.vue"
-import {resources} from "../../mock/resources"
-import {ui} from "../../store/workspace"
+import { can, roleLabels } from '../../store/identity.js'
+import { permissions } from '../../modules/pds/governance.js'
+import GovernancePage from '../../modules/pds/GovernancePage.vue'
 </script>
 <template>
-<main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="功能授权" desc="角色决定可以发起哪些操作；数据等级、授权范围和有效期共同约束可用数据。"/>
- <DataList v-bind="resources.roles"/>
-</main>
+  <GovernancePage title="功能授权" source="roles" desc="角色由统一登录配置。多个角色的权限可以组合，上线单的提交人、审批人和发布人必须分开。">
+    <template #actions>
+      <a class="minor" href="#/users">组织管理</a>
+      <a class="minor" href="#/taskPolicy">新建任务配置</a>
+    </template>
+    <section class="panel ledger">
+      <h2 class="text-base font-semibold mb-3">平台角色</h2>
+      <div class="overflow-x-auto">
+        <table class="semi-table">
+          <thead><tr><th>角色</th><th>适用范围</th><th>功能权限</th><th>本人角色</th></tr></thead>
+          <tbody>
+            <tr v-for="(rule, key) of permissions" :key="key">
+              <td data-label="角色"><b class="font-medium">{{ roleLabels[key] }}</b><code class="block text-xs text-slate-500">{{ key }}</code></td>
+              <td data-label="适用范围">{{ rule.scope }}</td>
+              <td data-label="功能权限">{{ rule.rights }}</td>
+              <td data-label="本人角色">
+                <span v-if="can(key)" class="text-emerald-700"><i class="fa-solid fa-circle-check mr-1"></i>已分配</span>
+                <span v-else class="text-slate-400">未分配</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-sm text-slate-500 mt-4">首个启用的环境承担开发职责。所有账号均可查看自身登录会话、开发审计和新建任务配置。</p>
+    </section>
+  </GovernancePage>
 </template>
