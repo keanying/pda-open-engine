@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 画布可视尺寸、项目工作流的投影边界、鼠标位置。
- * [OUTPUT]: 平移缩放、适配可见区域、定位分组与指针坐标换算。
+ * [OUTPUT]: 平移缩放、适配可见区域、定位分组与指针坐标换算。收展时保持手动缩放和分组位置。
  * [POS]: 视口只影响当前浏览器。不会将缩放写入任务坐标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -52,6 +52,11 @@ export function useViewport(id, items) {
   function fit() {
     focus(bounds(items.value), true)
   }
+  function reframe(before, after) {
+    if (auto || !after) return fit()
+    const { x, y, scale, aspect = 1 } = camera.value
+    pan(x + (before.x - after.x) * scale * aspect, y + (before.y - after.y) * scale)
+  }
   function zoom(s, p = center()) {
     auto = false
     camera.value = zoomAt(camera.value, s, p)
@@ -82,5 +87,5 @@ export function useViewport(id, items) {
     if (!auto) cameras.set(key, camera.value)
     else cameras.delete(key)
   })
-  return { host, camera, point, world, scale, fit, focus, zoom, pan, wheel }
+  return { host, camera, point, world, scale, fit, focus, reframe, zoom, pan, wheel }
 }

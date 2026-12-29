@@ -1,15 +1,15 @@
 /**
- * [INPUT]: 画布只读状态、当前节点投影、视口、选中节点、进入子工作流和提交回调。
- * [OUTPUT]: 区分进入子工作流、点选、框选、拖动与连线。
+ * [INPUT]: 画布只读状态、当前节点投影、视口、选中节点和提交回调。
+ * [OUTPUT]: 单击只选中。处理框选、拖动与连线。只读时允许选择。
  * [POS]: 每次拖动只产生一次可撤销操作。中途取消不改变工作流。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { ref, shallowRef, computed, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, computed, onScopeDispose } from 'vue'
 import { connectionPairs } from './graph.js'
 import { portPoint } from './links.js'
 import { moveNodes } from './viewGraph.js'
 
-export function useGestures(props, view, graph, edit, enter) {
+export function useGestures(props, view, graph, edit) {
   const selection = shallowRef(new Set()),
     edge = shallowRef(),
     mode = ref('move'),
@@ -72,10 +72,8 @@ export function useGestures(props, view, graph, edit, enter) {
   }
   function node(e, item) {
     if (e.button !== 0) return
-    if (props.readonly) {
-      if (item.flowId) begin(e, 'open', item)
-      return
-    }
+    const extend = e.ctrlKey || e.metaKey || e.shiftKey
+    if (props.readonly) return select(item.ids, extend)
     if (mode.value === 'link' && !item.frame) {
       if (source.value) link(source.value, item.key)
       else {
@@ -84,7 +82,7 @@ export function useGestures(props, view, graph, edit, enter) {
       }
       return
     }
-    if (e.ctrlKey || e.metaKey || e.shiftKey) select(item.ids, true)
+    if (extend) select(item.ids, true)
     else if (!item.ids.every((id) => selection.value.has(id))) select(item.ids)
     if (item.ids.every((id) => selection.value.has(id))) begin(e, 'drag', item)
   }
@@ -125,10 +123,8 @@ export function useGestures(props, view, graph, edit, enter) {
     if (!gesture) return
     const { kind, from, extend, initial } = gesture
     if (delta.value) edit((f) => moveNodes(f, initial, delta.value))
-    else if (kind === 'open' || (kind === 'drag' && !extend)) {
-      if (from.flowId && !moving.value && (kind === 'open' || mode.value === 'move')) enter(from.flowId)
-      else if (kind === 'drag') select(from.ids)
-    }
+    // 拖动已选成员时保留整组选区。只点击时收窄到当前卡片。
+    else if (kind === 'drag' && !extend) select(from.ids)
     if (kind === 'link') {
       const dest = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-port-node]')?.dataset.portNode
       if (dest && dest !== from.key) link(from.key, dest)
@@ -159,7 +155,7 @@ export function useGestures(props, view, graph, edit, enter) {
     line.value = ''
     delta.value = null
   }
-  onBeforeUnmount(cancel)
+  onScopeDispose(cancel)
   return {
     selection,
     edge,
