@@ -1,10 +1,11 @@
 <!--
-[INPUT]: 运维基线、同模式完整提交实例、服务时区和时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
+[INPUT]: 当前环境的运维授权、运维基线、同模式完整提交实例、服务时区和时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
 [OUTPUT]: 查询基线，查看并确认当前告警，启停、编辑和删除配置。
 [POS]: 数据基线与运维监控共用。告警确认按日期、触发条件与失败实例隔离。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import { operator } from './client'
 import { computed, ref, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue'
 import { project, findDoc, describe, notify } from './session'
 import { updateOps, refreshOps, baselineRuns, executionLabel, timezone, serverTime, mode } from './run'
@@ -108,7 +109,7 @@ function saved(changed) {
     >
       <i class="fa-regular fa-bell"></i>待确认告警 {{ count }}
     </button>
-    <button class="primary ml-auto" aria-label="新建基线" @click="open('edit')" :disabled="busy">
+    <button class="primary ml-auto" aria-label="新建基线" @click="open('edit')" :disabled="!operator || busy">
       <i class="fa-solid fa-plus"></i>新建基线
     </button>
   </header>
@@ -162,7 +163,12 @@ function saved(changed) {
             <td>
               <span v-if="r.key" :class="alarm(r) ? 'text-rose-600' : 'hint'">{{ r.alert }}</span>
               <span class="hint" v-else>{{ r.b.events?.length ? '暂无告警' : '未设置' }}</span>
-              <button v-if="alarm(r)" class="dg-link ml-2" @click="apply('ack', r.b, r.key)" :disabled="busy">
+              <button
+                v-if="alarm(r)"
+                class="dg-link ml-2"
+                @click="apply('ack', r.b, r.key)"
+                :disabled="!operator || busy"
+              >
                 确认告警
               </button>
               <span v-else-if="r.acknowledged" class="dg-chip gray ml-2">已确认</span>
@@ -174,11 +180,13 @@ function saved(changed) {
             </td>
             <td>
               <div class="dg-actions">
-                <button class="dg-link" :disabled="busy" @click="open('edit', r.b)">设置</button>
-                <button class="dg-link" :disabled="busy" @click="apply('toggle', r.b)">
+                <button class="dg-link" :disabled="!operator || busy" @click="open('edit', r.b)">设置</button>
+                <button class="dg-link" :disabled="!operator || busy" @click="apply('toggle', r.b)">
                   {{ r.b.enabled ? '暂停' : '启用' }}
                 </button>
-                <button class="dg-link !text-rose-600" :disabled="busy" @click="open('delete', r.b)">删除</button>
+                <button class="dg-link !text-rose-600" :disabled="!operator || busy" @click="open('delete', r.b)">
+                  删除
+                </button>
               </div>
             </td>
           </tr>

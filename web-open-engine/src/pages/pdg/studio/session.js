@@ -1,12 +1,14 @@
 /**
- * [INPUT]: client 的服务端快照、cache 的浏览器草稿与 history 的增量记录。顶栏和工作区共用 workspaceError。
- * [OUTPUT]: 开发、查询、基线和运维共享单一工作区。显式提交使用独立版本号。
- * [POS]: 页面仅持有界面状态，切页不销毁任务和模拟运行。
+ * [INPUT]: client 的环境快照、leases 的独占令牌、cache 的个人草稿与 history 的增量记录。顶栏和工作区共用 workspaceError。
+ * [OUTPUT]: 开发、查询、基线和运维共享单一工作区。提交先核对锁并合并不同对象的独立修改。
+ * [POS]: 协调草稿恢复与冲突。导出 JSON 草稿，下载程序包时保留二进制原文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { computed, reactive, shallowRef, onMounted, onBeforeUnmount, toRaw } from 'vue'
+import { computed, reactive, ref, shallowRef, onMounted, onBeforeUnmount, toRaw } from 'vue'
 import { workspaceError } from '../../../store/health'
-import { loadProject, savePart, getMetadata } from './client'
+import { loadProject, savePart, getMetadata, initSite, developer, activeFile } from './client'
+import { acquire, leaseTokens, connectLocks, disconnectLocks, release, owns, remoteVersion } from './leases'
+import { edits, rebase } from './rebase'
 import { restore, persist, clearDraft, newId } from './cache'
 import { remember, replay } from './history'
 import './studio.css'
@@ -29,6 +31,7 @@ let history = empty(),
   timer,
   version = 0,
   baseRevision,
+  baseDocument,
   noticeTimer,
   metaRequest,
   loading
@@ -70,7 +73,7 @@ export async function flush() {
   const current = version
   const id = project.value.id
   try {
-    await persist(id, doc.value, history, baseRevision, state.dirty)
+    await persist(id, doc.value, history, baseRevision, state.dirty, baseDocument)
     if (current === version) {
       state.pending = false
       state.localError = ''
@@ -88,8 +91,17 @@ function changed() {
   clearTimeout(timer)
   timer = setTimeout(() => flush().catch(() => notify(state.localError, true)), 450)
 }
+const lockIds = (changes) => changes.filter((c) => c.list !== 'folders').map((c) => c.id)
+export function changedIds() {
+  return doc.value && baseDocument ? lockIds(edits(baseDocument, doc.value)) : []
+}
+export async function updateLocked(changes) {
+  await acquire(lockIds(changes))
+  update(changes)
+}
 export function update(changes, mergeKey) {
   if (!changes.length) return
+  if (!developer.value || !lockIds(changes).every(owns)) throw Error('当前只读，请先取得对应编辑锁')
   doc.value = remember(history, doc.value, changes, mergeKey)
   changed()
 }
@@ -102,7 +114,16 @@ export function modify(list, id, fn, mergeKey) {
   fn(value)
   update([put(list, value)], mergeKey)
 }
-export function undo(back = true) {
+export async function undo(back = true) {
+  const record = (back ? history.past : history.future).at(-1)?.record
+  if (!record) return
+  try {
+    await acquire(lockIds(record))
+  } catch (e) {
+    notify(e.message, true)
+    return
+  }
+  if (record !== (back ? history.past : history.future).at(-1)?.record) return
   const next = replay(history, doc.value, back)
   if (next !== doc.value) {
     doc.value = next
@@ -111,13 +132,24 @@ export function undo(back = true) {
 }
 async function read(fresh) {
   const p = fresh || (await loadProject())
-  const saved = fresh ? {} : await restore(p.id).catch(() => ({}))
+  const saved = fresh || !developer.value ? {} : await restore(p.id).catch(() => ({}))
   const { workspace, ...record } = p
   const draft = saved.latest
   project.value = record
+  baseDocument = draft?.base || workspace
   doc.value = draft?.doc || workspace
   baseRevision = draft?.revision ?? p.revision
   state.conflict = baseRevision !== p.revision
+  if (state.conflict && draft?.base) {
+    try {
+      doc.value = rebase(draft.base, draft.doc, workspace)
+      baseRevision = p.revision
+      baseDocument = workspace
+      state.conflict = false
+    } catch (e) {
+      notify(e.message, true)
+    }
+  }
   state.dirty = !!draft
   state.pending = false
   state.localError = ''
@@ -128,31 +160,75 @@ async function read(fresh) {
 }
 async function ensure() {
   if (project.value) return
-  return (loading ??= read().finally(() => {
-    loading = null
-  }))
+  return (loading ??= initSite()
+    .then(() => read())
+    .finally(() => {
+      loading = null
+    }))
 }
 export function useProject() {
+  let alive = true
   const error = workspaceError
-  const ready = computed(() => !!project.value && !!doc.value)
+  const ready = ref(false)
   async function load() {
     error.value = ''
     try {
       await ensure()
+      if (alive) {
+        await connectLocks(project.value.id)
+        ready.value = true
+      }
     } catch (e) {
       error.value = describe(e)
     }
   }
   const save = () => flush().catch(() => notify(state.localError, true))
+  const leave = (e) => e.detail.push(flush().then(() => release([], true)))
+  const hide = () => {
+    save()
+    disconnectLocks()
+  }
+  const show = (e) => {
+    if (e.persisted) location.reload()
+  }
   onMounted(() => {
     load()
-    window.addEventListener('pagehide', save)
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', show)
+    window.addEventListener('pda-leave', leave)
   })
   onBeforeUnmount(() => {
-    save()
-    window.removeEventListener('pagehide', save)
+    alive = false
+    hide()
+    window.removeEventListener('pagehide', hide)
+    window.removeEventListener('pageshow', show)
+    window.removeEventListener('pda-leave', leave)
   })
   return { error, ready, load }
+}
+export async function refreshBase() {
+  if (state.submitting) throw Error('请等待提交完成')
+  const fresh = await loadProject()
+  if (fresh.id !== project.value.id) throw Error('工作区已更换，请刷新')
+  if (fresh.revision === baseRevision) return
+  if (state.conflict) throw Error('本地草稿已过期，请先导出或放弃修改')
+  let next = fresh.workspace
+  if (state.dirty) {
+    try {
+      next = rebase(baseDocument, doc.value, fresh.workspace)
+    } catch (e) {
+      if (e.status === 409) state.conflict = true
+      throw e
+    }
+  }
+  const { workspace, ...summary } = fresh
+  project.value = summary
+  baseRevision = fresh.revision
+  baseDocument = workspace
+  doc.value = next
+  history = empty()
+  counts()
+  if (state.dirty) changed()
 }
 export async function reload() {
   const id = project.value.id
@@ -172,14 +248,44 @@ export async function commit() {
   const p = project.value,
     docAtStart = doc.value
   try {
-    const result = await savePart(p.id, 'workspace', p.revision, docAtStart)
+    const ids = lockIds(edits(baseDocument, docAtStart))
+    await acquire(ids)
+    let current = docAtStart,
+      rev = p.revision,
+      merged = false
+    if (remoteVersion.value > p.revision) {
+      const fresh = await loadProject()
+      current = rebase(baseDocument, current, fresh.workspace)
+      rev = fresh.revision
+      merged = true
+    }
+    let result
+    try {
+      result = await savePart(p.id, 'workspace', rev, current, leaseTokens())
+    } catch (e) {
+      if (e.status !== 409 || merged) throw e
+      const fresh = await loadProject()
+      current = rebase(baseDocument, docAtStart, fresh.workspace)
+      result = await savePart(p.id, 'workspace', fresh.revision, current, leaseTokens())
+      merged = true
+    }
     if (project.value?.id !== p.id) return
     project.value = { ...project.value, revision: result.revision, updatedAt: result.updatedAt }
     baseRevision = result.revision
     state.dirty = doc.value !== docAtStart
+    baseDocument = current
+    if (merged) {
+      doc.value = state.dirty ? rebase(docAtStart, doc.value, current) : current
+      history = empty()
+      counts()
+    }
     if (history.past.length) history.past.at(-1).merge = ''
     state.pending = true
     await flush()
+    if (!state.dirty)
+      release(Object.keys(leaseTokens()).filter((id) => id !== activeFile.id)).catch((e) =>
+        notify(e.message, true)
+      )
     notify(state.dirty ? '已提交，仍有新修改' : '已提交到服务端')
   } catch (e) {
     if (project.value?.id === p.id && e.status === 409) state.conflict = true
@@ -198,7 +304,7 @@ export async function saveSection(part, data) {
 export function download(name, data, type = 'application/json') {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(
-    new Blob([typeof data === 'string' ? data : JSON.stringify(data, null, 2)], { type })
+    data instanceof Blob ? data : new Blob([typeof data === 'string' ? data : JSON.stringify(data, null, 2)], { type })
   )
   a.download = name
   a.click()

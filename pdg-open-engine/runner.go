@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 服务端工作区快照、依赖计划、进程上下文、持久化运行记录和可选 DLC 客户端。
- * [OUTPUT]: 只调度已就绪的节点。收集并发进度、停止、超时和可安全重试的查询失败。
+ * [INPUT]: 服务端工作区快照、依赖计划、进程上下文、持久化运行记录和可选 DLC 与 Oceanus 客户端。
+ * [OUTPUT]: 记录实例和节点的生命周期。 只调度已就绪的节点。收集并发进度、停止、超时和可安全重试的查询失败。
  * [POS]: PDG 手动与定时入口共享。只有协调循环写实例。工作协程不直接修改节点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -24,6 +24,7 @@ type runner struct {
 	store        *store
 	journal      *journal
 	cloud        *execution.DLC
+	oceanus      streamClient
 	mode         string
 	scheduled    bool
 	zone         *time.Location
@@ -54,6 +55,13 @@ func (s *store) start(ctx context.Context, c execution.Config) error {
 	default:
 		return errors.New("PDG mode 仅支持 preview 或 dlc")
 	}
+	if o.Oceanus.Enabled {
+		oceanus, err := o.Oceanus.Connect(s.runtime)
+		if err != nil {
+			return err
+		}
+		r.oceanus = oceanus
+	}
 	r.journal, err = openJournal(s.dir, r.zone)
 	if err != nil {
 		return fmt.Errorf("无法打开运行记录 %w", err)
@@ -67,6 +75,9 @@ func (s *store) start(ctx context.Context, c execution.Config) error {
 }
 
 func (s *store) wait() {
+	if s.db != nil {
+		defer s.db.Close()
+	}
 	if s.runner == nil {
 		return
 	}
@@ -77,9 +88,7 @@ func (s *store) wait() {
 }
 
 func (r *runner) current() (project, error) {
-	r.store.mu.Lock()
-	defer r.store.mu.Unlock()
-	rows, err := r.store.read()
+	rows, err := readCatalog(r.store.db, r.store.runtime)
 	if err != nil {
 		return project{}, errors.New("工作区读取失败")
 	}
@@ -114,6 +123,7 @@ func (r *runner) launch(p project, req runRequest, s schedule, at time.Time, sch
 		return key, nil
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
+	log.Printf("PDG 开始实例=%s 工作区=%q 版本=%d 模式=%s 节点=%d", key, p.ID, p.Revision, r.mode, len(plan.Order))
 	r.cancels.Store(key, cancel)
 	r.wg.Add(1)
 	go func() {
@@ -190,6 +200,7 @@ func (v *instance) update(c change) {
 		v.note("INFO", n.Name+" · "+c.event.Message)
 		return
 	}
+	defer func() { log.Printf("PDG 实例=%s 节点=%q 状态=%s 次数=%d", v.ID, n.ID, n.Status, n.Attempt) }()
 	n.End = time.Now().UnixMilli()
 	if c.err == nil {
 		n.Status = "success"
@@ -346,6 +357,7 @@ func (r *runner) run(parent context.Context, p *plan) {
 	if v.Status != "success" {
 		level = "WARN"
 	}
+	log.Printf("PDG 结束实例=%s 状态=%s 耗时=%dms", v.ID, v.Status, v.End-v.Start)
 	v.note(level, strings.Join([]string{"实例结束", status[v.Status]}, " · "))
 	if err := r.journal.write(v); err != nil {
 		abort(err)

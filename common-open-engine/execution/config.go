@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 服务端 execution 配置和各模块独立的凭据环境变量。
- * [OUTPUT]: Config 提供执行选项。Connect 只构造显式启用的 DLC 客户端。Routes 限定可信网关入口。
+ * [OUTPUT]: Config 提供环境顺序、运行环境与执行选项。Connect 只构造显式启用的 DLC 客户端。Routes 限定可信网关入口。
  * [POS]: PDG 与 PDQ 共用配置边界。浏览器只接收运行模式和本地标识。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,10 +21,13 @@ import (
 
 type Config struct {
 	PDG struct {
-		Mode      string
-		Scheduler bool
-		Timezone  string
-		DLC       Options
+		Oceanus      OceanusOptions
+		Environments []string
+		Runtime      string
+		Mode         string
+		Scheduler    bool
+		Timezone     string
+		DLC          Options
 	}
 	PDQ struct {
 		Mode      string
@@ -33,6 +36,26 @@ type Config struct {
 		Retention int `yaml:"ttl_minutes"`
 		DLC       Options
 	}
+}
+
+// 每个任务固定绑定一个已创建的 Oceanus 作业，前端不传云端作业标识。
+type OceanusOptions struct {
+	Enabled     bool
+	Environment string
+	Region      string
+	Workspace   string `yaml:"workspace_id"`
+	IDEnv       string `yaml:"secret_id_env"`
+	SecretEnv   string `yaml:"secret_key_env"`
+	TokenEnv    string `yaml:"token_env"`
+	Jobs        map[string]OceanusJob
+}
+
+type OceanusJob struct {
+	ID              string `yaml:"job_id"`
+	Parallelism     uint64
+	Metadata        string
+	Resource        string `yaml:"resource_id"`
+	ResourceVersion int64  `yaml:"resource_version"`
 }
 
 type Options struct {
@@ -48,20 +71,36 @@ type Options struct {
 	GatewayEnv    string `yaml:"gateway_key_env"`
 }
 
-func (o Options) Connect() (*DLC, error) {
+func (o Options) validate() error {
 	if o.TaskType != "SQLTask" && o.TaskType != "SparkSQLTask" {
-		return nil, errors.New("DLC task_type 需为 SQLTask 或 SparkSQLTask")
+		return errors.New("DLC task_type 需为 SQLTask 或 SparkSQLTask")
 	}
 	if strings.TrimSpace(o.Region) == "" || strings.TrimSpace(o.Engine) == "" || strings.TrimSpace(o.Database) == "" {
-		return nil, errors.New("DLC 需指定地域、计算引擎和数据库")
+		return errors.New("DLC 需指定地域、计算引擎和数据库")
 	}
 	if o.ResourceGroup != "" && o.TaskType != "SparkSQLTask" {
-		return nil, errors.New("DLC 资源组仅用于 Spark SQL")
+		return errors.New("DLC 资源组仅用于 Spark SQL")
+	}
+	return nil
+}
+
+func (o Options) Connect() (*DLC, error) {
+	if err := o.validate(); err != nil {
+		return nil, err
 	}
 	id, key, token, gate := os.Getenv(o.IDEnv), os.Getenv(o.SecretEnv), os.Getenv(o.TokenEnv), os.Getenv(o.GatewayEnv)
 	if id == "" || key == "" || (o.TokenEnv != "" && token == "") || len(strings.TrimSpace(gate)) < 32 || gate == id || gate == key || gate == token {
 		return nil, errors.New("DLC 缺少有效凭据或独立网关密钥（至少 32 字节）")
 	}
+	d, err := o.client(id, key, token)
+	if err != nil {
+		return nil, err
+	}
+	d.gate = gate
+	return d, nil
+}
+
+func (o Options) client(id, key, token string) (*DLC, error) {
 	p := profile.NewClientProfile()
 	p.HttpProfile.ReqTimeout = 10
 	p.UnsafeRetryOnConnectionFailure = false
@@ -70,7 +109,7 @@ func (o Options) Connect() (*DLC, error) {
 	if err != nil {
 		return nil, errors.New("DLC 客户端初始化失败")
 	}
-	return &DLC{api: client, options: o, gate: gate, poll: time.Second}, nil
+	return &DLC{api: client, options: o, poll: time.Second}, nil
 }
 
 func (d *DLC) TaskType() string { return d.options.TaskType }

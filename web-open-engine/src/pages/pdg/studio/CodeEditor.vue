@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前任务代码、共享按键、代码视图、格式化线程和平台文件头。
+[INPUT]: 可切换的只读状态、当前任务代码、共享按键、代码视图、格式化线程和平台文件头。
 [OUTPUT]: 提供代码横向滚动、批量选择说明与只读预览。只把格式化结果应用到未再修改的文档。
 [POS]: 按需加载编辑器。切换任务时销毁实例和进行中的格式化线程。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -68,7 +68,7 @@ function mount() {
   })
 }
 watch(
-  () => [props.task.id, props.task.engine, props.task.type].join(':'),
+  () => [props.task.id, props.task.engine, props.task.type, props.readonly].join(':'),
   () => {
     reset()
     mount()

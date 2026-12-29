@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 服务配置提供存储目录。优先使用本地案例，默认嵌入零售演示与只读元数据。
- * [OUTPUT]: 注册工作区、运行、运维、查询、元数据和程序包接口。兼容旧版存储。
+ * [INPUT]: 服务配置提供存储目录。首次从本地案例或内嵌零售样例建库。
+ * [OUTPUT]: 注册工作区、运行、运维、查询、元数据和程序包接口。事务内检查身份、版本、锁和环境。
  * [POS]: PDA 主服务与独立 PDG 进程共用。显式启用 DLC 时才发送已提交的 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,16 +10,18 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/rand"
+	"database/sql"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	common "github.com/keanying/pda-open-engine/common-open-engine"
@@ -31,7 +33,9 @@ var example []byte
 
 type store struct {
 	runner               *runner
-	mu                   sync.Mutex
+	db                   *sql.DB
+	stages               []string
+	runtime              string
 	dir                  string
 	initial              project
 	metadata, compressed []byte
@@ -39,18 +43,21 @@ type store struct {
 
 func Service() server.Service {
 	s := &store{}
-	return server.Service{ID: "pdg", Name: "数据开发", OpenStorage: s.open, Register: s.register, Start: s.start, Wait: s.wait}
+	return server.Service{ID: "pdg", Name: "数据开发", Configure: s.configure, OpenStorage: s.open, Register: s.register, Start: s.start, Wait: s.wait}
 }
 
-func (s *store) open(dir string) error {
+func (s *store) open(dir string) (failure error) {
+	defer func() {
+		if failure != nil && s.db != nil {
+			s.db.Close()
+		}
+	}()
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
 	s.dir = dir
-	data, err := os.ReadFile(filepath.Join(dir, "seed.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		data = example
-	} else if err != nil {
+	data, err := s.connectCatalog(dir)
+	if err != nil {
 		return err
 	}
 	var seed struct {
@@ -80,14 +87,16 @@ func (s *store) open(dir string) error {
 		return err
 	}
 	s.compressed = buffer.Bytes()
-	_, err = s.read()
-	return err
+	return s.openCatalog(data)
 }
 
 func (s *store) register(mux *http.ServeMux, _ *common.Clients) {
 	if s.runner != nil {
 		mux = s.runner.cloud.Routes(mux)
 		s.runner.register(mux)
+		s.collaborationRoutes(mux)
+		s.releaseRoutes(mux)
+		s.streamRoutes(mux)
 	}
 	mux.HandleFunc("GET /metadata", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -104,7 +113,10 @@ func (s *store) register(mux *http.ServeMux, _ *common.Clients) {
 	mux.HandleFunc("PUT /workspace/{id}/{part}", s.projects)
 	mux.HandleFunc("POST /workspace/{id}/jars", s.upload)
 	mux.HandleFunc("GET /workspace/{id}/jars/{file}", s.download)
-	// 保留旧链接的读写入口，不迁移已有记录或更改草稿标识。
+	// 在线服务仅暴露单工作区接口，旧链接不能绕过环境和锁校验。
+	if s.runner != nil {
+		return
+	}
 	for _, route := range []string{"GET /projects", "POST /projects", "GET /projects/{id}", "PATCH /projects/{id}", "DELETE /projects/{id}", "PUT /projects/{id}/{part}"} {
 		mux.HandleFunc(route, s.projects)
 	}
@@ -136,30 +148,13 @@ type request struct {
 	Name, Description, Owner string
 	Revision                 int
 	Data                     json.RawMessage
+	Locks                    map[string]string
 }
 
 func id() string {
 	var b [16]byte
 	rand.Read(b[:])
 	return hex.EncodeToString(b[:])
-}
-
-// 只在没有持久化文件时载入样例。删除最后一个项目后仍保留空列表。
-func (s *store) read() ([]project, error) {
-	var rows []project
-	f, err := os.Open(filepath.Join(s.dir, "projects.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return []project{s.initial}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	err = json.NewDecoder(f).Decode(&rows)
-	for i := range rows {
-		rows[i].HasMetadata = rows[i].ID == s.initial.ID
-	}
-	return rows, err
 }
 
 // 旧版清空过列表时提供空目录。首次提交前不写盘，也不恢复已删案例。
@@ -175,26 +170,6 @@ func workspaceRows(rows []project) []project {
 	}}
 }
 
-func (s *store) save(rows []project) error {
-	f, err := os.CreateTemp(s.dir, "catalog-*.tmp")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	enc := json.NewEncoder(f)
-	enc.SetEscapeHTML(false)
-	if err = enc.Encode(rows); err == nil {
-		err = f.Sync()
-	}
-	if e := f.Close(); err == nil {
-		err = e
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), filepath.Join(s.dir, "projects.json"))
-}
-
 func activeWorkspace(rows []project) project {
 	for _, row := range rows {
 		if row.HasMetadata {
@@ -205,6 +180,10 @@ func activeWorkspace(rows []project) project {
 }
 
 func (s *store) projects(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodHead {
+		r = r.Clone(r.Context())
+		r.Method = http.MethodGet
+	}
 	var in request
 	if r.Method != "GET" {
 		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
@@ -217,20 +196,28 @@ func (s *store) projects(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	// 主入口与独立服务可能共享同一个目录。写入前独占，重新读取最新版本。
+	stage := s.stage(r)
+	if !slices.Contains(s.stages, stage) {
+		http.Error(w, "环境未启用", 404)
+		return
+	}
 	if r.Method != "GET" {
-		lock := filepath.Join(s.dir, ".writing")
-		f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err != nil {
-			http.Error(w, "工作区存储忙或不可写，请稍后重试", 503)
+		if _, err := os.Stat(filepath.Join(s.dir, ".writing")); !errors.Is(err, os.ErrNotExist) {
+			http.Error(w, "旧工作区正在写入，请先停止旧服务", 503)
 			return
 		}
-		f.Close()
-		defer os.Remove(lock)
+		if s.runner != nil && !s.canWrite(r, stage) {
+			http.Error(w, "当前身份或环境不允许直接修改", 403)
+			return
+		}
 	}
-	rows, err := s.read()
+	tx, err := s.transaction(r.Context(), r.Method != "GET")
+	if err != nil {
+		http.Error(w, "工作区存储忙", 503)
+		return
+	}
+	defer tx.Rollback()
+	rows, err := readCatalog(tx, stage)
 	if err != nil {
 		http.Error(w, "工作区读取失败", 500)
 		return
@@ -326,6 +313,10 @@ func (s *store) projects(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, err.Error(), 422)
 				return
 			}
+			if err := guardChanges(tx, *p, in, actor(r), stage, s.runner != nil); err != nil {
+				http.Error(w, err.Error(), 423)
+				return
+			}
 			p.TaskCount = counts[0]
 			p.FlowCount = counts[1]
 			p.Workspace = in.Data
@@ -335,6 +326,10 @@ func (s *store) projects(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if s.runner != nil {
+				if err := s.guardSchedules(tx, r, *p, in.Data); err != nil {
+					http.Error(w, err.Error(), 423)
+					return
+				}
 				if err := s.runner.checkMode(*p, in.Data); err != nil {
 					http.Error(w, err.Error(), 422)
 					return
@@ -356,7 +351,16 @@ func (s *store) projects(w http.ResponseWriter, r *http.Request) {
 		(*rev)++
 		p.UpdatedAt = now
 	}
-	if err := s.save(rows); err != nil {
+	if r.Method == "DELETE" {
+		_, err = tx.Exec("DELETE FROM catalog WHERE stage=? AND id=?", stage, key)
+	} else {
+		err = saveProject(tx, stage, *p, actor(r).ID, r.Method != "PUT" || part == "workspace")
+	}
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		log.Printf("PDG 写入元数据失败 %v", err)
 		http.Error(w, "保存失败，原版本已保留", 500)
 		return
 	}

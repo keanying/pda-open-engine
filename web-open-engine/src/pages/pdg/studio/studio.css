@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDA 全局变量、面板、表格与 semi-modal。
- * [OUTPUT]: 约束开发工作区、操作栏、表单和表格的可用宽高。
+ * [OUTPUT]: 约束开发工作区、操作栏、上线对比弹窗、表单和表格的可用宽高。
  * [POS]: 仅作用于 PDG 页面和浮层。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -193,6 +193,12 @@
 }
 .dg-modal {
   width: min(36rem, 94vw);
+}
+.dg-modal.large {
+  width: min(113rem, 92vw);
+}
+.dg-modal.large .semi-modal-b > * {
+  flex-shrink: 0;
 }
 .dg-modal.wide {
   width: min(59rem, 94vw);

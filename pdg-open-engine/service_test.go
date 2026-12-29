@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 内嵌项目、临时目录和 HTTP 测试请求。
  * [OUTPUT]: 验证精简样例、目录深度、旧存储兼容、读写冲突、基线告警与程序包往返。
- * [POS]: 只操作临时数据，不接入数据库或作业引擎。
+ * [POS]: 只操作临时数据，使用隔离的 SQLite 元数据，不接外部作业引擎。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package pdg
@@ -16,6 +16,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	common "github.com/keanying/pda-open-engine/common-open-engine"
 )
 
 func call(t *testing.T, h http.Handler, method, path string, in any, status int, out any) {
@@ -33,6 +35,7 @@ func call(t *testing.T, h http.Handler, method, path string, in any, status int,
 		body = bytes.NewReader(data)
 	}
 	r := httptest.NewRequest(method, path, body)
+	r = common.WithPrincipal(r, common.Principal{Account: common.Account{ID: "dev", Name: "测试", Roles: []string{"developer"}}, Session: "test"})
 	r.Header.Set("Content-Type", mime)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
@@ -53,6 +56,7 @@ func testStore(t *testing.T, dir string) *http.ServeMux {
 	}
 	h := http.NewServeMux()
 	service.Register(h, nil)
+	t.Cleanup(service.Wait)
 	return h
 }
 func TestSample(t *testing.T) {

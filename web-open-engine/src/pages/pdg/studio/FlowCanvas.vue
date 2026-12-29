@@ -1,5 +1,5 @@
 <!--
-[INPUT]: TaskIcon 标识空工作流和任务引擎。工作流、任务字典、几何投影、视口和服务端运行状态。
+[INPUT]: 当前工作流的只读状态、TaskIcon 标识空工作流和任务引擎。工作流、任务字典、几何投影、视口和服务端运行状态。
 [OUTPUT]: 编辑分组和依赖。通过独立菜单触发工作流或任务的改名与移动。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -22,9 +22,19 @@ import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
 import './canvas.css'
 
-const props = defineProps({ flow: { type: Object, required: true } })
+const props = defineProps({ flow: { type: Object, required: true }, readonly: Boolean })
 const emit = defineEmits(['open', 'action'])
-const graph = computed(() => projection(preview(props.flow, selection.value, delta.value), taskMap.value))
+// 只读时分组的展开状态仅存在当前画布，不写入工作流。
+const localGroups = ref(new Set())
+const displayFlow = computed(() =>
+  !props.readonly
+    ? props.flow
+    : {
+        ...props.flow,
+        groups: props.flow.groups.map((g) => (localGroups.value.has(g.id) ? { ...g, collapsed: !g.collapsed } : g))
+      }
+)
+const graph = computed(() => projection(preview(displayFlow.value, selection.value, delta.value), taskMap.value))
 const paths = computed(() => routes(props.flow, graph.value))
 const all = computed(() => [...graph.value.frames, ...graph.value.items])
 const view = useViewport(props.flow.id, all)
@@ -120,6 +130,7 @@ function hint(i) {
     .join(' · ')
 }
 function edit(fn) {
+  if (props.readonly) return false
   try {
     modify('flows', props.flow.id, fn)
     return true
@@ -149,6 +160,12 @@ function arrangeSelected() {
 }
 function toggle(i) {
   const id = i.groupId
+  if (props.readonly) {
+    if (localGroups.value.has(id)) localGroups.value.delete(id)
+    else localGroups.value.add(id)
+    nextTick(fit)
+    return
+  }
   if (!edit((f) => toggleGroup(f, id))) return
   clear()
   nextTick(() => {
@@ -188,6 +205,7 @@ function choosePath(p) {
   edge.value = p
 }
 function menuAt(e, item = null, path = null) {
+  if (props.readonly) return
   subject.value = item
   if (path) choosePath(path)
   else if (item && !item.ids.every((id) => selection.value.has(id))) select(item.ids)
@@ -225,6 +243,7 @@ function confirm() {
   }
 }
 function keydown(e) {
+  if (props.readonly) return
   if (e.target.closest('input,textarea,select,[contenteditable]') || document.querySelector('dialog[open]')) return
   if (e.key === 'Escape') {
     tool('move')
@@ -289,69 +308,71 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
 
 <template>
   <header class="dg-bar flow-toolbar">
-    <button class="minor" @click="action('task')" aria-label="新建节点" v-tip="'新建节点'">
-      <i class="fa-solid fa-plus"></i><span>新建节点</span>
-    </button>
-    <button class="minor" @click="action('add')" aria-label="添加已有任务" v-tip="'添加已有任务'">
-      <i class="fa-solid fa-folder-plus"></i><span>添加已有任务</span>
-    </button>
-    <span class="divider-line"></span>
-    <button
-      class="op-icon"
-      :class="{ chosen: mode === 'select' }"
-      v-tip="'框选节点 · Shift + 拖动'"
-      aria-label="框选"
-      @click="tool(mode === 'select' ? 'move' : 'select')"
-    >
-      <i class="fa-solid fa-vector-square"></i>
-    </button>
-    <button
-      class="op-icon"
-      :class="{ chosen: mode === 'link' }"
-      v-tip="'依次选择上游、下游'"
-      aria-label="连接节点"
-      @click="tool(mode === 'link' ? 'move' : 'link')"
-    >
-      <i class="fa-solid fa-link"></i>
-    </button>
-    <button
-      class="op-icon"
-      v-tip="'选中至少两个节点后分组'"
-      aria-label="创建分组"
-      @click="prompt('group')"
-      :disabled="selection.size < 2"
-    >
-      <i class="fa-regular fa-object-group"></i>
-    </button>
-    <button
-      class="op-icon"
-      v-tip="'从工作流移除选中项'"
-      aria-label="移除选中项"
-      @click="prompt(edge ? 'edge' : 'remove')"
-      :disabled="!selection.size && !edge"
-    >
-      <i class="fa-solid fa-trash-can"></i>
-    </button>
-    <span class="divider-line"></span>
-    <button class="op-icon" v-tip="'自动排布'" aria-label="自动排布" @click="layout(arrange)">
-      <i class="fa-solid fa-wand-magic-sparkles"></i>
-    </button>
-    <button
-      class="op-icon"
-      :aria-label="tb ? '切换横向排布' : '切换纵向排布'"
-      v-tip="tb ? '切换横向排布' : '切换纵向排布'"
-      @click="layout(direction)"
-    >
-      <i class="fa-solid" :class="tb ? 'fa-arrows-left-right' : 'fa-arrows-up-down'"></i>
-    </button>
-    <button
-      class="op-icon"
-      v-tip="curve ? '切换折线' : '切换曲线'"
-      :aria-label="curve ? '切换折线' : '切换曲线'"
-      @click="edit((f) => (f.view = { ...f.view, edge: curve ? 'ortho' : 'curve' }))"
-    >
-      <i class="fa-solid" :class="curve ? 'fa-turn-up' : 'fa-bezier-curve'"></i>
-    </button>
+    <template v-if="!readonly">
+      <button class="minor" @click="action('task')" aria-label="新建节点" v-tip="'新建节点'">
+        <i class="fa-solid fa-plus"></i><span>新建节点</span>
+      </button>
+      <button class="minor" @click="action('add')" aria-label="添加已有任务" v-tip="'添加已有任务'">
+        <i class="fa-solid fa-folder-plus"></i><span>添加已有任务</span>
+      </button>
+      <span class="divider-line"></span>
+      <button
+        class="op-icon"
+        :class="{ chosen: mode === 'select' }"
+        v-tip="'框选节点 · Shift + 拖动'"
+        aria-label="框选"
+        @click="tool(mode === 'select' ? 'move' : 'select')"
+      >
+        <i class="fa-solid fa-vector-square"></i>
+      </button>
+      <button
+        class="op-icon"
+        :class="{ chosen: mode === 'link' }"
+        v-tip="'依次选择上游、下游'"
+        aria-label="连接节点"
+        @click="tool(mode === 'link' ? 'move' : 'link')"
+      >
+        <i class="fa-solid fa-link"></i>
+      </button>
+      <button
+        class="op-icon"
+        v-tip="'选中至少两个节点后分组'"
+        aria-label="创建分组"
+        @click="prompt('group')"
+        :disabled="selection.size < 2"
+      >
+        <i class="fa-regular fa-object-group"></i>
+      </button>
+      <button
+        class="op-icon"
+        v-tip="'从工作流移除选中项'"
+        aria-label="移除选中项"
+        @click="prompt(edge ? 'edge' : 'remove')"
+        :disabled="!selection.size && !edge"
+      >
+        <i class="fa-solid fa-trash-can"></i>
+      </button>
+      <span class="divider-line"></span>
+      <button class="op-icon" v-tip="'自动排布'" aria-label="自动排布" @click="layout(arrange)">
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+      </button>
+      <button
+        class="op-icon"
+        :aria-label="tb ? '切换横向排布' : '切换纵向排布'"
+        v-tip="tb ? '切换横向排布' : '切换纵向排布'"
+        @click="layout(direction)"
+      >
+        <i class="fa-solid" :class="tb ? 'fa-arrows-left-right' : 'fa-arrows-up-down'"></i>
+      </button>
+      <button
+        class="op-icon"
+        v-tip="curve ? '切换折线' : '切换曲线'"
+        :aria-label="curve ? '切换折线' : '切换曲线'"
+        @click="edit((f) => (f.view = { ...f.view, edge: curve ? 'ortho' : 'curve' }))"
+      >
+        <i class="fa-solid" :class="curve ? 'fa-turn-up' : 'fa-bezier-curve'"></i>
+      </button>
+    </template>
     <button
       class="op-icon"
       aria-label="显示层级"
@@ -380,6 +401,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
     </div>
     <button
       class="op-icon"
+      v-if="!readonly"
       aria-label="工作流设置"
       aria-haspopup="menu"
       v-tip="'工作流设置'"
@@ -467,8 +489,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         @keydown.enter.stop="expand(i)"
         @contextmenu.prevent.stop="menuAt($event, i)"
       >
-        <button class="port in" aria-label="输入端口" tabindex="-1"></button>
+        <button v-if="!readonly" class="port in" aria-label="输入端口" tabindex="-1"></button>
         <button
+          v-if="!readonly"
           class="port out"
           aria-label="拖动创建依赖"
           tabindex="-1"
@@ -508,9 +531,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
       <TaskIcon :task="flow" decorative />
       <h2>添加第一个任务</h2>
       <p class="hint">新建节点或从开发目录添加已有任务，再拖动端口连接上下游。</p>
-      <button class="primary" @click="action('task')">新建节点</button>
+      <button v-if="!readonly" class="primary" @click="action('task')">新建节点</button>
     </div>
-    <div v-if="selection.size || linkHint || edge" class="selection-tip" @pointerdown.stop>
+    <div v-if="!readonly && (selection.size || linkHint || edge)" class="selection-tip" @pointerdown.stop>
       <span>{{ linkHint || (edge ? '已选中依赖' : '已选 ' + selection.size + ' 个任务') }}</span>
       <span v-if="selection.size && !linkHint" class="hint"
         >上游 {{ adjacent.up }} · 下游 {{ adjacent.down }}</span
@@ -559,9 +582,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
       </template>
       <template v-else>
         <DropdownItem @click="emit('open', subject.ids[0])">打开任务</DropdownItem>
-        <DropdownItem @click="emit('action', { kind: 'edit', item: subject.task, list: 'tasks' })"
-          >任务设置</DropdownItem
-        >
         <DropdownItem @click="emit('action', { kind: 'rename', item: subject.task, list: 'tasks' })"
           >重命名</DropdownItem
         >

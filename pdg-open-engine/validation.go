@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 前端提交的目录、任务、工作流、运维及查询快照。
- * [OUTPUT]: 限制开发目录五层，校验参数、引用、分组、基线告警、调度时区、Cron、目标和有向无环图。
+ * [OUTPUT]: 限制开发目录五层，校验参数、引用、分组、基线告警、调度时区、Cron、目标、跨工作流和任务依赖图。
  * [POS]: 在替换已提交的工作区前校验，不解析或执行脚本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,6 +23,7 @@ func emptyWorkspace(name string) json.RawMessage {
 }
 
 type graph struct {
+	DependsOn          []string
 	Parameters         []execution.Parameter
 	ID, Name, FolderID string
 	Nodes              []struct {
@@ -42,8 +43,9 @@ type folder struct{ ID, Name, ParentID string }
 const maxFolderDepth = 5
 
 type task struct {
+	DependsOn                                    []string
 	ID, Name, FolderID, Type, Mode, Code, Engine string
-	Jar                                          struct{ URI, MainClass string }
+	Jar                                          struct{ URI, MainClass, Args string }
 	Parameters                                   []execution.Parameter
 }
 
@@ -115,6 +117,9 @@ func validate(data []byte) ([2]int, error) {
 		if err := f.check(tasks); err != nil {
 			return empty, fmt.Errorf("%s：%w", f.Name, err)
 		}
+	}
+	if err := newNetwork(d.Tasks, d.Flows).validate(); err != nil {
+		return empty, err
 	}
 	return [2]int{len(tasks), len(flows)}, nil
 }
@@ -234,18 +239,13 @@ func validateOperations(data, workspace []byte) error {
 	if json.Unmarshal(workspace, &doc) != nil {
 		return errors.New("工作区内容无效")
 	}
+	network := newNetwork(doc.Tasks, doc.Flows)
 	available := map[string]bool{}
-	for _, t := range doc.Tasks {
-		available[t.ID] = t.Mode != "streaming"
+	for id := range network.tasks {
+		available[id] = true
 	}
-	for _, f := range doc.Flows {
-		available[f.ID] = true
-		for _, n := range f.Nodes {
-			if !available[n.TaskID] {
-				available[f.ID] = false
-				break
-			}
-		}
+	for id := range network.flows {
+		available[id] = true
 	}
 	names := map[string]bool{}
 	for _, b := range ops.Baselines {
@@ -278,7 +278,8 @@ func validateOperations(data, workspace []byte) error {
 		return err
 	}
 	for _, s := range schedules {
-		if !available[s.Target] {
+		chain, err := network.expand(s.Target)
+		if err != nil || !available[s.Target] || chain.streaming {
 			return fmt.Errorf("请先调整周期任务「%s」的调度对象", s.Name)
 		}
 		if _, err := s.parse(); err != nil {

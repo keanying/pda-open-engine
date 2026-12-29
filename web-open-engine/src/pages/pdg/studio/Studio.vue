@@ -1,13 +1,30 @@
 <!--
-[INPUT]: session 的开发工作区与提交状态，tabs 的文档定位和 run 的执行模式与实例记录。
-[OUTPUT]: 组合目录、页签、画布和底部进度。页签与目录共用条目图标。改名和移动单独写入草稿并定位目录。
+[INPUT]: 平台角色、对象锁、session 的开发工作区与提交状态，tabs 的文档定位和 run 的执行模式与实例记录。
+[OUTPUT]: 右键批量关闭页签，显示抢锁、只读和上游入口。组合目录、页签、画布和底部进度。页签与目录共用条目图标。改名和移动单独写入草稿并定位目录。
 [POS]: 数据开发视图。持久化由 session 完成，节点或任务组件只操作草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { computed, ref, shallowRef, onMounted, onBeforeUnmount } from 'vue'
-import { project, doc, state, commit, update, put, notify, download, historyState, undo } from './session'
-import { listOf, isFlow } from './design'
+import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue'
+import {
+  project,
+  doc,
+  state,
+  commit,
+  updateLocked,
+  put,
+  notify,
+  refreshBase,
+  download,
+  historyState,
+  undo
+} from './session'
+import { isFlow } from './design'
+import { site, activeFile, developer, operator } from './client'
+import { owns, release, activate, remoteVersion } from './leases'
+import LockBar from './LockBar.vue'
+import ContextMenu from '../../../components/base/ContextMenu.vue'
+import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
 import TaskIcon from './TaskIcon.vue'
 import { useTabs } from './tabs'
 import { run, start, stop, busyRun, executionLabel, mode } from './run'
@@ -22,7 +39,47 @@ import FlowCanvas from './FlowCanvas.vue'
 import Parameters from './Parameters.vue'
 import ScheduleDialog from './ScheduleDialog.vue'
 
-const { target, active, tabs, strip, location, open, close } = useTabs()
+const { target, active, tabs, strip, location, open, close, closeRange } = useTabs()
+const readOnly = computed(() => !owns(active.value))
+const unavailable = computed(
+  () => !target.value || !operator.value || (site.stage === site.editor && readOnly.value)
+)
+const menu = ref(),
+  clicked = ref('')
+function tabMenu(e, id) {
+  clicked.value = id
+  menu.value.open(e.clientX, e.clientY)
+}
+watch(
+  active,
+  (id) => {
+    activeFile.id = id || ''
+    activate(id)
+      ?.then(async () => {
+        if (activeFile.id !== id || remoteVersion.value <= project.value.revision || state.submitting) return
+        try {
+          await refreshBase()
+        } catch (e) {
+          await release([id])
+          throw e
+        }
+      })
+      .catch((e) => {
+        if (e.status !== 423) notify(e.message, true)
+      })
+  },
+  { immediate: true }
+)
+watch(
+  () => tabs.value.map((t) => t.id),
+  (next, before) => {
+    const closed = before.filter((id) => !next.includes(id))
+    if (closed.length && !state.submitting) release(closed).catch((e) => notify(e.message, true))
+  }
+)
+onBeforeUnmount(() => {
+  activeFile.id = ''
+})
 const devTree = ref()
 const dialog = shallowRef(),
   schedule = ref(false),
@@ -36,9 +93,14 @@ const saveText = computed(() =>
       : state.localError || (state.pending ? '保存草稿中…' : state.dirty ? '草稿已保存' : '已提交')
 )
 const currentSchedule = computed(() => project.value.ops.schedules.find((s) => s.target === active.value))
-function saveEntry(next) {
+async function saveEntry(next) {
   const { list, kind } = dialog.value
-  update([put(list, next)])
+  try {
+    await updateLocked([put(list, next)])
+  } catch (e) {
+    notify(e.message, true)
+    return
+  }
   devTree.value.revealEntry(list, next)
   dialog.value = null
   notify(kind === 'rename' ? '已重命名' : '已移动')
@@ -66,7 +128,7 @@ function keyboard(e) {
   }
   if (key === 'enter') {
     e.preventDefault()
-    if (target.value && !running.value) start(target.value)
+    if (!unavailable.value && !running.value) start(target.value)
     return
   }
   if (e.target.closest('input,textarea,select,[contenteditable]')) return
@@ -85,7 +147,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
     <section class="canvas-panel panel dg-stack flex-1 !p-0 overflow-hidden">
       <header class="studio-bar">
         <nav v-if="tabs.length" class="tab-strip" aria-label="打开的工作流和任务" ref="strip">
-          <div v-for="t in tabs" class="file-tab" :class="{ on: active === t.id }" :key="t.id">
+          <div
+            v-for="t in tabs"
+            class="file-tab"
+            :class="{ on: active === t.id }"
+            :key="t.id"
+            @contextmenu.prevent="tabMenu($event, t.id)"
+          >
             <button class="truncate" @click="open(t.id)" v-tip="t.name" @auxclick.middle.prevent="close(t.id)">
               <TaskIcon class="mr-2" :task="t" />{{ t.name }}
             </button>
@@ -104,7 +172,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           ></i>
           <button
             class="op-icon"
-            :disabled="!historyState.past"
+            :disabled="!developer || !historyState.past || state.submitting"
             aria-label="撤销"
             v-tip="'撤销 Ctrl+Z'"
             @click="undo()"
@@ -113,7 +181,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           </button>
           <button
             class="op-icon"
-            :disabled="!historyState.future"
+            :disabled="!developer || !historyState.future || state.submitting"
             aria-label="重做"
             v-tip="'重做 Ctrl+Y'"
             @click="undo(false)"
@@ -141,7 +209,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           </button>
           <button
             class="minor"
-            :disabled="!state.dirty || state.submitting || state.conflict"
+            :disabled="!developer || !state.dirty || state.submitting || state.conflict"
             v-tip="saveText + ' · 提交开发内容 Ctrl+S'"
             @click="save"
           >
@@ -149,26 +217,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           </button>
           <button
             class="minor"
-            :disabled="!target || streaming(target, doc.tasks)"
+            :disabled="unavailable || streaming(target, doc.tasks)"
             v-tip="target && streaming(target, doc.tasks) ? '实时作业不使用周期调度' : '设置周期调度'"
             @click="schedule = true"
           >
             <i class="fa-regular fa-clock"></i>调度
           </button>
-          <button v-if="running" class="primary danger" @click="stop()"><i class="fa-solid fa-stop"></i>停止</button>
+          <button v-if="running" :disabled="!operator" class="primary danger" @click="stop()">
+            <i class="fa-solid fa-stop"></i>停止
+          </button>
           <button
             v-else
             class="primary"
-            :disabled="!target || busyRun || !mode"
+            :disabled="unavailable || busyRun || !mode || (mode === 'dlc' && site.runtime !== site.stage)"
             @click="start(target)"
             v-tip="executionLabel + ' · 按依赖运行 Ctrl+Enter'"
           >
-            <i class="fa-solid fa-play"></i>{{ mode==='dlc'?'运行 DLC':'运行' }}
+            <i class="fa-solid fa-play"></i>{{ mode === 'dlc' ? '运行 DLC' : '运行' }}
           </button>
         </div>
       </header>
       <template v-if="target">
+        <LockBar :key="target.id" :target="target" />
         <FlowCanvas
+          :readonly="readOnly"
           v-if="isFlow(target)"
           :key="active"
           ref="canvas"
@@ -176,28 +248,36 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           @open="open"
           @action="dialog = $event"
         />
-        <TaskEditor
-          v-else
-          :key="active"
-          :task="target"
-          :location="location"
-          @open="open"
-          @settings="dialog = { kind: 'edit', item: target, list: listOf(target) }"
-        />
+        <TaskEditor v-else :key="active" :task="target" :location="location" @open="open" :readonly="readOnly" />
       </template>
       <div v-else class="m-auto text-center grid gap-4 justify-items-center">
         <TaskIcon workflow decorative class="text-3xl" />
         <h2>数据开发</h2>
-        <p class="hint">从开发目录打开文件，或创建工作流来编排任务。</p>
+        <p v-if="developer" class="hint">从开发目录打开文件，或创建工作流来编排任务。</p>
+        <p v-else-if="doc.flows.length || doc.tasks.length" class="hint">从开发目录打开已提交的工作流或任务。</p>
         <button v-if="doc.flows.length" class="minor" @click="open(doc.flows[0].id)">
           打开 {{ doc.flows[0].name }}
         </button>
-        <button v-else class="primary" @click="create('flow')">创建第一个工作流</button>
+        <button v-else-if="doc.tasks.length" class="minor" @click="open(doc.tasks[0].id)">
+          打开 {{ doc.tasks[0].name }}
+        </button>
+        <button v-else-if="developer" class="primary" @click="create('flow')">创建第一个工作流</button>
+        <p v-else class="hint">该环境暂无已上线内容</p>
       </div>
       <RunBar persistent :active="active" @open="open" />
     </section>
-    <Parameters v-if="target" :target="target" />
+    <Parameters v-if="target" :target="target" :readonly="readOnly" />
   </div>
+  <ContextMenu ref="menu">
+    <DropdownItem @click="close(clicked)">关闭</DropdownItem>
+    <DropdownItem :disabled="clicked === tabs.at(-1)?.id" @click="closeRange(clicked, 'right')"
+      >关闭右侧全部</DropdownItem
+    >
+    <DropdownItem :disabled="clicked === tabs[0]?.id" @click="closeRange(clicked, 'left')"
+      >关闭左侧全部</DropdownItem
+    >
+    <DropdownItem @click="closeRange(clicked, 'all')">全部关闭</DropdownItem>
+  </ContextMenu>
   <EntryChange
     v-if="dialog?.kind === 'rename' || dialog?.kind === 'move'"
     :spec="dialog"

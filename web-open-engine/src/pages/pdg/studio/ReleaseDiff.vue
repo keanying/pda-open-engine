@@ -1,0 +1,168 @@
+<!--
+[INPUT]: 冻结清单的上线前后版本和目标环境名。
+[OUTPUT]: 显示程序包摘要，并排展示代码或配置，标记新增、替换、移除和沿用，支持检索对象。
+[POS]: 预检、审批与上线共用同一组件。代码内容按纯文本渲染。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<script setup>
+import { ref, computed, watch } from 'vue'
+import { matches, changes, kinds, textOf, lineDiff } from './packaging'
+const props = defineProps({ manifest: Object, target: String })
+const term = ref(''),
+  selected = ref(''),
+  code = ref(false),
+  page = ref(0)
+const list = computed(() => props.manifest.items.filter((row) => matches(row, term.value)))
+const current = computed(
+  () =>
+    list.value.find((x) => x.kind + ':' + x.id === selected.value) ||
+    list.value.find((x) => x.kind === 'task' && x.status === 'modified') ||
+    list.value.find((x) => x.kind === 'task') ||
+    list.value[0]
+)
+const hasCode = computed(() => !!(current.value?.after?.code || current.value?.before?.code))
+const rows = computed(() =>
+  current.value ? lineDiff(textOf(current.value.before, code.value), textOf(current.value.after, code.value)) : []
+)
+const limit = 300
+const pages = computed(() => Math.ceil(rows.value.length / limit))
+watch(
+  current,
+  () => {
+    code.value = hasCode.value && current.value.before?.code !== current.value.after?.code
+  },
+  { immediate: true }
+)
+watch(
+  rows,
+  () => {
+    page.value = Math.max(0, Math.floor(rows.value.findIndex((x) => x.mark) / limit))
+  },
+  { immediate: true }
+)
+</script>
+<template>
+  <div class="compare">
+    <aside>
+      <input v-model="term" type="search" aria-label="筛选变更对象" placeholder="搜索对象" />
+      <div class="overflow-auto">
+        <button
+          type="button"
+          v-for="row of list"
+          :key="row.kind + row.id"
+          @click="selected = row.kind + ':' + row.id"
+          :class="{ chosen: row === current }"
+        >
+          <span class="truncate">{{ row.name }}</span>
+          <small>{{ kinds[row.kind] }} · {{ changes[row.status] }}</small>
+        </button>
+        <p v-if="!list.length" class="hint p-3">没有匹配的变更</p>
+      </div>
+    </aside>
+    <section v-if="current" class="dg-stack">
+      <div class="dg-bar px-3 py-2">
+        <strong class="truncate flex-1">{{ current.name }}</strong>
+        <span v-if="pages > 1"
+          ><button type="button" :disabled="!page" @click="page--">上一段</button> {{ page + 1 }} / {{ pages }}
+          <button type="button" :disabled="page + 1 >= pages" @click="page++">下一段</button></span
+        >
+        <button v-if="hasCode" type="button" :class="{ chosen: code }" @click="code = true">代码</button>
+        <button type="button" :class="{ chosen: !code }" @click="code = false">配置</button>
+      </div>
+      <div v-if="current.jarDigest" class="hint px-3 pb-2 break-all select-all">
+        JAR SHA-256 · {{ current.jarDigest }}
+      </div>
+      <div class="compare-title">
+        <span>{{ target }} · 当前版本 v{{ manifest.targetRevision }}</span>
+        <span>上线后 · {{ changes[current.status] }}</span>
+      </div>
+      <div class="overflow-auto flex-1" :key="current.id + code + page">
+        <div v-for="(row, i) in rows.slice(page * limit, (page + 1) * limit)" :key="i" class="code-line">
+          <code :class="{ before: row.mark && row.a }"
+            ><i>{{ row.a }}</i
+            ><span>{{ row.left }}</span></code
+          >
+          <code :class="{ after: row.mark && row.b }"
+            ><i>{{ row.b }}</i
+            ><span>{{ row.right }}</span></code
+          >
+        </div>
+        <p v-if="!rows.length" class="hint p-3">暂无内容</p>
+      </div>
+    </section>
+  </div>
+</template>
+<style scoped>
+.compare {
+  display: grid;
+  grid-template-columns: clamp(155px, 17vw, 240px) minmax(0, 1fr);
+  height: clamp(210px, 41dvh, 610px);
+  flex: none;
+  border: 1px solid #e5e7eb;
+  border-radius: 9px;
+  overflow: hidden;
+}
+aside {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 7px;
+  gap: 6px;
+  border-right: 1px solid var(--dg-line);
+}
+aside button {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 3px;
+}
+button {
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+button:hover {
+  background: #f2f4f8;
+}
+.chosen {
+  background: #eef0ff;
+  color: #5355df;
+}
+small {
+  color: #64748b;
+}
+.compare-title,
+.code-line {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.compare-title {
+  background: #f4f6fa;
+  padding: 6px;
+  color: #546581;
+  font-size: 12px;
+}
+code {
+  display: flex;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  padding: 1px 6px 1px 0;
+  font-size: 12px;
+  border-right: 1px solid #eee;
+}
+code i {
+  flex: none;
+  width: 3em;
+  margin-right: 9px;
+  text-align: right;
+  font-style: normal;
+  color: #8a97aa;
+  user-select: none;
+}
+.before {
+  background: #fee9e9;
+}
+.after {
+  background: #dcf8e7;
+}
+</style>

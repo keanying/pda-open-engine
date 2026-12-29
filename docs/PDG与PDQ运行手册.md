@@ -1,6 +1,6 @@
 <!--
 [INPUT]: config.yaml、PDG 工作区和运行实例、PDQ 执行接口与 Vue 页面。
-[OUTPUT]: 提供默认模式验收、接口调用、数据边界与 DLC 联调步骤。
+[OUTPUT]: 提供登录、分环境运行、查询边界、DLC 探针和 Oceanus 入口。
 [POS]: 当前实现说明。候选能力与云 API 差异见同目录接口调研。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,6 +10,8 @@
 [文档中心](README.md) · [开发和启动](开发指南.md) · [界面操作](PDG数据开发.md) · [Oceanus 与 DLC 调研](腾讯云Oceanus与DLC执行和查询API.md)
 
 ## 先跑本地样例
+
+首次从旧版本升级时，先停止旧服务并备份数据目录。默认本机选择「林晓」进入。后续请求携带平台会话。应用和独立模块共用 `identity.storage`。登录、环境、锁、分角色发布与运行日志见[协作发布与联调](PDG协作发布与联调.md)。
 
 运行根目录的 `.\build.ps1`，成功后启动 `.\bin\pda-open-engine-app.exe`。默认入口是 [8089](http://127.0.0.1:8089/)。前端开发使用 pnpm。独立部署时需同时启动 PDG 和 PDQ，才能从数据开发进入数据查询。默认运行无需腾讯云、MySQL、Kafka 或 StarRocks 凭据。
 
@@ -49,7 +51,7 @@ ORDER BY amount DESC;
 {"target":"flow_day","revision":1,"mode":"preview"}
 ```
 
-- 不带 `selection` 时运行全部节点，选区仅保留选中节点之间的边。手工预览可带 `draft`。按调度立即运行传 `scheduleId`。周期和云端运行只用提交版本。
+- 不带 `selection` 时运行全部节点，选区仅保留选中节点之间的边。仅开发端手工预览可带 `draft`。受控环境、云端或跨对象依赖必须运行完整计划。按调度立即运行传 `scheduleId`。周期和云端运行只用提交版本。
 - 单条 SQL 支持 `${bizdate}` 等值槽位。先合并工作流和任务参数，同名以任务为准。数字和布尔值保留原类型，文本和日期作为单引号值。禁止替换表名或语法片段。日志只显示推算时间，不回显普通参数。
 - 以触发时刻冻结参数。`T-1` 表示所选单位的前一周期。按月偏移遇到短月取月末。兼容 `$[yyyyMMdd-1]`。计划用自身时区，手工执行和数据查询用 `execution.pdg.timezone`。
 - `execution.pdg.scheduler` 默认开启，按分钟解释五段 Cron。生效时间含起点，失效时间不含终点。默认演示在上海时间 07:00 校验。进程停机不补跑。流任务及含流任务的工作流不参加周期调度。
@@ -87,11 +89,11 @@ ORDER BY amount DESC;
 
 ## 仅在隔离环境联调 DLC
 
-根配置中 `execution.pdg` 和 `execution.pdq` 独立选择 `mode: dlc`。默认不启用。当前没有 Oceanus 运行器。Flink、JAR、Python、Shell、Hive 专用任务或混合工作流不会作为 DLC SQL 下发。实时作业单独参考[接口调研](腾讯云Oceanus与DLC执行和查询API.md)。
+根配置中 `execution.pdg` 和 `execution.pdq` 独立选择 `mode: dlc`。默认不启用。先用 `-check-dlc pdg` 和 `-check-dlc pdq` 验证离线请求。显式增加 `-live` 才会发送云端探针。Flink、JAR、Python、Shell、Hive 专用任务或混合工作流不会作为 DLC SQL 下发。已绑定的 Flink SQL、Flink JAR 从[Oceanus 作业入口](PDG协作发布与联调.md#oceanus-作业)操作。
 
-1. 使用隔离库、专用引擎和脱敏测试表。PDQ 只授予受控视图的只读权限，PDG 使用另一套身份。上游网关完成登录、权限与跨站请求校验。后端只对该网关开放。云端和本地使用不同存储目录，不共用浏览器站点。
+1. 使用隔离库、专用引擎和脱敏测试表。PDQ 只授予受控视图的只读权限，PDG 使用另一套身份。启用 `platform` 或 `gateway`，配置受信代理、权限和同源检查。后端只对该网关开放。云端和本地使用不同存储目录，不共用浏览器站点。
 2. 在模块的 `dlc` 下设置 `region`、`database`、`engine`、`catalog` 与 `task_type`。Presto 选 `SQLTask`，Spark 选 `SparkSQLTask`。只有 Spark 可填 `resource_group`。PDG 的任务引擎须匹配。首轮关闭自动调度，手工运行隔离查询。
 3. `secret_id_env`、`secret_key_env`、可选 `token_env`、`gateway_key_env` 填环境变量名称。通过受信任的运行环境注入值。网关密钥独立且至少 32 字节。短期凭据更新后重新启动服务。不能将密钥放进前端、Git 或 SQL。
-4. 网关移除客户端同名头，按授权注入 `X-PDA-User` 与对应模块的 `X-PDA-Gateway-Key`。未获授权的调用返回 403。DLC 模式保护 PDG 的整个工作区与 PDQ 的执行及结果路由。匿名健康检查和 SQL 编辑辅助不允许执行。网关需按角色限制 PDG 工作区读写，用户共享开发工作区。
+4. 网关清除外部身份和执行授权头。按授权注入对应模块的 `X-PDA-Gateway-Key`。只有企业身份模式需要网关额外注入 `X-PDA-User` 与 `X-PDA-SSO-Key`。平台模式由统一会话确定账号。DLC 模式额外保护 PDG 工作区与 PDQ 的执行及结果路由。
 5. 重启后检查显示的模式。提交请求必须与服务模式匹配。旧的本地计划不会自动转为付费任务。先用 `SELECT 1` 验证提交、查状态和取数，再验证取消、空集、权限拒绝及跨页。云端单条 SQL 去除结束符后不能再含分号或反斜线。核对费用与产出后再按需保存新模式的周期计划。
-6. 错误时用 PDG 节点回执或 PDQ 服务端查询标识关联云端任务。网络超时不能证明提交失败。先查云端再重跑。本版不自动补数、恢复云任务、发布 Flink 或下载云结果。PDS 与导出审批仍为前端演示，未接真实行列授权和导出服务。生产前须补齐审计、鉴权与导出闭环。
+6. 错误时用 PDG 节点回执或 PDQ 服务端查询标识关联云端任务。网络超时不能证明提交失败。先查云端再重跑。本版不自动补数、恢复 DLC 任务或下载云结果文件。平台会话和 PDG 发布审批走服务端。行列授权、字段脱敏策略与导出审批页面仍使用演示数据。

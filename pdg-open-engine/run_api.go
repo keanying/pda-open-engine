@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 会话使用的工作区标识、提交版本、周期配置或校验草稿。
- * [OUTPUT]: 显示执行模式、实例和当日基线摘要，按目标启动并按本地实例标识取消。拒绝过期工作区。
+ * [OUTPUT]: 显示执行模式、实例和当日基线摘要，按目标启动并按本地实例标识取消。拒绝跨环境运行、无权限和过期工作区。
  * [POS]: 与开发和运维使用同一路由前缀。运行历史不允许前端重新写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,6 +12,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"time"
 
 	common "github.com/keanying/pda-open-engine/common-open-engine"
@@ -33,7 +34,18 @@ func (r *runner) workspace(w http.ResponseWriter, req *http.Request) (project, b
 			return project{}, false
 		}
 	}
-	p, err := r.current()
+	stage := r.store.stage(req)
+	if !slices.Contains(r.store.stages, stage) {
+		http.Error(w, "环境未启用", 404)
+		return project{}, false
+	}
+	if req.Method == "POST" {
+		if !r.store.operator(req, stage) || (r.cloud != nil && stage != r.store.runtime) {
+			http.Error(w, "当前环境或身份未获执行权限", 403)
+			return project{}, false
+		}
+	}
+	p, err := head(r.store.db, stage)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return p, false
@@ -66,6 +78,14 @@ func (r *runner) create(w http.ResponseWriter, req *http.Request) {
 	}
 	if p.Revision != in.Revision {
 		http.Error(w, "开发版本已更新，请重新加载后运行", 409)
+		return
+	}
+	if r.store.stage(req) != r.store.stages[0] && (in.hasDraft() || in.Selection != nil) {
+		http.Error(w, "受控环境仅允许运行完整的已上线版本", 403)
+		return
+	}
+	if err := r.store.allowRun(req, p, in); err != nil {
+		http.Error(w, err.Error(), 423)
 		return
 	}
 	var policy schedule
@@ -130,7 +150,7 @@ func (r *runner) serve(w http.ResponseWriter, req *http.Request) {
 			http.Error(w, "基线结果读取失败", 500)
 			return
 		}
-		common.WriteJSON(w, map[string]any{"mode": r.mode, "scheduler": r.scheduled, "timezone": r.zone.String(), "now": now.UnixMilli(), "runs": list, "earlier": earlier})
+		common.WriteJSON(w, map[string]any{"mode": r.mode, "scheduler": r.scheduled && r.store.stage(req) == r.store.runtime, "timezone": r.zone.String(), "now": now.UnixMilli(), "runs": list, "earlier": earlier})
 		return
 	}
 	if len(list) == 0 {

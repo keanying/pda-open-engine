@@ -1,3 +1,7 @@
+# [INPUT]: 后端读取账号和执行器的环境变量。前端只读取公开的地址配置。
+# [OUTPUT]: 定义地址、数据连接、登录、日志和运行环境。
+# [POS]: 主入口、独立服务和前端代理共享此配置。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
 # domain 同时指定本地监听主机和端口。API 使用同源路径。
 app:
   domain: http://127.0.0.1:8089
@@ -6,6 +10,22 @@ web:
   # app 转发到主入口，services 按模块转发到独立进程
   proxy: app
 api: /api
+logging:
+  directory: logs
+  health: false
+# demo 仅供本地样例。platform 从配置的环境变量读取 bcrypt 哈希。企业网关见运行手册。
+identity:
+  mode: demo
+  storage: .pda-data/identity
+  ttl_minutes: 480
+  secure_cookie: false
+  gateway_key_env: PDA_SSO_GATEWAY_KEY
+  users:
+    - {id: lin, name: 林晓, roles: [developer], hash_env: PDA_LIN_HASH}
+    - {id: wang, name: 王振宇, roles: [developer], hash_env: PDA_WANG_HASH}
+    - {id: zhou, name: 周敏, roles: [reviewer], hash_env: PDA_ZHOU_HASH}
+    - {id: chen, name: 陈辰, roles: [publisher], hash_env: PDA_CHEN_HASH}
+    - {id: guest, name: 只读访客, roles: [viewer], hash_env: PDA_GUEST_HASH}
 services:
   pdd:
     domain: http://127.0.0.1:8081
@@ -24,6 +44,10 @@ services:
 # 开启 dlc 前请阅读 docs/PDG与PDQ运行手册.md。只配置环境变量名。
 execution:
   pdg:
+    # 从左向右逐级上线。支持 [dev, prod] 或 [pre, prod]。首个环境承接开发。
+    environments: [dev, pre, prod]
+    # 留空时在首个环境触发定时计划。每个进程只为一个环境开启定时调度及云执行。
+    runtime: ""
     mode: preview
     scheduler: true
     timezone: Asia/Shanghai
@@ -38,6 +62,16 @@ execution:
       secret_key_env: PDA_PDG_DLC_SECRET_KEY
       token_env: ""
       gateway_key_env: PDA_PDG_GATEWAY_KEY
+    # 为运行环境绑定已有 Oceanus 作业，配置样例见 PDG 运行手册。
+    oceanus:
+      enabled: false
+      environment: ""
+      region: ""
+      workspace_id: ""
+      secret_id_env: PDA_PDG_OCEANUS_SECRET_ID
+      secret_key_env: PDA_PDG_OCEANUS_SECRET_KEY
+      token_env: ""
+      jobs: {}
   pdq:
     mode: local
     max_rows: 1000

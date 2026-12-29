@@ -1,11 +1,13 @@
 <!--
-[INPUT]: session 的开发目录和选中页签。TaskIcon 区分工作流与代码任务。
-[OUTPUT]: 在最外层创建目录或文件。分开触发重命名、移动与任务设置。保存后定位条目。
+[INPUT]: 当前环境和编辑锁、session 的开发目录和选中页签。TaskIcon 区分工作流与代码任务。
+[OUTPUT]: 在最外层创建目录或文件。显示占锁人并限制重命名、移动和删除。保存后定位条目。
 [POS]: 数据开发的左侧导航。任务拖到画布时只传标识。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { ref, computed, watch, nextTick, shallowRef } from 'vue'
+import { developer } from './client'
+import { leases, since, owns } from './leases'
 import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
 import { doc } from './session'
@@ -71,7 +73,9 @@ function select(r) {
     emit('open', id)
   }
 }
+const blocked = (id) => leases.has(id) && !owns(id)
 function more(event, r) {
+  if (!developer.value) return
   row.value = r
   const b = event.currentTarget.getBoundingClientRect()
   menu.value.open(event.clientX || b.right, event.clientY || b.bottom)
@@ -90,10 +94,16 @@ function edit(kind) {
     <div class="tree-body dg-stack flex-1">
       <div class="dg-bar">
         <h2>开发目录</h2>
-        <a href="#/projectQuery" class="op-icon ml-auto" aria-label="数据查询" v-tip="'数据查询'"
+        <a v-if="developer" href="#/projectQuery" class="op-icon ml-auto" aria-label="数据查询" v-tip="'数据查询'"
           ><i class="fa-solid fa-terminal"></i
         ></a>
-        <button class="op-icon" v-tip="'新建'" aria-label="新建目录内容" @click="more($event, null)">
+        <button
+          v-if="developer"
+          class="op-icon"
+          v-tip="'新建'"
+          aria-label="新建目录内容"
+          @click="more($event, null)"
+        >
           <i class="fa-solid fa-plus"></i>
         </button>
       </div>
@@ -132,9 +142,20 @@ function edit(kind) {
             ></i>
             <TaskIcon v-else :task="r.item" />
             <span class="truncate">{{ r.item.name }}</span>
+            <i
+              v-if="leases.has(r.item.id)"
+              class="fa-solid fa-lock ml-auto text-10"
+              :class="blocked(r.item.id) ? 'text-amber-600' : 'text-brand-500'"
+              v-tip="leases.get(r.item.id).name + ' · ' + since(leases.get(r.item.id).since) + ' 占锁'"
+            ></i>
             <small v-if="r.type === 'folders'" class="ml-auto text-slate-400">{{ r.count }}</small>
           </button>
-          <button class="op-icon more" :aria-label="'操作 ' + r.item.name" @click="more($event, r)">
+          <button
+            v-if="developer"
+            class="op-icon more"
+            :aria-label="'操作 ' + r.item.name"
+            @click="more($event, r)"
+          >
             <i class="fa-solid fa-ellipsis"></i>
           </button>
         </div>
@@ -153,15 +174,14 @@ function edit(kind) {
       </template>
       <template v-else>
         <DropdownItem @click="select(row)">打开</DropdownItem>
-        <DropdownItem v-if="row.type === 'tasks'" @click="edit('attach')"
+        <DropdownItem v-if="row.type === 'tasks'" :disabled="blocked(row.item.id)" @click="edit('attach')"
           ><TaskIcon workflow decorative class="mr-1.5" />加入工作流</DropdownItem
         >
       </template>
       <template v-if="row">
-        <DropdownItem v-if="row.type === 'tasks'" @click="edit('edit')">任务设置</DropdownItem>
-        <DropdownItem @click="edit('rename')">重命名</DropdownItem>
-        <DropdownItem @click="edit('move')">移动</DropdownItem>
-        <DropdownItem @click="edit('delete')">删除</DropdownItem>
+        <DropdownItem :disabled="blocked(row.item.id)" @click="edit('rename')">重命名</DropdownItem>
+        <DropdownItem :disabled="blocked(row.item.id)" @click="edit('move')">移动</DropdownItem>
+        <DropdownItem :disabled="blocked(row.item.id)" @click="edit('delete')">删除</DropdownItem>
       </template>
     </ContextMenu>
   </Dock>

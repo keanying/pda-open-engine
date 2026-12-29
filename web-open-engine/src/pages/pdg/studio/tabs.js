@@ -1,11 +1,12 @@
 /**
- * [INPUT]: session 项目、页面路由和待定位的任务。
- * [OUTPUT]: 按项目保存打开的标签页。从运维或字段血缘定位文档。
+ * [INPUT]: 平台账号、工作区、页面路由和待定位的任务。
+ * [OUTPUT]: 按环境和账号保存页签，支持关闭当前页、左侧、右侧或全部。从运维或字段血缘定位文档。
  * [POS]: 标签页只保存标识，编辑内容来自同一份工作区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { computed, ref, watch, nextTick } from 'vue'
 import { doc, project, findDoc, notify } from './session'
+import { scoped } from '../../../identity'
 import { go } from '../../../store/workspace'
 
 let requested
@@ -14,7 +15,7 @@ export function toDev(id) {
   go('development')
 }
 export function useTabs() {
-  const key = 'pda.pdg.tabs.' + project.value.id
+  const key = scoped('pda.pdg.tabs.' + project.value.id)
   let saved
   try {
     saved = JSON.parse(sessionStorage.getItem(key))
@@ -51,13 +52,28 @@ export function useTabs() {
       reveal()
     }
   }
+  function closeRange(id, side) {
+    const pos = ids.value.indexOf(id)
+    if (pos < 0) return
+    const list = side === 'all' ? [] : side === 'left' ? ids.value.slice(pos) : ids.value.slice(0, pos + 1)
+    ids.value = list
+    if (!list.includes(active.value)) {
+      active.value = side === 'all' ? undefined : id
+      location.value = null
+    }
+    reveal()
+  }
   watch(doc, () => {
     for (const id of [...ids.value]) if (!findDoc(id)) close(id)
   })
-  watch([ids, active], () => sessionStorage.setItem(key, JSON.stringify({ ids: ids.value, active: active.value })), {
-    deep: true
-  })
+  watch(
+    [ids, active],
+    () => sessionStorage.setItem(key, JSON.stringify({ ids: ids.value, active: active.value })),
+    {
+      deep: true
+    }
+  )
   if (requested?.project === project.value.id && requested.id) open(requested.id)
   requested = null
-  return { target, active, tabs, strip, location, open, close }
+  return { target, active, tabs, strip, location, open, close, closeRange }
 }

@@ -1,6 +1,6 @@
 """
 [INPUT]: devui ZIP 或 SQLite 文件。第二个参数为本机 PDG 存储目录。
-[OUTPUT]: 生成 seed.json。排除浏览器草稿、历史、凭证与程序包文件。
+[OUTPUT]: 仅在没有元数据库的空工作区生成 seed.json。排除浏览器草稿、历史、凭证与程序包文件。
 [POS]: 仅用于新存储目录。运行平台无需 Python 或原案例服务。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -94,7 +94,7 @@ def main():
     parser.add_argument('storage', type=Path, help='config.yaml 中的 services.pdg.storage 目录')
     args = parser.parse_args()
     output = args.storage / 'seed.json'
-    if output.exists() or (args.storage / 'projects.json').exists():
+    if any((args.storage / name).exists() for name in ('seed.json', 'projects.json', 'metadata.db')):
         parser.error('已有项目或案例，请为新案例选择空的存储目录')
     sample = read_sample(args.source)
     text = json.dumps(sample, ensure_ascii=False, separators=(',', ':'))
