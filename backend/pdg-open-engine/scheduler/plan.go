@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区的已提交版本或本地校验草稿、目标、选中节点、计划及逻辑触发时间。
- * [OUTPUT]: 按画布选区展开子工作流和任务。冻结成员标识、依赖和状态。不落盘脚本和参数值。
+ * [OUTPUT]: 按选区展开子工作流和任务。记录空节点的跳过原因，按有效依赖派发。不落盘脚本和参数值。
  * [POS]: 根据同一份依赖快照生成手动和周期执行计划。云端下发前检查全部节点的兼容性。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -64,6 +64,7 @@ type Instance struct {
 	Draft     bool                `json:"draft"`
 	Nodes     map[string]*node    `json:"nodes"`
 	Subflows  map[string][]string `json:"subflows,omitempty"`
+	Ignored   map[string]string   `json:"ignored,omitempty"`
 	Order     []string            `json:"order"`
 	Log       []line              `json:"log"`
 }
@@ -124,13 +125,8 @@ func prepare(t domain.Task, vars execution.Variables, cloud *execution.DLC) step
 		_, err = execution.Statement(sql, true)
 		return step{sql: sql, readonly: err == nil}
 	default:
-		for _, raw := range strings.Split(t.Code, "\n") {
-			body := strings.TrimSpace(raw)
-			if body != "" && !strings.HasPrefix(body, "#") {
-				return step{}
-			}
-		}
-		return step{issue: errors.New("任务代码为空")}
+		// 未填写正文的任务已在依赖展开时排除。
+		return step{}
 	}
 }
 
@@ -174,25 +170,15 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 		}
 		data = req.Draft
 	}
-	if _, err := domain.Validate(data); err != nil {
+	network, err := domain.RunNetwork(data, req.Target)
+	if err != nil {
 		return nil, err
 	}
-	var doc struct {
-		Tasks []domain.Task
-		Flows []domain.Graph
-	}
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, err
-	}
-	network := domain.NewNetwork(doc.Tasks, doc.Flows)
 	chain, err := network.Expand(req.Target)
 	if err != nil {
 		return nil, err
 	}
 	tasks, target, ids := network.Tasks, chain.Target, chain.IDs
-	if len(ids) == 0 {
-		return nil, errors.New("请先添加任务")
-	}
 	if req.Selection != nil && (r.Cloud != nil || chain.External || policy.ID != "" || scheduled) {
 		return nil, errors.New("云端、周期调度或跨对象依赖请执行完整计划")
 	}
@@ -200,8 +186,16 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 	if err != nil {
 		return nil, err
 	}
-	v := Instance{zone: r.Zone, ID: domain.NewID(), Workspace: p.ID, Target: target.ID, Name: target.Name, Revision: p.Revision, Mode: r.Mode, Status: "running", Start: time.Now().UnixMilli(), Planned: at.Format(time.RFC3339), Schedule: policy.ID, Trigger: "manual", Draft: draft, Nodes: map[string]*node{}}
-	v.Subflows = map[string][]string{}
+	parents, err := chain.RunnableParents(selected)
+	if err != nil {
+		return nil, err
+	}
+	v := Instance{
+		zone: r.Zone, ID: domain.NewID(), Workspace: p.ID, Target: target.ID, Name: target.Name,
+		Revision: p.Revision, Mode: r.Mode, Status: "running", Start: time.Now().UnixMilli(),
+		Planned: at.Format(time.RFC3339), Schedule: policy.ID, Trigger: "manual", Draft: draft,
+		Nodes: map[string]*node{}, Order: []string{}, Ignored: map[string]string{}, Subflows: map[string][]string{},
+	}
 	for id, members := range chain.Subflows {
 		if selected == nil || selected[id] {
 			v.Subflows[id] = members
@@ -211,15 +205,18 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 		v.Trigger = "schedule"
 	}
 	result := &plan{steps: map[string]step{}, policy: policy}
-	if _, err := execution.ResolveParameters(at, target.Parameters); err != nil {
-		return nil, err
-	}
 	for _, key := range ids {
 		if selected != nil && !selected[key] {
+			v.Partial = true
+			continue
+		}
+		if reason := chain.Empty[key]; reason != "" {
+			v.Ignored[key] = reason
+			v.note("INFO", reason+"，已跳过")
 			continue
 		}
 		t := tasks[key]
-		v.Nodes[key] = &node{ID: key, Name: t.Name, Status: "waiting", Parents: []string{}}
+		v.Nodes[key] = &node{ID: key, Name: t.Name, Status: "waiting", Parents: append([]string{}, parents[key]...)}
 		v.Order = append(v.Order, key)
 		vars, err := execution.ResolveParameters(at, chain.Params[key], t.Parameters)
 		if err != nil {
@@ -230,11 +227,13 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 			result.steps[key] = job
 		}
 	}
-	v.Partial = len(v.Order) != len(ids)
-	for _, edge := range target.Edges {
-		if n := v.Nodes[edge[1]]; n != nil && v.Nodes[edge[0]] != nil {
-			n.Parents = append(n.Parents, edge[0])
-		}
+	if len(v.Order) == 0 {
+		v.finishWaiting("skipped", "没有可运行的内容，本次已跳过，未派发任务")
+		result.Instance = v
+		return result, nil
+	}
+	if _, err := execution.ResolveParameters(at, target.Parameters); err != nil {
+		return nil, err
 	}
 	if r.Cloud != nil {
 		for _, key := range v.Order {
@@ -246,7 +245,7 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 	} else {
 		v.note("INFO", "本地校验 · 仅编排和检查参数、代码及依赖，不执行脚本")
 	}
-	v.note("INFO", fmt.Sprintf("逻辑时间 %s · %d 个任务", v.Planned, len(v.Order)))
+	v.note("INFO", fmt.Sprintf("逻辑时间 %s · %d 个任务 · 已跳过 %d 个空节点", v.Planned, len(v.Order), len(v.Ignored)))
 	result.Instance = v
 	return result, nil
 }

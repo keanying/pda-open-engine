@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 含并行入口、出口和多层工作流的开发文档。
- * [OUTPUT]: 核对运行选区、跨层依赖、参数、编辑锁、调度和上线清单。
+ * [OUTPUT]: 核对运行选区、空节点、跨层依赖与冲突来源、参数、锁、调度和上线清单。
  * [POS]: 用隔离的预览实例和发布包贯通画布文档、编排与上线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@ package api
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"pda-open-engine/backend/pdg-open-engine/domain"
@@ -71,7 +72,8 @@ func TestNestedRun(t *testing.T) {
 		call(t, m, "POST", runsPath, req, 422, nil)
 	}
 	req.Selection = nil
-	req.Draft = rewrite(t, req.Draft, "A", "code", "")
+	req.Draft = rewrite(t, req.Draft, "A", "type", "sql")
+	req.Draft = rewrite(t, req.Draft, "A", "code", "SELECT '")
 	failed := manual(t, r, m, req)
 	if failed.Status != "failed" || failed.Nodes["B"].Status != "success" || failed.Nodes["C"].Status != "skipped" || failed.Nodes["Z"].Status != "skipped" {
 		t.Fatalf("失败后下游未跳过 %+v", failed)
@@ -101,8 +103,15 @@ func TestNestedValidationAndRelease(t *testing.T) {
 		"多次引用同一任务": {{TaskID: "B"}}, "多次引用同一流程": {{FlowID: "ods"}},
 		"误用任务标识": {{FlowID: "C"}}, "未指定节点": {{}},
 	} {
-		if _, err := domain.Validate(rewrite(t, doc, "dim", "nodes", nodes)); err == nil {
+		_, err := domain.Validate(rewrite(t, doc, "dim", "nodes", nodes))
+		if err == nil {
 			t.Errorf("未拦截%s", name)
+		} else if name == "多次引用同一任务" {
+			for _, text := range []string{"ODS", "DIM", "退款"} {
+				if !strings.Contains(err.Error(), text) {
+					t.Errorf("未定位跨层重复引用 %v", err)
+				}
+			}
 		}
 	}
 	for id, up := range map[string]string{"dim": "main", "X": "Z"} {
@@ -118,8 +127,13 @@ func TestNestedValidationAndRelease(t *testing.T) {
 		t.Fatal("不应发布空子流程")
 	}
 	r, m := openTestRunner(t, t.TempDir())
-	call(t, m, "POST", runsPath, scheduler.Request{Revision: 1, Target: "main", Draft: empty}, 422, nil)
-	r.Wait()
+	run := manual(t, r, m, scheduler.Request{Revision: 1, Target: "main", Draft: empty})
+	if run.Status != "success" || len(run.Nodes) != 5 || run.Ignored["dim"] == "" || run.Partial {
+		t.Fatalf("预演应跳过空 DIM %+v", run)
+	}
+	if e := run.Nodes["E"]; len(e.Parents) != 2 || e.Start < run.Nodes["A"].End || e.Start < run.Nodes["B"].End {
+		t.Fatalf("空 DIM 未保留 ODS 的两个出口 %+v", e)
+	}
 }
 
 func TestNestedParameterInheritance(t *testing.T) {

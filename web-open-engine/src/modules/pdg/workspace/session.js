@@ -1,5 +1,5 @@
 /**
- * [INPUT]: api/pdg 的环境快照、leases 的独占令牌、cache 的个人草稿与 history 的增量记录。顶栏和工作区共用 workspaceError。
+ * [INPUT]: api/pdg 的环境快照、leases 的独占令牌、cache 的个人草稿与 history 的增量记录。兼容旧服务的节点报错。顶栏和工作区共用 workspaceError。
  * [OUTPUT]: 开发、查询、基线和运维共享单一工作区。提交先核对锁并合并不同对象的独立修改。
  * [POS]: 重进受控环境重新读取上线版本。协调开发草稿与冲突。导出 JSON 草稿，下载程序包时保留二进制原文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -52,6 +52,8 @@ export function notify(message, failure = false) {
   )
 }
 export function describe(e) {
+  if (e.message?.includes('节点缺失或重复'))
+    return e.message + '。请点“自检”定位问题。若未发现异常，请同步新版前后端并重启 PDG 服务'
   return e.status === 404 ? '数据开发服务不可用，请检查服务地址' : e.message || '操作失败'
 }
 export function getMeta() {

@@ -1,19 +1,19 @@
 /**
  * [INPUT]: 画布节点、工作流引用、上游依赖和运行实例中的成员快照。
- * [OUTPUT]: 提供标识与成员摘要。过滤已加入的条目，校验引用并展开实例任务。
+ * [OUTPUT]: 提供标识与成员摘要。校验引用和跨层重复成员。返回冲突的两张画布，按实例快照展开任务。
  * [POS]: 目录、画布、调度与发布共用引用关系。运行状态只读实例快照。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-export const nodeId = (node) => node.flowId || node.taskId
+export const nodeId = (node) => node?.flowId || node?.taskId
 
 export function flowReferences(flow) {
   const refs = [...(flow.dependsOn || [])]
-  for (const node of flow.nodes || []) if (node.flowId) refs.push(node.flowId)
+  for (const node of flow.nodes || []) if (node?.flowId) refs.push(node.flowId)
   return refs
 }
 
 export function memberSummary(flow) {
-  const children = flow.nodes.filter((n) => n.flowId).length
+  const children = flow.nodes.filter((n) => n?.flowId).length
   const tasks = flow.nodes.length - children
   if (!children) return tasks + ' 个任务'
   return children + ' 个工作流' + (tasks ? ' · ' + tasks + ' 个任务' : '')
@@ -55,24 +55,42 @@ export function checkReferences(doc, draft) {
     direct.add(id)
   }
 
-  // 同一子工作流能被不同总流程复用。每个总流程内只允许一个节点引用同一对象。
-  for (const root of ancestors) {
-    const queue = new Set([root])
-    const members = new Set()
-    for (const id of queue) {
-      const flow = flows.get(id)
-      if (!flow) throw Error('引用的工作流已不存在，请刷新')
-      for (const n of flow.nodes) {
-        const key = nodeId(n)
-        if (members.has(key)) {
-          const item = n.flowId ? flows.get(key) : doc.tasks.find((t) => t.id === key)
-          throw Error('「' + flows.get(root).name + '」会重复运行「' + (item?.name || key) + '」，请先移除重复节点')
-        }
-        members.add(key)
-      }
-      for (const ref of flowReferences(flow)) queue.add(ref)
+  for (const root of ancestors) checkMembers(flows, doc.tasks, root)
+}
+
+// 每个总流程独立记录节点归属。外部上游允许共享，画布成员只能有一个来源。
+export function checkMembers(flows, tasks, root) {
+  const members = new Map()
+  const visited = new Set()
+  const active = new Set()
+  const stack = [{ id: root }]
+  while (stack.length) {
+    const { id, exit } = stack.pop()
+    const flow = flows.get(id)
+    if (!flow) throw Error('引用的工作流「' + id + '」已不存在，请核对上游')
+    if (exit) {
+      active.delete(id)
+      continue
     }
+    if (active.has(id)) throw Error('工作流「' + flow.name + '」存在循环引用，请核对上游和子工作流')
+    if (visited.has(id)) continue
+    visited.add(id)
+    active.add(id)
+    stack.push({ id, exit: true })
+    for (const node of flow.nodes) {
+      const key = nodeId(node)
+      if (members.has(key)) {
+        const item = node.flowId ? flows.get(key) : tasks.find((t) => t.id === key)
+        const sources = '「' + members.get(key) + '」和「' + flow.name + '」'
+        throw Error(sources + '会重复运行「' + (item?.name || key) + '」，请在其中一个工作流移除该节点')
+      }
+      members.set(key, flow.name)
+    }
+    const refs = flowReferences(flow)
+    if (new Set(refs).size !== refs.length) throw Error('「' + flow.name + '」重复引用工作流，请核对上游和子工作流')
+    for (const ref of refs) stack.push({ id: ref })
   }
+  return visited
 }
 
 export function leafIds(ids, subflows) {

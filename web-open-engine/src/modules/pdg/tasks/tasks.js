@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 任务类型、执行引擎、运行模式、创建人和平台文件头。
- * [OUTPUT]: 将任务类型与 SQL 引擎映射到附件中的 SVG 标识。新建代码生成文件头。JAR 只校验配置。
+ * [OUTPUT]: 将任务类型与 SQL 引擎映射到附件中的 SVG 标识。生成文件头和注释示例。自检时区分空正文和未完成的配置。
  * [POS]: 沿用案例的任务约定。由目录、编辑器和模拟运行共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -65,7 +65,13 @@ export function normalizeTask(t) {
 export function taskTemplate(t, author, created = new Date()) {
   if (isJar(t)) return ''
   const directive = t.type === 'shell' ? '#!/usr/bin/env bash\n' : ''
-  return directive + createSQLFile(t.name || '新任务', author, created, sourceTemplate(t))
+  // 新任务的示例不能充当真实代码。保留示例，用户补写正文后才参加运行。
+  const prefix = t.type === 'sql' ? '-- ' : '# '
+  const example = sourceTemplate(t)
+    .split('\n')
+    .map((line) => (!line || line.startsWith(prefix) ? line : prefix + line))
+    .join('\n')
+  return directive + createSQLFile(t.name || '新任务', author, created, example)
 }
 function sourceTemplate(t) {
   if (t.type === 'python')
@@ -84,4 +90,24 @@ export function validateJar(jar) {
   if (!/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(jar.mainClass.trim()))
     return '入口类格式不正确，例如 com.example.Main'
   return null
+}
+
+// 与服务端 EmptyReason 保持一致。只用于自检提示，实际执行范围以服务端为准。
+export function emptyTask(t) {
+  if (isJar(t)) return ![t.jar?.uri, t.jar?.mainClass, t.jar?.args].some((part) => part?.trim())
+  let code = (t.code || '').trim()
+  if (t.type !== 'sql') return !code.split('\n').some((s) => s.trim() && !s.trimStart().startsWith('#'))
+  while (code) {
+    if (code.startsWith(';')) code = code.slice(1).trimStart()
+    else if (code.startsWith('/*') && !code.startsWith('/*!')) {
+      const end = code.indexOf('*/', 2)
+      if (end === -1) return false
+      code = code.slice(end + 2).trimStart()
+    } else if (code.startsWith('--') || (code.startsWith('#') && !code.startsWith('#{'))) {
+      const end = code.search(/[\r\n]/)
+      if (end === -1) return true
+      code = code.slice(end + 1).trimStart()
+    } else return false
+  }
+  return true
 }

@@ -1,9 +1,10 @@
 /**
- * [INPUT]: 任务模式、嵌套工作流与上游依赖，或周期表单。
+ * [INPUT]: 任务模式与正文、嵌套工作流与上游依赖，或周期表单。
  * [OUTPUT]: 列出可调度的对象，生成并校验五段 Cron。
- * [POS]: 仅选择离线任务或全离线工作流。服务端按配置生成实例。
+ * [POS]: 排除含可执行实时任务的工作流。服务端按配置生成实例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { emptyTask } from '../tasks/tasks.js'
 import { nodeId } from '../workflow/references.js'
 
 export const cycles = { hourly: '每小时', daily: '每天', weekly: '每周', monthly: '每月', cron: '自定义 Cron' }
@@ -13,7 +14,8 @@ function streamingIds(tasks, flows) {
   const result = new Set()
   const parents = new Map()
   for (const item of [...tasks, ...flows]) {
-    if (item.mode === 'streaming' || item.engine === 'flink' || item.type === 'flink_jar') result.add(item.id)
+    const live = item.mode === 'streaming' || item.engine === 'flink' || item.type === 'flink_jar'
+    if (live && (typeof item.code !== 'string' || !emptyTask(item))) result.add(item.id)
     for (const id of [...(item.dependsOn || []), ...(item.nodes || []).map(nodeId)]) {
       if (!parents.has(id)) parents.set(id, [])
       parents.get(id).push(item.id)

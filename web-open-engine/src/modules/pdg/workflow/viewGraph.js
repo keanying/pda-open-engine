@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 工作流投影、任务和工作流字典、实例的子工作流成员快照。
+ * [INPUT]: 工作流投影、任务和工作流字典、实例的子工作流成员和空节点记录。
  * [OUTPUT]: 构造外框、卡片、连线、直接邻居计数和聚合运行状态。无法确认的节点单独标记。
  * [POS]: 手势过程只生成预览。松开鼠标后由画布写入历史。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,7 +16,8 @@ export function projection(flow, tasks, flows = new Map()) {
   for (const i of graph.items) {
     i.flow = i.flowId ? flows.get(i.flowId) : null
     i.task = i.groupId || i.flowId ? null : tasks.get(i.ids[0])
-    i.name = i.flow?.name || i.task?.name || groups.get(i.groupId)?.name || '未知节点'
+    i.missing = !i.flow && !i.task && !i.groupId
+    i.name = i.flow?.name || i.task?.name || groups.get(i.groupId)?.name || i.ids[0] || '未知节点'
   }
   const frames = []
   for (const g of groupOrder(flow)) {
@@ -36,8 +37,13 @@ export function statusMap(items, run) {
   const result = new Map()
   if (!run) return result
   for (const i of items) {
-    const stat = counts(run, leafIds(i.ids, run.subflows))
-    if (!stat.total) continue
+    const ids = leafIds(i.ids, run.subflows)
+    const stat = counts(run, ids)
+    if (!stat.total) {
+      const empty = ids.find((id) => run.ignored && Object.hasOwn(run.ignored, id))
+      if (empty) result.set(i.key, { ...stat, status: 'skipped', empty: true, error: run.ignored[empty] })
+      continue
+    }
     let status = 'waiting'
     if (stat.running) status = 'running'
     else if (stat.unknown) status = 'unknown'
