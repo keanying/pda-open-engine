@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 后端启用的环境、平台账号和该环境收发的上线单。
-[OUTPUT]: 提供独立的操作环境、实时搜索、状态筛选、分页与详情入口。
+[OUTPUT]: 提供独立的操作环境、当前处理人搜索、状态筛选、分页与详情入口。
 [POS]: PDS 加载单据时不打开 PDG 工作区，也不领取编辑锁。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,7 @@ import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { loadEnvironments, listReleases, releaseDetails } from '../../api/pdg.js'
 import { site, stageName } from '../../store/pdgEnvironment.js'
 import { can } from '../../store/identity.js'
-import { labels, filterTickets, timeOf } from '../../modules/pds/tickets.js'
+import { labels, handlerNames, filterTickets, timeOf } from '../../modules/pds/tickets.js'
 import ReleaseDetail from '../../modules/pds/ReleaseDetail.vue'
 import VanishingInput from '../../components/base/VanishingInput.vue'
 const stages = ref([]),
@@ -91,7 +91,7 @@ onMounted(() => fetchPage())
           live
           v-model="term"
           label="搜索上线单"
-          :placeholders="['搜索单号、提交人或变更说明']"
+          :placeholders="['搜索单号、提交人、处理人或变更说明']"
           class="w-[23rem] max-w-full"
         />
         <select v-choice v-model="status" class="control" aria-label="上线状态">
@@ -110,6 +110,7 @@ onMounted(() => fetchPage())
               <th>提交人</th>
               <th>提交时间</th>
               <th>状态</th>
+              <th>当前处理人</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -134,6 +135,11 @@ onMounted(() => fetchPage())
               <td data-label="提交人"><UserCell :name="t.name" /></td>
               <td data-label="提交时间" class="whitespace-nowrap text-slate-500">{{ timeOf(t.created) }}</td>
               <td data-label="状态"><StatusTag :text="labels[t.status]" /></td>
+              <td data-label="当前处理人">
+                <span class="handlers" :class="{ vacant: handlerNames(t) === '暂无可处理人' }" v-tip="handlerNames(t)">
+                  {{ handlerNames(t) }}
+                </span>
+              </td>
               <td data-label="操作">
                 <button type="button" class="op" :disabled="busy" @click="fetchPage(t.id)">查看详情</button>
               </td>
@@ -161,11 +167,18 @@ onMounted(() => fetchPage())
   </main>
 </template>
 <style scoped>
+.handlers,
 .reason {
   display: block;
   white-space: nowrap;
   max-width: clamp(10rem, 26vw, 40rem);
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.handlers {
+  max-width: clamp(8rem, 14vw, 18rem);
+}
+.vacant {
+  color: #b45309;
 }
 </style>

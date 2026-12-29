@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 视口单位 --pixel、节点状态和依赖投影。
- * [OUTPUT]: 区分任务、子工作流、分组与返回上级入口。小比例下保留任务名、进度和连接端口。工具栏按可用宽度收紧。
+ * [OUTPUT]: 区分任务、子工作流、分组与返回上级入口。流光沿运行中卡片的边框移动。小比例下保留任务名、进度和连接端口。工具栏按可用宽度收紧。
  * [POS]: 坐标以工作流像素为准。工具栏沿用 PDA 按钮和表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -258,6 +258,8 @@
   pointer-events: none;
 }
 .dg-node {
+  --node-border: calc(1.3 * var(--pixel));
+  --node-stripe: calc(3 * var(--pixel));
   --tone: #4586d7;
   --fill: #edf6ff;
   position: absolute;
@@ -266,8 +268,8 @@
   justify-content: center;
   gap: 7px;
   background: white;
-  border: calc(1.3 * var(--pixel)) solid #cfd8ec;
-  border-left: calc(3 * var(--pixel)) solid var(--tone);
+  border: var(--node-border) solid #cfd8ec;
+  border-left: var(--node-stripe) solid var(--tone);
   border-radius: min(18px, calc(10 * var(--pixel)));
   box-shadow: 0 3px 9px #546fbb12;
   padding: 9px 11px;
@@ -323,7 +325,6 @@
 .dg-node.running {
   --tone: #5462ee;
   border-color: var(--tone);
-  animation: dgBreathe 1.1s ease-in-out infinite alternate;
 }
 .dg-node.failed {
   --tone: #e34a60;
@@ -334,9 +335,35 @@
   --tone: #8591a7;
   border-color: #aab2c5;
 }
-@keyframes dgBreathe {
+/* 只裁剪流光层，保留卡片外侧的连线端口和选中轮廓。 */
+.dg-node .node-beam {
+  position: absolute;
+  inset: calc(-1 * var(--node-border));
+  left: calc(-1 * var(--node-stripe));
+  border-radius: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  padding: calc(2 * var(--pixel));
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+@supports (mask-composite: exclude) and (offset-path: inset(0)) {
+  .dg-node .node-beam::before {
+    content: '';
+    position: absolute;
+    width: 250px;
+    height: 200%;
+    offset-path: inset(0 round 250px);
+    offset-anchor: 90% 50%;
+    background: linear-gradient(to left, #ffaa40, #9c40ff 40%, transparent 80%);
+    /* 按卡片高度淡出，避免光带同时照到对边。 */
+    mask: linear-gradient(transparent, #000 33% 67%, transparent);
+    animation: dgBorderBeam 12s linear -9s infinite;
+  }
+}
+@keyframes dgBorderBeam {
   to {
-    box-shadow: 0 0 0 calc(5 * var(--pixel)) #6b7aff3b;
+    offset-distance: 100%;
   }
 }
 .dg-node .node-name {
@@ -356,12 +383,6 @@
   border-radius: 6px;
   flex: none;
   font-size: 0.93em;
-}
-.dg-node .node-count {
-  color: var(--tone);
-  margin-left: auto;
-  font-size: 0.88em;
-  font-weight: 600;
 }
 .dg-node .node-open {
   color: #71809a;
@@ -516,7 +537,7 @@
   cursor: auto;
 }
 @media (prefers-reduced-motion: reduce) {
-  .dg-world .running,
+  .dg-node .node-beam::before,
   .dg-world .running .wire {
     animation: none;
   }

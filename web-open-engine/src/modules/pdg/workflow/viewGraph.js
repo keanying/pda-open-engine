@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作流投影、任务和工作流字典、实例的子工作流成员和空节点记录。
- * [OUTPUT]: 构造外框、卡片、连线、直接邻居计数和聚合运行状态。无法确认的节点单独标记。
+ * [OUTPUT]: 构造外框、卡片、连线、直接邻居计数和聚合运行状态。有成员的子流程始终展示成员或进度。
  * [POS]: 手势过程只生成预览。松开鼠标后由画布写入历史。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -41,7 +41,7 @@ export function statusMap(items, run) {
     const stat = counts(run, ids)
     if (!stat.total) {
       const empty = ids.find((id) => run.ignored && Object.hasOwn(run.ignored, id))
-      if (empty) result.set(i.key, { ...stat, status: 'skipped', empty: true, error: run.ignored[empty] })
+      if (empty && !i.flow?.nodes?.length) result.set(i.key, { ...stat, status: 'skipped', empty: true, error: run.ignored[empty] })
       continue
     }
     let status = 'waiting'

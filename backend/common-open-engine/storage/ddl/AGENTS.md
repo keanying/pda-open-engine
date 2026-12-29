@@ -7,5 +7,6 @@
 0003_scheduler.sql 创建实例、基线摘要和调度去重表。
 0004_release_indexes.sql 补齐按源与目标环境查询上线单的索引。
 0005_task_policy.sql 新增全局新建任务配置版本与账号审计索引。
+0006_run_check.sql 保存裁剪后的最近完整运行摘要，供打包核验。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

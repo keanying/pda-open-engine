@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 配置目录下旧版 metadata.db、runs.db 的只读快照和未提交的 MySQL 初始化事务。
- * [OUTPUT]: 首次导入工作区、上线审批、任务配置、作业和实例历史。阻止活动写入期间迁移。
+ * [OUTPUT]: 首次导入工作区、上线审批、任务配置、作业、实例历史与完整运行摘要。阻止活动写入期间迁移。
  * [POS]: 只在初始快照首次插入时调用。任何失败整批回滚，保留旧库以便复核。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -134,26 +134,35 @@ func (s *Catalog) importLegacy(dest *storage.Tx, seed []byte) (bool, error) {
 		if err = copyTables(runs, dest, runTables); err != nil {
 			return false, err
 		}
+		if err = copyOptional(runs, dest, "run_checks", legacyTable{
+			"SELECT space,mode,target,seq,revision,body FROM main.run_checks",
+			"INSERT INTO pda.src_opr_pdg_run_check_f(workspace_id,engine_type,target_id,run_no,revision_no,result_body) VALUES(?,?,?,?,?,?)",
+		}); err != nil {
+			return false, fmt.Errorf("上线运行摘要导入失败，已回滚: %w", err)
+		}
 	}
 	if err = copyTables(src, dest, metadataTables); err != nil {
 		return false, err
 	}
-	// 旧版离线库没有配置表。新版保留所有配置版本，与审计流水一并迁移。
-	if err = src.QueryRow("SELECT COUNT(*) FROM main.sqlite_schema WHERE type='table' AND name='task_policy'").Scan(&count); err != nil {
-		return false, err
+	if err = copyOptional(src, dest, "task_policy", legacyTable{
+		"SELECT revision,body,actor,updated FROM main.task_policy ORDER BY revision",
+		"INSERT INTO pda.src_opr_pds_task_policy_f(revision_no,policy_body,actor_id,updated_time) VALUES(?,?,?,?)",
+	}); err != nil {
+		return false, fmt.Errorf("新建任务配置导入失败，已回滚: %w", err)
 	}
-	if count > 0 {
-		if err = copyRows(src, dest, legacyTable{
-			"SELECT revision,body,actor,updated FROM main.task_policy ORDER BY revision",
-			"INSERT INTO pda.src_opr_pds_task_policy_f(revision_no,policy_body,actor_id,updated_time) VALUES(?,?,?,?)",
-		}); err != nil {
-			return false, fmt.Errorf("新建任务配置导入失败，已回滚: %w", err)
-		}
-		if _, err = ReadTaskPolicy(dest); err != nil {
-			return false, fmt.Errorf("新建任务配置校验失败，已回滚: %w", err)
-		}
+	if _, err = ReadTaskPolicy(dest); err != nil {
+		return false, fmt.Errorf("新建任务配置校验失败，已回滚: %w", err)
 	}
 	return true, nil
+}
+
+// 老版本尚未创建的表可以跳过。表已存在则必须完整复制。
+func copyOptional(src *sql.Tx, dest *storage.Tx, name string, table legacyTable) error {
+	var count int
+	if err := src.QueryRow("SELECT COUNT(*) FROM main.sqlite_schema WHERE type='table' AND name=?", name).Scan(&count); err != nil || count == 0 {
+		return err
+	}
+	return copyRows(src, dest, table)
 }
 
 func copyTables(src *sql.Tx, dest *storage.Tx, tables []legacyTable) error {

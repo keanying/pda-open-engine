@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 零售样例、任务图标 SVG 和 PDG 的纯函数。
- * [OUTPUT]: 验证目录操作、工作流选区与运行进度、任务图标、时间参数、实例映射、调度与基线。覆盖文件头、多选、查询及草稿历史。
+ * [OUTPUT]: 验证目录操作、工作流选区、运行中卡片与进度、任务图标、时间参数、实例映射、调度与基线。覆盖文件头、多选、查询及草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -241,6 +241,29 @@ test('局部运行只标记执行过的节点，进度和分组都只统计本�
   assert.equal(status.has('task:check_amount'), false)
   assert.equal(status.get('group:collect').total, 2)
   assert.equal(status.get('group:clean').total, 1)
+})
+
+test('选中运行和运行整个工作流仅标记正在执行的卡片，折叠后跟随分组成员状态', () => {
+  const flow = day()
+  const running = (nodes) => {
+    const states = statusMap(projection(flow, tasks).items, { nodes })
+    return [...states].filter(([, state]) => state.status === 'running').map(([key]) => key)
+  }
+  const selected = { ods_store_orders: { status: 'running' }, dwd_paid_order: { status: 'waiting' } }
+  assert.deepEqual(running(selected), ['task:ods_store_orders'])
+  const all = {
+    ...selected,
+    ready: { status: 'success' },
+    dim_retail_store: { status: 'running' },
+    check_amount: { status: 'waiting' }
+  }
+  assert.deepEqual(running(all).sort(), ['task:dim_retail_store', 'task:ods_store_orders'])
+  toggleGroup(flow, 'collect')
+  assert.deepEqual(running(all), ['group:collect'])
+  all.ods_store_orders.status = 'success'
+  assert.deepEqual(running(all), ['group:collect'])
+  all.dim_retail_store.status = 'stopped'
+  assert.deepEqual(running(all), [])
 })
 
 test('进度只按服务端终态计数，已停止和待核对不计作完成', () => {

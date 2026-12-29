@@ -17,10 +17,10 @@
 - pdgEnvironment.test.js 核对切换前保存、账号环境偏好、对比请求和 PDS 操作环境隔离。
 - pdsAccess.test.js 核对账号隔离、角色目录、资产操作范围、权限回收和明文导出有效期。
 - taskPolicy.test.js 核对任务开关、变更清单、Flink 固定实时、账号和审计请求。
-- pdsReleases.test.js 核对上线单筛选、身份分离、操作环境与结束状态。
-- pdgCollaboration.test.js 核对账号隔离、独立修改合并、版本冲突、上游选择、逐行差异、配置顺序和状态标记。
-- pdgInspection.test.js 验证自检定位、草稿修复与撤销、空模板识别和跳过统计。
+- pdsReleases.test.js 核对上线单处理人、审批链路、筛选、身份分离与结束状态。
+- pdgCollaboration.test.js 核对账号隔离、独立修改合并、版本冲突、变更预选、逐项勾选和按搜索结果全选、上游选择、逐行差异、配置顺序和状态标记。
+- pdgInspection.test.js 验证自检定位、草稿修复与撤销、空模板识别、子流程新增成员和跳过统计。
 - pdgNested.test.js 验证子工作流引用、连线、进度、调度、调度依赖和打包。
-- pdg.test.js 检验改名、移动、同名冲突和五层限制。核对工作流和七类任务的 SVG 标识。覆盖空工作流。用内嵌样例验证分组、连线、运行选区和局部进度。验证服务端日志、时间参数、调度、查询和撤销。另测入口、基线告警和列表裁剪、各类脚本文件头和多行选区。
+- pdg.test.js 检验改名、移动、同名冲突和五层限制。核对工作流和七类任务的 SVG 标识。覆盖空工作流。用内嵌样例验证分组、连线、运行选区、运行中卡片和局部进度。验证服务端日志、时间参数、调度、查询和撤销。另测入口、基线告警和列表裁剪、各类脚本文件头和多行选区。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

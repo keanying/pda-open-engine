@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 工作区、打包选择与服务端的相邻环境差异。
-[OUTPUT]: 在任务标题栏搜索两列，识别新增与内容变更，逐项打开对比。
+[OUTPUT]: 搜索工作流和任务，逐项对比。逐项勾选、全选搜索结果、恢复变更项和定位缺失依赖。
 [POS]: 区分手选、子工作流与上游关联。服务端按预检版本再次校验依赖。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,36 +8,33 @@
 import { computed } from 'vue'
 import { doc } from '../workspace/session'
 import { memberSummary } from '../workflow/references'
-import { collect } from './packaging.js'
+import { selectionScope, selectVisible, taskChoices } from './packaging.js'
 import { matches } from '../../../components/release/difference.js'
 import ChangeLabel from '../../../components/release/ChangeLabel.vue'
 import VanishingInput from '../../../components/base/VanishingInput.vue'
 import TaskIcon from '../tasks/TaskIcon.vue'
 const form = defineModel({ required: true })
 const search = defineModel('search', { default: '' })
-const props = defineProps({ summary: Object })
+const props = defineProps({ summary: Object, busy: Boolean })
 defineEmits(['compare'])
 const status = computed(
   () => new Map((props.summary?.items || []).map((row) => [row.kind + ':' + row.id, row.status]))
 )
-const included = computed(() => collect(doc.value, form.value.flows, form.value.tasks, form.value.exclude))
+const included = computed(() => selectionScope(doc.value, form.value, props.summary))
 const flows = computed(() => doc.value.flows.filter((t) => matches(t, search.value)))
 const tasks = computed(() => doc.value.tasks.filter((t) => matches(t, search.value)))
-function toggle(id, on) {
-  const data = form.value
-  const linked = included.value.linked.has(id)
-  data.tasks = data.tasks.filter((k) => k !== id)
-  data.exclude = data.exclude.filter((k) => k !== id)
-  if (!linked && on) data.tasks.push(id)
-  if (linked && !on) data.exclude.push(id)
+const checked = computed(() => tasks.value.filter((t) => included.value.selected.has(t.id)).length)
+const keeping = computed(() => included.value.keeping)
+const missing = computed(() => included.value.missing)
+const absent = computed(() => new Set(missing.value))
+const firstMissing = computed(() => missing.value.length && doc.value.tasks.find((t) => t.id === missing.value[0]))
+function toggle(rows, on) {
+  form.value.tasks = selectVisible(form.value.tasks, rows, on)
 }
-const keeping = computed(() => form.value.exclude.filter((k) => included.value.linked.has(k)))
-
-const missing = computed(() => keeping.value.filter((id) => status.value.get('task:' + id) === 'added'))
 defineExpose({ keeping, missing })
 </script>
 <template>
-  <div class="pick">
+  <div class="pick" :inert="busy">
     <section>
       <header>
         工作流 <span class="dg-chip">{{ included.flows.size }}</span>
@@ -69,7 +66,26 @@ defineExpose({ keeping, missing })
     </section>
     <section>
       <header>
-        任务 <span class="dg-chip">{{ included.tasks.size - keeping.length }}</span>
+        任务 <span class="dg-chip">{{ form.tasks.length }}/{{ doc.tasks.length }}</span>
+        <label class="inline all">
+          <input
+            type="checkbox"
+            :aria-label="search.trim() ? '全选搜索结果中的任务' : '全选任务'"
+            :disabled="!tasks.length"
+            :checked="tasks.length > 0 && checked === tasks.length"
+            :indeterminate="checked > 0 && checked < tasks.length"
+            @change="toggle(tasks, $event.target.checked)"
+          />
+          {{ search.trim() ? `全选结果（${tasks.length}）` : '全选' }}
+        </label>
+        <button
+          type="button"
+          class="dg-link"
+          @click="form.tasks = taskChoices(summary)"
+          v-tip="'恢复全部新增和变更任务，清除其他勾选'"
+        >
+          仅选变更
+        </button>
         <VanishingInput
           live
           v-model="search"
@@ -82,15 +98,15 @@ defineExpose({ keeping, missing })
         <label class="inline">
           <input
             type="checkbox"
-            :checked="included.tasks.has(t.id) && !keeping.includes(t.id)"
-            @change="toggle(t.id, $event.target.checked)"
+            :checked="included.selected.has(t.id)"
+            @change="toggle([t], $event.target.checked)"
             :aria-label="t.name"
           />
-          <TaskIcon :task="t" /><span class="truncate" v-tip="t.name">{{ t.name }}</span>
+          <TaskIcon :task="t" /><span class="truncate" v-tip="t.name + ' · 任务标识 ' + t.id">{{ t.name }}</span>
           <small class="truncate table-name" v-tip="t.table">{{ t.table }}</small>
         </label>
-        <small v-if="included.linked.has(t.id)" :class="{ missing: missing.includes(t.id) }">
-          {{ missing.includes(t.id) ? '需一起上线' : keeping.includes(t.id) ? '沿用目标版本' : '自动关联' }}
+        <small v-if="included.linked.has(t.id)" :class="{ missing: absent.has(t.id) }">
+          {{ absent.has(t.id) ? '需一起上线' : included.selected.has(t.id) ? '关联任务' : '沿用目标版本' }}
         </small>
         <button
           type="button"
@@ -105,10 +121,13 @@ defineExpose({ keeping, missing })
       <p v-if="!tasks.length" class="hint">无匹配任务</p>
     </section>
   </div>
-  <p v-if="missing.length" class="missing" role="alert">
-    目标环境缺少 {{ missing.length }} 个关联任务，请勾选标有“需一起上线”的任务。
+  <p v-if="firstMissing" class="missing" role="alert">
+    <span>目标环境缺少「{{ firstMissing.name }}」<template v-if="missing.length > 1">等 {{ missing.length }} 个关联任务</template>，请勾选后一起上线。</span>
+    <button type="button" class="dg-link shrink-0" :disabled="busy" @click="search = firstMissing.id">
+      定位缺失任务
+    </button>
   </p>
-  <p v-else class="hint">勾选工作流会关联上游和全部成员。取消勾选关联任务可沿用目标环境的已有版本。</p>
+  <p v-else class="hint">默认勾选新增和变更的任务，请核对后提交。未勾选的关联任务沿用目标版本，空工作流保留结构。</p>
 </template>
 <style scoped>
 .pick {
@@ -137,12 +156,23 @@ section header {
   position: sticky;
   top: 0;
   z-index: 2;
-  height: 46px;
+  min-height: 46px;
+  padding-block: 6px;
+  flex-wrap: wrap;
   font-weight: 600;
+}
+.all {
+  display: inline-flex;
+  flex-direction: row;
+  white-space: nowrap;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
 }
 .pick-search {
   width: min(24rem, 75%);
-  min-width: 0;
+  flex: 1 1 10rem;
+  min-width: min(100%, 10rem);
   margin-left: auto;
   font-weight: 400;
 }
@@ -192,6 +222,7 @@ small,
   color: #5355df;
 }
 .missing {
+  overflow-wrap: anywhere;
   color: #bd2942;
 }
 @media (max-width: 960px) {

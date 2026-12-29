@@ -1,6 +1,6 @@
 /**
  * [INPUT]: testdb 本机空库、临时旧库和调度实例。
- * [OUTPUT]: 验证任务配置迁移、审计、调度去重、心跳、取消、结果裁剪与作业回执。
+ * [OUTPUT]: 验证任务配置与完整运行摘要迁移、审计、调度去重、心跳、取消、结果裁剪、上线凭据与作业回执。
  * [POS]: 使用真实 MySQL 和本机临时 SQLite，不连接云执行器。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -89,6 +89,20 @@ func TestMySQLJournal(t *testing.T) {
 	if err := old.write(&job); err != nil {
 		t.Fatal(err)
 	}
+	// 已移出最近 60 条的完整运行仍是有效凭据，迁移时不能遗失。
+	archived := Instance{ID: "old-check", Workspace: space, Mode: "preview", Revision: 1, Target: "ready",
+		Status: "success", End: now.UnixMilli(), Nodes: map[string]*node{"ready": {ID: "ready", Status: "success"}}}
+	legacyTx, err := old.db.Begin(ctx, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer legacyTx.Rollback()
+	if err = summarize(archived, 1).archive(legacyTx); err != nil {
+		t.Fatal(err)
+	}
+	if err = legacyTx.Commit(); err != nil {
+		t.Fatal(err)
+	}
 	if err := old.db.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -125,6 +139,17 @@ func TestMySQLJournal(t *testing.T) {
 	if rows, err := j.list(space, ""); err != nil || len(rows) != 1 || rows[0].ID != "old" {
 		t.Fatal("旧实例导入失败", err)
 	}
+	write(&store, func(tx *storage.Tx) error {
+		r := Runner{Mode: "preview", journal: j}
+		records, err := r.ReleaseRuns(ctx, tx, space, archived.Revision)
+		if err != nil {
+			return err
+		}
+		if v := records["ready"]; v.ID != archived.ID || len(v.Tasks) != 1 || v.Tasks[0] != "ready" {
+			t.Fatal("旧库的完整运行摘要导入失败", v)
+		}
+		return nil
+	})
 	job.ID = "duplicate"
 	if ok, err := j.claim(ctx, &job, "parallel"); err != nil || ok {
 		t.Fatal("调度去重记录未导入", err)
@@ -170,6 +195,10 @@ func verifyTrim(t *testing.T, j *journal, space string, ctx context.Context) {
 	now := time.Now().UTC()
 	for i := 0; i < 65; i++ {
 		v := Instance{ID: fmt.Sprintf("manual-%02d", i), Workspace: space, Target: "summary", Mode: "preview", Trigger: "manual", Status: "success", End: now.UnixMilli() + int64(i)}
+		if i < 3 {
+			v.Target, v.Revision = "archived", 3
+			v.Nodes = map[string]*node{"a": {ID: "a", Status: "success"}}
+		}
 		if ok, err := j.claim(ctx, &v, "parallel"); err != nil || !ok {
 			t.Fatal("运行记录写入失败", i, err)
 		}
@@ -177,6 +206,17 @@ func verifyTrim(t *testing.T, j *journal, space string, ctx context.Context) {
 	if rows, err := j.list(space, ""); err != nil || len(rows) != 60 || rows[59].ID != "manual-05" {
 		t.Fatal("裁剪范围错误", len(rows), err)
 	}
+	tx, err := j.db.Begin(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	r := Runner{Mode: "preview", journal: j}
+	records, err := r.ReleaseRuns(ctx, tx, space, 3)
+	if v := records["archived"]; err != nil || v.ID != "manual-02" || v.Status != "success" || len(v.Tasks) != 1 || v.Tasks[0] != "a" {
+		t.Fatalf("MySQL 裁剪后未保留完整运行结果 %+v %v", v, err)
+	}
+	tx.Rollback()
 	history, err := j.earlier(space, "preview", now)
 	if err != nil {
 		t.Fatal(err)

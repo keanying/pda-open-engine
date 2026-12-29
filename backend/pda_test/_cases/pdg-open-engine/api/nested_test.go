@@ -123,8 +123,9 @@ func TestNestedValidationAndRelease(t *testing.T) {
 	if _, err := domain.Validate(empty); err != nil {
 		t.Fatalf("允许先保存空子流程 %v", err)
 	}
-	if _, err := pack(empty); err == nil {
-		t.Fatal("不应发布空子流程")
+	withEmpty, err := pack(empty)
+	if err != nil || !domain.SameJSON(domain.Assets(withEmpty.Workspace)["dim"], domain.Assets(empty)["dim"]) {
+		t.Fatalf("空子流程应保留结构并正常打包 %v", err)
 	}
 	r, m := openTestRunner(t, t.TempDir())
 	run := manual(t, r, m, scheduler.Request{Revision: 1, Target: "main", Draft: empty})

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。release 的审批规则与 repository 单据事务。平台身份、相邻环境、开发版本、元数据事务和打包清单。日志使用 zerolog。
- * [OUTPUT]: 注册环境对比。提供预检、提交、审批、驳回、撤回与发布。记录每一步的账号、时间和操作环境。
+ * [OUTPUT]: 注册环境对比。预检和提交核验来源版本的整体运行。审批和发布核对冻结凭据。返回当前处理人和各步操作记录。
  * [POS]: 只在目标环境发布已通过的快照。目标版本变化或本地程序包缺失时阻止上线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -49,7 +49,12 @@ func (s *Workspace) listTickets(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "读取上线单失败", 503)
 		return
 	}
-	common.WriteJSON(w, list)
+	roster := people(r)
+	views := make([]ticketView, len(list))
+	for i, t := range list {
+		views[i] = roster.view(t)
+	}
+	common.WriteJSON(w, views)
 }
 func releaseActor(u auth.Principal) release.Actor {
 	return release.Actor{ID: u.ID, Name: u.Name, Reviewer: u.Can("reviewer"), Publisher: u.Can("publisher")}
@@ -81,7 +86,7 @@ func (s *Workspace) getTicket(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 	t, b, ok := s.ticket(w, r, tx)
 	if ok {
-		common.WriteJSON(w, map[string]any{"ticket": t, "manifest": b.Manifest})
+		common.WriteJSON(w, map[string]any{"ticket": people(r).view(t), "manifest": b.Manifest})
 	}
 }
 
@@ -129,6 +134,9 @@ func (s *Workspace) submit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 422)
 		return
 	}
+	if b.Manifest.Changed > 0 && !s.checkReleaseRuns(w, r, tx, src, in, &b.Manifest) {
+		return
+	}
 	if preview {
 		common.WriteJSON(w, b.Manifest)
 		return
@@ -169,7 +177,7 @@ func finishTicket(w http.ResponseWriter, r *http.Request, tx *storage.Tx, t rele
 	}
 	log.Ctx(r.Context()).Info().Str("ticket_id", t.ID).Str("action", last.Action).Str("stage", last.Stage).
 		Str("account", last.User).Str("status", t.Status).Msg("PDG 上线单变更")
-	common.WriteJSON(w, t)
+	common.WriteJSON(w, people(r).view(t))
 }
 
 func (s *Workspace) review(w http.ResponseWriter, r *http.Request) {
@@ -210,6 +218,11 @@ func (s *Workspace) review(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if action == "deploy" || action == "approve" {
+		check := b.Manifest.Verification
+		if check == nil || len(check.Runs) == 0 || check.Revision != t.Revision || check.Source != t.Source || check.Mode != s.runner.Mode {
+			http.Error(w, "上线单缺少当前模式的整体运行凭据，请撤回后重新预检", 409)
+			return
+		}
 		dst, err := repository.Head(tx, t.Target)
 		if err != nil {
 			http.Error(w, "目标环境读取失败", 503)
