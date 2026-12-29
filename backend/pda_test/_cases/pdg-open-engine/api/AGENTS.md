@@ -3,6 +3,7 @@
 
 collaboration_test.go 验证一次迁移、多实例和抢锁互斥。
 compare_test.go 核对权限、环境、旧版本拒绝与打包差异的一致性。
+governance_test.go 验证任务配置的权限、版本和审计。覆盖新建、试跑和存量任务。
 nested_test.go 验证多层工作流的选区、冲突定位、空子工作流、顺序、参数、锁、周期和打包。
 releases_test.go 覆盖审批、跨环境依赖检查、快照和程序包。
 service_test.go 验证分区提交、重启、基线与旧工作区兼容。

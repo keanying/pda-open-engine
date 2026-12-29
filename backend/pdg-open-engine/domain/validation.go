@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 前端提交的目录、任务、工作流、运维及查询快照。
- * [OUTPUT]: 限制开发目录五层，校验参数、分组、调度和依赖图。按画布位置区分引用缺失和重复。
+ * [INPUT]: 前端提交的目录、任务、工作流、运维及查询快照。任务类型取自任务配置目录。
+ * [OUTPUT]: 限制开发目录五层，校验参数、分组、调度和依赖图。校验新增任务配置。按画布位置区分引用缺失和重复。
  * [POS]: 在替换已提交的工作区前校验，不解析或执行脚本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"pda-open-engine/backend/common-open-engine/execution"
@@ -110,6 +111,18 @@ func Validate(data []byte) ([2]int, error) {
 	return d.validate()
 }
 
+func ValidateSubmission(data, previous []byte, policy TaskPolicy) ([2]int, error) {
+	d, err := readWorkspace(data)
+	if err != nil {
+		return [2]int{}, err
+	}
+	counts, err := d.validate()
+	if err != nil {
+		return counts, err
+	}
+	return counts, policy.CheckTasks(previous, d.Tasks)
+}
+
 func (d workspaceData) validate() ([2]int, error) {
 	var empty [2]int
 	parents, err := Directories(d.Folders, "root")
@@ -124,9 +137,7 @@ func (d workspaceData) validate() ([2]int, error) {
 		if !execution.ValidNames(t.Parameters) {
 			return empty, fmt.Errorf("%s：参数名无效或重复", t.Name)
 		}
-		switch t.Type {
-		case "sql", "python", "shell", "spark_jar", "flink_jar":
-		default:
+		if !slices.Contains(taskTypes, t.Type) {
 			return empty, errors.New("未知任务类型")
 		}
 		tasks[t.ID] = true

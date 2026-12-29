@@ -1,11 +1,13 @@
 <!--
-[INPUT]: 公共 FormDialog 提供弹窗。目录或画布的操作、候选目录、TaskChoices 类型与引擎选项、TaskIcon 工作流标识。v-choice 选择工作流、目录和任务属性。
-[OUTPUT]: 可直接新建并加入子工作流。任务新建时固定类型与引擎。先领取所有受影响任务和工作流的编辑锁。新建代码时填写文件头。
+[INPUT]: 公共 FormDialog 提供弹窗。目录或画布的操作、候选目录、PDS 新建任务配置、TaskIcon 工作流标识。v-choice 选择工作流、目录和任务属性。
+[OUTPUT]: 可直接新建并加入子工作流。新建前复核开关。Flink 固定实时。先领取所有受影响任务和工作流的编辑锁。新建代码时填写文件头。
 [POS]: 为画布选择任务或子工作流。删除任务时清理引用。被引用的工作流须先从父画布移除。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { computed, ref, reactive, watch } from 'vue'
+import { computed, ref, reactive } from 'vue'
+import { loadTaskPolicy } from '../../../api/pds.js'
+import { readPolicy, taskChoices, chooseTask } from '../tasks/taskPolicy.js'
 import { doc, uid, updateLocked, put, remove, notify, project, reload } from '../workspace/session'
 import { layers, folderOptions, folderTargets, appendNodes } from './design'
 import { normalizeTask, taskTemplate, taskLabel, defaultMode } from '../tasks/tasks'
@@ -51,7 +53,6 @@ const form = reactive({
     'root',
   type: item?.type || 'sql',
   engine: item?.engine || 'spark',
-  mode: item?.mode || 'batch',
   flowId: flowId || '',
   join: !!flowId
 })
@@ -90,12 +91,31 @@ const parentFlowNames = computed(() =>
   doc.value.flows.filter((f) => f.nodes.some((n) => nodeId(n) === item?.id)).map((f) => f.name)
 )
 const referenced = computed(() => kind === 'delete' && list === 'flows' && parentFlowNames.value.length > 0)
-watch(
-  () => [form.type, form.engine],
-  () => {
-    form.mode = defaultMode(form.type, form.engine)
-  }
+const choices = ref({ types: [], engines: [] })
+const loading = ref(false), loadError = ref('')
+const disabled = computed(() =>
+  (kind === 'task' && (loading.value || !!loadError.value || !choices.value.types.length)) ||
+  (picking && !selected.value.length) || (kind === 'attach' && !form.flowId) || referenced.value
 )
+async function refreshChoices() {
+  if (loading.value) return false
+  loading.value = true
+  loadError.value = ''
+  try {
+    const options = taskChoices(readPolicy(await loadTaskPolicy()))
+    const next = chooseTask(options, form)
+    const unchanged = form.type === next.type && (next.type !== 'sql' || next.engine === form.engine)
+    choices.value = options
+    Object.assign(form, next)
+    return unchanged
+  } catch (e) {
+    loadError.value = e.message
+    return false
+  } finally {
+    loading.value = false
+  }
+}
+if (kind === 'task') refreshChoices()
 function attach(ids, child) {
   if (!flow.value) throw Error('请选择工作流')
   if (!ids.length) throw Error(asFlow ? '请选择工作流' : '请选择至少一个任务')
@@ -147,7 +167,7 @@ async function save() {
     if (doc.value.tasks.some((t) => t.table === table)) throw Error('任务标识已存在')
     Object.assign(
       next,
-      normalizeTask({ ...next, table, layer: form.layer, type: form.type, mode: form.mode, engine: form.engine })
+      normalizeTask({ ...next, table, layer: form.layer, type: form.type, engine: form.engine })
     )
     next.parameters = []
     next.code = taskTemplate(next, mock.currentUser.name)
@@ -161,9 +181,14 @@ async function save() {
   if (!isFolder) emit('open', form.join ? form.flowId : id)
 }
 async function submit() {
+  if (busy.value || disabled.value) return
   error.value = ''
   busy.value = true
   try {
+    if (kind === 'task' && !(await refreshChoices())) {
+      if (!loadError.value && choices.value.types.length) error.value = '原选项已被停用，请核对新的任务类型和引擎后再创建'
+      return
+    }
     if (kind === 'delete') await drop()
     else if (kind === 'discard') await reload()
     else if (kind === 'attach' || picking) {
@@ -184,7 +209,7 @@ async function submit() {
     :title="titles[kind]"
     :busy="busy"
     :wide="(isTask && kind !== 'delete') || picking"
-    :disabled="(picking && !selected.length) || (kind === 'attach' && !form.flowId) || referenced"
+    :disabled="disabled"
     :danger="['delete', 'discard'].includes(kind)"
     :ok="confirmLabel[kind] || (newChild ? '创建并加入' : '确定')"
     :error="error"
@@ -277,16 +302,23 @@ async function submit() {
               <option v-for="l in layers" :key="l">{{ l }}</option>
             </select></label
           >
-          <label v-if="form.type === 'flink_jar' || (form.type === 'sql' && form.engine === 'flink')"
-            >运行模式<select v-choice v-model="form.mode">
-              <option value="streaming">实时</option>
-              <option value="batch">离线</option>
-            </select></label
-          >
         </div>
-        <p class="hint">任务类型、引擎和运行模式创建后固定。如需更换，请删除后重新创建。</p>
-        <TaskChoices v-model="form.type" />
-        <TaskChoices v-if="form.type === 'sql'" engine v-model="form.engine" />
+        <p v-if="loadError" role="alert" class="text-rose-600">
+          {{ loadError }} <button type="button" class="op ml-2" @click="refreshChoices">重试</button>
+        </p>
+        <p v-else-if="loading && !busy" class="hint" role="status">正在读取新建任务配置…</p>
+        <p v-else-if="!choices.types.length" class="hint" role="status">
+          PDS 暂未启用可新建的任务，请联系平台管理员。
+          <button type="button" class="op ml-2" @click="refreshChoices">刷新配置</button>
+        </p>
+        <template v-else>
+          <TaskChoices v-model="form.type" :choices="choices.types" :disabled="busy" />
+          <TaskChoices v-if="form.type === 'sql'" engine v-model="form.engine" :choices="choices.engines" :disabled="busy" />
+          <p class="hint">
+            <span v-if="defaultMode(form.type, form.engine) === 'streaming'" class="pill mr-2">实时任务</span>
+            任务类型和引擎创建后固定。可选项由 PDS 新建任务配置决定。
+          </p>
+        </template>
         <template v-if="doc.flows.length">
           <label class="inline"><input type="checkbox" v-model="form.join" />加入工作流</label>
           <label v-if="form.join"

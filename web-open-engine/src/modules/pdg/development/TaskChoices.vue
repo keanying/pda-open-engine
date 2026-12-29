@@ -1,23 +1,22 @@
 <!--
-[INPUT]: tasks 定义可选语言与 SQL 引擎。TaskIcon 显示每项的原始图标。
+[INPUT]: EntryDialog 提供 PDS 允许的任务类型或 SQL 引擎。TaskIcon 显示每项的原始图标。
 [OUTPUT]: 用原生单选组提供可点击、可用方向键切换的任务类型或执行引擎。
 [POS]: EntryDialog 使用选择结果生成任务模板。此处不写入草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { useId } from 'vue'
-import { TASK_TYPES, SQL_ENGINES } from '../tasks/tasks'
 import TaskIcon from '../tasks/TaskIcon.vue'
-defineProps({ engine: Boolean })
+defineProps({ engine: Boolean, disabled: Boolean, choices: { type: Array, required: true } })
 const selected = defineModel({ type: String, required: true })
 const group = useId()
 </script>
 <template>
-  <fieldset class="choices">
+  <fieldset class="choices" :disabled="disabled">
     <legend>{{ engine ? '执行引擎' : '任务类型' }}</legend>
     <div class="choice-grid" :class="{ engines: engine }">
       <label
-        v-for="choice in engine ? SQL_ENGINES : TASK_TYPES"
+        v-for="choice in choices"
         :key="choice.id"
         class="choice inline"
         :class="{ selected: choice.id === selected }"

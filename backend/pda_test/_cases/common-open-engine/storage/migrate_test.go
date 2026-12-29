@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 内嵌业务库 DDL、模拟文件系统和 testdb 提供的空库。
- * [OUTPUT]: 验证脚本注释、库名、版本顺序、并发升级与故障保护。
+ * [OUTPUT]: 验证脚本注释、库名、版本顺序、任务配置表与审计索引、并发升级与故障保护。
  * [POS]: 默认离线。显式启用时运行 MySQL 升级测试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,7 +23,7 @@ func TestScriptContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(versions) < 5 {
+	if len(versions) < 6 {
 		t.Fatal("缺少基础业务库版本")
 	}
 	create := regexp.MustCompile(`(?m)^CREATE TABLE (?:IF NOT EXISTS )?pda\.src_opr_[a-z][a-z0-9_]*_f \($`)
@@ -108,7 +108,13 @@ func TestMySQLMigrations(t *testing.T) {
 	if err = pool.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=? AND table_name='src_opr_pdg_release_f' AND index_name='idx_target_created'", name).Scan(&count); err != nil || count != 2 {
 		t.Fatal("增量索引未创建", err)
 	}
-	if err = pool.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=? AND table_comment<>''", name).Scan(&count); err != nil || count < 14 {
+	if err = pool.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=? AND table_name='src_opr_pdg_audit_f' AND index_name='idx_actor_audit'", name).Scan(&count); err != nil || count != 2 {
+		t.Fatal("账号审计索引未创建", err)
+	}
+	if err = pool.QueryRowContext(ctx, db.SQL("SELECT COUNT(*) FROM pda.src_opr_pds_task_policy_f", "")).Scan(&count); err != nil || count != 0 {
+		t.Fatal("新建任务配置表初始化错误", err)
+	}
+	if err = pool.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=? AND table_comment<>''", name).Scan(&count); err != nil || count < 15 {
 		t.Fatal("业务表缺失或表注释不全", count, err)
 	}
 	if err = pool.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=? AND column_comment=''", name).Scan(&count); err != nil || count != 0 {

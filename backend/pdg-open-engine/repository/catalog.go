@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。domain 工作区、环境顺序、旧 projects.json 和初始数据源目录。
- * [OUTPUT]: 读写工作区分区、对象索引、开发版本和审计记录。
+ * [OUTPUT]: 读写工作区分区、对象索引、开发版本和审计记录。离线库同时初始化全局任务配置。
  * [POS]: 主入口与独立 PDG 共用业务库。首次启动在一个事务内导入本机旧数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS tickets (
  id TEXT PRIMARY KEY, source TEXT, target TEXT, created INTEGER, status TEXT, record BLOB, bundle BLOB);
 CREATE TABLE IF NOT EXISTS audit (
  seq INTEGER PRIMARY KEY, at INTEGER, actor TEXT, stage TEXT, subject TEXT, action TEXT, detail TEXT);
+CREATE INDEX IF NOT EXISTS by_audit_actor ON audit(actor,seq);
+CREATE TABLE IF NOT EXISTS task_policy (
+ revision INTEGER PRIMARY KEY, body BLOB NOT NULL, actor TEXT NOT NULL, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS streams (
  stage TEXT,task TEXT,job TEXT,revision INTEGER,action TEXT,state TEXT,version INTEGER,request TEXT,updated INTEGER,
  PRIMARY KEY(stage,task));`

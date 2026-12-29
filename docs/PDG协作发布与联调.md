@@ -22,6 +22,7 @@
 
 | 操作人 | 默认账号 | 在哪里操作 | 可核对的结果 |
 | --- | --- | --- | --- |
+| 平台管理员 | `admin` | 在 [PDS 新建任务配置](PDS安全中心.md) 中调整开关 | 开发账号新建任务时仅展示已启用的选项，审计中记录差异 |
 | 林晓 | `lin` | 在开发环境打开「到齐检查」 | 标题下方显示编辑中、姓名和占锁时间 |
 | 王振宇 | `wang` | 打开同一任务，确认「抢锁编辑」 | 旧窗口转为只读。新持有人可用 Ctrl+S 提交 |
 | 王振宇 | `wang` | 释放锁，或关闭对应页签 | 林晓可以重新取得编辑锁并同步最新版本 |
@@ -56,12 +57,14 @@ identity:
     - {id: review01, name: 审批人, roles: [reviewer], hash_env: PDA_REVIEW01_HASH}
     - {id: publish01, name: 发布人, roles: [publisher], hash_env: PDA_PUBLISH01_HASH}
     - {id: read01, name: 访客, roles: [viewer], hash_env: PDA_READ01_HASH}
+    - {id: admin01, name: 平台管理员, roles: [admin], hash_env: PDA_ADMIN_HASH}
 ```
 
 - 在受控环境生成每个账号的 bcrypt 哈希，成本取 10 至 16，密码按 UTF-8 最多 72 字节。全部账号都要配置，缺失时服务拒绝启动。不要把密码、哈希或密钥写入配置文件和仓库。
 - 正式入口使用 HTTPS 反向代理和 `secure_cookie: true`。独立服务共用配置和业务库。平台 Cookie 为 HttpOnly，SameSite 为 Strict。`pda.src_opr_pds_session_f` 只保留令牌摘要、身份来源、账号和到期时间。有效期 5 至 1440 分钟。
 - 网关模式用 `identity.gateway_key_env` 指定独立密钥的环境变量名，值至少 32 字节。网关剥离外部传入的同名头，只向后端注入已认证身份。禁止外部绕过网关直连。云执行网关密钥与企业身份密钥分别配置。
 - 登录接口用 `GET /api/pdg/session` 恢复，`POST` 传 `id` 和 `password`，`DELETE` 退出。独立入口可替换模块前缀。`GET /session/active` 只列本人会话，`DELETE /session/active/{id}` 退出另一会话。会话接口不返回哈希、存储位置或网关密钥。
+- `GET /session/accounts` 仅向管理员返回账号目录。`admin` 可修改新建任务配置及查看全员开发审计。开发、审批和发布权限仍需单独授予。
 - 服务端按账号表授予 PDG 角色。开发人员不能凭浏览器标识变更身份。数据分级、行列授权和数据导出仍按各自的产品范围实施，PDG 上线审批不代替数据导出审批。
 
 ## 环境和数据目录

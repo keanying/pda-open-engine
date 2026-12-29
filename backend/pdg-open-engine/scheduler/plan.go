@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 工作区的已提交版本或本地校验草稿、目标、选中节点、计划及逻辑触发时间。
- * [OUTPUT]: 按选区展开子工作流和任务。记录空节点的跳过原因，按有效依赖派发。不落盘脚本和参数值。
+ * [INPUT]: 工作区的已提交版本或本地校验草稿、目标、选中节点、计划、逻辑触发时间及新建任务配置。
+ * [OUTPUT]: 按选区展开子工作流和任务。记录空节点的跳过原因，仅对实际试跑任务检查新增开关或已提交属性。按有效依赖派发。不落盘脚本和参数值。
  * [POS]: 根据同一份依赖快照生成手动和周期执行计划。云端下发前检查全部节点的兼容性。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,6 +15,7 @@ import (
 
 	"pda-open-engine/backend/common-open-engine/execution"
 	"pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/pdg-open-engine/repository"
 )
 
 type Request struct {
@@ -231,6 +232,19 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 		v.finishWaiting("skipped", "没有可运行的内容，本次已跳过，未派发任务")
 		result.Instance = v
 		return result, nil
+	}
+	if draft && r.store != nil {
+		allowed, err := repository.ReadTaskPolicy(r.store.DB)
+		if err != nil {
+			return nil, errors.New("无法核对新建任务配置，请重试")
+		}
+		runnable := make([]domain.Task, 0, len(v.Order))
+		for _, id := range v.Order {
+			runnable = append(runnable, tasks[id])
+		}
+		if err := allowed.CheckTasks(p.Workspace, runnable); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := execution.ResolveParameters(at, target.Parameters); err != nil {
 		return nil, err

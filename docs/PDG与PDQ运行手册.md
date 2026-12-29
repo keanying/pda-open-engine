@@ -36,6 +36,8 @@ ORDER BY amount DESC;
 
 ## PDG 运行与调度
 
+[新建任务配置](PDS安全中心.md) 限制任务类型和 SQL 引擎。Flink SQL 和 Flink JAR 固定实时。PDS 开关不改变执行服务、云端引擎或已提交任务。
+
 下列路径相对默认前缀 `/api/pdg`。POST 和 PUT 发送 JSON。先用 `GET /workspace` 读 `id` 和 `revision`。勿将 `opsRevision` 或 `queryRevision` 当开发版本。
 
 | 方法 | 路径 | 内容 |
