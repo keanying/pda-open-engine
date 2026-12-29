@@ -1,14 +1,19 @@
 /**
  * [INPUT]: 本地测试配置和客户端构造函数。
- * [OUTPUT]: 验证无网络启动、独立连接池、配置错误与关闭。
+ * [OUTPUT]: 验证无网络启动、独立连接池、配置错误、登录诊断脱敏与关闭。
  * [POS]: 约束公共客户端的生命周期。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package data
 
 import (
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-sql-driver/mysql"
 )
 
 func testConfig() Config {
@@ -59,5 +64,35 @@ func TestInvalidConfig(t *testing.T) {
 				t.Error("未拒绝无效配置")
 			}
 		})
+	}
+}
+
+func TestMySQLLoginError(t *testing.T) {
+	denied := &mysql.MySQLError{Number: 1045, Message: "Access denied"}
+	wrapped := fmt.Errorf("初始化失败: %w", denied)
+	const custom = "PRIVATE_MYSQL_SET_IN_CONFIG"
+	const secret = "test-only-value"
+	for _, tc := range []struct{ env, password, want string }{
+		{"", "", "未指定变量名"},
+		{"PDA_MYSQL_PASSWORD", "", "PDA_MYSQL_PASSWORD"},
+		{custom, "", "data.mysql.password_env"},
+		{custom, secret, "来源主机授权"},
+	} {
+		if tc.env != "" {
+			t.Setenv(tc.env, tc.password)
+		}
+		cfg := SQLConfig{PasswordEnv: tc.env}
+		err := cfg.MySQLLoginError(wrapped)
+		if !errors.Is(err, denied) || !strings.Contains(err.Error(), tc.want) {
+			t.Fatal("未保留错误或缺少登录提示")
+		}
+		if strings.Contains(err.Error(), custom) || strings.Contains(err.Error(), secret) {
+			t.Fatal("登录提示泄漏了配置")
+		}
+	}
+	cfg := SQLConfig{}
+	other := &mysql.MySQLError{Number: 1049, Message: "Unknown database"}
+	if cfg.MySQLLoginError(nil) != nil || cfg.MySQLLoginError(other) != other {
+		t.Fatal("不应改写非登录错误")
 	}
 }

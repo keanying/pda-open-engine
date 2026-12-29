@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Config、环境变量和 MySQL、Redis、Kafka 驱动。
- * [OUTPUT]: Open 创建 Clients，Check 检查连接，Close 释放资源。
+ * [OUTPUT]: Open 创建 Clients，Check 检查连接，Close 释放资源。MySQLLoginError 解释 1045。
  * [POS]: 每个进程共享客户端。业务模块负责查询和消息内容。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -41,6 +41,25 @@ func openSQL(c SQLConfig, timeout time.Duration) (*sql.DB, error) {
 	db.SetMaxIdleConns(c.MaxIdle)
 	db.SetConnMaxLifetime(c.Lifetime)
 	return db, nil
+}
+
+// MySQLLoginError 只解释登录拒绝。有人会误把密码填到变量名，不能在日志里回显配置值。
+func (c SQLConfig) MySQLLoginError(err error) error {
+	var cause *mysql.MySQLError
+	if !errors.As(err, &cause) || cause.Number != 1045 {
+		return err
+	}
+	switch {
+	case c.PasswordEnv == "":
+		return fmt.Errorf("%w。data.mysql.password_env 未指定变量名，请核对是否允许无密码登录", err)
+	case os.Getenv(c.PasswordEnv) == "":
+		if c.PasswordEnv == "PDA_MYSQL_PASSWORD" {
+			return fmt.Errorf("%w。启动进程未读到非空的 PDA_MYSQL_PASSWORD，请在运行配置的环境变量中设置后重启", err)
+		}
+		return fmt.Errorf("%w。未读到 MySQL 密码，请检查 data.mysql.password_env 填写的是变量名，并在启动进程中设置该变量", err)
+	default:
+		return fmt.Errorf("%w。已读取 MySQL 密码，请核对连接地址、账号密码和来源主机授权", err)
+	}
 }
 
 func Open(c Config) (*Clients, error) {

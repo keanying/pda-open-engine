@@ -1,6 +1,6 @@
 <!--
 [INPUT]: config.yaml、storage/ddl 版本脚本与 PDG 原始数据目录。
-[OUTPUT]: 说明新库接入、旧库迁移、缓存边界、升级和故障恢复。
+[OUTPUT]: 说明新库接入、登录诊断、旧库迁移、缓存边界、升级和故障恢复。
 [POS]: 主程序与独立模块的共享启动约定。上线操作见 PDG 协作手册。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -26,6 +26,15 @@
 普通启动先准备业务表，再开放 HTTP 服务。日志中的「MySQL 业务表已就绪」包含库名、当前版本和本次执行的脚本数。再次启动且版本未变化时，`applied` 为 0。MySQL 连接失败或迁移失败会阻止启动。
 
 `-check-data` 只探测 MySQL、StarRocks、Redis 与 Kafka 的连通性。检查失败会返回非零退出码。它不执行 DDL。`-check-dlc` 也不初始化业务表。
+
+## 启动时报 MySQL 1045
+
+核对启动参数 `-config` 指定的文件和 IDE 的工作目录。`data.mysql.password_env` 只填环境变量名，默认是 `PDA_MYSQL_PASSWORD`。程序读取当前进程的环境变量。
+
+- `using password: NO` 表示本次连接没有使用密码。在 IDEA 或 GoLand 的「运行 → 编辑配置」中选择实际启动后端的配置，在「环境变量」中设置对应变量，重新启动。避免把密码写入共享运行配置或提交到 Git。
+- `using password: YES` 表示连接携带了密码。核对目标实例、账号密码和 MySQL 允许该账号连接的来源主机。
+
+在同一运行配置中临时添加程序参数 `-check-data`。看到 `client=mysql` 的「连接正常」即可确认登录。其他数据源的失败单独排查。移除参数后再正常启动。
 
 ## 从旧版本迁移
 
