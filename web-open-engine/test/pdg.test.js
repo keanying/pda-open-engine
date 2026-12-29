@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 零售样例、任务图标 SVG 和 PDG 的纯函数。
- * [OUTPUT]: 验证目录操作、工作流与任务图标、时间参数、服务端实例映射、调度与基线。覆盖文件头、多选、查询及草稿历史。
+ * [OUTPUT]: 验证目录操作、工作流选区与运行进度、任务图标、时间参数、实例映射、调度与基线。覆盖文件头、多选、查询及草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,6 +26,7 @@ import {
   appendNodes,
   catalogRows,
   entryIcon,
+  manualRunScope,
   folderTargets,
   changeEntry,
   moveTargets,
@@ -212,6 +213,34 @@ test('精简样例任务图标可区分，引用的元数据和调度没有悬�
       for (const [name, field] of [...col.refs, ...col.downs])
         assert(metadata.tables[name]?.columns.some((c) => c.name === field))
   }
+})
+
+test('手动运行只传当前工作流的选中任务，清空选区和切到单任务时省略选区', () => {
+  const flow = day()
+  const ids = ['ods_store_orders', 'dim_retail_store', 'dwd_paid_order']
+  const scope = manualRunScope(flow, ids, 'preview')
+  assert.equal(scope.label, '运行选中 (3)')
+  assert.deepEqual(scope.selection, ids)
+  assert.equal(manualRunScope(tasks.get('ready'), ids, 'preview').selection, undefined)
+  assert.equal(manualRunScope(flow, [], 'preview').selection, undefined)
+  assert.equal(manualRunScope(flow, undefined, 'preview').label, '运行')
+  assert.equal(manualRunScope(flow, [], 'dlc').label, '运行 DLC')
+  assert.deepEqual(manualRunScope(flow, ids, 'dlc').selection, ids)
+})
+
+test('局部运行只标记执行过的节点，进度和分组都只统计本次实例', () => {
+  const graph = projection(day(), tasks)
+  const order = ['ods_store_orders', 'dim_retail_store', 'dwd_paid_order']
+  const nodes = Object.fromEntries(order.map((id) => [id, { status: 'success' }]))
+  const run = { order, nodes }
+  const status = statusMap([...graph.frames, ...graph.items], run)
+  assert.equal(counts(run).total, 3)
+  assert.equal(runPercent(run), 100)
+  for (const id of order) assert.equal(status.get('task:' + id).status, 'success')
+  assert.equal(status.has('task:ready'), false)
+  assert.equal(status.has('task:check_amount'), false)
+  assert.equal(status.get('group:collect').total, 2)
+  assert.equal(status.get('group:clean').total, 1)
 })
 
 test('进度只按服务端终态计数，已停止和待核对不计作完成', () => {

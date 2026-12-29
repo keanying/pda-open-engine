@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 平台角色、对象锁、session 的开发工作区与提交状态，tabs 的文档定位和 run 的执行模式与实例记录。
-[OUTPUT]: 右键批量关闭页签，显示抢锁、只读和上游入口。组合目录、页签、画布和底部进度。页签与目录共用条目图标。改名和移动单独写入草稿并定位目录。
+[INPUT]: 平台角色、对象锁、开发工作区、当前页签、画布选区与执行模式。
+[OUTPUT]: 统一按钮和快捷键的运行范围。显示锁、上游和进度。支持批量关闭页签、改名、移动和目录定位。
 [POS]: 数据开发视图。持久化由 session 完成，节点或任务组件只操作草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -19,7 +19,7 @@ import {
   historyState,
   undo
 } from '../workspace/session'
-import { isFlow } from './design'
+import { isFlow, manualRunScope } from './design'
 import { site, activeFile, developer, operator } from '../../../store/pdgEnvironment.js'
 import { owns, release, activate, remoteVersion } from '../workspace/leases'
 import LockBar from './LockBar.vue'
@@ -85,6 +85,19 @@ const dialog = shallowRef(),
   schedule = ref(false),
   canvas = ref()
 const running = computed(() => run.value?.status === 'running')
+const scope = computed(() => manualRunScope(target.value, canvas.value?.selectedTaskIds, mode.value))
+const canRun = computed(
+  () =>
+    !unavailable.value &&
+    (!isFlow(target.value) || target.value.nodes.length > 0) &&
+    !running.value &&
+    !busyRun.value &&
+    !!mode.value &&
+    (mode.value !== 'dlc' || site.runtime === site.stage)
+)
+function runCurrent() {
+  if (canRun.value) start(target.value, scope.value.selection)
+}
 const saveText = computed(() =>
   state.submitting
     ? '正在提交'
@@ -128,7 +141,7 @@ function keyboard(e) {
   }
   if (key === 'enter') {
     e.preventDefault()
-    if (!unavailable.value && !running.value) start(target.value)
+    if (!e.repeat) runCurrent()
     return
   }
   if (e.target.closest('input,textarea,select,[contenteditable]')) return
@@ -229,11 +242,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           <button
             v-else
             class="primary"
-            :disabled="unavailable || busyRun || !mode || (mode === 'dlc' && site.runtime !== site.stage)"
-            @click="start(target)"
-            v-tip="executionLabel + ' · 按依赖运行 Ctrl+Enter'"
+            :disabled="!canRun"
+            @click="runCurrent"
+            v-tip="executionLabel + ' · ' + scope.hint + ' Ctrl+Enter'"
           >
-            <i class="fa-solid fa-play"></i>{{ mode === 'dlc' ? '运行 DLC' : '运行' }}
+            <i class="fa-solid fa-play"></i>{{ scope.label }}
           </button>
         </div>
       </header>
@@ -245,6 +258,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           :key="active"
           ref="canvas"
           :flow="target"
+          :can-run="canRun"
+          @run-selected="scope.selection && runCurrent()"
           @open="open"
           @action="dialog = $event"
         />

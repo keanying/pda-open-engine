@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 公共 FormDialog 提供弹窗。当前工作流的只读状态、TaskIcon 标识空工作流和任务引擎。工作流、任务字典、几何投影、视口和服务端运行状态。
-[OUTPUT]: 编辑分组和依赖。通过独立菜单触发工作流或任务的改名与移动。
+[INPUT]: 工作流、只读与运行权限、任务字典、几何投影、视口和服务端运行状态。
+[OUTPUT]: 编辑分组和依赖。向 Studio 提供选中任务 ID 快照和运行事件。通过菜单发起改名与移动。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,7 +13,7 @@ import { arrange, arrangeGroup, direction, nest, ungroup, toggleGroup, removeLin
 import { edgeStyle, viewDir, levelBadges } from './links'
 import { groupBounds, removeNodes } from './graph'
 import { projection, routes, highlight, statusMap, preview, neighbors } from './viewGraph'
-import { run, start } from '../operations/run'
+import { run } from '../operations/run'
 import { labels } from '../operations/plan'
 import { taskLabel } from '../tasks/tasks'
 import TaskIcon from '../tasks/TaskIcon.vue'
@@ -22,8 +22,8 @@ import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
 import './canvas.css'
 
-const props = defineProps({ flow: { type: Object, required: true }, readonly: Boolean })
-const emit = defineEmits(['open', 'action'])
+const props = defineProps({ flow: { type: Object, required: true }, readonly: Boolean, canRun: Boolean })
+const emit = defineEmits(['open', 'action', 'run-selected'])
 // 只读时分组的展开状态仅存在当前画布，不写入工作流。
 const localGroups = ref(new Set())
 const displayFlow = computed(() =>
@@ -56,6 +56,7 @@ const {
   select,
   tool
 } = useGestures(props, view, graph, edit)
+defineExpose({ selectedTaskIds: computed(() => [...selection.value]) })
 const flowMenu = ref()
 function showFlowMenu(event) {
   const { left, bottom } = event.currentTarget.getBoundingClientRect()
@@ -486,7 +487,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         :aria-label="i.name"
         @pointerdown.prevent.stop="node($event, i)"
         @dblclick.stop="expand(i)"
-        @keydown.enter.stop="expand(i)"
+        @keydown.enter.exact.stop="expand(i)"
         @contextmenu.prevent.stop="menuAt($event, i)"
       >
         <button v-if="!readonly" class="port in" aria-label="输入端口" tabindex="-1"></button>
@@ -540,9 +541,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
       >
       <button
         v-if="selection.size && !linkHint"
-        :disabled="run?.status === 'running'"
+        :disabled="!canRun"
         class="dg-link"
-        @click="start(flow, selection)"
+        @click="emit('run-selected')"
       >
         运行选中
       </button>
@@ -590,7 +591,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         >
       </template>
       <DropdownItem v-if="selection.size > 1" @click="prompt('group')">创建分组</DropdownItem>
-      <DropdownItem @click="start(flow, selection)" :disabled="run?.status === 'running'">运行选中</DropdownItem>
+      <DropdownItem @click="emit('run-selected')" :disabled="!canRun || !selection.size">运行选中</DropdownItem>
       <DropdownItem @click="prompt('remove')"><span class="text-rose-600">从工作流移除</span></DropdownItem>
     </template>
     <template v-else>

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 工作流、tasks.js 的任务类型与图标、graph.js 分组几何与 sqlFile 文件头更新。
- * [OUTPUT]: 区分工作流和任务的图标。分别生成改名或移动后的条目。按层级筛选目录，计算分组、布局及任务引用。
+ * [INPUT]: 工作流、画布选区、tasks.js 的任务类型与图标、graph.js 分组几何与 sqlFile 文件头更新。
+ * [OUTPUT]: 生成手动运行范围和按钮文案。区分工作流和任务的图标。分别生成改名或移动后的条目。按层级筛选目录，计算分组、布局及任务引用。
  * [POS]: 不依赖界面。调用者只向这些函数传入可修改的草稿副本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,6 +23,21 @@ export const isFlow = (doc) => Array.isArray(doc?.nodes)
 export const listOf = (doc) => (isFlow(doc) ? 'flows' : 'tasks')
 export const MAX_FOLDER_DEPTH = 5
 export const WORKFLOW_ICON = { id: 'icon-gongzuoliu', label: '工作流' }
+
+export function manualRunScope(entry, selection, mode) {
+  if (isFlow(entry) && selection?.length) {
+    return {
+      selection,
+      label: `运行选中 (${selection.length})`,
+      hint: `只运行选中的 ${selection.length} 个任务，保留它们之间的依赖`
+    }
+  }
+  // 完整运行省略 selection。空数组会被服务端判定为无效选区。
+  return {
+    label: mode === 'dlc' ? '运行 DLC' : '运行',
+    hint: isFlow(entry) ? '从头按依赖运行整个工作流' : '按依赖运行当前任务'
+  }
+}
 
 export function entryIcon(entry) {
   return isFlow(entry) ? WORKFLOW_ICON : { id: taskIcon(entry), label: taskLabel(entry) }
