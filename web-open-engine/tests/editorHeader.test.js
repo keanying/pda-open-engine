@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { EditorState } from '@codemirror/state'
 import { foldEffect, foldable } from '@codemirror/language'
 import { history, undo } from '@codemirror/commands'
-import { headerEditing, headerFold, headerKey } from '../src/components/business/editorHeader.js'
+import { headerEditing, headerFold, headerKey } from '../src/components/editor/editorHeader.js'
 import { createSQLFile, sqlHeader, emptyChange } from '../src/store/sqlFile.js'
 
 const header = createSQLFile('嘿嘿', '林晓', new Date(2026, 11, 28), '').replace('# 用途   : ', '# 用途   : 对账')

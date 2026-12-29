@@ -1,0 +1,6 @@
+# src/router/
+> L2 | Parent: ../AGENTS.md
+
+routes.js 定义模块分组、导航和路由标识。PDS 的 releases 提供上线单。PDG 直达数据开发。侧栏另列数据基线和数据运维。查询从开发目录标题旁进入。aliases 保留旧页面跳转。
+
+[PROTOCOL]: Update this header on change, then check AGENTS.md

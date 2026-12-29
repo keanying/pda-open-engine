@@ -4,7 +4,7 @@
  * [POS]: 使用 Node 测试框架隔离本地记录，不读取浏览器数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import {highlightJson} from '../src/components/business/highlightJson.js'
+import {highlightJson} from '../src/components/editor/highlightJson.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {API_KEY_HEADER,apiSpecOf,addSqlParams,callApi,createApiKey,curlOf,fieldsOf,joinError,joinText,previewEnvelope,sampleArgs,saveApi} from '../src/mock/apiService.js'

@@ -1,0 +1,68 @@
+/**
+ * [INPUT]: storage.Tx 提供业务库事务。元数据事务、工作区、目标环境和 domain.Lease。
+ * [OUTPUT]: 读取租约，执行过期清理、抢占、续期和释放。
+ * [POS]: 接受外层事务，确保一批锁和审计记录同时生效。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+package repository
+
+import (
+	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
+	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
+)
+
+func ReadLeases(db Reader, space, stage string, now int64) (map[string]domain.Lease, error) {
+	rows, err := db.Query(db.SQL(
+		`SELECT asset_id,owner_id,owner_name,session_id,client_id,lease_token,acquired_time,expire_time
+ FROM pda.src_opr_pdg_lease_f WHERE workspace_id=? AND stage_code=? AND expire_time>?`,
+		"SELECT asset,owner,name,session,client,token,since,expires FROM main.leases WHERE space=? AND stage=? AND expires>?",
+	), space, stage, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]domain.Lease{}
+	for rows.Next() {
+		var v domain.Lease
+		if err := rows.Scan(&v.ID, &v.Owner, &v.Name, &v.Session, &v.Client, &v.Token, &v.Since, &v.Expires); err != nil {
+			return nil, err
+		}
+		out[v.ID] = v
+	}
+	return out, rows.Err()
+}
+
+func ExpireLeases(tx *storage.Tx, now int64) error {
+	_, err := tx.Exec(tx.SQL(
+		"DELETE FROM pda.src_opr_pdg_lease_f WHERE expire_time<=?",
+		"DELETE FROM main.leases WHERE expires<=?",
+	), now)
+	return err
+}
+
+func ReleaseLease(tx *storage.Tx, space, stage, key string) error {
+	_, err := tx.Exec(tx.SQL(
+		"DELETE FROM pda.src_opr_pdg_lease_f WHERE workspace_id=? AND stage_code=? AND asset_id=?",
+		"DELETE FROM main.leases WHERE space=? AND stage=? AND asset=?",
+	), space, stage, key)
+	return err
+}
+
+func RenewLease(tx *storage.Tx, space, stage string, v domain.Lease) error {
+	_, err := tx.Exec(tx.SQL(
+		"UPDATE pda.src_opr_pdg_lease_f SET expire_time=? WHERE workspace_id=? AND stage_code=? AND asset_id=?",
+		"UPDATE main.leases SET expires=? WHERE space=? AND stage=? AND asset=?",
+	), v.Expires, space, stage, v.ID)
+	return err
+}
+
+func SaveLease(tx *storage.Tx, space, stage string, v domain.Lease) error {
+	_, err := tx.Exec(tx.SQL(
+		`INSERT INTO pda.src_opr_pdg_lease_f(workspace_id,stage_code,asset_id,owner_id,owner_name,session_id,client_id,lease_token,acquired_time,expire_time)
+ VALUES(?,?,?,?,?,?,?,?,?,?) AS incoming ON DUPLICATE KEY UPDATE owner_id=incoming.owner_id,owner_name=incoming.owner_name,session_id=incoming.session_id,
+ client_id=incoming.client_id,lease_token=incoming.lease_token,acquired_time=incoming.acquired_time,expire_time=incoming.expire_time`,
+		"INSERT OR REPLACE INTO main.leases(space,stage,asset,owner,name,session,client,token,since,expires) VALUES(?,?,?,?,?,?,?,?,?,?)",
+	),
+		space, stage, v.ID, v.Owner, v.Name, v.Session, v.Client, v.Token, v.Since, v.Expires)
+	return err
+}

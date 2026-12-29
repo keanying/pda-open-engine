@@ -5,7 +5,7 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import DataList from "../../components/business/DataList.vue"
+import DataList from "../../components/data/DataList.vue"
 import {resources} from "../../mock/resources"
 import {plainAllowed} from "../../mock/catalog"
 const note=level=>plainAllowed(level)?'可申请明文':level==='F4'?'不可申请明文':''

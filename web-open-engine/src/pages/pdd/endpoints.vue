@@ -7,11 +7,11 @@
 -->
 <script setup>
 import {ref,computed,nextTick,watch} from 'vue'
-import DataList from "../../components/business/DataList.vue"
-import ApiDetail from "../../components/business/ApiDetail.vue"
-import ApiEditor from "../../components/business/ApiEditor.vue"
-import ApiDebug from "../../components/business/ApiDebug.vue"
-import ApiKeyDialog from "../../components/business/ApiKeyDialog.vue"
+import DataList from "../../components/data/DataList.vue"
+import ApiDetail from "../../modules/pdd/ApiDetail.vue"
+import ApiEditor from "../../modules/pdd/ApiEditor.vue"
+import ApiDebug from "../../modules/pdd/ApiDebug.vue"
+import ApiKeyDialog from "../../modules/pdd/ApiKeyDialog.vue"
 import {apiKey} from "../../mock/apiService"
 import {resources} from "../../mock/resources"
 import {list} from "../../store/ledger"

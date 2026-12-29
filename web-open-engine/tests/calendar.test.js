@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { monthGrid, moveDay, normalizeTemporal, nowParts } from '../src/components/base/calendar.js'
-import { resolveParameter, timeError } from '../src/pages/pdg/studio/timeParams.js'
+import { resolveParameter, timeError } from '../src/modules/pdg/tasks/timeParams.js'
 
 test('日历以周一开头，包含前后月份和闰日', () => {
   const month = monthGrid('2028-02-29')

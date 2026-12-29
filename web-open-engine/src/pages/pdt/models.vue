@@ -6,8 +6,8 @@
 -->
 <script setup>
 import {ref,computed,nextTick} from 'vue'
-import DataList from "../../components/business/DataList.vue"
-import ModelDetail from "../../components/business/ModelDetail.vue"
+import DataList from "../../components/data/DataList.vue"
+import ModelDetail from "../../modules/pdt/ModelDetail.vue"
 import {resources} from "../../mock/resources"
 import {list,commit} from "../../store/ledger"
 import {domainTree,M,UNASSIGNED,syncTables,setSource,SRC_BAD} from "../../mock/catalog"

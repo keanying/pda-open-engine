@@ -1,0 +1,208 @@
+/**
+ * [INPUT]: domain 提供工作区校验和索引。源版本、目标版本、工作流及任务选择。
+ * [OUTPUT]: 递归收集上游和目录。生成合并后的工作区与可按表标识搜索的差异。为程序包保存核对摘要。
+ * [POS]: 预览和提交共用打包逻辑。任务被排除时复用目标已有版本，禁止悬空引用。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+package release
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
+)
+
+type Selection struct {
+	Source         string   `json:"source"`
+	Target         string   `json:"target"`
+	Revision       int      `json:"revision"`
+	TargetRevision *int     `json:"targetRevision,omitempty"`
+	Flows          []string `json:"flows"`
+	Tasks          []string `json:"tasks"`
+	Exclude        []string `json:"exclude"`
+	Reason         string   `json:"reason"`
+}
+
+type Item struct {
+	JarDigest string          `json:"jarDigest,omitempty"`
+	Kind      string          `json:"kind"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Table     string          `json:"table,omitempty"`
+	Status    string          `json:"status"`
+	Before    json.RawMessage `json:"before,omitempty"`
+	After     json.RawMessage `json:"after,omitempty"`
+}
+
+type Manifest struct {
+	Items          []Item `json:"items"`
+	Changed        int    `json:"changed"`
+	Revision       int    `json:"revision"`
+	TargetRevision int    `json:"targetRevision"`
+}
+type Bundle struct {
+	Manifest  Manifest        `json:"manifest"`
+	Workspace json.RawMessage `json:"workspace"`
+}
+
+func (b *Bundle) add(kind string, row json.RawMessage, previous json.RawMessage, keep bool) {
+	entry := domain.Describe(row)
+	v := Item{Kind: kind, ID: entry.ID, Name: entry.Name, Table: entry.Table, Before: previous, After: row, Status: "modified"}
+	switch {
+	case keep:
+		v.Status = "retained"
+		v.After = previous
+		kept := domain.Describe(previous)
+		v.Name, v.Table = kept.Name, kept.Table
+	case previous == nil:
+		v.Status = "added"
+	case domain.SameJSON(previous, row):
+		v.Status = "same"
+	}
+	if v.Status == "added" || v.Status == "modified" {
+		b.Manifest.Changed++
+	}
+	b.Manifest.Items = append(b.Manifest.Items, v)
+}
+
+func (b *Bundle) merge(kind string, src []json.RawMessage, dst *[]json.RawMessage, want, exclude map[string]bool) error {
+	positions := map[string]int{}
+	for i, row := range *dst {
+		positions[domain.Describe(row).ID] = i
+	}
+	for _, row := range src {
+		obj := domain.Describe(row)
+		if !want[obj.ID] {
+			continue
+		}
+		var old json.RawMessage
+		pos, exists := positions[obj.ID]
+		if exists {
+			old = (*dst)[pos]
+			prior := domain.Describe(old)
+			if kind == "task" && (prior.Engine != obj.Engine || prior.Type != obj.Type || prior.Mode != obj.Mode) {
+				return fmt.Errorf("任务「%s」的引擎或类型与目标环境不一致", obj.Name)
+			}
+		}
+		if exclude[obj.ID] && !exists {
+			return fmt.Errorf("目标环境缺少任务「%s」，请一起上线", obj.Name)
+		}
+		b.add(kind, row, old, exclude[obj.ID])
+		if exclude[obj.ID] {
+			continue
+		}
+		if exists {
+			(*dst)[pos] = row
+		} else {
+			*dst = append(*dst, row)
+		}
+	}
+	return nil
+}
+
+func distinct(ids []string) map[string]bool {
+	out := map[string]bool{}
+	for _, k := range ids {
+		out[k] = true
+	}
+	return out
+}
+
+func Pack(source, dest domain.Project, in Selection) (Bundle, error) {
+	b := Bundle{Manifest: Manifest{Revision: source.Revision, TargetRevision: dest.Revision}}
+	var src, dst domain.Document
+	if json.Unmarshal(source.Workspace, &src) != nil || json.Unmarshal(dest.Workspace, &dst) != nil {
+		return b, errors.New("工作区读取失败")
+	}
+	if len(in.Flows)+len(in.Tasks) == 0 {
+		return b, errors.New("请选择工作流或任务")
+	}
+	folders, tasks, flows := domain.Index(src.Folders), domain.Index(src.Tasks), domain.Index(src.Flows)
+	wantFolders, wantTasks, wantFlows := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	exclude := distinct(in.Exclude)
+	if len(exclude) != len(in.Exclude) || len(distinct(in.Tasks)) != len(in.Tasks) || len(distinct(in.Flows)) != len(in.Flows) {
+		return b, errors.New("打包选择不能重复")
+	}
+	addFolder := func(k string) error {
+		for k != "" && k != "root" && !wantFolders[k] {
+			if folders[k] == nil {
+				return errors.New("打包对象的目录已不存在")
+			}
+			wantFolders[k] = true
+			k = domain.Describe(folders[k]).ParentID
+		}
+		return nil
+	}
+	flowQueue, taskQueue := slices.Clone(in.Flows), slices.Clone(in.Tasks)
+	for i := 0; i < len(flowQueue); i++ {
+		k := flowQueue[i]
+		if wantFlows[k] {
+			continue
+		}
+		var f domain.Graph
+		if json.Unmarshal(flows[k], &f) != nil {
+			return b, errors.New("工作流或上游不存在")
+		}
+		if len(f.Nodes) == 0 {
+			return b, fmt.Errorf("工作流「%s」为空", f.Name)
+		}
+		wantFlows[k] = true
+		if err := addFolder(f.FolderID); err != nil {
+			return b, err
+		}
+		flowQueue = append(flowQueue, f.DependsOn...)
+		for _, n := range f.Nodes {
+			taskQueue = append(taskQueue, n.TaskID)
+		}
+	}
+	for i := 0; i < len(taskQueue); i++ {
+		k := taskQueue[i]
+		if wantTasks[k] {
+			continue
+		}
+		if tasks[k] == nil {
+			return b, errors.New("任务或上游不存在")
+		}
+		wantTasks[k] = true
+		if exclude[k] {
+			continue
+		}
+		t := domain.Describe(tasks[k])
+		if err := addFolder(t.FolderID); err != nil {
+			return b, err
+		}
+		taskQueue = append(taskQueue, t.DependsOn...)
+	}
+	for k := range exclude {
+		if !wantTasks[k] || slices.Contains(in.Tasks, k) {
+			return b, errors.New("仅可沿用关联任务的目标版本")
+		}
+	}
+	if err := b.merge("folder", src.Folders, &dst.Folders, wantFolders, nil); err != nil {
+		return b, err
+	}
+	if err := b.merge("flow", src.Flows, &dst.Flows, wantFlows, nil); err != nil {
+		return b, err
+	}
+	if err := b.merge("task", src.Tasks, &dst.Tasks, wantTasks, exclude); err != nil {
+		return b, err
+	}
+	var err error
+	b.Workspace, err = json.Marshal(dst)
+	if err != nil {
+		return b, err
+	}
+	if _, err = domain.Validate(b.Workspace); err == nil {
+		err = domain.ValidateOperations(dest.Ops, b.Workspace)
+	}
+	if err != nil {
+		return b, fmt.Errorf("合并到目标环境后校验失败：%w", err)
+	}
+	if len(b.Workspace) > 24<<20 {
+		return b, errors.New("目标工作区内容超过 24 MB")
+	}
+	return b, nil
+}

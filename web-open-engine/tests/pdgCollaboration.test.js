@@ -1,14 +1,15 @@
 /**
  * [INPUT]: 打包选择、逐行差异、草稿合并与平台账号。
- * [OUTPUT]: 验证关联上游、沿用、冲突阻断和个人草稿隔离。
+ * [OUTPUT]: 验证关联上游、沿用、差异标识、冲突阻断和个人草稿隔离。
  * [POS]: 通过工作台使用的纯函数回归协作和上线边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { edits, rebase } from '../src/pages/pdg/studio/rebase.js'
-import { lineDiff, collect, textOf, matches } from '../src/pages/pdg/studio/packaging.js'
-import { identity, scoped, rolesOf, can } from '../src/identity.js'
+import { edits, rebase } from '../src/modules/pdg/workspace/rebase.js'
+import { collect } from '../src/modules/pdg/release/packaging.js'
+import { lineDiff, textOf, matches, changes } from '../src/components/release/difference.js'
+import { identity, scoped, rolesOf, can } from '../src/store/identity.js'
 
 const base = {
   folders: [{ id: 'root', name: '根目录' }],
@@ -43,13 +44,18 @@ test('打包按图展开上游工作流、成员和任务依赖，并保留可�
 })
 
 test('上线单按行对比代码，保留尾部换行和配置字段', () => {
+  assert.equal(changes.added, '新增')
+  assert.equal(changes.modified, '内容变更')
+  assert.equal(changes.same, '未变更')
+  assert.equal(textOf({ b: 1, a: { x: 2, y: 3 } }, false), textOf({ a: { y: 3, x: 2 }, b: 1 }, false))
+  assert.notEqual(textOf({ a: [1, 2] }, false), textOf({ a: [2, 1] }, false))
   const entry = base.tasks[0]
   assert.equal(textOf(entry, true), 'SELECT 1')
   assert(!textOf(entry, false).includes('SELECT'))
   assert.equal(textOf(undefined, true), '')
-  const changes = lineDiff('a\nb\nc\nd', 'a\nx\ny\nc\nd')
+  const diff = lineDiff('a\nb\nc\nd', 'a\nx\ny\nc\nd')
   assert.deepEqual(
-    changes.map((v) => [v.a, v.b, v.mark]),
+    diff.map((v) => [v.a, v.b, v.mark]),
     [
       [1, 1, false],
       [2, 2, true],

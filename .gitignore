@@ -40,3 +40,4 @@ go.work.sum
 .pnpm-store/
 pnpm-debug.log*
 /web-open-engine/public/dist/
+/backend/pda-open-engine-app/web/public/dist/

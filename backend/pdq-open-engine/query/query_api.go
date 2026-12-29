@@ -1,0 +1,120 @@
+/**
+ * [INPUT]: PDQ 路由、统一登录会话或可信网关身份和本地查询标识、模式与可选开发参数。
+ * [OUTPUT]: POST /queries、按标识查状态、取消和分页。跨会话、过期与未知标识统一返回 404。
+ * [POS]: zerolog 用 query_id 关联请求与异步执行。状态与行数据分开输出。执行配置只公开模式、预览上限和缓存时间。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+package query
+
+import (
+	"encoding/json"
+	"io"
+	"mime"
+	"net/http"
+	"strconv"
+
+	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
+	"github.com/keanying/pda-open-engine/backend/common-open-engine/auth"
+	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
+	"github.com/rs/zerolog/log"
+)
+
+func (s *Service) Register(parent *http.ServeMux) {
+	mux := s.cloud.Routes(parent)
+	mux.HandleFunc("GET /queries/options", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		s.owner(w, r, true)
+		kind := "SQLite"
+		if s.cloud != nil {
+			kind = s.cloud.TaskType()
+		}
+		common.WriteJSON(w, map[string]any{"mode": s.mode, "engine": kind, "timezone": s.zone.String(), "maxRows": s.maxRows, "ttlMinutes": int(s.ttl.Minutes())})
+	})
+	mux.HandleFunc("POST /queries", s.create)
+	mux.HandleFunc("GET /queries/{id}", s.serve)
+	mux.HandleFunc("GET /queries/{id}/rows", s.serve)
+	mux.HandleFunc("POST /queries/{id}/cancel", s.serve)
+}
+
+func (s *Service) owner(w http.ResponseWriter, r *http.Request, create bool) string {
+	if s.cloud != nil {
+		return r.Header.Get("X-PDA-User")
+	}
+	if u := auth.Current(r); u.ID != "" {
+		return u.ID + ":" + u.Session
+	}
+	const name = "pda_pdq_session"
+	if cookie, err := r.Cookie(name); err == nil && len(cookie.Value) == 32 {
+		return cookie.Value
+	}
+	if !create {
+		return ""
+	}
+	id := randomID()
+	http.SetCookie(w, &http.Cookie{Name: name, Value: id, Path: "/", SameSite: http.SameSiteStrictMode, HttpOnly: true, Secure: r.TLS != nil})
+	return id
+}
+
+func (s *Service) create(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	var body struct {
+		SQL        string                `json:"sql"`
+		Mode       string                `json:"mode"`
+		Parameters []execution.Parameter `json:"parameters"`
+	}
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	d.DisallowUnknownFields()
+	d.UseNumber()
+	if typ, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); typ != "application/json" || d.Decode(&body) != nil || d.Decode(new(any)) != io.EOF || body.SQL == "" {
+		http.Error(w, "需要含 sql 的 JSON 请求，最大 1 MiB", 400)
+		return
+	}
+	if body.Mode == "" && s.cloud == nil {
+		body.Mode = "local"
+	}
+	if body.Mode != s.mode {
+		http.Error(w, "查询模式已变更，请刷新页面后确认数据来源", 409)
+		return
+	}
+	v, err := s.submit(s.owner(w, r, true), body.SQL, body.Parameters...)
+	if err != nil {
+		http.Error(w, err.Error(), 429)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	log.Ctx(r.Context()).Info().Str("query_id", v.ID).Msg("PDQ 查询受理")
+	w.WriteHeader(http.StatusAccepted)
+	common.WriteJSON(w, v)
+}
+
+func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	v, table, ok := s.get(r.PathValue("id"), s.owner(w, r, false), r.Method == "POST")
+	if !ok {
+		http.Error(w, "结果已过期或当前会话无法访问", 404)
+		return
+	}
+	if r.Pattern != "GET /queries/{id}/rows" {
+		common.WriteJSON(w, v)
+		return
+	}
+	if table == nil {
+		http.Error(w, "本次查询没有可读取的结果", 409)
+		return
+	}
+	offset, limit := 0, 100
+	params := r.URL.Query()
+	var err error
+	if params.Has("offset") {
+		offset, err = strconv.Atoi(params.Get("offset"))
+	}
+	if err == nil && params.Has("limit") {
+		limit, err = strconv.Atoi(params.Get("limit"))
+	}
+	if err != nil || offset < 0 || offset > v.Total || limit < 1 || limit > 1000 {
+		http.Error(w, "offset 需在预览行数内，limit 需为 1 至 1000", 400)
+		return
+	}
+	end := min(offset+limit, v.Total)
+	common.WriteJSON(w, map[string]any{"columns": table.Columns, "rows": table.Rows[offset:end], "offset": offset, "total": v.Total, "truncated": v.Truncated})
+}

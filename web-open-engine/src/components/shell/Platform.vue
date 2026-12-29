@@ -6,8 +6,8 @@
 -->
 <script setup>
 import { ref, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
-import { identity, rolesOf, leaveWorkspace } from '../../identity'
-import { serviceRequest, serviceJSON } from '../../api'
+import { identity, rolesOf, leaveWorkspace } from '../../store/identity'
+import { serviceRequest, serviceJSON } from '../../api/http'
 
 const App = defineAsyncComponent(() => import('../../App.vue'))
 const allowed = ref(false),

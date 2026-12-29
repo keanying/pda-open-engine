@@ -1,6 +1,6 @@
 <!--
-[INPUT]: placeholders 提供轮换提示。multiline 启用多行发送。v-model 可保留未提交的文本。
-[OUTPUT]: submit 返回去掉两端空白的文本。focus() 聚焦输入框。单行搜索提交时播放消散动效。
+[INPUT]: placeholders 提供轮换提示。multiline 启用多行发送。live 嵌入表单实时筛选。v-model 可保留未提交的文本。
+[OUTPUT]: submit 返回去掉两端空白的文本。focus() 聚焦输入框。实时筛选提供清空按钮，普通单行搜索提交时播放消散动效。
 [POS]: 顶栏搜索、资产筛选和 PDQ 的 AI小数共用。仅顶栏显示 Ctrl K。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,6 +10,7 @@ import {computed,onMounted,onUnmounted,ref} from 'vue'
 const props=defineProps({
  placeholders:{type:Array,default:()=>['搜索']},
  label:{type:String,default:'搜索'},
+ live:Boolean,
  kbd:Boolean,
  multiline:Boolean
 })
@@ -72,27 +73,48 @@ function sendOnEnter(event){
 function submit(){
  if(!ready.value)return
  const value=text.value.trim()
+ if(props.live){emit('submit',value);return}
  if(!props.multiline)vanish(text.value)
  text.value=''
  emit('submit',value)
 }
+function clearSearch(){
+ text.value=''
+ input.value?.focus()
+}
+function searchKey(event){
+ if(event.key==='Enter' && props.live)sendOnEnter(event)
+ if(event.key==='Escape' && text.value && !event.isComposing){
+  event.preventDefault()
+  event.stopPropagation()
+  text.value=''
+ }
+}
 defineExpose({focus:()=>input.value?.focus()})
 </script>
 <template>
-<form class="vanish-input" :class="{'vi-multiline':multiline}" :role="multiline?undefined:'search'" @click.self="input?.focus()" @submit.prevent="submit">
+<component :is="live?'div':'form'" class="vanish-input" :class="{'vi-multiline':multiline,'vi-live':live}" :role="multiline?undefined:'search'" @click.self="input?.focus()" @submit.prevent="submit">
  <i aria-hidden="true" class="fa-solid fa-magnifying-glass vi-icon"></i>
  <textarea v-if="multiline" ref="input" v-model="text" rows="1" class="vi-field" :aria-label="label" enterkeyhint="send"
   @compositionstart="composing=true" @compositionend="composing=false" @blur="composing=false" @keydown.enter.exact="sendOnEnter"></textarea>
  <template v-else>
-  <input ref="input" v-model="text" type="search" :aria-label="label" autocomplete="off" class="vi-field" :class="{'text-transparent':vanishing}" @keydown.esc="text=''">
+  <input ref="input" v-model="text" type="search" :aria-label="label" autocomplete="off" class="vi-field" :class="{'text-transparent':vanishing}" @keydown="searchKey">
   <canvas ref="canvas" aria-hidden="true" class="vi-canvas" :class="{on:vanishing}"></canvas>
  </template>
  <div v-if="!text&&!vanishing&&!composing" class="vi-placeholder" aria-hidden="true">
   <Transition name="vi-ph" mode="out-in"><span :key="index" class="block truncate">{{placeholders[index]}}</span></Transition>
  </div>
  <kbd v-if="kbd&&!text&&!multiline" class="vi-kbd">Ctrl K</kbd>
- <button type="submit" class="vi-submit" :class="{ready}" :disabled="!ready" :aria-label="multiline?'发送':'搜索'" v-tip="multiline?'Enter 发送，Shift + Enter 换行':''">
+ <button v-if="live && text" type="button" class="vi-submit ready" aria-label="清空搜索" @click="clearSearch">
+  <i aria-hidden="true" class="fa-solid fa-xmark"></i>
+ </button>
+ <button v-else :type="live?'button':'submit'" class="vi-submit" :class="{ready}" :disabled="!ready" :aria-label="multiline?'发送':'搜索'" v-tip="multiline?'Enter 发送，Shift + Enter 换行':''">
   <i aria-hidden="true" class="fa-solid fa-arrow-right"></i>
  </button>
-</form>
+</component>
 </template>
+<style scoped>
+.vi-live .vi-field {padding-right:2.6rem}
+.vi-live .vi-placeholder {right:2.6rem}
+.vi-live .vi-field::-webkit-search-cancel-button{display:none}
+</style>

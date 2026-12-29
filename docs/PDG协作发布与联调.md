@@ -1,6 +1,6 @@
 <!--
-[INPUT]: config.yaml、统一会话、PDG 元数据库、执行接口和前端工作区。
-[OUTPUT]: 说明登录、迁移、独占编辑、分环境审批、日志与离线联调。
+[INPUT]: config.yaml、统一会话、MySQL 业务库和 Redis、执行接口和前端工作区。
+[OUTPUT]: 说明登录、迁移、独占编辑、PDG 对比打包、PDS 审批和发布。
 [POS]: 本文描述可执行的步骤。云接口选型见同目录调研。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,7 +11,7 @@
 
 ## 本机走通一次上线
 
-从仓库根目录启动。服务按配置文件所在目录解析相对路径。
+按 [MySQL 业务库与迁移](MySQL业务库与迁移.md) 连接业务库，再从仓库根目录启动。服务按配置文件所在目录解析相对路径。
 
 ```powershell
 .\build.ps1
@@ -27,11 +27,11 @@
 | 王振宇 | `wang` | 释放锁，或关闭对应页签 | 林晓可以重新取得编辑锁并同步最新版本 |
 | 林晓 | `lin` | 打开「门店日报」，点「打包上线」 | 选中工作流后自动带出 5 项任务。另含所在目录 |
 | 林晓 | `lin` | 检查依赖与变更，填写说明后提交 | 单据进入待审批。提交不改变预发版本 |
-| 周敏 | `zhou` | 顶部切到预发，点「上线单」 | 核对代码和配置后通过或驳回。驳回要填写原因 |
-| 陈辰 | `chen` | 在预发打开已通过的单据，确认发布 | 一次写入全部变更。可核对版本和审批轨迹 |
+| 周敏 | `zhou` | 在 [PDS 上线单](http://127.0.0.1:8089/#/releases) 选择预发环境 | 核对代码和配置后通过或驳回。驳回要填写原因 |
+| 陈辰 | `chen` | 在 PDS 选择预发，打开已通过的单据，确认发布 | 一次写入全部变更。可核对版本和审批轨迹 |
 | 只读访客 | `guest` | 在已发布的环境打开任务 | 可查看代码和记录，不能编辑或抢锁 |
 
-预发验证完成后，开发人员从预发向生产新建单据。审批和发布都在生产完成。PDA 审批中心的「PDG 上线审批」也可进入单据列表。生产发布只替换已审批的代码和配置，不会自动启动云作业。
+预发验证完成后，开发人员从预发向生产新建单据。审批和发布都在生产完成。上线单列表只在 PDS 展示。PDA 审批中心的「PDG 上线审批」指向同一页面。生产发布只替换已审批的代码和配置，不会自动启动云作业。
 
 ## 单点登录
 
@@ -59,7 +59,7 @@ identity:
 ```
 
 - 在受控环境生成每个账号的 bcrypt 哈希，成本取 10 至 16，密码按 UTF-8 最多 72 字节。全部账号都要配置，缺失时服务拒绝启动。不要把密码、哈希或密钥写入配置文件和仓库。
-- 正式入口使用 HTTPS 反向代理和 `secure_cookie: true`。独立服务共用配置与同一本机 `identity.storage`。平台 Cookie 为 HttpOnly，SameSite 为 Strict。会话库 `sessions.db` 只保留令牌摘要、身份来源、账号和到期时间。有效期 5 至 1440 分钟。
+- 正式入口使用 HTTPS 反向代理和 `secure_cookie: true`。独立服务共用配置和业务库。平台 Cookie 为 HttpOnly，SameSite 为 Strict。`pda.src_opr_pds_session_f` 只保留令牌摘要、身份来源、账号和到期时间。有效期 5 至 1440 分钟。
 - 网关模式用 `identity.gateway_key_env` 指定独立密钥的环境变量名，值至少 32 字节。网关剥离外部传入的同名头，只向后端注入已认证身份。禁止外部绕过网关直连。云执行网关密钥与企业身份密钥分别配置。
 - 登录接口用 `GET /api/pdg/session` 恢复，`POST` 传 `id` 和 `password`，`DELETE` 退出。独立入口可替换模块前缀。`GET /session/active` 只列本人会话，`DELETE /session/active/{id}` 退出另一会话。会话接口不返回哈希、存储位置或网关密钥。
 - 服务端按账号表授予 PDG 角色。开发人员不能凭浏览器标识变更身份。数据分级、行列授权和数据导出仍按各自的产品范围实施，PDG 上线审批不代替数据导出审批。
@@ -89,10 +89,9 @@ execution:
 
 - `GET /api/pdg/environments` 返回环境顺序、编辑端、运行端和当前账号。其余 PDG 请求附带 `X-PDA-Environment`。缺省指向首个环境。切换前保存本机草稿，交还编辑锁。环境选择按账号和标签页保存。
 - 从已有三环境切换为双环境时，继续用对应环境原有的工作区。停用环境不自动搬迁或清空数据。新启用的环境从空目录开始。先确认预发已有需要的版本，再停用开发环境。
-- `services.pdg.storage` 默认在 `.pda-data/pdg-demo`。`metadata.db` 保存工作区、任务与工作流索引、版本、锁、上线单、审批事件和 Oceanus 操作回执。`runs.db` 保存批实例、分钟去重和基线摘要。`jars/` 保存上传程序包。
-- 首次启动前停止旧版本进程，备份整个目录。检测到 `.writing` 时拒绝迁移。先读旧 `projects.json`，没有则读 `seed.json` 或内嵌样例。校验失败整笔回滚。原始 JSON 保留。再次启动不会重读旧 JSON 覆盖新版本。
-- 备份或恢复时停止所有共用目录的进程，一并保存元数据库、运行库、程序包和配置。若要回到旧程序，使用切换前的备份，旧程序无法识别后续数据库更改。
-- 这些 SQLite 库用于同机持久化。主入口和独立服务可共享同一目录。跨主机部署需要集中存储和调度协调，不能把多个目录视为同一环境。MySQL 等业务数据源配置保持独立。
+- MySQL 保存工作区、版本、租约、上线审批、操作审计、作业回执、调度与基线记录。Redis 短暂缓存对比摘要。
+- `services.pdg.storage` 默认在 `.pda-data/pdg-demo`。上传程序包仍在 `jars/`。首次升级前停止旧服务，备份整个目录。旧版会话与租约不会迁移。
+- 首次导入、升级、回滚与本机离线配置见 [MySQL 业务库与迁移](MySQL业务库与迁移.md)。
 
 ## 独占编辑和版本冲突
 
@@ -103,11 +102,26 @@ execution:
 - 不同对象同时修改时按基线合并。相同对象有不同改动时，停止提交并保留本机草稿。先导出，再读取服务器版本，核对后重新取得锁。
 - `GET /workspace/{id}/locks` 只读。`POST` 传 `action`、`ids`、窗口标识 `client` 和令牌映射 `tokens`。动作包括 `acquire`、`renew`、`release` 和 `take`。抢锁还需 `expected.owner` 与 `expected.since`。提交工作区时附 `locks` 映射。HTTP 423 表示缺少有效锁或对象不可变，409 表示版本、占锁人或状态已变化。
 
+## 在 PDG 对比与打包
+
+选择源环境，打开「打包上线」。开发对比预发，预发对比生产。只启用两层时，按启用顺序对比。末站没有打包入口。
+
+- 在「任务」标题右侧搜索工作流名、任务名、标识或表名。输入时同步筛选两栏。Esc 或清空按钮移除筛选。勾选状态独立保留。
+- 点「环境对比」查看全部已提交对象，或点对象右侧的状态，直接查看该项。左栏显示目标基线，右栏显示源环境。切换「代码」「配置」核对变化。未提交的开发草稿需要先提交。
+- 红色「新增」表示目标没有该对象。绿色「内容变更」表示代码或配置不同。「未变更」使用普通文字。目标独有对象沿用原版本，发布不会删除它。
+- 「环境差异」包含目录、任务和工作流。「检查依赖与变更」后只统计本次打包范围。预检无变更时不能提交。提交后返回 PDG 工作区。
+
+## 在 PDS 处理上线单
+
+从安全中心进入「上线单」。右上角选择操作环境，按单号、提交账号、姓名、变更说明和状态筛选。列表包含该环境发起和接收的单据，切换此处不改变 PDG 的开发环境。详情始终显示提交时的快照与审批轨迹。提交人在源环境撤回，其他人在目标环境审核或发布。
+
 ## 上线单和依赖检查
 
 以下接口相对 `/api/pdg`。操作人由平台会话决定。服务端只接受相邻环境的发布方向。
 
-1. `POST /releases/preview` 传 `source`、`target`、`revision`、`flows`、`tasks` 与 `exclude`。选择工作流会展开全部成员和上游工作流，递归补充任务上游与所在目录。可按名称、标识和表名搜索任务。取消勾选关联任务表示沿用目标已有版本，缺少目标版本时拒绝。
+开发账号调用 `POST /releases/compare`。传 `source`、`target` 和 `revision` 获取摘要。再传摘要中的 `targetRevision`、对象类型 `kind` 和 `id`，读取单项明细。类型取 `flow`、`task` 或 `folder`。源或目标版本过期返回 409，回到选择页刷新对比。此接口不写上线单。
+
+1. `POST /releases/preview` 传 `source`、`target`、`revision`、`targetRevision`、`flows`、`tasks` 与 `exclude`。选择工作流会展开全部成员和上游工作流，递归补充任务上游与所在目录。可按名称、标识和表名搜索任务。取消勾选关联任务表示沿用目标已有版本，缺少目标版本时拒绝。
 2. 分别检查任务依赖、画布连线和工作流依赖。上游工作流的末节点连到下游起点。合并后再查自依赖、环路、重复、缺失节点、空上游和运维引用。同一依赖链内，两个工作流不能复用同一任务实例。跨工作流运行保留各自参数。
 3. 预览按对象对比代码和配置。`POST /releases` 带上预检的 `targetRevision` 和 `reason`。服务端再次检查版本、占锁和依赖，冻结上线包。后续编辑不能改变已提交的单据。
 4. `GET /releases` 按当前环境展示单据。`GET /releases/{id}` 返回变更清单及历史。以下动作均用 `POST /releases/{id}/{action}`，请求体为 `{"comment":"核对意见"}`。
@@ -172,19 +186,34 @@ oceanus:
 
 ## 运行日志和验证
 
-从 GoLand 或 IDEA 启动时，运行配置的工作目录选择仓库根目录。控制台和 `logging.directory` 同步输出。服务按本机自然日切换文件，例如 `logs/app-YYYY-MM-DD.log`、`logs/pdg-YYYY-MM-DD.log` 和 `logs/pdq-YYYY-MM-DD.log`。默认省略健康轮询。设置 `logging.health: true` 可记录健康检查。
+从 GoLand 或 IDEA 启动时，运行配置的工作目录选择仓库根目录。主应用、独立进程和联调入口采用 zerolog。控制台显示可读文本，`logging.directory` 中每个新事件写成一行 JSON。目录相对配置文件解析。升级当天保留已有文本行。服务按本机自然日切换文件，例如 `logs/app-YYYY-MM-DD.log`、`logs/pdg-YYYY-MM-DD.log` 和 `logs/pdq-YYYY-MM-DD.log`。默认省略健康轮询。设置 `logging.health: true` 可记录健康检查。
 
 ```powershell
 Get-Content -Path ("logs/app-" + (Get-Date -Format "yyyy-MM-dd") + ".log") -Tail 50 -Wait
 ```
 
-HTTP 日志保留请求号、方法、路由模板、账号、状态和耗时。响应头 `X-Request-ID` 用于查找请求。运行日志包含实例、节点、次数、状态或云请求号。访问日志不记录参数、Cookie、正文和 SQL。日志目录和元数据库包含业务标识，需限制读取并自行配置备份与保留期限。
+配置 `logging.level` 可选择 `debug`、`info`、`warn`、`error`。默认值 `info` 同时适用于控制台和文件。HTTP 4xx 记为 warn，5xx 或未捕获的业务异常记为 error。
+
+HTTP 日志按响应头 `X-Request-ID` 查找 `request_id`。记录 `service`、`method`、`route`、`account`、`status` 和 `elapsed_ms`。PDG 使用 `run_id`、`node_id` 或 `ticket_id` 追踪实例、节点和上线单。PDQ 使用 `query_id` 跟踪查询。云服务回执使用 `cloud_request_id`。
+
+手动运行与查询受理事件会同时记录请求号和实例或查询标识。按请求号找到标识后，可继续查询异步执行进度。执行失败记为 `error`，结果未决记为 `warn`，成功或主动停止记为 `info`。
+
+```powershell
+$path = Join-Path 'logs' ('app-' + (Get-Date -Format 'yyyy-MM-dd') + '.log')
+Get-Content -Encoding UTF8 -LiteralPath $path -Tail 1000 |
+    Where-Object { $_ -match '^\{' } |
+    ConvertFrom-Json |
+    Where-Object { $_.message -eq 'HTTP' -and $_.status -ge 400 } |
+    Select-Object time, request_id, method, route, status, elapsed_ms
+```
+
+访问日志不记录参数、Cookie、正文和 SQL。日志目录和元数据库包含业务标识，需限制读取并自行配置备份与保留期限。
 
 ```powershell
 go test -count=1 ./...
 go vet ./...
 pnpm --dir web-open-engine test
-go test -count=1 -run Oceanus ./common-open-engine/execution ./pdg-open-engine
+go test -count=1 -run Oceanus ./backend/common-open-engine/execution ./backend/pdg-open-engine/api
 ```
 
 测试使用临时目录和隔离响应。实云验收仍需在专用测试环境核对权限、资源、输出、停止与费用。

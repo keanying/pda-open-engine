@@ -1,0 +1,10 @@
+# ddl/
+> L2 | Parent: ../AGENTS.md
+
+0000_history.sql 初始化迁移记录表。
+0001_sessions.sql 保存登录会话摘要和过期时间。
+0002_workspace.sql 创建工作区、版本、对象、租约、审批、审计与作业表。
+0003_scheduler.sql 创建实例、基线摘要和调度去重表。
+0004_release_indexes.sql 补齐按源与目标环境查询上线单的索引。
+
+[PROTOCOL]: Update this header on change, then check AGENTS.md

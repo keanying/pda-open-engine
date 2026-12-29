@@ -5,8 +5,8 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import Records from '../../components/business/Records.vue'
-import ApprovalRule from '../../components/business/ApprovalRule.vue'
+import Records from '../../components/approval/Records.vue'
+import ApprovalRule from '../../components/approval/ApprovalRule.vue'
 import {computed,ref,watch} from 'vue'
 import {go} from '../../store/workspace.js'
 import {hasPlain,assetLevel,maxLevel,fieldLevel} from '../../mock/catalog'

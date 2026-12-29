@@ -5,10 +5,10 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import CodeBlock from '../../components/business/CodeBlock.vue'
-import CopyButton from '../../components/business/CopyButton.vue'
+import CodeBlock from '../../components/editor/CodeBlock.vue'
+import CopyButton from '../../components/data/CopyButton.vue'
 import {ref,computed} from 'vue'
-import ApiDebug from '../../components/business/ApiDebug.vue'
+import ApiDebug from '../../modules/pdd/ApiDebug.vue'
 import {download,list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 import {ui} from '../../store/workspace'

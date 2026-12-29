@@ -5,8 +5,8 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import ProjectFrame from './studio/ProjectFrame.vue'
-import Baselines from './studio/Baselines.vue'
+import ProjectFrame from '../../modules/pdg/workspace/ProjectFrame.vue'
+import Baselines from '../../modules/pdg/operations/Baselines.vue'
 </script>
 <template>
   <ProjectFrame><Baselines /></ProjectFrame>

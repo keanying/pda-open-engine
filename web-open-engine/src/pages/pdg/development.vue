@@ -5,8 +5,8 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import ProjectFrame from './studio/ProjectFrame.vue'
-import Studio from './studio/Studio.vue'
+import ProjectFrame from '../../modules/pdg/workspace/ProjectFrame.vue'
+import Studio from '../../modules/pdg/development/Studio.vue'
 </script>
 <template>
   <ProjectFrame><Studio /></ProjectFrame>

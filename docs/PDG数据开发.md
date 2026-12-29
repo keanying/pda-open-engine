@@ -87,25 +87,25 @@
 
 ## 本机案例与存储
 
-按[开发指南](开发指南.md)启动。主服务默认监听 8089。独立 PDG 的命令是 `go run ./pdg-open-engine/cmd`，默认监听 8085。`config.yaml` 中的 `services.pdg.storage` 相对配置文件解析，默认值为 `.pda-data/pdg-demo`。运行服务的账号需要目录读写权限。
+按[开发指南](开发指南.md)启动。主服务默认监听 8089。独立 PDG 的命令是 `go run ./backend/pdg-open-engine/cmd`，默认监听 8085。`config.yaml` 中的 `services.pdg.storage` 相对配置文件解析，默认值为 `.pda-data/pdg-demo`。运行服务的账号需要目录读写权限。
 
-精简样例使用独立的工作区标识 `retail-mini`，以隔离旧浏览器草稿。原本机案例仍在 `.pda-data/pdg`。要恢复该案例，将 `services.pdg.storage` 改回原目录并重启服务。
+精简样例使用独立的工作区标识 `retail-mini`，以隔离旧浏览器草稿。原本机案例仍在 `.pda-data/pdg`。首次接入旧案例前，将 `services.pdg.storage` 指向原目录，并准备独立的空业务库。
 
-首次创建 `metadata.db` 时导入原 `projects.json`，缺失时从 `seed.json` 或内嵌样例初始化。原文件保留。已迁移的目录从数据库读取，不重复导入。多条记录优先打开带案例元数据的一条，否则使用首条。空列表仍打开空工作区。程序包保存在 `jars/` 下。
+MySQL 首次启动从 `metadata.db` 和 `runs.db` 导入历史。没有旧库时读取 `projects.json`，缺失时从 `seed.json` 或内嵌样例初始化。详见 [MySQL 业务库与迁移](MySQL业务库与迁移.md)。原文件保留。已迁移的目录从数据库读取，不重复导入。多条记录优先打开带案例元数据的一条，否则使用首条。空列表仍打开空工作区。程序包保存在 `jars/` 下。
 
 ### 从 devui 导入案例
 
 在仓库根目录执行。需要 Python 3.9 或更高版本，仅使用标准库。下例把案例写入一个新目录。
 
 ```powershell
-python pdg-open-engine/import_sample.py "C:\path\to\devui.zip" .pda-data/pdg-example
+python backend/pdg-open-engine/tools/import_sample.py "C:\path\to\devui.zip" .pda-data/pdg-example
 ```
 
 1. 输入可以是包含一个 `data/devui.db` 的 ZIP，或 SQLite 文件本身。导入器选任务最多的案例记录，读取目录、脚本、工作流、周期配置、表、字段、血缘和规则。不会运行附件程序。示例 IPv4 地址会替换为文档地址。
-2. 目标目录已有 `seed.json`、`projects.json` 或 `metadata.db` 时，导入器停止。保留原目录即可切回。将 `services.pdg.storage` 指向新目录并重启需要使用它的服务。无需重新打包。
+2. 目标目录已有 `seed.json`、`projects.json` 或 `metadata.db` 时，导入器停止。将 `services.pdg.storage` 指向新目录。使用独立空业务库或本机离线模式重启。已初始化的 MySQL 优先读取库内数据。无需重新打包。
 3. 打开数据开发，核对任务和工作流。原来的草稿、历史实例和 JAR 文件不随案例导入。脚本中的未定义业务口径仍需人工核对。
 
-默认本机使用演示身份。只在可信环境运行。案例里的 SQL、表结构和规则可能含业务数据。导入工具不保证清除所有敏感信息。请将数据目录留在本机，勿提交案例库、导入文件或凭证。备份前停止使用同一目录的进程，保留 `metadata.db`、案例、程序包与 `runs.db`。
+默认本机使用演示身份。只在可信环境运行。案例里的 SQL、表结构和规则可能含业务数据。导入工具不保证清除所有敏感信息。请将数据目录留在本机，勿提交案例库、导入文件或凭证。备份前停止写入进程，保存 MySQL、配置、案例和程序包。离线模式还要保留 `metadata.db` 与 `runs.db`。
 
 ## 服务接口
 

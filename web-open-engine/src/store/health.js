@@ -1,11 +1,11 @@
 /**
- * [INPUT]: api.js 的 readJSON、运行时服务清单和 PDG 工作区加载错误。
+ * [INPUT]: api/http.js 的 readJSON、运行时服务清单和 PDG 工作区加载错误。
  * [OUTPUT]: checkHealth 并发读取模块状态。workspaceError 记录最近一次工作区加载错误。
  * [POS]: 顶栏复用服务端路由。工作区读取失败时，存活检查成功也要提示异常。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { ref } from 'vue'
-import { readJSON } from '../api.js'
+import { readJSON } from '../api/http.js'
 
 export const workspaceError = ref('')
 const names = { pdd: '数据服务', pdt: '标签中心', pdq: '即席分析', pdg: '数据开发', pdk: '知识服务' }

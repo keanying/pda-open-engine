@@ -6,8 +6,8 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { queryMode, requestQuery, readQuery, cancelQuery, failure } from '../src/queryExecution.js'
-import { submitQuery, followQuery } from '../src/pages/pdq/queryRun.js'
+import { queryMode, requestQuery, readQuery, cancelQuery, failure } from '../src/api/queryExecution.js'
+import { submitQuery, followQuery } from '../src/modules/pdq/queryRun.js'
 
 const cache = new Map()
 globalThis.localStorage = {
