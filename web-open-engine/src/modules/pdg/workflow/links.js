@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作流视图设置、节点标识与 graph.js 的卡片投影。
- * [OUTPUT]: 路由连线、端口坐标、转置和层级标签。按路径给分组标题留出空位。
+ * [OUTPUT]: 路由连线、端口坐标、转置。按路径给分组标题留出空位。
  * [POS]: 只读显示几何，拖动时用新坐标重算路径。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,9 +11,8 @@
 //  3. 连线一律从卡片的连接点画出、画入
 //  4. 方向：左右（LR）或上下（TB）；带泳道的工作流按泳道网格重排，普通工作流整体转置
 //  5. 依赖照实画；收起的分组把组内外的多条线收敛成一条；选中节点时相关连线按流向流动
-//  6. 依赖分层：每张卡片右上角标出它在所在容器（分组内或全局）里的依赖层级
 import { nodeId } from './references.js'
-import { groupBounds, hiddenGroup, groupDepth, levelsOf } from './graph.js'
+import { groupBounds, hiddenGroup, groupDepth } from './graph.js'
 
 const TRACK = 12 // 轨道最大间距
 
@@ -393,42 +392,4 @@ export function transposeFlow(flow) {
     n.x = Math.round(x0 + (y - y0) * k)
     n.y = Math.round(y0 + (x - x0) / k)
   }
-}
-
-export function levelBadges(flow, items) {
-  const G = new Map(flow.groups.map((g) => [g.id, g])),
-    lanes = !!flow?.layout?.lanes
-  const depth = new Map(flow.groups.map((g) => [g.id, groupDepth(flow, g)]))
-  const inner = new Map() // 任务 -> 最内层分组
-  flow.groups.forEach((g) =>
-    g.ids.forEach((id) => {
-      const c = inner.get(id)
-      if (!c || depth.get(g.id) > depth.get(c)) inner.set(id, g.id)
-    })
-  )
-  const containerOf = (it) => {
-    if (it.groupId) return G.get(it.groupId)?.parent || ''
-    return inner.get(it.ids[0]) || ''
-  }
-  const byC = new Map()
-  for (const it of items) {
-    const c = containerOf(it)
-    if (!byC.has(c)) byC.set(c, [])
-    byC.get(c).push(it)
-  }
-  const out = []
-  for (const [c, list] of byC) {
-    if (!c && lanes) continue
-    if (list.length < 2) continue
-    const unitOf = new Map()
-    list.forEach((it) => it.ids.forEach((id) => unitOf.set(id, it.key)))
-    const edges = flow.edges.map(([a, b]) => [unitOf.get(a), unitOf.get(b)]).filter(([a, b]) => a && b)
-    if (!edges.some(([a, b]) => a !== b)) continue
-    const { level } = levelsOf(
-      list.map((it) => it.key),
-      edges
-    )
-    list.forEach((it) => out.push({ it, level: level.get(it.key) + 1 }))
-  }
-  return out
 }

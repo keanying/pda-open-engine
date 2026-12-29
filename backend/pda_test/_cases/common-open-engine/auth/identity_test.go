@@ -1,19 +1,24 @@
 /**
- * [INPUT]: 临时会话库、进程隔离的测试账号和受信网关请求。
- * [OUTPUT]: 验证跨模块复用、身份失效、管理员账号目录与审批候选人、角色边界和网关头清除。
+ * [INPUT]: 临时会话库、独立 MySQL 测试库、进程隔离的测试账号和受信网关请求。
+ * [OUTPUT]: 验证跨模块复用、身份失效、授权联系人、管理员建号授权、审批候选人、模块与数据边界、角色边界和网关头清除。
  * [POS]: 模拟主入口和独立服务共享会话，不依赖企业身份源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package auth
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"pda-open-engine/backend/common-open-engine/storage"
+	"pda-open-engine/backend/test/testdb"
 )
 
 func authRequest(t *testing.T, s *Identity, verb, path, body string, cookie *http.Cookie, headers map[string]string, want int) *httptest.ResponseRecorder {
@@ -198,5 +203,182 @@ func TestRoleMembers(t *testing.T) {
 	})).ServeHTTP(w, req)
 	if w.Code != 204 {
 		t.Fatalf("未进入业务接口 %d", w.Code)
+	}
+}
+func TestAdminProvisionsAndRevokes(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Config{Mode: "demo", Users: []Account{{ID: "root", Name: "管理员", Roles: []string{"admin"}}}}
+	s, err := Open(dir, cfg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { s.Close() }()
+	const base = "pdg/session/accounts"
+	const body = `{"id":"new","name":"新成员"}`
+	login := func(id string) *http.Cookie {
+		return authRequest(t, s, "POST", "pdq/session", `{"id":"`+id+`"}`, nil, nil, 200).Result().Cookies()[0]
+	}
+	admin := login("root")
+	authRequest(t, s, "POST", base, body, nil, nil, 401)
+	authRequest(t, s, "POST", base, `{"id":"new","name":"用户","roles":["admin"]}`, admin, nil, 400)
+	authRequest(t, s, "POST", base, body, admin, map[string]string{"Sec-Fetch-Site": "cross-site"}, 403)
+	w := authRequest(t, s, "POST", base, body, admin, nil, 200)
+	var a Account
+	if json.Unmarshal(w.Body.Bytes(), &a) != nil || !a.Managed || a.Revision != 1 || len(a.Modules) != 1 || !a.HasModule("PDQ") || len(a.Roles) != 1 || a.Roles[0] != "viewer" || a.Data == nil || a.Data.Model("dim_store") || a.Data.Export || a.Data.DLC {
+		t.Fatal(w.Body.String())
+	}
+	authRequest(t, s, "POST", base, body, admin, nil, 409)
+	client := login("new")
+	session := authRequest(t, s, "GET", "pdq/session", "", client, nil, 200)
+	var reply struct {
+		AccessContacts []string  `json:"accessContacts"`
+		Users          []Account `json:"users"`
+	}
+	if err := json.Unmarshal(session.Body.Bytes(), &reply); err != nil || len(reply.Users) != 0 ||
+		len(reply.AccessContacts) != 1 || reply.AccessContacts[0] != "管理员" {
+		t.Fatalf("授权联系人应只展示管理员姓名 %s", session.Body)
+	}
+	authRequest(t, s, "POST", base, body, client, nil, 403)
+	authRequest(t, s, "PUT", base+"/new", "{}", client, nil, 403)
+	authRequest(t, s, "PUT", base+"/root", "{}", admin, nil, 403)
+	check := func(path string, want int) {
+		t.Helper()
+		req := httptest.NewRequest("GET", "/api/"+path, nil)
+		req.AddCookie(client)
+		w := httptest.NewRecorder()
+		s.Wrap("/api", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if Current(r).ID != "new" {
+				t.Error("账号未绑定")
+			}
+			w.WriteHeader(204)
+		})).ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("%s %d %s", path, w.Code, w.Body)
+		}
+	}
+	check("pdq/queries/options", 204)
+	for _, path := range []string{"pdd/list", "pdt/list", "pdg/workspace", "pdg/task-policy", "pdg/releases", "pdg/audit", "pdg/environments"} {
+		check(path, 403)
+	}
+	const grant = `{"revision":1,"roles":["reviewer"],"modules":["PDS","PDT"],"data":{"models":["dim_store"],"fields":{"dim_store":["store_id"]},"rows":{"dim_store":{"field":"store_id","values":["SH001"]}}}}`
+	for _, bad := range []string{
+		strings.Replace(grant, "reviewer", "admin", 1),
+		strings.Replace(grant, "PDT", "OTHER", 1),
+		strings.Replace(grant, "PDT", "PDS", 1),
+		strings.Replace(grant, "store_id", "unknown", 1),
+		strings.Replace(grant, "dim_store", "absent", 1),
+		strings.Replace(grant, "SH001", "", 1),
+	} {
+		authRequest(t, s, "PUT", base+"/new", bad, admin, nil, 400)
+	}
+	authRequest(t, s, "PUT", base+"/new", grant, admin, nil, 200)
+	authRequest(t, s, "PUT", base+"/new", grant, admin, nil, 409)
+	check("pdt/list", 204)
+	check("pdg/releases", 204)
+	check("pdg/workspace", 403)
+	check("pdq/queries/options", 403)
+	authRequest(t, s, "GET", base, "", client, nil, 403)
+	authRequest(t, s, "POST", "pdg/releases/preview", "{}", client, nil, 403)
+	s.Close()
+	s, err = Open(dir, cfg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("pdt/list", 204)
+	user, err := s.lookup(context.Background(), "new")
+	if err != nil || user.Revision != 2 || !user.Data.Field("dim_store", "store_id") || user.Data.Field("dim_store", "city") {
+		t.Fatal(user, err)
+	}
+	authRequest(t, s, "PUT", base+"/new", `{"revision":2,"roles":["viewer"],"modules":[],"data":{}}`, admin, nil, 200)
+	check("pdt/list", 403)
+	check("pdg/audit", 403)
+}
+
+func TestManagedPlatformPassword(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("test-only"), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PDA_TEST_HASH", string(hash))
+	dir := t.TempDir()
+	cfg := Config{Mode: "platform", Users: []Account{{ID: "root", Name: "管理员", Roles: []string{"admin"}, HashEnv: "PDA_TEST_HASH"}}}
+	s, err := Open(dir, cfg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	const path = "pdq/session"
+	admin := authRequest(t, s, "POST", path, `{"id":"root","password":"test-only"}`, nil, nil, 200).Result().Cookies()[0]
+	authRequest(t, s, "POST", path+"/accounts", `{"id":"lee","name":"李"}`, admin, nil, 400)
+	authRequest(t, s, "POST", path+"/accounts", `{"id":"lee","name":"李","password":"secret-test"}`, admin, nil, 200)
+	authRequest(t, s, "POST", path, `{"id":"lee","password":"wrong"}`, nil, nil, 401)
+	authRequest(t, s, "POST", path, `{"id":"lee","password":"secret-test"}`, nil, nil, 200)
+	cfg.Mode = "demo"
+	other, err := Open(dir, cfg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	authRequest(t, other, "POST", path, `{"id":"lee"}`, nil, nil, 401)
+}
+
+// 验证真实迁移后的账号、口令和授权版本。两个服务同时写同一版本只能成功一次。
+func TestMySQLManagedAccounts(t *testing.T) {
+	pool, name := testdb.Open(t, "PDA_TEST_PDS_DATABASE")
+	ctx := context.Background()
+	db, err := storage.Open(ctx, pool, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte("test-only"), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PDA_TEST_HASH", string(hash))
+	cfg := Config{Mode: "platform", Users: []Account{{ID: "director", Name: "测试管理员", Roles: []string{"admin"}, HashEnv: "PDA_TEST_HASH"}}}
+	open := func() *Identity {
+		t.Helper()
+		s, err := OpenWithStore("", cfg, false, db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(s.Close)
+		return s
+	}
+	s := open()
+	const path = "pdg/session"
+	admin := authRequest(t, s, "POST", path, `{"id":"director","password":"test-only"}`, nil, nil, 200).Result().Cookies()[0]
+	authRequest(t, s, "POST", path+"/accounts", `{"id":"analyst.1","name":"数据分析","password":"test-pass"}`, admin, nil, 200)
+	other := open()
+	login := authRequest(t, other, "POST", "pdq/session", `{"id":"analyst.1","password":"test-pass"}`, nil, nil, 200)
+	member := login.Result().Cookies()[0]
+	authRequest(t, other, "GET", "pdt/models", "", member, nil, 403)
+	u, err := other.lookup(ctx, "analyst.1")
+	if err != nil || u.Name != "数据分析" || u.Revision != 1 || !u.HasModule("PDQ") {
+		t.Fatal(u, err)
+	}
+	u.Modules = []string{"PDQ", "PDT"}
+	u.Data = &DataAccess{Models: []string{"dim_store"}}
+	u.Revision++
+	results := make(chan error, 2)
+	for _, service := range []*Identity{s, other} {
+		go func() { results <- service.savePolicy(ctx, "director", u, false, nil) }()
+	}
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	if first != nil || !errors.Is(second, errConflict) {
+		t.Fatalf("并发更新结果 %v / %v", first, second)
+	}
+	now := authRequest(t, s, "GET", path, "", member, nil, 200)
+	var session struct{ User Account }
+	if json.Unmarshal(now.Body.Bytes(), &session) != nil || session.User.Revision != 2 || !session.User.HasModule("PDT") ||
+		session.User.Data == nil || !session.User.Data.Model("dim_store") {
+		t.Fatal(now.Body.String())
+	}
+	users, err := s.directory(ctx)
+	if err != nil || len(users) != 2 || users[1].Revision != 2 {
+		t.Fatal(users, err)
 	}
 }

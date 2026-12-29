@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 受控查询请求、开发参数、进程上下文、只读内存库或 DLC。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
+ * [INPUT]: 受控查询请求、提交时的数据授权、开发参数、进程上下文、只读内存库或 DLC。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
  * [OUTPUT]: Service 统一启动查询和等待退出。记录查询标识与耗时。限制并发与保存期限。每次提交只产生一份终态和一份只读快照。
  * [POS]: PDQ 查询生命周期。HTTP 轮询结束不影响执行。日志不包含 SQL、云游标或行值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -20,6 +20,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"pda-open-engine/backend/common-open-engine/auth"
 	"pda-open-engine/backend/common-open-engine/execution"
 	"pda-open-engine/backend/common-open-engine/logging"
 )
@@ -151,7 +152,7 @@ func (q *query) view() snapshot {
 	return v
 }
 
-func (s *Service) submit(owner, sql string, params ...execution.Parameter) (snapshot, error) {
+func (s *Service) submit(owner string, access auth.DataAccess, sql string, params ...execution.Parameter) (snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
@@ -183,12 +184,12 @@ func (s *Service) submit(owner, sql string, params ...execution.Parameter) (snap
 	go func() {
 		defer s.wg.Done()
 		defer cancel()
-		s.execute(ctx, q, sql, params)
+		s.execute(ctx, q, access, sql, params)
 	}()
 	return q.view(), nil
 }
 
-func (s *Service) execute(ctx context.Context, q *query, sql string, params []execution.Parameter) {
+func (s *Service) execute(ctx context.Context, q *query, access auth.DataAccess, sql string, params []execution.Parameter) {
 	report := func(e execution.Event) {
 		if e.TaskID != "" || e.RequestID != "" {
 			log.Info().Str("query_id", q.ID).Str("task_id", e.TaskID).Str("batch_id", e.BatchID).
@@ -213,7 +214,7 @@ func (s *Service) execute(ctx context.Context, q *query, sql string, params []ex
 	if err == nil {
 		if s.cloud == nil {
 			report(execution.Event{Message: "本地只读样例 · 手机号已脱敏"})
-			table, err = localQuery(ctx, text, s.maxRows)
+			table, err = localQuery(ctx, access, text, s.maxRows)
 		} else if strings.ContainsAny(text, ";\\") {
 			err = errors.New("DLC 单条查询不接受含分号或反斜线的字面量")
 		} else {

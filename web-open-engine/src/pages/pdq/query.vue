@@ -1,7 +1,7 @@
 <!--
 [INPUT]: store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。
 [OUTPUT]: 在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。运行光标所在的语句。可停止、查看日志和分页结果。
-[POS]: PDQ 即席查询入口。queryRun 跟踪服务端只读查询。转为 API 和申请导出只传本次 SQL 正文。
+[POS]: PDQ 即席查询入口。queryRun 跟踪服务端只读查询。按授权展示转为 API 与申请导出。只传本次 SQL 正文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -18,6 +18,7 @@ import {statementAt} from '../../components/editor/sqlLanguage.js'
 import {cancelQuery,engineName,failure,queryMode} from '../../api/queryExecution'
 import {followQuery,submitQuery} from '../../modules/pdq/queryRun'
 import {models,tags,tagSpec,specSql,M} from '../../mock/catalog'
+import {canModule,canExport} from '../../store/identity'
 import {ui,go,startFlow} from '../../store/workspace'
 const tree=ref(),editor=ref(),grid=ref()
 const current=ref(activeTaskId())
@@ -183,7 +184,7 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
      <div class="query-tools ml-auto flex flex-wrap items-center justify-end gap-2">
       <button type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'单选格式化所选 SQL，多选或无选区时格式化全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
       <button ref="aiToggle" :disabled="!task" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>
-      <button class="minor !h-8" :disabled="!task||!body.trim()" v-tip="'把当前 SQL 作为自定义 SQL 来源新建 API'" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
+      <button v-if="canModule('PDD')" class="minor !h-8" :disabled="!task||!body.trim()" v-tip="'把当前 SQL 作为自定义 SQL 来源新建 API'" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
       <button type="button" class="minor !h-8" :disabled="!dirty" v-tip="'立即保存文件（Ctrl + S）'" aria-keyshortcuts="Control+s Meta+s" @click="fileSave.save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
       <button v-if="running" type="button" class="primary danger !h-8" :disabled="!queryId||canceling" @click="stopQuery"><i aria-hidden="true" class="fa-solid fa-stop text-xs"></i>{{canceling?'取消中':'停止'}}</button>
       <button v-else class="primary !h-8" :disabled="!task||!body.trim()" v-tip="'运行光标所在的 SQL（Ctrl + Enter）'" @click="run"><i aria-hidden="true" class="fa-solid text-xs fa-play"></i>{{mode==='dlc'?'运行 DLC':mode?'运行':'重新连接'}}<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
@@ -213,7 +214,7 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
     <template #actions>
      <template v-if="tab==='result'&&result?.ok&&result.rows.length">
       <button class="minor !h-7 !text-xs !px-2 sm:!px-3" type="button" v-tip.top="'复制本页（含字段名）'" aria-label="复制本页" :disabled="grid?.loading||!!grid?.error" @click.stop="grid?.copyPage()"><i aria-hidden="true" class="fa-regular fa-copy"></i><span class="hidden sm:inline">复制本页</span></button>
-      <button class="primary danger !h-7 !text-xs !px-2 sm:!px-3" aria-label="申请导出" @click.stop="exportResult"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span class="hidden sm:inline">申请导出</span></button>
+      <button v-if="canExport()" class="primary danger !h-7 !text-xs !px-2 sm:!px-3" aria-label="申请导出" @click.stop="exportResult"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span class="hidden sm:inline">申请导出</span></button>
      </template>
     </template>
     <div v-show="tab==='result'" id="query-result" role="tabpanel" aria-labelledby="tab-result" class="h-full overflow-auto" tabindex="0">

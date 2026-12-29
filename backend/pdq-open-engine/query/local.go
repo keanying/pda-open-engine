@@ -1,6 +1,6 @@
 /**
- * [INPUT]: shared/samples/pdq.json 只含前端同源的脱敏样例。go-sqlite3 在独立内存库中运行。
- * [OUTPUT]: localQuery 执行一条只读查询，按列序输出有界结果，取消时中断语句。
+ * [INPUT]: shared/samples/pdq.json 只含前端同源的脱敏样例。按 PDS 行范围加载独立内存库。
+ * [OUTPUT]: localQuery 执行一条只读查询，按 SQLite 读操作校验模型和字段，按列序输出有界结果，取消时中断语句。
  * [POS]: PDQ 默认执行端。真实库连接与开发脚本均无法进入该进程内的查询连接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,12 +11,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	sqlite "github.com/ncruces/go-sqlite3"
 	_ "github.com/ncruces/go-sqlite3/embed"
 
+	"pda-open-engine/backend/common-open-engine/auth"
 	"pda-open-engine/backend/common-open-engine/execution"
 	"pda-open-engine/shared/samples"
 )
@@ -26,7 +28,7 @@ type sample struct {
 	Rows   [][]string
 }
 
-func loadSample(conn *sqlite.Conn, name string, t sample) error {
+func loadSample(conn *sqlite.Conn, name string, t sample, access auth.DataAccess) error {
 	var defs []string
 	numeric := make([]bool, len(t.Fields))
 	for i, f := range t.Fields {
@@ -44,6 +46,17 @@ func loadSample(conn *sqlite.Conn, name string, t sample) error {
 	if err := conn.Exec("CREATE TABLE " + name + " (" + strings.Join(defs, ",") + ")"); err != nil {
 		return err
 	}
+	if !access.Model(name) {
+		return nil
+	}
+	rule, limited := access.Rows[name]
+	column := -1
+	if limited {
+		column = slices.IndexFunc(t.Fields, func(f []string) bool { return f[0] == rule.Field })
+		if column < 0 {
+			return errors.New("行权限字段无效")
+		}
+	}
 	marks := strings.TrimSuffix(strings.Repeat("?,", len(t.Fields)), ",")
 	insert, _, err := conn.Prepare("INSERT INTO " + name + " VALUES (" + marks + ")")
 	if err != nil {
@@ -53,6 +66,9 @@ func loadSample(conn *sqlite.Conn, name string, t sample) error {
 	for _, row := range t.Rows {
 		if len(row) != len(t.Fields) {
 			return errors.New("样例行与列不一致")
+		}
+		if limited && !slices.Contains(rule.Values, row[column]) {
+			continue
 		}
 		for i, v := range row {
 			switch {
@@ -78,7 +94,7 @@ func loadSample(conn *sqlite.Conn, name string, t sample) error {
 	return nil
 }
 
-func protect(conn *sqlite.Conn, tables map[string]sample) error {
+func protect(conn *sqlite.Conn, tables map[string]sample, access auth.DataAccess, denied *bool) error {
 	if err := conn.Exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY;"); err != nil {
 		return err
 	}
@@ -97,6 +113,10 @@ func protect(conn *sqlite.Conn, tables map[string]sample) error {
 			return sqlite.AUTH_OK
 		case sqlite.AUTH_READ:
 			if _, ok := tables[table]; ok && (schema == "main" || schema == "") {
+				if !access.Field(table, field) {
+					*denied = true
+					return sqlite.AUTH_DENY
+				}
 				return sqlite.AUTH_OK
 			}
 		case sqlite.AUTH_FUNCTION:
@@ -109,7 +129,7 @@ func protect(conn *sqlite.Conn, tables map[string]sample) error {
 	})
 }
 
-func localQuery(ctx context.Context, sql string, maxRows int) (*execution.Table, error) {
+func localQuery(ctx context.Context, access auth.DataAccess, sql string, maxRows int) (*execution.Table, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -124,15 +144,19 @@ func localQuery(ctx context.Context, sql string, maxRows int) (*execution.Table,
 		return nil, errors.New("查询样例不可用")
 	}
 	for name, t := range tables {
-		if err = loadSample(conn, name, t); err != nil {
+		if err = loadSample(conn, name, t, access); err != nil {
 			return nil, fmt.Errorf("无法载入样例 %s", name)
 		}
 	}
-	if err = protect(conn, tables); err != nil {
+	denied := false
+	if err = protect(conn, tables, access, &denied); err != nil {
 		return nil, errors.New("无法启用只读限制")
 	}
 	stmt, tail, err := conn.Prepare(sql)
 	if err != nil {
+		if denied {
+			return nil, errors.New("无权查询该模型或字段，请联系平台管理员授权")
+		}
 		return nil, fmt.Errorf("本地只读查询未通过，请检查表名、字段和语法（%w）", err)
 	}
 	if stmt == nil {

@@ -1,17 +1,12 @@
 <!--
-[INPUT]: resources 提供模型授权列与样例。
-[OUTPUT]: 模型授权检索与业务操作。
-[POS]: PDS 路由内容，导航和顶部搜索由 App 提供。
+[INPUT]: AccountDirectory 提供平台账号清单与授权表单。
+[OUTPUT]: 模型权限入口。打开授权时定位到模型权限。
+[POS]: PDS 路由页。账号数据由统一身份服务维护。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import DataList from "../../components/data/DataList.vue"
-import {resources} from "../../mock/resources"
-import {ui} from "../../store/workspace"
+import AccountDirectory from '../../modules/pds/AccountDirectory.vue'
 </script>
 <template>
-<main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="模型权限" desc="控制模型的可见、查询、使用与导出范围。"/>
- <DataList v-bind="resources.modelAccess"/>
-</main>
+  <AccountDirectory section="models" />
 </template>

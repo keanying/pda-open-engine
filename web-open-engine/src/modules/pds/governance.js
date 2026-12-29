@@ -11,7 +11,7 @@ export const permissions = {
   reviewer: { scope: '上线目标环境', rights: '审批或驳回其他人提交的上线单' },
   publisher: { scope: '受控环境', rights: '发布其他人提交和审批的上线单、运行已上线版本、配置调度' },
   viewer: { scope: '数据开发', rights: '只读查看工作区、运行记录和上线单' },
-  admin: { scope: '平台全局', rights: '查看平台账号和全部开发审计、配置新建任务类型和 SQL 引擎' }
+  admin: { scope: '平台全局', rights: '新增账号、配置模块与数据权限、查看全部开发审计、配置新建任务类型和 SQL 引擎' }
 }
 
 export function filterAccounts(accounts, keyword, role) {

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 只读状态、任务、工作流或查询参数。parameters 校验每行。timeParams 提供时间格式和预览。v-choice 列出格式。DatePicker 编辑固定时间。
+[INPUT]: 只读状态同时约束表单和参数回调。任务、工作流或查询参数。parameters 校验每行。timeParams 提供时间格式和预览。v-choice 列出格式。DatePicker 编辑固定时间。
 [OUTPUT]: 逐行编辑固定值和相对时间。查询页接收参数副本。其他更改写入开发草稿。
 [POS]: 开发和查询的右栏。收展状态交由 Dock 保存。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -26,6 +26,7 @@ const hint = computed(
       (props.query ? '参数随查询保存。' : '参数随开发内容提交。')
 )
 function edit(fn, merge) {
+  if (props.readonly) return
   if (props.query) {
     const data = structuredClone(rows.value)
     fn(data)
@@ -82,7 +83,7 @@ async function add() {
           {{ title }} <small>{{ rows.length }}</small>
           <InfoTip :class="{ 'param-alert': error }" :label="error ? '参数错误' : '参数说明'" :text="hint" />
         </h2>
-        <button class="minor ml-auto" @click="add"><i class="fa-solid fa-plus"></i>添加参数</button>
+        <button v-if="!readonly" class="minor ml-auto" @click="add"><i class="fa-solid fa-plus"></i>添加参数</button>
       </header>
       <span v-if="error" class="sr-only" role="alert">{{ error }}</span>
       <div class="dg-table-wrap mt-2" ref="table">

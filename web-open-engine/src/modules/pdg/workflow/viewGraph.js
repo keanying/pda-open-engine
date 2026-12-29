@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作流投影、任务和工作流字典、实例的子工作流成员和空节点记录。
- * [OUTPUT]: 构造外框、卡片、连线、直接邻居计数和聚合运行状态。区分没有成员、成员全部跳过和实际执行的子工作流。
+ * [OUTPUT]: 构造外框、卡片、连线和聚合运行状态。区分没有成员、成员全部跳过和实际执行的子工作流。
  * [POS]: 手势过程只生成预览。松开鼠标后由画布写入历史。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -68,16 +68,6 @@ export function statusMap(items, run) {
     result.set(i.key, { ...stat, status, ignored: ignored.length, error: issue ? run.nodes[issue].error : '' })
   }
   return result
-}
-// 按直接节点去重计数。分组内的连线不计入外部依赖。
-export function neighbors(edges, ids) {
-  const before = new Set(),
-    after = new Set()
-  for (const [a, b] of edges) {
-    if (ids.has(a) && !ids.has(b)) after.add(b)
-    if (ids.has(b) && !ids.has(a)) before.add(a)
-  }
-  return { up: before.size, down: after.size }
 }
 export function highlight(graph, selection) {
   const active = new Set(),

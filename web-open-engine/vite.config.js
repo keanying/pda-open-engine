@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 根目录 config.yaml、Vue 插件和本地 JetBrains Mono 许可文件。
+ * [INPUT]: 根目录 config.yaml、Vue 插件和JetBrains Mono 与 Semi 插画原始许可。
  * [OUTPUT]: 开发与预览代理、浏览器构建和主程序静态资源同步。
  * [POS]: 前端独立运行时复用平台的同源 API 路径。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -24,19 +24,21 @@ function runtime({ middlewares }) {
   })
 }
 
-// CSS 直接引用的字体资产不在 Vite 的模块许可清单里。
-const fontLicense = {
-  name: 'jetbrains-mono-license',
+// 为直接引用的本地字体和插画保留原始许可。
+const assetLicenses = {
+  name: 'asset-licenses',
   apply: 'build',
   generateBundle() {
-    const source = readFileSync(new URL('./src/fonts/LICENSE.txt', import.meta.url))
-    this.emitFile({ type: 'asset', fileName: 'licenses/JetBrainsMono.txt', source })
+    for (const [dir, name] of [['fonts', 'JetBrainsMono'], ['illustrations', 'SemiIllustrations']]) {
+      const source = readFileSync(new URL(`./src/${dir}/LICENSE.txt`, import.meta.url))
+      this.emitFile({ type: 'asset', fileName: `licenses/${name}.txt`, source })
+    }
   }
 }
 
 export default defineConfig({
   publicDir: false,
-  plugins: [vue(), fontLicense, embeddedWeb, { name: 'runtime-config', configureServer: runtime, configurePreviewServer: runtime }],
+  plugins: [vue(), assetLicenses, embeddedWeb, { name: 'runtime-config', configureServer: runtime, configurePreviewServer: runtime }],
   server, preview: server,
   build: { outDir: 'public/dist' }
 })

@@ -1,10 +1,11 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。路由、共享工作区和当前账号的本地授权记录。v-choice 选择API 请求方法。
+[INPUT]: canExport 在提交前复核导出资格。CodeBlock 渲染代码。路由、共享工作区和当前账号的本地授权记录。v-choice 选择API 请求方法。
 [OUTPUT]: 查询预览、草稿编辑和头像打开的记录弹窗。
 [POS]: 标签等跨模块入口按操作名跳转。演示审批仅改变本地记录。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import {canExport} from '../../store/identity'
 import CodeBlock from '../editor/CodeBlock.vue'
 import {ref,watch,computed} from 'vue'
 import {ui,go,startFlow} from '../../store/workspace'
@@ -53,6 +54,7 @@ function save(){
 }
 function apply(){
  const permission=page.value==='apply'
+ if(!permission&&!canExport())return tip('请联系平台管理员授权导出')
  const reason=permission?ui.reason:ui.exportReason
  const fields=ui.asset==='平台运营报表'?['指标','数值','环比']:ui.fields
  if(!permission&&!fields.length)return tip('请至少选择一个字段')
@@ -185,7 +187,7 @@ defineExpose({records,query,handle})
    <p v-if="!rows.length" class="my-5">没有符合条件的记录，请调整筛选条件。</p><table v-else class="w-full text-sm my-4 text-left"><thead><tr><th v-for="key in Object.keys(rows[0])" :key="key">{{key}}</th></tr></thead>
     <tbody><tr v-for="(r,i) in rows" :key="i"><td v-for="(v,k) in r" :key="k" class="py-3 border-b">{{v}}</td></tr></tbody>
    </table>
-   <div class="flex flex-wrap gap-2"><button class="primary" @click="jump('export')">申请导出</button><button class="minor" @click.stop="createApi">转为 API 草稿</button><button class="minor" @click="edit('查询方案')">保存方案</button></div>
+   <div class="flex flex-wrap gap-2"><button v-if="canExport()" class="primary" @click="jump('export')">申请导出</button><button class="minor" @click.stop="createApi">转为 API 草稿</button><button class="minor" @click="edit('查询方案')">保存方案</button></div>
   </div>
   <CodeBlock v-else class="sql-block !text-xs" language="json" :text="JSON.stringify({code:200,data:[{storeId:'SH001',amount:38620}]},null,2)"/>
   <p v-if="notice" role="status" class="mt-2 text-brand-600">{{notice}}</p>

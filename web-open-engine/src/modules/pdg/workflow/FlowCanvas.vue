@@ -1,6 +1,6 @@
 <!--
 [INPUT]: Studio 提供刷新状态。NodeStatus 显示运行结果。canvasRun 提供当前版本的执行状态。工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
-[OUTPUT]: 单击选中，双击打开任务或子工作流。分组标题避开连线。底栏显示选中项详情。只读收展和搜索使用当前画布副本。向 Studio 传递选区、运行、刷新、自检和进入子工作流事件。
+[OUTPUT]: 单击选中，双击打开任务或子工作流。分组标题避开连线。底栏显示选区和节点详情。只读收展和搜索使用当前画布副本。向 Studio 传递选区、运行、刷新、自检和进入子工作流事件。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,9 +11,9 @@ import { useViewport } from './viewport'
 import { useGestures } from './gestures'
 import { nodeId, memberSummary, checkReferences } from './references'
 import { appendNodes, arrange, arrangeGroup, direction, nest, ungroup, toggleGroup, removeLinks } from '../development/design'
-import { edgeStyle, viewDir, levelBadges, headerSlot } from './links'
+import { edgeStyle, viewDir, headerSlot } from './links'
 import { groupBounds, removeNodes } from './graph'
-import { projection, routes, highlight, statusMap, preview, neighbors } from './viewGraph'
+import { projection, routes, highlight, statusMap, preview } from './viewGraph'
 import { canvasRun as run } from '../operations/run'
 import { includesFlow, labels } from '../operations/plan'
 import { taskLabel } from '../tasks/tasks'
@@ -92,8 +92,7 @@ const menu = ref(),
   dialog = ref(''),
   name = ref(''),
   error = ref('')
-const levels = ref(true),
-  needle = ref(''),
+const needle = ref(''),
   matches = computed(() => {
     const q = needle.value.trim().toLowerCase()
     if (!q) return []
@@ -101,11 +100,9 @@ const levels = ref(true),
       .map((n) => (n?.flowId ? flows.value.get(n.flowId) : taskMap.value.get(n?.taskId)))
       .filter((t) => t && [t.name, t.table].join(' ').toLowerCase().includes(q))
   })
-const badges = computed(() => (levels.value ? levelBadges(displayFlow.value, graph.value.items) : []))
 const tb = computed(() => viewDir(props.flow) === 'TB')
 const curve = computed(() => edgeStyle(props.flow) === 'curve')
 const picked = computed(() => highlight(graph.value, selection.value))
-const adjacent = computed(() => neighbors(props.flow.edges, selection.value))
 const status = computed(() => statusMap(all.value, includesFlow(run.value, props.flow.id) ? run.value : null))
 const group = computed(() => props.flow.groups.find((g) => g.id === subject.value?.groupId))
 const wrapper = computed(
@@ -245,6 +242,7 @@ function menuAt(e, item = null, path = null) {
   menu.value.open(e.clientX, e.clientY)
 }
 function action(kind, atMenu = false) {
+  if (props.readonly) return
   const pos = atMenu ? position.value : view.world()
   const point = { x: pos.x - 96, y: pos.y - 48 }
   emit('action', { kind, flowId: props.flow.id, point })
@@ -332,6 +330,7 @@ watch(
   () => props.readonly,
   () => {
     localGroups.value.clear()
+    dialog.value = ''
     tool('move')
   }
 )
@@ -439,15 +438,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         <i class="fa-solid" :class="curve ? 'fa-turn-up' : 'fa-bezier-curve'"></i>
       </button>
     </template>
-    <button
-      class="op-icon"
-      aria-label="显示层级"
-      :class="{ chosen: levels }"
-      v-tip="'显示 / 隐藏依赖层级'"
-      @click="levels = !levels"
-    >
-      L
-    </button>
     <div class="node-search ml-auto relative">
       <label class="dg-search"
         ><i class="fa-solid fa-magnifying-glass"></i
@@ -550,15 +540,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         </g>
         <path v-if="line" class="link-preview" :d="line" marker-end="url(#dg-arrow-chosen)" />
       </svg>
-      <template v-if="scale >= 0.49">
-        <span
-          v-for="{ it, level } in badges"
-          :key="'level:' + it.key"
-          class="level"
-          :style="{ left: it.x - 2 + 'px', top: it.y + 'px' }"
-          >L{{ level }}</span
-        >
-      </template>
       <article
         v-for="i in graph.items"
         :key="i.key"
@@ -628,9 +609,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
   <footer class="dg-bar canvas-foot">
     <div v-if="selection.size || (!readonly && (linkHint || edge))" class="selection-tip">
       <span>{{ linkHint || (edge ? '已选中依赖' : '已选 ' + selection.size + ' ' + unit) }}</span>
-      <span v-if="selection.size && !linkHint" class="hint"
-        >上游 {{ adjacent.up }} · 下游 {{ adjacent.down }}</span
-      >
       <button
         v-if="!readonly && selection.size && !linkHint"
         :disabled="!canRun"
@@ -643,7 +621,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
     </div>
     <span v-else class="truncate">{{ memberSummary(flow) }} · {{ flow.edges.length }} 条依赖 · {{ flow.groups.length }} 个分组</span>
     <span v-if="selectedItem" class="selection-detail truncate">{{ hint(selectedItem) }}</span>
-    <span v-else class="hint">单击选中 · 双击打开 · Ctrl 多选 · 右键操作</span>
+    <span v-else class="hint">单击选中 · 双击打开 · Ctrl 多选<template v-if="!readonly"> · 右键操作</template></span>
     <div class="dg-actions ml-auto">
       <button class="op-icon" @click="zoom(scale / 1.2)" aria-label="缩小" v-tip="'缩小'">
         <i class="fa-solid fa-minus"></i>
@@ -657,16 +635,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
       </button>
     </div>
   </footer>
-  <ContextMenu ref="flowMenu">
+  <ContextMenu v-if="!readonly" ref="flowMenu">
     <DropdownItem @click="emit('action', { kind: 'rename', list: 'flows', item: flow })">重命名</DropdownItem>
     <DropdownItem @click="emit('action', { kind: 'move', list: 'flows', item: flow })">移动</DropdownItem>
   </ContextMenu>
-  <ContextMenu ref="menu">
+  <ContextMenu v-if="!readonly" ref="menu">
     <template v-if="edge"><DropdownItem @click="prompt('edge')">删除依赖</DropdownItem></template>
     <template v-else-if="subject">
       <template v-if="group">
         <DropdownItem @click="toggle(subject)">{{ group.collapsed ? '展开' : '收起' }}分组</DropdownItem>
-        <DropdownItem @click="arrangeSelected">按依赖分层排布</DropdownItem>
+        <DropdownItem @click="arrangeSelected">自动排布分组</DropdownItem>
         <DropdownItem @click="prompt('rename')">重命名分组</DropdownItem>
         <DropdownItem :disabled="wrapper" hint="泳道外框由案例布局维护" @click="prompt('ungroup')"
           >解除分组</DropdownItem
@@ -691,7 +669,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
     </template>
   </ContextMenu>
   <Modal
-    v-if="dialog"
+    v-if="!readonly && dialog"
     :title="titles[dialog]"
     :danger="['remove', 'edge'].includes(dialog)"
     :ok="['rename', 'group'].includes(dialog) ? '确定' : titles[dialog]"

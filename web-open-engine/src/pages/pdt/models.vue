@@ -1,5 +1,5 @@
 <!--
-[INPUT]: resources 提供模型列与样例；mock/catalog 提供业务域 / 数据域树、预划分规则与同步。v-choice 选择业务域和数据域。
+[INPUT]: resources 提供模型列。按账号授权筛选模型；mock/catalog 提供业务域 / 数据域树、预划分规则与同步。v-choice 选择业务域和数据域。
 [OUTPUT]: 模型列表：只有物理表模型，即已登记数据源采集到的全部表。同步数据源表时按数据域的表名匹配预划分：命中的标为「待确认」并带建议的业务域 / 数据域，可逐个或批量「确认划分」，也可「划分域」改选；未命中的为「未划分」。同步同时比对来源：表被删标「来源已删除」可「归档」，字段被删或改类型标「来源已变更」可「确认变更」，新增字段自动同步；已归档的默认隐藏。按数据域 / 待确认 / 未划分筛选；点击模型打开字段、数据阅览与血缘；不提供手工新建模型。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供；业务域、数据域及表名匹配在「数据领域」中维护。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,12 +10,13 @@ import DataList from "../../components/data/DataList.vue"
 import ModelDetail from "../../modules/pdt/ModelDetail.vue"
 import {resources} from "../../mock/resources"
 import {list,commit} from "../../store/ledger"
-import {domainTree,M,UNASSIGNED,syncTables,setSource,SRC_BAD} from "../../mock/catalog"
+import {canModel} from "../../store/identity"
+import {models,domainTree,M,UNASSIGNED,syncTables,setSource,SRC_BAD} from "../../mock/catalog"
 const res=resources.models
 const PENDING='待确认',BAD='来源异常',ARCHIVED='已归档'
 const tree=computed(()=>domainTree())
 const domainFilter=ref('')
-const rows=computed(()=>list('models',res.seed))
+const rows=computed(models)
 const scope=computed(()=>{
  const f=domainFilter.value
  if(!f)return v=>v[M.src]!==ARCHIVED
@@ -80,7 +81,7 @@ function sync(){
   <button class="minor !h-7 ml-auto" @click="domainFilter=BAD">只看来源异常</button>
  </div>
  <p v-if="note" role="status" class="text-xs text-emerald-600"><i aria-hidden="true" class="fa-solid fa-circle-check mr-1"></i>{{note}}</p>
- <DataList v-bind="res" :scope="scope" :display="display" :options="options" :actions-for="actionsFor" :flag-for="flagFor" :on-open="v=>open=v[0]" :on-action="onAction" :active="open" :creatable="false">
+ <DataList v-bind="res" :scope="v=>canModel(v[M.table])&&scope(v)" :display="display" :options="options" :actions-for="actionsFor" :flag-for="flagFor" :on-open="v=>open=v[0]" :on-action="onAction" :active="open" :creatable="false">
   <template #toolbar>
    <select v-choice v-model="domainFilter" class="control" aria-label="数据域">
     <option value="">全部数据域</option><option :value="PENDING">待确认（{{pending.length}}）</option><option :value="UNASSIGNED">未划分（{{unassigned}}）</option><option :value="BAD">来源异常（{{bad.length}}）</option><option :value="ARCHIVED">已归档（{{archived}}）</option>

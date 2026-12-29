@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前开发任务、编辑锁、元数据索引与工作区写入操作。
-[OUTPUT]: 在开发代码、表结构、血缘、质量、依赖间切换。按任务类型打开编辑器。
+[OUTPUT]: 在开发代码、表结构、血缘、质量、依赖间切换。按任务类型打开编辑器。只读时拦截代码回写。
 [POS]: 任务代码留在项目草稿。字段链接以表和列作为定位条件。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -54,6 +54,7 @@ watch(
   { immediate: true }
 )
 function code(value) {
+  if (props.readonly) return
   modify('tasks', props.task.id, (t) => (t.code = value), 'code')
 }
 </script>

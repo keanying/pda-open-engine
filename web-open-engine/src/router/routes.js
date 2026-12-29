@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 平台导航分组、PDG 开发入口与 PDS 上线单、新建任务配置。
- * [OUTPUT]: routes 和 menus 定义可达页面和标签导航分组。aliases 把已删除的旧页面（PDQ 旧查询页、PDD 六步创建流程页）跳到现有页面。
+ * [INPUT]: 平台导航分组、PDG 开发入口与 PDS 上线单、模块授权与新建任务配置。
+ * [OUTPUT]: routes 和 menus 定义可达页面和标签导航分组。顶栏和抽屉共用模块顺序，PDS 固定在末尾。aliases 把已删除的旧页面（PDQ 旧查询页、PDD 六步创建流程页）跳到现有页面。
  * [POS]: 导航、搜索和页面加载共用路由标识。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -137,6 +137,11 @@ export const routes = [
     "group": "PDS"
   },
   {
+    "page": "moduleAccess",
+    "title": "模块权限",
+    "group": "PDS"
+  },
+  {
     "page": "roles",
     "title": "功能授权",
     "group": "PDS"
@@ -268,11 +273,6 @@ export const menus = {
       "badge": "PDD"
     },
     {
-      "label": "安全中心",
-      "page": "review",
-      "badge": "PDS"
-    },
-    {
       "label": "数据开发",
       "page": "development",
       "badge": "PDG"
@@ -280,6 +280,11 @@ export const menus = {
     {
       "label": "知识服务",
       "badge": "PDK"
+    },
+    {
+      "label": "安全中心",
+      "page": "review",
+      "badge": "PDS"
     }
   ],
   "PDT": [
@@ -392,6 +397,11 @@ export const menus = {
       "label": "功能授权",
       "icon": "fa-solid fa-user-tag w-4",
       "page": "roles"
+    },
+    {
+      "label": "模块权限",
+      "icon": "fa-solid fa-table-cells-large w-4",
+      "page": "moduleAccess"
     },
     {
       "label": "新建任务配置",

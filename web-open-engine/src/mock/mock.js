@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 平台登录身份、本地存储和演示资产。
- * [OUTPUT]: 提供当前平台账号、检索和试算。按登录账号读写草稿与审批记录。
+ * [OUTPUT]: 提供当前平台账号、检索和试算。检索限定已授权资产。按登录账号读写草稿与审批记录。
  * [POS]: 仅模拟业务，不执行 SQL 或向外部服务提交数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {resources} from './resources.js'
 import {list,commit} from '../store/ledger.js'
-import {tagDomain,assetAccess} from './catalog.js'
+import {tagDomain,assetAccess,fieldModel} from './catalog.js'
 const examples = [
  ['支付金额合计','标签','TAG_PAY_AMT_SUM','F2','支付成功订单的实付金额合计，不含退款冲减。'],
  ['订单明细模型','模型','dwd_order_detail','F2','订单编号、门店、支付时间、支付金额及订单状态。'],
@@ -27,9 +27,11 @@ const examples = [
 }))
 
 function assets(){
- const result=examples.filter(r=>r.type==='字段')
+ const result=examples.filter(r=>r.type==='字段'&&fieldModel(r.code))
  for(const [key,type] of Object.entries({definition:'标签',models:'模型',endpoints:'API'})){
   for(const {values:v} of list(key,resources[key].seed)){
+   if(key==='models'&&!canModel(v[1]) || key==='definition'&&!canTag(v[1]) ||
+      key==='endpoints'&&identity.user&&!canModule('PDD'))continue
    const [name]=v
    const sample=examples.find(e=>e.name===name)
    const level=key==='definition'?v[4]:key==='models'?v[5]:'F2'
@@ -41,7 +43,7 @@ function assets(){
  return result
 }
 // v3：申请记录带期限与授权时间（period、approvedAt、expiresAt、renewOf）
-import {identity,rolesOf,scoped} from '../store/identity.js'
+import {identity,rolesOf,scoped,canModel,canTag,canModule} from '../store/identity.js'
 const key = scoped('pda.mock.v3')
 // 「会员手机号」7 日授权 6 天前通过，明天到期，用于演示到期提醒和续期
 const ago=d=>new Date(Date.now()-d*864e5).toISOString()
@@ -54,7 +56,7 @@ export const mock = {
  },
  list(){
   const saved=localStorage.getItem(key)
-  const rows=saved?JSON.parse(saved):(identity.mode&&identity.mode!=='demo'?[]:seedRecords())
+  const rows=saved?JSON.parse(saved):(identity.user?.managed||identity.mode&&identity.mode!=='demo'?[]:seedRecords())
   return rows.map(r=>r.kind?.endsWith('申请')&&!r.applicantName?{...r,applicantName:this.currentUser.name}:r)
  },
  remove(id){

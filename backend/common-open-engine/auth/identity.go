@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
- * [OUTPUT]: 提供统一会话、登录退出和管理员账号清单。RoleMembers 仅返回指定角色的账号标识和姓名。
+ * [OUTPUT]: 验证统一会话和模块权限。登录后提供授权联系人姓名。挂载管理员账号接口。RoleMembers 仅返回指定角色的账号标识和姓名。
  * [POS]: 独立服务与主入口使用同一个会话库。环境切换不签发新身份。访问日志只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -38,10 +39,14 @@ import (
 )
 
 type Account struct {
-	ID      string   `json:"id"`
-	Name    string   `json:"name"`
-	Roles   []string `json:"roles"`
-	HashEnv string   `yaml:"hash_env" json:"-"`
+	ID       string      `json:"id"`
+	Name     string      `json:"name"`
+	Roles    []string    `json:"roles"`
+	HashEnv  string      `yaml:"hash_env" json:"-"`
+	Modules  []string    `yaml:"-" json:"modules"`
+	Data     *DataAccess `yaml:"-" json:"data"`
+	Revision int64       `yaml:"-" json:"revision"`
+	Managed  bool        `yaml:"-" json:"managed"`
 }
 
 type Config struct {
@@ -73,7 +78,7 @@ func RoleMembers(r *http.Request, role string) []Member {
 	users, _ := r.Context().Value(directoryKey{}).([]Account)
 	var members []Member
 	for _, u := range users {
-		if slices.Contains(u.Roles, role) {
+		if u.HasModule("PDS") && slices.Contains(u.Roles, role) {
 			members = append(members, Member{ID: u.ID, Name: u.Name})
 		}
 	}
@@ -93,6 +98,7 @@ type Identity struct {
 	db       *storage.Database
 	config   Config
 	users    map[string]Account
+	contacts []string
 	hashes   map[string][]byte
 	gateway  string
 	mu       sync.Mutex
@@ -136,7 +142,10 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 				return nil, fmt.Errorf("未知的平台角色 %q", role)
 			}
 		}
-		s.users[u.ID] = u
+		s.users[u.ID] = configured(u)
+		if name := strings.TrimSpace(u.Name); slices.Contains(u.Roles, "admin") && !slices.Contains(s.contacts, name) {
+			s.contacts = append(s.contacts, name)
+		}
 		if c.Mode == "platform" {
 			hash := []byte(c.Env.Get(u.HashEnv))
 			if cost, err := bcrypt.Cost(hash); err != nil || cost < 10 || cost > 16 {
@@ -144,9 +153,6 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 			}
 			s.hashes[u.ID] = hash
 		}
-	}
-	if c.Mode == "gateway" {
-		return s, nil
 	}
 	if business != nil {
 		s.db = business
@@ -175,6 +181,10 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 		db.Close()
 		return nil, err
 	}
+	if err = initLocalAccounts(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	s.db = storage.Local(db)
 	return s, nil
 }
@@ -197,8 +207,8 @@ func (s *Identity) identify(r *http.Request) (Principal, error) {
 		if subtle.ConstantTimeCompare([]byte(s.gateway), []byte(r.Header.Get("X-PDA-SSO-Key"))) != 1 {
 			return Principal{}, nil
 		}
-		u := s.users[r.Header.Get("X-PDA-User")]
-		return Principal{u, "sso:" + u.ID}, nil
+		u, err := s.lookup(r.Context(), r.Header.Get("X-PDA-User"))
+		return Principal{u, "sso:" + u.ID}, err
 	}
 	key := sessionKey(r)
 	if key == "" {
@@ -212,11 +222,15 @@ func (s *Identity) identify(r *http.Request) (Principal, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return Principal{}, nil
 	}
-	return Principal{s.users[uid], key}, err
+	if err != nil {
+		return Principal{}, err
+	}
+	u, err := s.lookup(r.Context(), uid)
+	return Principal{u, key}, err
 }
 
 // 对账号限制短时间内的连续失败。未知账号不写入常驻内存。
-func (s *Identity) accepts(u Account, password string) bool {
+func (s *Identity) accepts(u Account, password string, hash []byte) bool {
 	if u.ID == "" {
 		return false
 	}
@@ -238,7 +252,7 @@ func (s *Identity) accepts(u Account, password string) bool {
 	}
 	s.failures[u.ID] = append(recent, now)
 	s.mu.Unlock()
-	if bcrypt.CompareHashAndPassword(s.hashes[u.ID], []byte(password)) != nil {
+	if bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil {
 		return false
 	}
 	s.mu.Lock()
@@ -250,12 +264,22 @@ func (s *Identity) accepts(u Account, password string) bool {
 func (s *Identity) session(w http.ResponseWriter, r *http.Request, who Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	result := map[string]any{"mode": s.config.Mode}
-	if s.config.Mode == "demo" {
-		result["users"] = s.config.Users
+	if s.config.Mode == "demo" && who.ID == "" && r.Method == http.MethodGet {
+		users, err := s.directory(r.Context())
+		if err != nil {
+			accountError(w, r, err)
+			return
+		}
+		choices := make([]map[string]any, 0, len(users))
+		for _, u := range users {
+			choices = append(choices, map[string]any{"id": u.ID, "name": u.Name, "roles": u.Roles})
+		}
+		result["users"] = choices
 	}
 	if r.Method == "GET" {
 		if who.ID != "" {
 			result["user"] = who
+			result["accessContacts"] = s.contacts
 		}
 		common.WriteJSON(w, result)
 		return
@@ -275,8 +299,18 @@ func (s *Identity) session(w http.ResponseWriter, r *http.Request, who Principal
 			http.Error(w, "登录参数无效", 400)
 			return
 		}
-		user = s.users[form.ID]
-		if !s.accepts(user, form.Password) {
+		var err error
+		user, err = s.lookup(r.Context(), form.ID)
+		if err != nil {
+			accountError(w, r, err)
+			return
+		}
+		hash, err := s.passwordHash(r.Context(), user)
+		if err != nil {
+			accountError(w, r, err)
+			return
+		}
+		if !s.accepts(user, form.Password, hash) {
 			http.Error(w, "账号或密码无效，连续失败请稍后重试", 401)
 			return
 		}
@@ -287,6 +321,7 @@ func (s *Identity) session(w http.ResponseWriter, r *http.Request, who Principal
 		sum := sha256.Sum256([]byte(cookie.Value))
 		digest = hex.EncodeToString(sum[:])
 		result["user"] = user
+		result["accessContacts"] = s.contacts
 	}
 	tx, err := s.db.Begin(r.Context(), true)
 	if err == nil {
@@ -354,17 +389,10 @@ func (s *Identity) Wrap(api string, next http.Handler) http.Handler {
 			http.Error(w, "登录已失效，请重新登录", 401)
 			return
 		}
-		if knownModule && rest == "session/accounts" {
+		w.Header().Set("X-PDA-Revision", strconv.FormatInt(u.Revision, 10))
+		if knownModule && (rest == "session/accounts" || strings.HasPrefix(rest, "session/accounts/")) {
 			r.Pattern = api + "/session/accounts"
-			w.Header().Set("Cache-Control", "no-store")
-			if r.Method != http.MethodGet {
-				w.Header().Set("Allow", "GET")
-				http.Error(w, "账号清单只支持读取", 405)
-			} else if !u.Can("admin") {
-				http.Error(w, "仅平台管理员可以查看全部账号", 403)
-			} else {
-				common.WriteJSON(w, s.config.Users)
-			}
+			s.accounts(w, r, u, rest)
 			return
 		}
 		if knownModule && (rest == "session/active" || strings.HasPrefix(rest, "session/active/")) {
@@ -372,7 +400,19 @@ func (s *Identity) Wrap(api string, next http.Handler) http.Handler {
 			s.activeSessions(w, r, u, rest)
 			return
 		}
+		if knownModule && !u.allows(module, rest, r.Method) {
+			http.Error(w, "无权限访问该模块，请联系平台管理员", 403)
+			return
+		}
+		if module == "pdg" && (rest == "releases" || strings.HasPrefix(rest, "releases/")) {
+			users, err := s.directory(r.Context())
+			if err != nil {
+				accountError(w, r, err)
+				return
+			}
+			*r = *r.WithContext(context.WithValue(r.Context(), directoryKey{}, users))
+		}
 		r.Header.Set("X-PDA-User", u.ID)
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), directoryKey{}, s.config.Users)))
+		next.ServeHTTP(w, r)
 	})
 }

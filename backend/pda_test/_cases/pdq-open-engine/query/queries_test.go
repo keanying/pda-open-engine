@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 内嵌脱敏样例、内存 HTTP 服务、独立会话与可取消上下文。
- * [OUTPUT]: 覆盖聚合、关联、语句边界、超时、取消、读取隔离、过期和分页。
+ * [OUTPUT]: 覆盖聚合、关联、语句边界、超时、取消、读取隔离、模型与字段授权、行过滤、撤权、过期和分页。
  * [POS]: PDQ 在无腾讯云凭据与外部数据库时的执行回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"pda-open-engine/backend/common-open-engine/auth"
 	"pda-open-engine/backend/common-open-engine/execution"
 )
 
@@ -30,7 +31,7 @@ GROUP BY s.city ORDER BY SUM(o.pay_amt) DESC; -- end`, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := localQuery(ctx, sql, 2)
+	result, err := localQuery(ctx, auth.DataAccess{AllModels: true}, sql, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,16 +42,16 @@ GROUP BY s.city ORDER BY SUM(o.pay_amt) DESC; -- end`, true)
 	if r[0] != "上海" || r[1] != "1548" || r[2] != "2" || r[3] != nil || r[4] != "a;--#" || r[5] != "9007199254740993" {
 		t.Fatal(r)
 	}
-	out, err := localQuery(ctx, "SELECT buyer_mobile FROM dwd_order_detail ORDER BY order_id LIMIT 1", 10)
+	out, err := localQuery(ctx, auth.DataAccess{AllModels: true}, "SELECT buyer_mobile FROM dwd_order_detail ORDER BY order_id LIMIT 1", 10)
 	if err != nil || out.Rows[0][0] != "138****1024" {
 		t.Fatal(out, err)
 	}
-	out, err = localQuery(ctx, "SELECT * FROM dim_store WHERE 0", 10)
+	out, err = localQuery(ctx, auth.DataAccess{AllModels: true}, "SELECT * FROM dim_store WHERE 0", 10)
 	if err != nil || len(out.Columns) != 6 || len(out.Rows) != 0 || out.Truncated {
 		t.Fatal(out, err)
 	}
 	for _, q := range []string{"DELETE FROM dim_store", "ATTACH DATABASE 'x' AS externaldb", "PRAGMA table_info(dim_store)", "SELECT name FROM sqlite_master", "SELECT * FROM pragma_table_info('dim_store')", "SELECT randomblob(100000000)", "SELECT * FROM not_a_table", "SELECT 1;SELECT 2", "SELECT ?"} {
-		if _, err = localQuery(ctx, q, 10); err == nil {
+		if _, err = localQuery(ctx, auth.DataAccess{AllModels: true}, q, 10); err == nil {
 			t.Errorf("unexpected local access %s", q)
 		}
 	}
@@ -145,7 +146,7 @@ func TestQuerySnapshotAndAccess(t *testing.T) {
 func TestQueryCancellation(t *testing.T) {
 	s := New()
 	const long = "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n) SELECT sum(x) FROM n"
-	v, err := s.submit("me", long)
+	v, err := s.submit("me", auth.DataAccess{AllModels: true}, long)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +161,7 @@ func TestQueryCancellation(t *testing.T) {
 		t.Fatal(v)
 	}
 	s.timeout = 25 * time.Millisecond
-	v, err = s.submit("me", long)
+	v, err = s.submit("me", auth.DataAccess{AllModels: true}, long)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +174,7 @@ func TestQueryCancellation(t *testing.T) {
 
 func TestParameterizedQuery(t *testing.T) {
 	s := New()
-	v, err := s.submit("dev", "SELECT COUNT(*) FROM dwd_order_detail WHERE store_id=${store} AND pay_amt>${min}", execution.Parameter{Name: "store", Type: "string", Value: "SH001"}, execution.Parameter{Name: "min", Type: "number", Value: "1000"})
+	v, err := s.submit("dev", auth.DataAccess{AllModels: true}, "SELECT COUNT(*) FROM dwd_order_detail WHERE store_id=${store} AND pay_amt>${min}", execution.Parameter{Name: "store", Type: "string", Value: "SH001"}, execution.Parameter{Name: "min", Type: "number", Value: "1000"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,12 +183,67 @@ func TestParameterizedQuery(t *testing.T) {
 	if !ok || got.Status != "success" || table.Rows[0][0] != "1" {
 		t.Fatal(got, table)
 	}
-	v, err = s.submit("dev", "SELECT '${unknown}'")
+	v, err = s.submit("dev", auth.DataAccess{AllModels: true}, "SELECT '${unknown}'")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.wg.Wait()
 	if got, _, _ := s.get(v.ID, "dev", false); got.Status != "failed" {
 		t.Fatal("未绑定参数不应执行", got)
+	}
+}
+func TestAccountDataRestrictions(t *testing.T) {
+	ctx := context.Background()
+	access := auth.DataAccess{
+		Models: []string{"dwd_order_detail"},
+		Fields: map[string][]string{"dwd_order_detail": {"pay_amt"}},
+		Rows:   map[string]auth.RowScope{"dwd_order_detail": {Field: "store_id", Values: []string{"SH001"}}},
+	}
+	result, err := localQuery(ctx, access, "SELECT SUM(pay_amt), COUNT(*) FROM dwd_order_detail", 5)
+	if err != nil || len(result.Rows) != 1 || result.Rows[0][0] != "1548" || result.Rows[0][1] != "2" {
+		t.Fatalf("行过滤必须早于聚合 %v %v", result, err)
+	}
+	for _, sql := range []string{
+		"SELECT * FROM dwd_order_detail",
+		"SELECT pay_amt FROM dwd_order_detail WHERE store_id='SH001'",
+		"SELECT COUNT(*) FROM dim_store",
+		"SELECT o.pay_amt FROM dwd_order_detail o JOIN dim_store s ON s.store_id='SH001'",
+		"WITH m AS (SELECT buyer_mobile FROM dwd_order_detail) SELECT * FROM m",
+		"SELECT pay_amt FROM dwd_order_detail ORDER BY member_id",
+		"SELECT (SELECT COUNT(*) FROM dim_store) FROM dwd_order_detail",
+	} {
+		if _, err := localQuery(ctx, access, sql, 10); err == nil || !strings.Contains(err.Error(), "无权") {
+			t.Errorf("未拒绝 %s: %v", sql, err)
+		}
+	}
+	if _, err := localQuery(ctx, auth.DataAccess{}, "SELECT 1", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := localQuery(ctx, auth.DataAccess{}, "SELECT COUNT(*) FROM dwd_order_detail", 1); err == nil {
+		t.Fatal("未授权账号不应获得行数")
+	}
+}
+
+func TestRevisionIsolatesResults(t *testing.T) {
+	s := New()
+	defer s.Wait()
+	m := http.NewServeMux()
+	s.Register(m)
+	u := auth.Principal{Account: auth.Account{ID: "test", Revision: 1, Data: &auth.DataAccess{AllModels: true}}, Session: "same"}
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { m.ServeHTTP(w, auth.WithPrincipal(r, u)) })
+	var v snapshot
+	queryRequest(t, h, "POST", "/queries", `{"sql":"SELECT store_id FROM dim_store"}`, nil, 202, &v)
+	s.Wait()
+	url := "/queries/" + v.ID
+	queryRequest(t, h, "GET", url+"/rows", "", nil, 200, nil)
+	u.Revision++
+	u.Data = &auth.DataAccess{}
+	queryRequest(t, h, "GET", url+"/rows", "", nil, 404, nil)
+	queryRequest(t, h, "GET", url, "", nil, 404, nil)
+	queryRequest(t, h, "POST", "/queries", `{"sql":"SELECT store_id FROM dim_store"}`, nil, 202, &v)
+	s.Wait()
+	queryRequest(t, h, "GET", "/queries/"+v.ID, "", nil, 200, &v)
+	if v.Status != "failed" || !strings.Contains(v.Error, "无权") {
+		t.Fatal(v)
 	}
 }

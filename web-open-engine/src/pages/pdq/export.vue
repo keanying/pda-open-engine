@@ -1,10 +1,11 @@
 <!--
-[INPUT]: Records 提供共享审批数据和数据导出设计和工作区交互。v-choice 选择手机号输出方式。
+[INPUT]: canExport 控制申请入口。Records 提供共享审批数据和数据导出设计和工作区交互。v-choice 选择手机号输出方式。
 [OUTPUT]: 导出记录：默认是导出申请记录表（点申请名称看审批流程，获批后七日内核验授权并下载样例）；「新建导出申请」展开申请表，从即席查询「申请导出」过来时自动展开并以查询结果的列为输出字段；脱敏字段可选输出明文（须已有明文查看权限，审批链加超级管理员）；侧栏按等级显示导出审批链。
 [POS]: PDQ 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import {canExport} from '../../store/identity'
 import Records from '../../components/approval/Records.vue'
 import ApprovalRule from '../../components/approval/ApprovalRule.vue'
 import {computed,ref,watch} from 'vue'
@@ -16,14 +17,14 @@ const level=computed(()=>maxLevel(assetLevel(ui.asset||'门店支付人数趋势
 function setPlain(f,on){ui.exportPlain=on?[...new Set([...ui.exportPlain,f])]:ui.exportPlain.filter(x=>x!==f)}
 import { ui } from "../../store/workspace.js"
 // 从即席查询「申请导出」过来：展开申请表，字段取查询结果的列
-const draft=ref(ui.exportDraft||null)
+const draft=ref(canExport() ? ui.exportDraft || null : null)
 if(draft.value){ui.fields=[...draft.value.columns];ui.exportDraft=null}
 const form=ref(!!draft.value)
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
-      <PageHeader title="导出记录" desc="即席查询结果的导出申请都记录在这里，点击申请名称查看审批流程；获批后七日内核验授权并下载样例文件。F1 至 F4 均须审批。"><button class="primary" @click.stop="form=!form"><i aria-hidden="true" class="fa-solid text-xs" :class="form?'fa-chevron-up':'fa-plus'"></i>{{form?'收起申请':'新建导出申请'}}</button></PageHeader>
-      <div v-if="form" class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4">
+      <PageHeader title="导出记录" desc="即席查询结果的导出申请都记录在这里，点击申请名称查看审批流程；获批后七日内核验授权并下载样例文件。F1 至 F4 均须审批。"><span v-if="!canExport()" class="text-xs text-slate-500">可查看记录，申请导出请联系平台管理员授权</span><button v-else class="primary" @click.stop="form=!form"><i aria-hidden="true" class="fa-solid text-xs" :class="form?'fa-chevron-up':'fa-plus'"></i>{{form?'收起申请':'新建导出申请'}}</button></PageHeader>
+      <div v-if="form && canExport()" class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4">
         <section id="apply" class="panel min-w-0 space-y-4">
           <div class="flex flex-wrap items-center gap-3">
             <h2 class="font-semibold text-slate-900">新建导出申请</h2>

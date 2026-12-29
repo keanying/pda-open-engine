@@ -1,6 +1,6 @@
 /**
  * [INPUT]: api/pdg 的环境快照、leases 的独占令牌、cache 的个人草稿与 history 的增量记录。兼容旧服务的节点报错。顶栏和工作区共用 workspaceError。
- * [OUTPUT]: 开发、查询、基线和运维共享单一工作区。刷新不回退开发版本。提交先核对锁并合并不同对象的独立修改。
+ * [OUTPUT]: 开发、查询、基线和运维共享单一工作区。刷新不回退开发版本。撤销复核角色与对象锁。提交先核对锁并合并不同对象的独立修改。
  * [POS]: 重进受控环境重新读取上线版本。协调开发草稿与冲突。导出 JSON 草稿，下载程序包时保留二进制原文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -118,14 +118,14 @@ export function modify(list, id, fn, mergeKey) {
 }
 export async function undo(back = true) {
   const record = (back ? history.past : history.future).at(-1)?.record
-  if (!record) return
+  if (!record || !developer.value || state.submitting) return
   try {
     await acquire(lockIds(record))
   } catch (e) {
     notify(e.message, true)
     return
   }
-  if (record !== (back ? history.past : history.future).at(-1)?.record) return
+  if (state.submitting || !lockIds(record).every(owns) || record !== (back ? history.past : history.future).at(-1)?.record) return
   const next = replay(history, doc.value, back)
   if (next !== doc.value) {
     doc.value = next
@@ -247,7 +247,7 @@ export async function reload() {
   await read(fresh)
 }
 export async function commit() {
-  if (!project.value || state.submitting || !state.dirty) return
+  if (!developer.value || !project.value || state.submitting || !state.dirty) return
   if (state.conflict) {
     notify('请先导出本地草稿，再重新加载服务端版本', true)
     return
