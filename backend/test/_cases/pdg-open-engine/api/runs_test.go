@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实工作区路由、临时目录和本地预览模式。
- * [OUTPUT]: 核对选区内依赖、清空选区后的完整运行、取消、版本、草稿和执行模式隔离。
+ * [OUTPUT]: 核对选区、完整运行、空节点、草稿隔离、取消和执行模式边界。
  * [POS]: 通过 HTTP 验证 API 与调度器的交接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -139,7 +139,7 @@ func TestDraftFailureAndStop(t *testing.T) {
 		Flows   []domain.Graph
 	}
 	json.Unmarshal(p.Workspace, &doc)
-	doc.Tasks[1].Code = "# 只有文件头\n-- no SQL"
+	doc.Tasks[1].Code = "# 文件头\nSELECT 1 /* 未闭合"
 	doc.Tasks[2].Code = "SELECT 'secret_value'"
 	data, _ := json.Marshal(doc)
 	v := manual(t, r, m, scheduler.Request{Revision: 1, Target: "flow_day", Draft: data})
@@ -173,4 +173,61 @@ func TestPreviewAndCloudAreSeparate(t *testing.T) {
 	r.Cloud = &execution.DLC{}
 	r.Mode = "dlc"
 	call(t, m, "POST", runsPath, scheduler.Request{Revision: 1, Target: "flow_day"}, 409, nil)
+}
+
+func TestSelfCheckStoreDaily(t *testing.T) {
+	r, m := openTestRunner(t, t.TempDir())
+	p, err := r.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var draft struct {
+		Folders []domain.Folder
+		Tasks   []domain.Task
+		Flows   []domain.Graph
+	}
+	if err := json.Unmarshal(p.Workspace, &draft); err != nil {
+		t.Fatal(err)
+	}
+	f := &draft.Flows[0]
+	original := slices.Clone(f.Nodes)
+	for _, tc := range []struct {
+		bad   domain.FlowNode
+		match string
+	}{{original[1], "重复引用「ods_store_orders」"}, {domain.FlowNode{TaskID: "missing"}, "任务「missing」不存在"}, {domain.FlowNode{FlowID: "ghost"}, "子工作流「ghost」不存在"}} {
+		f.Nodes = append(slices.Clone(original), tc.bad)
+		data, err := json.Marshal(draft)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := domain.RunNetwork(data, "flow_day"); err == nil || !strings.Contains(err.Error(), tc.match) ||
+			!strings.Contains(err.Error(), "门店日报") || !strings.Contains(err.Error(), "6") {
+			t.Fatalf("未标明具体工作流、节点和原因 %v", err)
+		}
+		// 无关草稿有坏节点。运行单独任务不应连带校验整个工作区，提交仍需拦截。
+		if _, err := domain.RunNetwork(data, "ready"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := domain.Validate(data); err == nil {
+			t.Fatal("不应允许提交损坏的画布")
+		}
+	}
+	f.Nodes = original
+	draft.Flows = append(draft.Flows, domain.Graph{ID: "unused", Name: "待修复", FolderID: "root", Nodes: []domain.FlowNode{{TaskID: "missing"}}, Edges: [][]string{}, Groups: f.Groups})
+	draft.Tasks[1].Code = "# 文件头\n-- 只有注释\n/* 订单 */"
+	data, err := json.Marshal(draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := scheduler.Request{Revision: p.Revision, Target: "flow_day", Draft: data}
+	run := manual(t, r, m, req)
+	n := run.Nodes["dwd_paid_order"]
+	if run.Status != "success" || run.Partial || len(run.Order) != 4 || run.Ignored["ods_store_orders"] == "" || n == nil || !slices.Contains(n.Parents, "ready") || !slices.Contains(n.Parents, "dim_retail_store") {
+		t.Fatalf("无关坏草稿或空 SQL 阻断了日报 %+v", run)
+	}
+	req.Selection = []string{"ods_store_orders"}
+	skip := manual(t, r, m, req)
+	if skip.Status != "skipped" || !skip.Partial || len(skip.Order) != 0 || len(skip.Nodes) != 0 || len(skip.Ignored) != 1 || skip.End == 0 {
+		t.Fatalf("空选中任务不应扩展为全量运行 %+v", skip)
+	}
 }

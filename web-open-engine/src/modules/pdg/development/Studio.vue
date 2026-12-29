@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 平台角色、对象锁、开发工作区、当前页签、画布选区与执行模式。
-[OUTPUT]: 按当前画布统一按钮和快捷键的运行范围。记住子工作流的来路。显示锁、上游和进度。支持批量关闭页签、改名、移动和目录定位。
+[INPUT]: 平台角色、对象锁、开发工作区、节点自检、当前页签、画布选区与执行模式。
+[OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。按钮和快捷键共用选区。记住子工作流的来路。显示锁、上游和进度。支持批量关闭页签、改名、移动和目录定位。
 [POS]: 数据开发视图。持久化由 session 完成，节点或任务组件只操作草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -23,6 +23,8 @@ import { isFlow, manualRunScope } from './design'
 import { site, activeFile, developer, operator } from '../../../store/pdgEnvironment.js'
 import { owns, release, activate, remoteVersion } from '../workspace/leases'
 import LockBar from './LockBar.vue'
+import InspectionDialog from './InspectionDialog.vue'
+import { inspectWorkspace } from '../workflow/inspection'
 import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
 import TaskIcon from '../tasks/TaskIcon.vue'
@@ -44,9 +46,10 @@ const { target, active, tabs, strip, location, open, close, closeRange } = useTa
 const parents = ref(new Map())
 const parentFlow = computed(() => {
   const id = parents.value.get(active.value)
-  return id && doc.value.flows.find((f) => f.id === id && f.nodes.some((n) => n.flowId === active.value))
+  return id && doc.value.flows.find((f) => f.id === id && f.nodes.some((n) => n?.flowId === active.value))
 })
 function enterFlow(id) {
+  if (!doc.value.flows.some((flow) => flow.id === id)) return inspect('manual')
   parents.value.set(id, active.value)
   open(id)
 }
@@ -107,8 +110,16 @@ const canRun = computed(
     !!mode.value &&
     (mode.value !== 'dlc' || site.runtime === site.stage)
 )
+const inspection = shallowRef()
+function inspect(mode) {
+  const snapshot = doc.value
+  const report = inspectWorkspace(snapshot, mode === 'run' ? active.value : undefined)
+  if (mode !== 'manual' && !report.issues.length) return false
+  inspection.value = { ...report, mode, snapshot }
+  return true
+}
 function runCurrent() {
-  if (canRun.value) start(target.value, scope.value.selection)
+  if (canRun.value && !inspect('run')) start(target.value, scope.value.selection)
 }
 const saveText = computed(() =>
   state.submitting
@@ -134,6 +145,7 @@ function create(kind) {
   dialog.value = { kind }
 }
 function save() {
+  if (inspect('commit')) return
   const invalid = invalidParameters(doc.value)
   if (!invalid) return commit()
   open(invalid.id)
@@ -232,6 +244,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           >
             <i class="fa-solid fa-clock-rotate-left"></i>
           </button>
+          <button class="minor" v-tip="'检查重复节点、失效引用和空内容'" @click="inspect('manual')">
+            <i class="fa-solid fa-stethoscope"></i>自检
+          </button>
           <button
             class="minor"
             :disabled="!developer || !state.dirty || state.submitting || state.conflict"
@@ -272,6 +287,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           :flow="target"
           :parent-flow="parentFlow"
           @enter="enterFlow"
+          @inspect="inspect('manual')"
           :can-run="canRun"
           @run-selected="scope.selection && runCurrent()"
           @open="open"
@@ -307,6 +323,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
     >
     <DropdownItem @click="closeRange(clicked, 'all')">全部关闭</DropdownItem>
   </ContextMenu>
+  <InspectionDialog v-if="inspection" :report="inspection" @open="open" @close="inspection = null" />
   <EntryChange
     v-if="dialog?.kind === 'rename' || dialog?.kind === 'move'"
     :spec="dialog"

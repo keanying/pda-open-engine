@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区内的任务、工作流画布、任务上游和工作流上游。
- * [OUTPUT]: 统一校验嵌套、上游和画布依赖。把工作流展开为可调度的任务图。
+ * [OUTPUT]: 统一校验嵌套、上游和画布依赖。展开任务图。按标识记录空任务与空工作流。
  * [POS]: 提交、打包和运行共用同一套依赖规则。子工作流继承父级参数，同名参数取子级。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,6 +12,10 @@ import (
 
 	"pda-open-engine/backend/common-open-engine/execution"
 )
+
+const maxEdges = 50000
+
+var errTooManyEdges = fmt.Errorf("依赖展开超过 %d 条连线，请拆分工作流", maxEdges)
 
 type Network struct {
 	Tasks map[string]Task
@@ -35,6 +39,7 @@ type Expansion struct {
 	IDs                 []string
 	Params              map[string][]execution.Parameter
 	Subflows            map[string][]string
+	Empty               map[string]string
 	streaming, External bool
 }
 
@@ -48,10 +53,10 @@ func (n Network) validate() error {
 	}
 	for id, f := range n.flows {
 		flowEdges[id] = append([]string(nil), f.DependsOn...)
-		for _, node := range f.Nodes {
+		for i, node := range f.Nodes {
 			if node.FlowID != "" {
 				if _, ok := n.flows[node.FlowID]; !ok {
-					return fmt.Errorf("工作流「%s」引用的子工作流 %s 不存在", f.Name, node.FlowID)
+					return fmt.Errorf("工作流「%s」第 %d 个节点引用的子工作流「%s」不存在，请点击自检", f.Name, i+1, node.FlowID)
 				}
 				flowEdges[id] = append(flowEdges[id], node.FlowID)
 			}
@@ -81,7 +86,7 @@ func (n Network) validate() error {
 		}
 		if explicit {
 			if _, err := n.expand(f.ID, true); err != nil {
-				return fmt.Errorf("工作流「%s」%w", f.Name, err)
+				return fmt.Errorf("工作流「%s」：%w", f.Name, err)
 			}
 		}
 	}
@@ -133,17 +138,28 @@ func (n Network) Expand(id string) (Expansion, error) {
 }
 
 func (n Network) expand(id string, editing bool) (Expansion, error) {
-	x := Expansion{Params: map[string][]execution.Parameter{}, Subflows: map[string][]string{}}
+	x := Expansion{Params: map[string][]execution.Parameter{}, Subflows: map[string][]string{}, Empty: map[string]string{}}
 	parents := map[string][]string{}
 	names := map[string]string{}
 	add := func(k string) {
 		if _, seen := parents[k]; seen {
 			return
 		}
-		t := n.Tasks[k]
 		parents[k] = nil
-		names[k] = t.Name
 		x.IDs = append(x.IDs, k)
+		if f, ok := n.flows[k]; ok {
+			names[k] = f.Name
+			x.Empty[k] = "工作流「" + f.Name + "」没有节点"
+			return
+		}
+		t := n.Tasks[k]
+		names[k] = t.Name
+		if !editing {
+			if reason := t.EmptyReason(); reason != "" {
+				x.Empty[k] = "任务「" + t.Name + "」" + reason
+				return
+			}
+		}
 		x.streaming = x.streaming || t.Mode == "streaming" || t.Engine == "flink" || t.Type == "flink_jar"
 	}
 	edges := map[[2]string]bool{}
@@ -152,8 +168,8 @@ func (n Network) expand(id string, editing bool) (Expansion, error) {
 		if edges[pair] {
 			return nil
 		}
-		if len(edges) >= 50000 {
-			return errors.New("依赖展开超过 50000 条连线，请拆分工作流")
+		if len(edges) >= maxEdges {
+			return errTooManyEdges
 		}
 		edges[pair] = true
 		x.Target.Edges = append(x.Target.Edges, []string{a, b})

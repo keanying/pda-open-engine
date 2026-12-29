@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。run 的当前服务端实例、节点进度和阶段日志。TaskLog 展示逐行记录。
-[OUTPUT]: 进度条点击后打开实时日志。支持停止、清除和定位运行对象。
+[OUTPUT]: 单列跳过的空节点数。进度条点击后打开实时日志。支持停止、清除和定位运行对象。
 [POS]: 数据开发常驻编辑区底部。运维仅在存在实例时展示。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -15,15 +15,17 @@ defineProps({ active: String, persistent: Boolean })
 defineEmits(['open'])
 const showLog = ref(false)
 const stats = computed(() => run.value && counts(run.value))
+const ignored = computed(() => Object.keys(run.value?.ignored || {}).length)
 const percent = computed(() => runPercent(run.value))
 const elapsed = computed(() => ((run.value.end || clock.value) - run.value.start) / 1000)
 const summary = computed(() => {
   if (!run.value) return '暂无运行记录'
   const s = stats.value
-  return Object.keys(labels)
+  const parts = Object.keys(labels)
     .filter((key) => s[key])
     .map((key) => labels[key] + ' ' + s[key])
-    .join(' · ')
+  if (ignored.value) parts.push('跳过空节点 ' + ignored.value)
+  return parts.join(' · ')
 })
 </script>
 <template>
@@ -39,10 +41,14 @@ const summary = computed(() => {
         run ? (run.mode === 'dlc' ? 'DLC · ' : '校验') + labels[run.status] : '未运行'
       }}</span>
       <b v-if="run" class="run-title truncate">{{ run.name }}</b>
-      <progress :value="percent" max="100" aria-label="运行进度"></progress>
-      <span class="run-percent">{{ percent }}%</span>
+      <template v-if="!run || stats.total">
+        <progress :value="percent" max="100" aria-label="运行进度"></progress>
+        <span class="run-percent">{{ percent }}%</span>
+      </template>
+      <span v-else class="hint flex-1">无可运行内容</span>
       <template v-if="run">
-        <span class="run-count"
+        <span v-if="ignored" class="run-count">跳过空节点 {{ ignored }}</span>
+        <span v-if="stats.total" class="run-count"
           >{{ stats.finished - stats.stopped - stats.unknown }}/{{ stats.total }} · {{ elapsed.toFixed(1) }}s</span
         >
         <span class="dg-link"><i class="fa-solid fa-list-ul mr-1"></i>日志</span>
@@ -76,7 +82,7 @@ const summary = computed(() => {
         >{{ run.mode === 'dlc' ? 'DLC · ' : '校验' }}{{ labels[run.status] }}</span
       >
       <span>{{ summary }}</span
-      ><b class="ml-auto">{{ percent }}%</b>
+      ><b v-if="stats.total" class="ml-auto">{{ percent }}%</b>
     </div>
     <TaskLog class="run-log" :name="run.name" :lines="run.log" embedded />
     <template #footer

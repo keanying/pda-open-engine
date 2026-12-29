@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作流的任务、子工作流、依赖和嵌套分组。references.js 统一标识。
- * [OUTPUT]: 校验连线，计算投影、分层和横纵泳道布局。
+ * [OUTPUT]: 校验连线，计算分层和泳道布局。每个标识只投影首个节点，保留原始草稿用于自检。
  * [POS]: 纯几何计算，供画布、目录删除与测试共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -106,7 +106,7 @@ export function projectFlow(flow) {
   }
   for (const n of flow.nodes) {
     const id = nodeId(n)
-    if (hidden.has(id)) continue
+    if (!id || byNode.has(id)) continue
     const item = { key: (n.flowId ? 'flow:' : 'task:') + id, ids: [id], x: n.x, y: n.y, w: 192, h: 96 }
     if (n.flowId) item.flowId = n.flowId
     items.push(item)

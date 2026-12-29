@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
-[OUTPUT]: 拖入目录条目，编辑分组和依赖。向 Studio 传递节点选区、运行和进入子工作流事件。
+[OUTPUT]: 拖入目录条目，编辑分组和依赖。标出空节点和失效引用。向 Studio 传递选区、运行、自检和进入子工作流事件。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -29,7 +29,7 @@ const props = defineProps({
   readonly: Boolean,
   canRun: Boolean
 })
-const emit = defineEmits(['open', 'enter', 'action', 'run-selected'])
+const emit = defineEmits(['open', 'enter', 'action', 'run-selected', 'inspect'])
 const flows = computed(() => new Map(doc.value.flows.map((f) => [f.id, f])))
 // 只读时分组的展开状态仅存在当前画布，不写入工作流。
 const localGroups = ref(new Set())
@@ -84,7 +84,7 @@ const levels = ref(true),
     const q = needle.value.trim().toLowerCase()
     if (!q) return []
     return props.flow.nodes
-      .map((n) => (n.flowId ? flows.value.get(n.flowId) : taskMap.value.get(n.taskId)))
+      .map((n) => (n?.flowId ? flows.value.get(n.flowId) : taskMap.value.get(n?.taskId)))
       .filter((t) => t && [t.name, t.table].join(' ').toLowerCase().includes(q))
   })
 const badges = computed(() => (levels.value ? levelBadges(props.flow, graph.value.items) : []))
@@ -132,8 +132,9 @@ function shortName(i) {
   return i.name.replace(/（[日周月年]）$/, '').replace(/ · /g, '')
 }
 function hint(i) {
+  if (i.missing) return '引用失效 · ' + i.name + ' · 点击自检查看详情'
   const s = status.value.get(i.key)
-  const timer = i.task && s ? timerText(run.value.nodes[i.task.id]) : ''
+  const timer = i.task && s && !s.empty ? timerText(run.value.nodes[i.task.id]) : ''
   return [
     i.name,
     i.flow ? memberSummary(i.flow) : i.task?.table || i.ids.length + ' 个节点',
@@ -191,6 +192,7 @@ function toggle(i) {
 }
 function expand(i) {
   if (mode.value === 'link') return
+  if (i.missing) return emit('inspect')
   if (i.groupId) toggle(i)
   else if (i.flowId) emit('enter', i.flowId)
   else emit('open', i.ids[0])
@@ -477,7 +479,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         >
           <i class="fa-solid fa-chevron-down" @pointerdown.stop @click.stop="toggle(g)"></i>{{ g.name }} ·
           {{ g.ids.length }}
-          <span v-if="status.has(g.key)">{{ status.get(g.key).finished }} / {{ status.get(g.key).total }}</span>
+          <span v-if="status.get(g.key)?.empty">空节点 · 已跳过</span>
+          <span v-else-if="status.has(g.key)">{{ status.get(g.key).finished }} / {{ status.get(g.key).total }}</span>
         </button>
       </section>
       <svg class="wires" aria-hidden="true">
@@ -545,19 +548,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         ></button>
         <div class="node-name">
           <i v-if="i.groupId" class="fa-solid type-icon fa-layer-group"></i>
+          <i v-else-if="i.missing" class="fa-solid type-icon fa-triangle-exclamation text-rose-600"></i>
           <span v-else class="type-icon"><TaskIcon :task="i.flow || i.task" :workflow="!!i.flowId" /></span>
           <b class="truncate">{{ shortName(i) }}</b>
           <span v-if="i.groupId" class="node-count">{{ i.ids.length }}</span>
           <button
             class="node-open"
-            :aria-label="(i.groupId ? '展开分组 ' : i.flowId ? '进入工作流 ' : '打开任务 ') + i.name"
+            :aria-label="(i.missing ? '自检 ' : i.groupId ? '展开分组 ' : i.flowId ? '进入工作流 ' : '打开任务 ') + i.name"
             @pointerdown.stop
             @click.stop="expand(i)"
           >
             <i class="fa-solid" :class="i.groupId || i.flowId ? 'fa-chevron-right' : 'fa-arrow-up-right-from-square'"></i>
           </button>
         </div>
-        <div v-if="status.has(i.key)" class="node-status">
+        <button v-if="i.missing" class="dg-link !text-rose-600" @pointerdown.stop @click.stop="emit('inspect')">引用失效 · 自检</button>
+        <div v-else-if="status.get(i.key)?.empty" class="node-caption">空节点 · 已跳过</div>
+        <div v-else-if="status.has(i.key)" class="node-status">
           <span>{{ labels[status.get(i.key).status] }}</span>
           <span v-if="i.groupId || i.flowId">{{ status.get(i.key).finished }}/{{ status.get(i.key).total }}</span>
           <progress :value="status.get(i.key).finished" :max="status.get(i.key).total"></progress>
@@ -633,6 +639,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
           >解除分组</DropdownItem
         >
       </template>
+      <DropdownItem v-else-if="subject.missing" @click="emit('inspect')">检查失效引用</DropdownItem>
       <template v-else>
         <DropdownItem @click="expand(subject)">{{ subject.flow ? '进入工作流' : '打开任务' }}</DropdownItem>
         <DropdownItem @click="changeSubject('rename')">重命名</DropdownItem>
