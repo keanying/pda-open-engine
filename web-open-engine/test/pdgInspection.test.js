@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享门店日报样例、工作流自检、草稿历史、任务模板、调度与运行快照。
- * [OUTPUT]: 验证定位、修复、撤销、子流程增加成员、跨层与局部自检和空节点对画布与统计的影响。
+ * [OUTPUT]: 验证定位、修复、撤销、子工作流成员变动和全部跳过、跨层与局部自检和空节点对画布与统计的影响。
  * [POS]: PDG 纯函数回归。实例实际运行和上下游关系由 Go 测试覆盖。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -156,6 +156,13 @@ test('画布区分空节点、正常任务、未选节点。全空实例不计�
   const changed = { key: 'child', ids: ['child'], flow: { nodes: [{ taskId: 'new' }] } }
   assert.equal(statusMap([changed], run).has('child'), false)
   const template = { ...run, subflows: { child: ['new'] }, ignored: { new: '没有 SQL 正文' } }
+  const skipped = statusMap([changed], template).get('child')
+  assert.equal(skipped.status, 'skipped')
+  assert.equal(skipped.empty, false)
+  assert.equal(skipped.total, 0)
+  assert.equal(skipped.ignored, 1)
+  assert.equal(skipped.error, '没有 SQL 正文')
+  changed.flow.nodes.push({ taskId: 'another' })
   assert.equal(statusMap([changed], template).has('child'), false)
   assert.equal(states.get('blank').status, 'skipped')
   assert.equal(states.get('main').total, 1)

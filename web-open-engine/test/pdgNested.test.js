@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDG 的目录、画布、任务依赖、调度与发布纯函数。
- * [OUTPUT]: 验证多层引用、选区、连线、状态、重复检查和打包边界。
+ * [OUTPUT]: 验证多层引用、选区、连线、跳过与成功标识、画布刷新、重复检查和打包边界。
  * [POS]: 以离线分层工作流验证同一引用在各页面的含义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,6 +18,7 @@ import { connectionPairs, removeNodes } from '../src/modules/pdg/workflow/graph.
 import { projection, routes, preview, statusMap } from '../src/modules/pdg/workflow/viewGraph.js'
 import { dependencies } from '../src/modules/pdg/tasks/lineage.js'
 import { targets, streaming } from '../src/modules/pdg/operations/schedule.js'
+import { includesFlow, matchesCanvas } from '../src/modules/pdg/operations/plan.js'
 import { collect } from '../src/modules/pdg/release/packaging.js'
 
 function warehouse() {
@@ -108,6 +109,53 @@ test('只向服务端提交选中的直接节点，按实例快照还原任务�
   assert.equal(statusMap(graph().items, instance).get('flow:dwd').status, 'failed')
   assert.deepEqual(leafIds(['dwd', 'dim', 'stores'], subflows).sort(), ['detail', 'stores'])
   assert.deepEqual(leafIds(['orders'], undefined), ['orders'])
+})
+
+test('父画布区分子工作流全部跳过、部分执行、成功、失败和未选中', () => {
+  const { graph } = warehouse()
+  const run = {
+    subflows: { ods: ['orders', 'pay'], dwd: ['detail', 'dim'], dim: ['stores'] },
+    ignored: { pay: '任务「支付」没有 SQL 正文', stores: '没有脚本正文', detail: '没有 SQL 正文' },
+    nodes: { orders: { status: 'success' } }
+  }
+  const result = () => statusMap(graph().items, run)
+  const mixed = result().get('flow:ods')
+  assert.equal(mixed.status, 'success')
+  assert.equal(mixed.finished, 1)
+  assert.equal(mixed.total, 1)
+  assert.equal(mixed.ignored, 1)
+  const skipped = result().get('flow:dwd')
+  assert.equal(skipped.status, 'skipped')
+  assert.equal(skipped.ignored, 2)
+  assert.equal(skipped.empty, false)
+  assert.equal(skipped.total, 0)
+  delete run.ignored.detail
+  run.nodes.detail = { status: 'failed', error: 'SQL 未闭合' }
+  assert.equal(result().get('flow:dwd').status, 'failed')
+  assert.equal(result().get('flow:dwd').error, 'SQL 未闭合')
+  run.nodes.detail = { status: 'success' }
+  assert.equal(result().get('flow:dwd').status, 'success')
+  delete run.subflows.ods
+  assert.equal(result().has('flow:ods'), false)
+})
+
+test('刷新仅匹配同一工作区版本、当前工作流范围和本窗口未变化的草稿', () => {
+  const project = { id: 'dev', revision: 4 }
+  const run = { id: 'r1', project: 'dev', revision: 4, target: 'main', subflows: { ods: ['orders'] } }
+  assert.equal(includesFlow(run, 'main'), true)
+  assert.equal(includesFlow(run, 'ods'), true)
+  assert.equal(includesFlow(run, 'orders'), false)
+  assert.equal(includesFlow(run, 'dim'), false)
+  assert.equal(includesFlow(undefined, 'main'), false)
+  assert.equal(matchesCanvas(run, project, false), true)
+  assert.equal(matchesCanvas(run, project, true), false)
+  assert.equal(matchesCanvas({ ...run, revision: 3 }, project, false), false)
+  assert.equal(matchesCanvas({ ...run, project: 'prod' }, project, false), false)
+  const draft = { ...run, draft: true }
+  assert.equal(matchesCanvas(draft, project, true, 'r1'), true)
+  assert.equal(matchesCanvas(draft, project, true, 'r2'), false)
+  assert.equal(matchesCanvas(draft, project, true), false)
+  assert.equal(matchesCanvas(draft, project, false), false)
 })
 
 test('调度和打包递归识别子工作流及外部上游', () => {

@@ -1,6 +1,6 @@
 <!--
-[INPUT]: canvasRun 提供当前版本的执行状态。工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
-[OUTPUT]: 编辑分组和依赖。仅在运行中的卡片显示流光边框。标出空节点和失效引用。向 Studio 传递选区、运行、自检和进入子工作流事件。
+[INPUT]: Studio 提供刷新状态。NodeStatus 显示运行结果。canvasRun 提供当前版本的执行状态。工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
+[OUTPUT]: 编辑分组和依赖。展示子工作流进度、跳过原因和运行流光。向 Studio 传递选区、运行、刷新、自检和进入子工作流事件。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -15,9 +15,10 @@ import { edgeStyle, viewDir, levelBadges } from './links'
 import { groupBounds, removeNodes } from './graph'
 import { projection, routes, highlight, statusMap, preview, neighbors } from './viewGraph'
 import { canvasRun as run } from '../operations/run'
-import { labels } from '../operations/plan'
+import { includesFlow, labels } from '../operations/plan'
 import { taskLabel } from '../tasks/tasks'
 import TaskIcon from '../tasks/TaskIcon.vue'
+import NodeStatus from './NodeStatus.vue'
 import Modal from '../../../components/base/FormDialog.vue'
 import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
@@ -27,9 +28,10 @@ const props = defineProps({
   flow: { type: Object, required: true },
   parentFlow: Object,
   readonly: Boolean,
-  canRun: Boolean
+  canRun: Boolean,
+  refreshing: Boolean
 })
-const emit = defineEmits(['open', 'enter', 'action', 'run-selected', 'inspect'])
+const emit = defineEmits(['open', 'enter', 'action', 'run-selected', 'refresh', 'inspect'])
 const flows = computed(() => new Map(doc.value.flows.map((f) => [f.id, f])))
 // 只读时分组的展开状态仅存在当前画布，不写入工作流。
 const localGroups = ref(new Set())
@@ -92,11 +94,7 @@ const tb = computed(() => viewDir(props.flow) === 'TB')
 const curve = computed(() => edgeStyle(props.flow) === 'curve')
 const picked = computed(() => highlight(graph.value, selection.value))
 const adjacent = computed(() => neighbors(props.flow.edges, selection.value))
-const status = computed(() => {
-  const instance = run.value
-  const included = instance?.target === props.flow.id || Object.hasOwn(instance?.subflows || {}, props.flow.id)
-  return statusMap(all.value, included ? instance : null)
-})
+const status = computed(() => statusMap(all.value, includesFlow(run.value, props.flow.id) ? run.value : null))
 const group = computed(() => props.flow.groups.find((g) => g.id === subject.value?.groupId))
 const wrapper = computed(
   () =>
@@ -138,7 +136,8 @@ function hint(i) {
   return [
     i.name,
     i.flow ? memberSummary(i.flow) : i.task?.table || i.ids.length + ' 个节点',
-    s?.error || (s && labels[s.status]),
+    s && (s.total ? labels[s.status] : '已跳过'),
+    s?.error,
     timer,
     i.groupId ? '双击展开分组' : i.flowId ? '点击进入子工作流 · Ctrl + 点击选中' : '双击打开任务'
   ]
@@ -447,6 +446,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
     </div>
     <button
       class="op-icon"
+      aria-label="刷新工作流"
+      :aria-busy="refreshing"
+      :disabled="refreshing"
+      v-tip="'刷新工作流与运行状态，保留本地草稿'"
+      @click="emit('refresh')"
+    >
+      <i class="fa-solid fa-rotate" :class="{ 'fa-spin': refreshing }" aria-hidden="true"></i>
+    </button>
+    <button
+      class="op-icon"
       v-if="!readonly"
       aria-label="工作流设置"
       aria-haspopup="menu"
@@ -560,12 +569,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
           </button>
         </div>
         <button v-if="i.missing" class="dg-link !text-rose-600" @pointerdown.stop @click.stop="emit('inspect')">引用失效 · 自检</button>
-        <div v-else-if="status.get(i.key)?.empty" class="node-caption">空节点 · 已跳过</div>
-        <div v-else-if="status.has(i.key)" class="node-status">
-          <span>{{ labels[status.get(i.key).status] }}</span>
-          <span v-if="i.groupId || i.flowId">{{ status.get(i.key).finished }}/{{ status.get(i.key).total }}</span>
-          <progress :value="status.get(i.key).finished" :max="status.get(i.key).total"></progress>
-        </div>
+        <NodeStatus v-else-if="status.has(i.key)" :item="i" :result="status.get(i.key)" />
         <div v-else-if="i.groupId" class="node-caption">任务分组 · 双击展开</div>
         <template v-else-if="i.flow">
           <div class="node-caption truncate">{{ memberSummary(i.flow) }}</div>

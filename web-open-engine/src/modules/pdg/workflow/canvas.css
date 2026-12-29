@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 视口单位 --pixel、节点状态和依赖投影。
- * [OUTPUT]: 区分任务、子工作流、分组与返回上级入口。流光沿运行中卡片的边框移动。小比例下保留任务名、进度和连接端口。工具栏按可用宽度收紧。
+ * [OUTPUT]: 区分任务、子工作流、分组与返回上级入口。流光沿运行中卡片的边框移动。小比例下保留任务名、状态和连接端口，隐藏跳过说明。工具栏按可用宽度收紧。
  * [POS]: 坐标以工作流像素为准。工具栏沿用 PDA 按钮和表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -465,7 +465,7 @@
   font-size: calc(12 * var(--pixel));
   gap: 4px;
 }
-.dg-canvas.small :is(.node-tech, .node-caption) {
+.dg-canvas.small :is(.node-tech, .node-caption, .node-reason) {
   display: none;
 }
 .dg-canvas.small .node-status {
@@ -500,7 +500,7 @@
 .dg-canvas.tiny .dg-node:has(.node-status) .node-name {
   font-size: min(31px, calc(11 * var(--pixel)));
 }
-.dg-canvas.tiny .node-status progress {
+.dg-canvas.tiny .node-status :is(progress, i) {
   display: none;
 }
 .dg-canvas .selection-tip {

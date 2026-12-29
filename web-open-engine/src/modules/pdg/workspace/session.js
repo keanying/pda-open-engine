@@ -1,6 +1,6 @@
 /**
  * [INPUT]: api/pdg 的环境快照、leases 的独占令牌、cache 的个人草稿与 history 的增量记录。兼容旧服务的节点报错。顶栏和工作区共用 workspaceError。
- * [OUTPUT]: 开发、查询、基线和运维共享单一工作区。提交先核对锁并合并不同对象的独立修改。
+ * [OUTPUT]: 开发、查询、基线和运维共享单一工作区。刷新不回退开发版本。提交先核对锁并合并不同对象的独立修改。
  * [POS]: 重进受控环境重新读取上线版本。协调开发草稿与冲突。导出 JSON 草稿，下载程序包时保留二进制原文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -215,8 +215,10 @@ export function useProject() {
 export async function refreshBase() {
   if (state.submitting) throw Error('请等待提交完成')
   const fresh = await loadProject()
-  if (fresh.id !== project.value.id) throw Error('工作区已更换，请刷新')
-  if (fresh.revision === baseRevision) return
+  if (fresh.id !== project.value?.id) throw Error('工作区已更换，请刷新')
+  // 手动刷新、切页取锁与提交可同时请求工作区。迟到的旧快照不能覆盖新版本。
+  if (state.submitting) throw Error('请等待提交完成')
+  if (fresh.revision <= baseRevision) return
   if (state.conflict) throw Error('本地草稿已过期，请先导出或放弃修改')
   let next = fresh.workspace
   if (state.dirty) {
