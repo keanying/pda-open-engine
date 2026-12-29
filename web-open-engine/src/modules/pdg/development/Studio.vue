@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 平台角色、对象锁、开发工作区、节点自检、当前页签、画布选区与执行模式。
-[OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新时同步工作区与运行状态并保留草稿。按钮和快捷键共用选区。记住子工作流的来路。显示锁、上游和进度。支持批量关闭页签、改名、移动和目录定位。
+[OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新时同步工作区与运行状态并保留草稿。按钮和快捷键共用选区。记住子工作流的来路。在页签显示锁。只读时阻止编辑、撤销、提交与修复。支持批量关闭页签、改名、移动和目录定位。
 [POS]: 数据开发视图。持久化由 session 完成，节点或任务组件只操作草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -22,8 +22,9 @@ import {
 } from '../workspace/session'
 import { isFlow, manualRunScope } from './design'
 import { site, activeFile, developer, operator } from '../../../store/pdgEnvironment.js'
-import { owns, release, activate, remoteVersion } from '../workspace/leases'
+import { owns, release, activate, remoteVersion, lockIssue } from '../workspace/leases'
 import LockBar from './LockBar.vue'
+import StreamDialog from '../tasks/StreamDialog.vue'
 import InspectionDialog from './InspectionDialog.vue'
 import { inspectWorkspace } from '../workflow/inspection'
 import ContextMenu from '../../../components/base/ContextMenu.vue'
@@ -55,6 +56,9 @@ function enterFlow(id) {
   open(id)
 }
 const readOnly = computed(() => !owns(active.value))
+const canChange = computed(() => developer.value && !state.submitting && (!target.value || !readOnly.value))
+const streamOpen = ref(false)
+const realTime = computed(() => target.value?.engine === 'flink' || target.value?.type === 'flink_jar')
 const unavailable = computed(
   () => !target.value || !operator.value || (site.stage === site.editor && readOnly.value)
 )
@@ -67,6 +71,7 @@ function tabMenu(e, id) {
 watch(
   active,
   (id) => {
+    streamOpen.value = false
     activeFile.id = id || ''
     activate(id)
       ?.then(async () => {
@@ -102,6 +107,10 @@ const dialog = shallowRef(),
 const hasStream = computed(() => streaming(target.value, doc.value.tasks, doc.value.flows))
 const running = computed(() => run.value?.status === 'running')
 const refreshing = ref(false)
+async function syncTask() {
+  try { await refreshBase() }
+  catch (e) { notify(describe(e), true) }
+}
 async function refreshWorkflow() {
   if (refreshing.value) return
   const id = active.value
@@ -162,6 +171,7 @@ function create(kind) {
   dialog.value = { kind }
 }
 function save() {
+  if (!canChange.value || !state.dirty || state.conflict) return
   if (inspect('commit')) return
   const invalid = invalidParameters(doc.value)
   if (!invalid) return commit()
@@ -188,7 +198,7 @@ function keyboard(e) {
   if (e.target.closest('input,textarea,select,[contenteditable]')) return
   if (['z', 'y'].includes(key)) {
     e.preventDefault()
-    undo(key === 'z' && !e.shiftKey)
+    if (canChange.value) undo(key === 'z' && !e.shiftKey)
   }
 }
 onMounted(() => window.addEventListener('keydown', keyboard, true))
@@ -211,12 +221,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
             <button class="truncate" @click="open(t.id)" v-tip="t.name" @auxclick.middle.prevent="close(t.id)">
               <TaskIcon class="mr-2" :task="t" />{{ t.name }}
             </button>
+            <LockBar v-if="active === t.id" :target="t" />
+            <i v-else-if="!owns(t.id)" class="fa-solid fa-lock text-xs text-slate-400" role="img" aria-label="只读"></i>
             <button :aria-label="'关闭 ' + t.name" class="close" @click="close(t.id)">
               <i class="fa-solid fa-xmark"></i>
             </button>
           </div>
         </nav>
         <div class="dg-actions ml-auto">
+          <button v-if="realTime" class="minor" @click="streamOpen = true"><i class="fa-solid fa-water"></i>Oceanus</button>
+          <button v-if="target && !isFlow(target) && remoteVersion > project.revision" class="op-icon"
+            aria-label="同步任务" v-tip="'同步任务，保留本地草稿'" :disabled="state.submitting"
+            @click="syncTask"><i class="fa-solid fa-rotate"></i></button>
+          <i v-if="lockIssue" class="fa-solid fa-circle-exclamation text-amber-600" role="img" :aria-label="lockIssue" v-tip="lockIssue"></i>
           <i
             v-if="state.conflict || state.localError"
             class="fa-solid fa-circle-exclamation text-rose-600"
@@ -226,7 +243,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           ></i>
           <button
             class="op-icon"
-            :disabled="!developer || !historyState.past || state.submitting"
+            :disabled="!canChange || !historyState.past"
             aria-label="撤销"
             v-tip="'撤销 Ctrl+Z'"
             @click="undo()"
@@ -235,7 +252,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           </button>
           <button
             class="op-icon"
-            :disabled="!developer || !historyState.future || state.submitting"
+            :disabled="!canChange || !historyState.future"
             aria-label="重做"
             v-tip="'重做 Ctrl+Y'"
             @click="undo(false)"
@@ -266,7 +283,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           </button>
           <button
             class="minor"
-            :disabled="!developer || !state.dirty || state.submitting || state.conflict"
+            :disabled="!canChange || !state.dirty || state.conflict"
             v-tip="saveText + ' · 提交开发内容 Ctrl+S'"
             @click="save"
           >
@@ -295,7 +312,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
         </div>
       </header>
       <template v-if="target">
-        <LockBar :key="target.id" :target="target" />
+        <StreamDialog v-if="streamOpen && realTime" :task="target" @close="streamOpen = false" />
         <FlowCanvas
           :readonly="readOnly"
           v-if="isFlow(target)"
@@ -342,7 +359,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
     >
     <DropdownItem @click="closeRange(clicked, 'all')">全部关闭</DropdownItem>
   </ContextMenu>
-  <InspectionDialog v-if="inspection" :report="inspection" @open="open" @close="inspection = null" />
+  <InspectionDialog v-if="inspection" :readonly="!canChange" :report="inspection" @open="open" @close="inspection = null" />
   <EntryChange
     v-if="dialog?.kind === 'rename' || dialog?.kind === 'move'"
     :spec="dialog"

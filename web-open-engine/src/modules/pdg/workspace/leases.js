@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 服务端占锁快照、当前环境与随机窗口标识。
- * [OUTPUT]: 序列化领取、续约、只读、抢占和释放。只在本窗口内存保留提交令牌。
+ * [OUTPUT]: 序列化领取、续约、抢占和释放。主动释放后阻止隐式领取。只在本窗口内存保留提交令牌。
  * [POS]: 锁和草稿分开。丢失令牌后禁止自动重新领取并覆盖新持有人。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,6 +16,12 @@ export const leases = reactive(new Map())
 export const lockIssue = ref('')
 export const remoteVersion = ref(0)
 export const owns = (id) => developer.value && !!leases.get(id)?.mine
+export const blocked = (id) => !developer.value || lost.has(id) || (leases.has(id) && !owns(id))
+export function lockTip(id) {
+  const row = leases.get(id)
+  if (row) return row.name + ' · ' + since(row.since) + ' 占锁'
+  return lockIssue.value || (developer.value ? '' : '只读')
+}
 export const leaseTokens = () => Object.fromEntries(tokens)
 const clock = new Intl.DateTimeFormat('zh-CN', {
   month: '2-digit',
@@ -158,7 +164,7 @@ export async function acquire(ids, explicit = false) {
     for (const id of missing) {
       const held = leases.get(id)
       if (held) throw Error(held.name + ' 已占锁，当前只读')
-      if (!explicit && lost.has(id)) throw Error('编辑锁已失效，请打开对应文件重新领取')
+      if (!explicit && lost.has(id)) throw Error('请点击对应页签的锁图标，重新领取编辑锁')
     }
     await sync('acquire', missing)
     if (!missing.every(owns)) throw Error('未能领取全部编辑锁')
@@ -167,14 +173,15 @@ export async function acquire(ids, explicit = false) {
 export function take(row) {
   return serial(() => sync('take', [row.id], { owner: row.owner, since: row.since }))
 }
-export function release(ids, all = false) {
+export function release(ids, all = false, { keepReadOnly = false } = {}) {
   return serial(async () => {
     const list = all ? [...tokens.keys()] : ids.filter((id) => tokens.has(id))
     if (!list.length) return
     await sync('release', list)
     for (const id of list) {
       tokens.delete(id)
-      lost.delete(id)
+      if (keepReadOnly) lost.add(id)
+      else lost.delete(id)
       if (leases.has(id)) leases.get(id).mine = false
     }
   })

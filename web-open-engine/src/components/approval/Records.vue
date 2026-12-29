@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前账号的本地申请，catalog 的审批链、记录范围、有效期和导出校验。
+[INPUT]: canExport 控制下载。当前账号的本地申请，catalog 的审批链、记录范围、有效期和导出校验。
 [OUTPUT]: 以 Semi 风格表格筛选申请、确认审批、下载已批准的样例，分页贴底；点击申请名称打开审批流程抽屉查看各节点；已通过的权限申请显示到期日，可续期（重新审批，通过后从原到期日顺延）；按审批链逐级通过（状态下显示当前节点），任一级驳回即结束。
 [POS]: 审批中心、权限审核、权限回收与导出页共享同一状态。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,6 +7,7 @@
 <script setup>
 import {computed,ref,watch} from 'vue'
 import {ui,go} from '../../store/workspace'
+import {canExport} from '../../store/identity'
 import {download} from '../../store/ledger'
 import ApprovalFlow from './ApprovalFlow.vue'
 import {mock} from '../../mock/mock'
@@ -86,6 +87,7 @@ function resume(r){
  go(r.page)
 }
 function file(row){
+ if(!canExport()){warning.value='导出权限已收回，请联系平台管理员';return}
  const r=refresh(row)
  if(!r||r.kind!=='导出申请'||!r.fields?.length)return
  if(shown(r)!=='已通过'){warning.value='导出文件已失效，请重新申请';return}
@@ -128,7 +130,8 @@ function file(row){
      </template>
      <template v-if="r.status==='已通过'">
       <template v-if="r.kind==='导出申请'&&r.fields?.length&&shown(r)==='已通过'">
-       <span v-if="approvalBlocker(r,ui.records)" class="text-xs text-rose-600">{{approvalBlocker(r,ui.records)}}</span>
+       <span v-if="!canExport()" class="text-xs text-slate-500">未获导出权限</span>
+       <span v-else-if="approvalBlocker(r,ui.records)" class="text-xs text-rose-600">{{approvalBlocker(r,ui.records)}}</span>
        <button v-else class="op" @click="file(r)">下载</button>
       </template>
       <template v-if="r.kind==='权限申请'&&exp(r)"><span v-if="renewed(r)" class="text-xs text-slate-400">已续期至 {{expiryState(renewed(r))?.date}}</span><span v-else-if="renewing(r)" class="text-xs text-slate-400">续期审批中</span><button v-else class="op" :class="{'!text-amber-600':exp(r).state!=='ok'}" @click="renew(r)">续期</button></template>

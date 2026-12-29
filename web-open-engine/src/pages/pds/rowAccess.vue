@@ -1,17 +1,12 @@
 <!--
-[INPUT]: resources 提供行级规则列与样例。
-[OUTPUT]: 行级规则检索与业务操作。
-[POS]: PDS 路由内容，导航和顶部搜索由 App 提供。
+[INPUT]: AccountDirectory 提供平台账号清单与授权表单。
+[OUTPUT]: 行级权限入口。打开授权时定位到行级权限。
+[POS]: PDS 路由页。账号数据由统一身份服务维护。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import DataList from "../../components/data/DataList.vue"
-import {resources} from "../../mock/resources"
-import {ui} from "../../store/workspace"
+import AccountDirectory from '../../modules/pds/AccountDirectory.vue'
 </script>
 <template>
-<main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="行级权限" desc="按组织、区域或用户限定可访问记录。查询、导出、API 调用统一执行。"/>
- <DataList v-bind="resources.rowAccess"/>
-</main>
+  <AccountDirectory section="rows" />
 </template>

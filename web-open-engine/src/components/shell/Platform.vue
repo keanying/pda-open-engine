@@ -1,7 +1,7 @@
 <!--
-[INPUT]: 同源统一会话与登录模式。浏览器凭据由 HTTP Cookie 承载。
+[INPUT]: 同源统一会话、授权联系人与登录模式。浏览器凭据由 HTTP Cookie 承载。
 [OUTPUT]: 主入口和独立模块复用平台身份，提供本机账号选择、平台密码登录与网关身份提示。
-[POS]: 首次登录后再加载 App。过期时卸载旧账号页面，重新加载时保留原路由。
+[POS]: 首次登录后再加载 App。授权变更时重新加载。过期时卸载旧账号页面，重新加载时保留原路由。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -48,6 +48,7 @@ async function authenticate(login = false) {
     if (!account.value) account.value = users.value[0]?.id || ''
     if (response.user) {
       identity.user = response.user
+      identity.accessContacts = response.accessContacts || []
       identity.mode = response.mode
       allowed.value = true
     }
@@ -70,11 +71,42 @@ async function expire() {
   mode.value = 'expired'
 }
 const refresh = () => location.reload()
+let checking = false
+async function checkAccess() {
+  if (checking || expired || !allowed.value || identity.user.roles.includes('admin')) return
+  checking = true
+  try {
+    const { user } = await serviceRequest(identity.service, '/session', { cache: 'no-store' })
+    if (!user || user.id !== identity.user.id) return expire()
+    if (user.revision !== identity.user.revision) await reloadAccess()
+  } catch {
+    // 短暂离线不丢弃草稿。下个业务请求仍由服务端校验。
+  } finally {
+    checking = false
+  }
+}
+async function reloadAccess() {
+  if (expired || !allowed.value) return
+  expired = true
+  try {
+    await leaveWorkspace()
+  } finally {
+    refresh()
+  }
+}
 onMounted(() => {
   window.addEventListener('pda-unauthorized', expire)
+  window.addEventListener('focus', checkAccess)
+  window.addEventListener('hashchange', checkAccess)
+  window.addEventListener('pda-access-changed', reloadAccess)
   authenticate()
 })
-onBeforeUnmount(() => window.removeEventListener('pda-unauthorized', expire))
+onBeforeUnmount(() => {
+  window.removeEventListener('pda-unauthorized', expire)
+  window.removeEventListener('focus', checkAccess)
+  window.removeEventListener('hashchange', checkAccess)
+  window.removeEventListener('pda-access-changed', reloadAccess)
+})
 </script>
 <template>
   <App v-if="allowed" />
@@ -166,6 +198,10 @@ h2 {
   display: grid;
   gap: 7px;
 }
+.login-accounts {
+  max-height: 55dvh;
+  overflow-y: auto;
+}
 .login-accounts label,
 .login-field input {
   cursor: pointer;
@@ -180,6 +216,7 @@ h2 {
 .login-accounts input {
   accent-color: #5b5fea;
 }
+.login-accounts strong { min-width: 0; overflow-wrap: anywhere; }
 .login-accounts span {
   margin-left: auto;
 }

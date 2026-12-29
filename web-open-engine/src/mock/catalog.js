@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 本地列表（业务域、数据域、数据源、模型、标签）与 shared/samples/pdq.json 中的脱敏样例。
+ * [INPUT]: PDS 数据授权、本地列表（业务域、数据域、数据源、模型、标签）与 shared/samples/pdq.json 中的脱敏样例。
  * [OUTPUT]: 业务域→数据域树、模型的下游服务、数据源的表与汇总引用、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和明文范围生成审批链，区分查询与 API 调用，校验有效期和导出资格）与节点和消息正文。
  * [POS]: 来源变化：syncTables 比对删表与结构变化，tagIssue / modelIssue 给出暂停计算的标签、受影响下游与通知对象。模型预划分：matchDomain / syncTables（规则配在数据域上，命中为待确认，确认后进目录）。授权期限：addPeriod / expiryState / grant（N 年最长 3 年，通过时起算，续期顺延）。PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,6 +7,7 @@
 import specs from '../../../shared/samples/pdq.json' with { type: 'json' }
 import {resources} from './resources.js'
 import {list,commit} from '../store/ledger.js'
+import {identity,canField,canModel,canTag} from '../store/identity.js'
 
 export const UNASSIGNED='未划分'
 const rows=key=>list(key,resources[key].seed)
@@ -92,7 +93,7 @@ export function moveTag(name,domain){
 // ---------- 模型：列顺序见 resources.models.columns ----------
 // 模型、表名、数据源、业务域、数据域、等级、字段数（模型只有物理表模型，每张表一个）
 export const M={name:0,table:1,source:2,business:3,domain:4,level:5,count:6,assign:7,src:8}
-export const models=()=>rows('models')
+export const models=()=>rows('models').filter(m=>canModel(m.values[M.table]))
 export const modelRow=name=>models().find(m=>m.values[0]===name||m.values[1]===name)
 // 目录只收已确认划分的模型；待确认的只在模型管理中出现
 export const confirmed=m=>!!m.values[M.domain]&&m.values[M.assign]!=='待确认'&&m.values[M.src]!=='已归档'
@@ -163,7 +164,7 @@ export function syncTables(){
  }
  return out
 }
-export const tags=()=>rows('definition')
+export const tags=()=>rows('definition').filter(t=>canTag(t.values[1]))
 // 标签列：标签、编码、类型、模型、等级、口径、状态
 export const tagsOf=model=>tags().filter(t=>t.values[3]===model)
 // 标签所在文件夹：单独移动过的按 tagDirs，否则跟随来源模型的数据域
@@ -176,22 +177,32 @@ const generic=(row)=>{
  return {fields:[['id','主键','BIGINT','记录主键'],['biz_date','业务日期','DATE','数据所属业务日期'],['name','名称','VARCHAR(64)',`${row.values[0]}名称`],['amount','数值','DECIMAL(18,2)','业务数值，按表注释解释'],['updated_at','更新时间','DATETIME','最近一次同步时间']],
   rows:[1,2,3].map(i=>[String(i),'2025-06-1'+(6+i%2),`${row.values[0]} ${i}`,(i*123.4).toFixed(2),'2025-06-18 06:0'+i]),generic:!specs[t]||specs[t].generic}
 }
+// 按原始字段顺序先筛行再投影，过滤字段本身不必公开。
+function visibleSpec(table, spec){
+ const access=identity.user?.data
+ const rule=access?.rows?.[table]
+ if(!rule&&!access?.fields?.[table])return spec
+ const index=rule?spec.fields.findIndex(f=>f.field===rule.field):-1
+ const raw=rule?spec.rows.filter(row=>index>=0&&rule.values.includes(row[index])):spec.rows
+ const columns=spec.fields.flatMap((f,i)=>canField(table,f.field)?[i]:[])
+ return {...spec,fields:columns.map(i=>spec.fields[i]),rows:raw.map(row=>columns.map(i=>row[i]))}
+}
 export function modelSpec(name){
  const row=modelRow(name); if(!row)return {fields:[],rows:[]}
  const base=Object.hasOwn(specs,row.values[M.table])?specs[row.values[M.table]]:null
  const s=!base||base.generic?generic(row):base
  const fields=s.fields.map(([field,cn,type,desc])=>({field,cn,type,desc,tag:fieldTag(row.values[0],field)}))
- if(!drifted(row))return {...s,fields}
+ if(!drifted(row))return visibleSpec(row.values[M.table],{...s,fields})
  // 来源结构变化：新增字段已同步；删除、改类型的字段标出变化
  const d=DRIFT[row.values[M.table]]
  for(const f of fields){
   if(d.removed.includes(f.field))f.change='已删除'
   const r=d.retyped.find(x=>x[0]===f.field);if(r){f.change='改类型';f.was=r[1];f.type=r[2]}
  }
- return {...s,fields:[...fields,...d.added.map(([field,cn,type,desc])=>({field,cn,type,desc,tag:null,change:'新增'}))],rows:s.rows.map(r=>[...r,...d.added.map(()=>'0.00')])}
+ return visibleSpec(row.values[M.table],{...s,fields:[...fields,...d.added.map(([field,cn,type,desc])=>({field,cn,type,desc,tag:null,change:'新增'}))],rows:s.rows.map(r=>[...r,...d.added.map(()=>'0.00')])})
 }
 // 字段所在模型：按字段名在已知模型中查找
-export function fieldModel(field){return models().find(m=>(specs[m.values[M.table]]?.fields||[]).some(f=>f[0]===field))?.values[0]||''}
+export function fieldModel(field){return models().find(m=>canField(m.values[M.table],field)&&(specs[m.values[M.table]]?.fields||[]).some(f=>f[0]===field))?.values[0]||''}
 // 基础标签直接对应模型字段。其他标签按定义记录引用字段。
 const tagFieldMap={
  支付金额合计:['pay_amt','pay_status','pay_time'],支付人数:['member_id','pay_status'],客单价:['pay_amt','member_id','pay_status'],
@@ -209,7 +220,7 @@ const seedSpecs={
  大额订单:{mode:'visual',fn:'FLAG',field:'pay_amt',grain:'',filter:'pay_amt >= 1000'},
  复购人数:{mode:'sql',sql:"SELECT store_id, COUNT(DISTINCT member_id) AS repurchase_users\nFROM dwd_order_detail\nWHERE pay_status = 'SUCCESS'\nGROUP BY store_id"}
 }
-export function tagSpec(name){const t=tags().find(x=>x.values[0]===name);return t?.spec||seedSpecs[name]||null}
+export function tagSpec(name){const t=tags().find(x=>x.values[0]===name);return t?(t.spec||seedSpecs[name]||null):null}
 // 由 spec 生成 SQL（可视化新建时预览，也是保存后的计算口径）
 export function specSql(spec,model){
  const m=modelRow(model),table=m?.values[M.table]||'table'
@@ -222,7 +233,7 @@ export function specSql(spec,model){
  const where=spec.fn!=='FLAG'&&spec.filter?`\nWHERE ${spec.filter}`:''
  return `SELECT ${grain?grain+', ':''}${expr} AS tag_value\nFROM ${from}${where}${grain&&spec.fn!=='FLAG'?'\nGROUP BY '+grain:''}`
 }
-const fieldsOf=model=>(specs[modelRow(model)?.values[M.table]]?.fields||[]).map(f=>f[0])
+const fieldsOf=model=>modelSpec(model).fields.map(f=>f.field)
 // 从 SQL 中识别函数、字段和粒度，用于数据阅览计算样例值
 export function parseSql(sql){
  const fn=sql.match(/\b(SUM|COUNT|AVG|MAX|MIN)\s*\(\s*(DISTINCT\s+)?([\w.]+)\s*\)/i)
@@ -421,6 +432,7 @@ export function hasQuery(records,name,now=new Date()){
 }
 export const assetOperation=item=>item.type==='API'?'API 调用':'查询'
 export function assetAccess(item,records,now=new Date()){
+ if(identity.user?.revision && ((item.type==='模型' && canModel(item.code)) || (item.type==='标签' && canTag(item.code))))return '可直接使用'
  if(item.level==='F1')return '可直接使用'
  const operation=assetOperation(item)
  let pending=false

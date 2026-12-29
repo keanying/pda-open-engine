@@ -1,5 +1,5 @@
 <!--
-[INPUT]: Studio 提供自检结果与草稿快照。leases 提供编辑锁和远端版本。
+[INPUT]: Studio 提供当前页签的只读状态、自检结果与草稿快照。leases 提供编辑锁和远端版本。
 [OUTPUT]: 定位工作流或空内容。用户确认后，把选中的修复作为一次可撤销的草稿编辑。
 [POS]: 仅在开发环境且锁和版本均有效时写入。提交和运行仍由用户发起。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,13 +12,13 @@ import { doc, state, project, notify, update, put, refreshBase } from '../worksp
 import { acquire, remoteVersion } from '../workspace/leases'
 import { checkReferences } from '../workflow/references'
 
-const props = defineProps({ report: { type: Object, required: true } })
+const props = defineProps({ readonly: Boolean, report: { type: Object, required: true } })
 const emit = defineEmits(['open', 'close'])
 const busy = ref(false)
 const error = ref('')
 const candidates = props.report.issues.filter((issue) => issue.fixed)
 const checked = ref(candidates.map(({ flow }) => flow.id))
-const editable = computed(() => developer.value && candidates.length > 0)
+const editable = computed(() => !props.readonly && developer.value && candidates.length > 0)
 const stale = computed(() => props.report.snapshot !== doc.value || state.conflict || state.submitting)
 function locate(id) {
   emit('close')
@@ -38,7 +38,7 @@ async function repair() {
     for (const flow of fixes.values()) checkReferences(next, flow)
     await acquire([...fixes.keys()])
     if (remoteVersion.value > project.value.revision) await refreshBase()
-    if (stale.value) return
+    if (!editable.value || stale.value) return
     update([...fixes.values()].map((flow) => put('flows', flow)))
     notify('已修复 ' + fixes.size + ' 个工作流的草稿，可按 Ctrl+Z 撤销')
     emit('close')

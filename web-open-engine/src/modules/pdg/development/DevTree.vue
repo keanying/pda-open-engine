@@ -1,13 +1,13 @@
 <!--
 [INPUT]: 当前环境和编辑锁、session 的开发目录和选中页签。TaskIcon 区分工作流与代码任务。
-[OUTPUT]: 在最外层创建目录或文件。显示占锁人并限制重命名、移动和删除。保存后定位条目。
+[OUTPUT]: 在最外层创建目录或文件。在只读文件旁标锁，提示占锁人与时间。限制重命名、移动和删除。保存后定位条目。
 [POS]: 数据开发的左侧导航。拖入画布时只传任务或工作流标识。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { ref, computed, watch, nextTick, shallowRef } from 'vue'
 import { developer } from '../../../store/pdgEnvironment.js'
-import { leases, since, owns } from '../workspace/leases'
+import { blocked, lockTip } from '../workspace/leases'
 import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
 import { doc } from '../workspace/session'
@@ -73,7 +73,6 @@ function select(r) {
     emit('open', id)
   }
 }
-const blocked = (id) => leases.has(id) && !owns(id)
 function more(event, r) {
   if (!developer.value) return
   row.value = r
@@ -86,6 +85,7 @@ function create(kind) {
   emit('action', { kind, folderId: targetFolder.value })
 }
 function edit(kind) {
+  if (blocked(row.value.item.id)) return
   emit('action', { kind, list: row.value.type, item: row.value.item })
 }
 </script>
@@ -123,7 +123,7 @@ function edit(kind) {
           <button
             class="min-w-0 flex-1 flex items-center gap-1.5"
             :aria-expanded="r.type === 'folders' ? r.open : undefined"
-            :draggable="developer && r.type !== 'folders'"
+            :draggable="r.type !== 'folders' && !blocked(r.item.id)"
             @dragstart="$event.dataTransfer.setData(r.type === 'flows' ? 'application/x-pdg-flow' : 'application/x-pdg-task', r.item.id)"
             v-tip="
               r.type === 'tasks' ? r.item.name + ' · ' + taskLabel(r.item) + ' · ' + r.item.table : r.item.name
@@ -143,10 +143,11 @@ function edit(kind) {
             <TaskIcon v-else :task="r.item" />
             <span class="truncate">{{ r.item.name }}</span>
             <i
-              v-if="leases.has(r.item.id)"
-              class="fa-solid fa-lock ml-auto text-10"
-              :class="blocked(r.item.id) ? 'text-amber-600' : 'text-brand-500'"
-              v-tip="leases.get(r.item.id).name + ' · ' + since(leases.get(r.item.id).since) + ' 占锁'"
+              v-if="r.type !== 'folders' && blocked(r.item.id)"
+              class="fa-solid fa-lock ml-auto text-10 text-slate-400"
+              role="img"
+              aria-label="只读"
+              v-tip="lockTip(r.item.id) || '只读'"
             ></i>
             <small v-if="r.type === 'folders'" class="ml-auto text-slate-400">{{ r.count }}</small>
           </button>

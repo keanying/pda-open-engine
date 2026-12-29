@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 任务只读状态、Spark 或 Flink 任务，api/pdg 的分环境上传下载接口。
 [OUTPUT]: 配置程序包、主类和启动参数，显示校验结果。
-[POS]: 下载仅使用当前环境的任务引用。离开当前任务后不写回过期上传。
+[POS]: 下载仅使用当前环境的任务引用。失锁或离开当前任务后不写回过期上传。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -19,6 +19,7 @@ onBeforeUnmount(() => {
   disposed = true
 })
 function field(key, value) {
+  if (props.readonly) return
   modify(
     'tasks',
     props.task.id,
@@ -43,6 +44,7 @@ async function saveFile() {
   }
 }
 async function upload() {
+  if (props.readonly) return
   const file = input.value.files[0]
   if (!file) return
   input.value.value = ''
@@ -50,7 +52,7 @@ async function upload() {
   busy.value = true
   try {
     const result = await uploadJar(id, file)
-    if (disposed || project.value?.id !== id) return
+    if (disposed || props.readonly || project.value?.id !== id) return
     modify('tasks', props.task.id, (t) => {
       t.jar = { ...t.jar, upload: result, uri: 'project://' + id + '/' + result.id }
     })

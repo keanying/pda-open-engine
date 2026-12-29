@@ -1,11 +1,12 @@
 <!--
-[INPUT]: Vue 响应式状态与平台运营设计和工作区交互。v-choice 选择业务域。
+[INPUT]: canExport 限制报表导出。Vue 响应式状态与平台运营设计和工作区交互。v-choice 选择业务域。
 [OUTPUT]: 平台运营页面。
 [POS]: PDA 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {ref,computed} from 'vue'
+import {canExport} from '../../store/identity'
 import {ui} from '../../store/workspace'
 const range=ref('近 30 日'),domain=ref('全部业务域')
 const factor=computed(()=>({'近 7 日':.36,'近 30 日':1,'近 90 日':2.1}[range.value])*(domain.value==='全部业务域'?1:domain.value==='销售业务域'?.72:.28))
@@ -20,7 +21,7 @@ const factor=computed(()=>({'近 7 日':.36,'近 30 日':1,'近 90 日':2.1}[ran
 <div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['近 7 日','近 30 日','近 90 日']" :key="opt" :class="range===opt?'primary':'minor'" @click="range=opt">{{opt}}</button></div>
 
 <select v-choice class="control" v-model="domain" aria-label="业务域"><option>全部业务域</option><option>销售业务域</option><option>会员业务域</option></select>
-          <button class="minor"><i aria-hidden="true" class="fa-solid fa-download"></i>导出报表</button>
+          <button v-if="canExport()" class="minor"><i aria-hidden="true" class="fa-solid fa-download"></i>导出报表</button>
         </div>
       </div>
       <section id="kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">

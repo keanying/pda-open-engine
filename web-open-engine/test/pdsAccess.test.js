@@ -1,15 +1,18 @@
 /**
  * [INPUT]: Node 测试框架、隔离的浏览器存储、PDS 角色和本地审批规则。
- * [OUTPUT]: 验证账号隔离、回收筛选、到期边界、字段分级、查询、API 调用和明文导出资格。
+ * [OUTPUT]: 验证模块准入、数据范围、授权草稿、账号隔离、回收筛选、到期边界、字段分级、查询、API 调用和明文导出资格。
  * [POS]: 独立进程模拟登录账号。样例与平台授权分开验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { identity, roleLabels, scoped } from '../src/store/identity.js'
+import { routes } from '../src/router/routes.js'
+import { editPolicy, toPolicy, accessSummary } from '../src/modules/pds/access.js'
+import { createAccount, saveAccess } from '../src/api/pds.js'
+import { identity, roleLabels, scoped, canPage, canModule, canField, canExport } from '../src/store/identity.js'
 import { permissions, filterAccounts } from '../src/modules/pds/governance.js'
 import {
-  approvalBlocker, approvalNodes, assetAccess, grant, hasPlain, hasQuery, inApprovalScope, recordStatus
+  approvalBlocker, approvalNodes, assetAccess, grant, hasPlain, hasQuery, inApprovalScope, recordStatus, modelSpec, models, tags
 } from '../src/mock/catalog.js'
 
 const store = new Map()
@@ -110,4 +113,90 @@ test('资产授权匹配申请的操作，查询、导出、明文和 API 调用
   assert.equal(assetAccess(item, [{ ...old, detail: '应用 · 查询 · 7 日' }], now), '需申请')
   assert.equal(assetAccess(item, [{ ...old, detail: '用户 · 导出 · 查询 · 7 日' }], now), '需申请')
   assert.equal(assetAccess(api, [{ ...old, detail: '用户 · 导出、API 调用 · 7 日' }], now), '可直接使用')
+})
+test('新增账号可进入首页和 PDQ，PDT、PDG、PDD、PDS 与其他 PDA 页面逐项授权', () => {
+  const account = { modules: ['PDQ'], data: { export: false } }
+  assert.deepEqual(routes.filter(r => canPage(r, account)).map(r => r.page).sort(), ['export','history','home','query'])
+  assert.equal(canModule('PDT', account), false)
+  account.modules.push('PDT')
+  assert.ok(routes.filter(r => r.group === 'PDT').every(r => canPage(r, account)))
+  assert.equal(canPage({ page: 'development', group: 'PDG' }, account), false)
+  assert.equal(canExport(account), false)
+  account.data.export = true
+  assert.equal(canExport(account), true)
+  account.modules = ['PDT']
+  assert.equal(canExport(account), false)
+  assert.equal(canPage({ page: 'export', group: 'PDQ' }, account), false)
+  assert.equal(canPage({ page: 'home', group: 'PDA' }, { modules: [] }), true)
+})
+
+test('逐个授权时隔离草稿。取消模型会移除字段、行限制，空字段和空行条件不扩大权限', () => {
+  const account = {
+    revision: 3, roles: ['viewer'], modules: ['PDQ'], data: {
+      models: ['dim_store'], fields: { dim_store: ['store_id'] },
+      rows: { dim_store: { field: 'store_id', values: ['SH001'] } }, tags: null
+    }
+  }
+  const form = editPolicy(account)
+  form.modules.push('PDT')
+  assert.deepEqual(account.modules, ['PDQ'])
+  form.data.fields.dim_store = []
+  assert.throws(() => toPolicy(form), /可读字段/)
+  form.data.fields.dim_store = ['city']
+  form.data.rows.dim_store.values = '  '
+  assert.throws(() => toPolicy(form), /允许值/)
+  form.data.rows.dim_store.values = ' SH001\nSH001\nSZ004\n1,280.00'
+  const next = toPolicy(form)
+  assert.equal(next.revision, 3)
+  assert.deepEqual(next.data.rows.dim_store.values, ['SH001','SZ004','1,280.00'])
+  assert.deepEqual(account.data.rows.dim_store.values, ['SH001'])
+  assert.match(accessSummary(next,'modules'), /首页 · PDQ · PDT/)
+  form.data.models = []
+  assert.deepEqual(toPolicy(form).data.rows, {})
+  assert.deepEqual(toPolicy(form).data.fields, {})
+})
+
+test('资产检索按模块、模型与标签授权过滤，预览先按隐藏字段筛行再投影', () => {
+  const scopedUser = {
+    ...user, managed: true, modules: ['PDQ','PDA'], revision: 1,
+    data: {
+      models: ['dwd_order_detail'], fields: { dwd_order_detail: ['pay_amt'] },
+      rows: { dwd_order_detail: { field: 'store_id', values: ['SH001'] } }, tags: ['TAG_PAY_AMT_SUM']
+    }
+  }
+  identity.user = scopedUser
+  try {
+    assert.equal(canField('dwd_order_detail','store_id'), false)
+    assert.equal(models().length, 1)
+    assert.equal(tags().length, 1)
+    assert.deepEqual(modelSpec('会员档案').rows, [])
+    const result = modelSpec('订单明细模型')
+    assert.deepEqual(result.fields.map(f => f.field), ['pay_amt'])
+    assert.deepEqual(result.rows, [['268.00'],['1,280.00']])
+    assert.equal(mock.search('','API').length, 0)
+    assert.deepEqual(mock.search('','标签').map(v => v.code), ['TAG_PAY_AMT_SUM'])
+    assert.equal(mock.search('buyer_mobile','字段').length, 0)
+    assert.equal(mock.search('','模型')[0].access, '可直接使用')
+  } finally {
+    identity.user = user
+  }
+})
+
+test('PDS 建号和授权复用登录入口。配置更新携带账号版本', async t => {
+  const prev = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async (url, options) => {
+    if (url==='/runtime-config.json') return Response.json({api:'/api'})
+    calls.push([url, options.method, options.headers['X-PDA-Account'], JSON.parse(options.body)])
+    return Response.json({})
+  }
+  t.after(() => { globalThis.fetch = prev })
+  const account = {id:'a@local',name:'新成员'}
+  const access = {revision:1, modules:['PDQ'], roles:['viewer'], data:{}}
+  await createAccount(account)
+  await saveAccess(account.id,access)
+  assert.deepEqual(calls, [
+    ['/api/pdg/session/accounts','POST',user.id,account],
+    ['/api/pdg/session/accounts/a%40local','PUT',user.id,access]
+  ])
 })

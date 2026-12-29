@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 零售样例、任务图标 SVG 和 PDG 的纯函数。
- * [OUTPUT]: 验证模块顺序、目录操作、工作流选区、运行中卡片与进度、任务图标、时间参数、实例映射、调度与基线。覆盖文件头、多选、查询及草稿历史。
+ * [OUTPUT]: 验证自动排布、模块顺序、目录操作、工作流选区、运行中卡片与进度、任务图标、时间参数、实例映射、调度与基线。覆盖文件头、多选、查询及草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,7 +21,7 @@ import {
   worldPoint,
   zoomAt
 } from '../src/modules/pdg/workflow/graph.js'
-import { portPoint, levelBadges, viewDir } from '../src/modules/pdg/workflow/links.js'
+import { portPoint, viewDir } from '../src/modules/pdg/workflow/links.js'
 import {
   appendNodes,
   catalogRows,
@@ -45,8 +45,7 @@ import {
   highlight,
   statusMap,
   moveNodes,
-  preview,
-  neighbors
+  preview
 } from '../src/modules/pdg/workflow/viewGraph.js'
 import { lookup, dependencies } from '../src/modules/pdg/tasks/lineage.js'
 import { remember, replay } from '../src/modules/pdg/workspace/history.js'
@@ -289,7 +288,6 @@ test('分组折叠聚合连线并保留原始依赖，选中后定位上下游',
   assert.equal(graph.edges.filter((e) => e.from === group).length, 1)
   const { active, up, down } = highlight(graph, new Set(group.ids))
   assert(active.has('group:collect') && up.has('task:ready') && down.has('task:dwd_paid_order'))
-  assert.deepEqual(neighbors(flow.edges, new Set(group.ids)), { up: 1, down: 1 })
   arrangeGroup(flow, 'collect')
   assert.deepEqual(edges(flow), original)
   assert.equal(projectFlow(flow).items.length, flow.nodes.length)
@@ -354,7 +352,7 @@ test('添加任务避让已有卡片，拖动只影响选中节点，缩放保�
   assert.notEqual(paths(draft)[0].d, paths(f)[0].d)
 })
 
-test('纵横布局、折线和曲线不改变依赖，层级按最长路径计算', () => {
+test('纵横布局、折线和曲线不改变依赖，自动排布使用最长路径', () => {
   const f = day()
   const before = edges(f)
   assert.equal(
@@ -372,7 +370,6 @@ test('纵横布局、折线和曲线不改变依赖，层级按最长路径计�
       f.view.edge = style
       const graph = projection(f, tasks)
       assert.equal(routes(f, graph).length, 5)
-      assert(levelBadges(f, graph.items).length > 0)
       for (const route of routes(f, graph)) {
         assert.match(route.d, /^M/)
         assert.doesNotMatch(route.d, /NaN|undefined|Infinity/)

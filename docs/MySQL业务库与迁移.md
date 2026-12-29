@@ -1,6 +1,6 @@
 <!--
 [INPUT]: config.yaml、.env.example、启动变量、storage/ddl 版本脚本与 PDG 原始数据目录。
-[OUTPUT]: 说明按环境启动、新库接入、登录诊断、旧库迁移、缓存边界、升级和故障恢复。
+[OUTPUT]: 说明按环境启动、新库接入、登录诊断、PDS 账号与授权表、旧库迁移、缓存边界、升级和故障恢复。
 [POS]: 主程序与独立模块的共享启动约定。上线操作见 PDG 协作手册。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -79,6 +79,8 @@ MySQL 已有初始化记录时，不再从目录覆盖工作区。切换案例�
 | --- | --- |
 | `pda.src_opr_pda_schema_version_f` | 版本、脚本名、内容摘要、迁移状态、完成时间 |
 | `pda.src_opr_pds_session_f` | 登录令牌摘要、账号、身份来源和过期时间 |
+| `pda.src_opr_pds_account_f` | PDS 新增账号。主键为登录方式和账号，平台模式仅保存密码哈希 |
+| `pda.src_opr_pds_access_f` | 按登录方式、账号、版本追加授权快照，记录操作人和时间 |
 | `pda.src_opr_pds_task_policy_f` | 新建任务配置版本、启用类型和 SQL 引擎、修改人和时间 |
 | `pda.src_opr_pdg_origin_f` | 工作区初始案例和写事务的互斥行 |
 | `pda.src_opr_pdg_stage_f` | 已初始化的环境 |
@@ -100,8 +102,8 @@ MySQL 已有初始化记录时，不再从目录覆盖工作区。切换案例�
 
 结构脚本随 Go 二进制发布。启动时在同一连接上获取库级锁，等待上限为 30 秒。启动迁移整体限时两分钟。按以下约定维护 [storage/ddl](../backend/common-open-engine/storage/ddl/)。
 
-- `0000_history.sql` 只负责引导版本表。版本记录从 1 开始。`0001` 到 `0003` 创建业务表。`0004` 为上线单补充源环境与目标环境索引。`0005` 新增 PDS 任务配置表和按操作人读取审计的索引。`0006` 新增完整运行摘要表。启动时自动执行。未登记版本的同名业务表会触发建表错误，避免静默复用未知表结构。
-- 已发布的文件名和内容保持不变。新增变更使用下一个连续编号，例如 `0006_release_comment.sql`。使用仓库脚本文件头，更新目录地图并重新编译。多条语句之间单独一行写 `-- +statement`。
+- `0000_history.sql` 只负责引导版本表。版本记录从 1 开始。`0001` 到 `0003` 创建业务表。`0004` 为上线单补充源环境与目标环境索引。`0005` 新增 PDS 任务配置表和按操作人读取审计的索引。`0006` 新增完整运行摘要表。`0007` 新增账号与授权版本表，保留原有预置账号。离线模式在统一会话 `sessions.db` 初始化对应表。启动时自动执行。未登记版本的同名业务表会触发建表错误，避免静默复用未知表结构。
+- 已发布的文件名和内容保持不变。新增变更使用下一个连续编号，例如 `0008_release_comment.sql`。使用仓库脚本文件头，更新目录地图并重新编译。多条语句之间单独一行写 `-- +statement`。
 - 执行前校验历史文件名、编号和 SHA-256 摘要。摘要统一去除 UTF-8 BOM 和 Windows 换行差异。版本跳号、历史改写、使用旧程序连接新库均会阻止启动。
 - 脚本执行前记为 `applying`，全部语句成功后记为 `applied`。MySQL 的 DDL 会隐式提交。中途失败时可能已有部分结构变化。保留日志和现场，核对失败脚本与实际表结构。优先恢复到变更前的整库备份，再使用匹配版本启动。不要直接删除版本记录或把未完成脚本标为成功。
 
@@ -121,8 +123,8 @@ Redis 缓存相邻环境的对象差异摘要，保留五分钟。键包含库�
 
 ## 集成测试
 
-常规 `go test ./...` 没有指定测试库时跳过 MySQL 集成项。单独准备两个可丢弃的空库，名称以 `pda_test_` 开头，分别赋给 `PDA_TEST_MYSQL_DATABASE` 和 `PDA_TEST_PDG_DATABASE`。测试账号固定为 `tester`。在测试进程设置 `PDA_TEST_MYSQL_ADDR` 为 `127.0.0.1:端口`，用 `PDA_TEST_MYSQL_PASSWORD` 注入测试密码。测试会写入数据和模拟失败版本，不可指向应用库。
+常规 `go test ./...` 没有指定测试库时跳过 MySQL 集成项。单独准备三个可丢弃的空库，名称以 `pda_test_` 开头，分别赋给 `PDA_TEST_MYSQL_DATABASE`、`PDA_TEST_PDG_DATABASE` 和 `PDA_TEST_PDS_DATABASE`，依次用于版本迁移、运行日志和跨服务账号授权。测试账号固定为 `tester`。在测试进程设置 `PDA_TEST_MYSQL_ADDR` 为 `127.0.0.1:端口`，用 `PDA_TEST_MYSQL_PASSWORD` 注入测试密码。测试会写入数据和模拟失败版本，不可指向应用库。
 
 ```powershell
-go test -overlay backend/test/overlay.json -count=1 -v -run TestMySQL ./backend/common-open-engine/storage ./backend/pdg-open-engine/scheduler
+go test -overlay backend/test/overlay.json -count=1 -v -run TestMySQL ./backend/common-open-engine/auth ./backend/common-open-engine/storage ./backend/pdg-open-engine/scheduler
 ```

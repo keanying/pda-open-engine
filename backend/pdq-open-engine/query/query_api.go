@@ -1,5 +1,5 @@
 /**
- * [INPUT]: PDQ 路由、统一登录会话或可信网关身份和本地查询标识、模式与可选开发参数。
+ * [INPUT]: PDQ 路由、统一登录会话、授权版本或可信网关身份和本地查询标识、模式与可选开发参数。
  * [OUTPUT]: POST /queries、按标识查状态、取消和分页。跨会话、过期与未知标识统一返回 404。
  * [POS]: zerolog 用 query_id 关联请求与异步执行。状态与行数据分开输出。执行配置只公开模式、预览上限和缓存时间。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -38,11 +38,11 @@ func (s *Service) Register(parent *http.ServeMux) {
 }
 
 func (s *Service) owner(w http.ResponseWriter, r *http.Request, create bool) string {
+	if u := auth.Current(r); u.ID != "" {
+		return u.ID + ":" + u.Session + ":" + strconv.FormatInt(u.Revision, 10)
+	}
 	if s.cloud != nil {
 		return r.Header.Get("X-PDA-User")
-	}
-	if u := auth.Current(r); u.ID != "" {
-		return u.ID + ":" + u.Session
 	}
 	const name = "pda_pdq_session"
 	if cookie, err := r.Cookie(name); err == nil && len(cookie.Value) == 32 {
@@ -77,7 +77,16 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "查询模式已变更，请刷新页面后确认数据来源", 409)
 		return
 	}
-	v, err := s.submit(s.owner(w, r, true), body.SQL, body.Parameters...)
+	u := auth.Current(r)
+	access := auth.DataAccess{AllModels: true}
+	if u.ID != "" {
+		if u.Data == nil || (s.cloud != nil && !u.Data.DLC) {
+			http.Error(w, "无查询数据源权限，请联系平台管理员", 403)
+			return
+		}
+		access = *u.Data
+	}
+	v, err := s.submit(s.owner(w, r, true), access, body.SQL, body.Parameters...)
 	if err != nil {
 		http.Error(w, err.Error(), 429)
 		return

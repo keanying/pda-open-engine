@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 统一登录模式、PDS 页头和真实数据插槽。
-[OUTPUT]: 平台数据默认展示。仅演示登录可切换到本机独立样例。
+[OUTPUT]: 平台数据默认展示。提供样例来源时，演示预置账号可切换到本机独立样例。
 [POS]: 组织、授权和审计共用页面外壳。样例操作只写浏览器。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -21,7 +21,7 @@ const sample = ref(false)
         <span v-else>{{ desc }}</span>
       </template>
       <slot v-if="!sample" name="actions" />
-      <button v-if="identity.mode === 'demo'" class="minor" type="button" @click="sample = !sample">
+      <button v-if="source && identity.mode === 'demo' && !identity.user.managed" class="minor" type="button" @click="sample = !sample">
         <i class="fa-solid fa-arrow-right-arrow-left"></i>{{ sample ? '返回平台数据' : '本地样例' }}
       </button>
     </PageHeader>

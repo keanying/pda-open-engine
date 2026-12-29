@@ -47,7 +47,7 @@ if (-not (Test-Path -LiteralPath .\.env)) { Copy-Item -LiteralPath .\.env.exampl
 
 [PDG 与 PDQ 运行手册](docs/PDG与PDQ运行手册.md) 提供本地验收与 DLC 接入说明。[腾讯云 API 调研](docs/腾讯云Oceanus与DLC执行和查询API.md) 对照 Oceanus 实时作业、DLC 离线任务和取数接口。
 
-[PDS 安全中心](docs/PDS安全中心.md) 说明平台管理员如何配置新建任务类型和 SQL 引擎，核对账号和开发审计。
+[PDS 安全中心](docs/PDS安全中心.md) 说明平台管理员如何在「组织管理」新增账号、开通模块和数据权限、配置新建任务类型及 SQL 引擎。新账号默认开放首页和 PDQ。
 
 [PDG 数据开发指南](docs/PDG数据开发.md) 说明工作流编辑、批量选择、基线告警、查询、运维和本地案例导入。
 

@@ -7,6 +7,6 @@ assets.vue 按当前账号和有效授权统计创建、负责、已获权和收
 tasks.vue 用 TaskList 展示 PDA 的任务中心，点击任务在右侧看执行日志。
 messages.vue 消息中心：点击消息弹窗看正文并标为已读，按消息类型给出操作。
 approvals.vue 展示 PDA 审批中心。PDG 上线审批入口跳转到 PDS 上线单。
-overview.vue 渲染 PDA 的平台运营。
+overview.vue 渲染平台运营。按账号权限显示报表导出入口。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

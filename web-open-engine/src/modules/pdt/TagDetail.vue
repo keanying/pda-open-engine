@@ -1,5 +1,5 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。标签名称；本地标签列表与 mock/catalog 的引用字段。
+[INPUT]: CodeBlock 渲染代码。标签名称；已授权标签列表与 mock/catalog 的引用字段。
 [OUTPUT]: 标签详情抽屉：「编辑定义」就地弹出 TagEditor；来源模型异常时顶部提示暂停计算原因；口径、计算规则、引用字段、血缘、版本记录；按状态提供提交审核 / 发布 / 停用 / 重新启用，以及用标签分析、创建 API、编辑定义。
 [POS]: 标签目录、标签定义、模型详情和数据资产点击标签时打开；标签状态变更（原生命周期）在这里完成。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,15 +7,14 @@
 <script setup>
 import CodeBlock from '../../components/editor/CodeBlock.vue'
 import {computed,ref} from 'vue'
-import {list,commit} from '../../store/ledger'
+import {commit} from '../../store/ledger'
 import TagEditor from './TagEditor.vue'
-import {resources} from '../../mock/resources'
-import {tagFields,modelRow,M,tagIssue} from '../../mock/catalog'
+import {tags,tagFields,modelRow,M,tagIssue} from '../../mock/catalog'
 import {ui,go,startFlow} from '../../store/workspace'
 const props=defineProps({name:String})
 const emit=defineEmits(['close','open-model'])
 const issue=computed(()=>tagIssue(props.name))
-const row=computed(()=>list('definition',resources.definition.seed).find(r=>r.values[0]===props.name))
+const row=computed(()=>tags().find(r=>r.values[0]===props.name))
 const v=computed(()=>row.value?.values||[props.name,'','','','','',''])
 const model=computed(()=>modelRow(v.value[3])?.values||[])
 const fields=computed(()=>tagFields(props.name))
