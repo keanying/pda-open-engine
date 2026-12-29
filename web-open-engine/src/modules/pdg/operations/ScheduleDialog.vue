@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 公共 FormDialog 提供弹窗。当前工作区、可选的工作流或任务、原调度记录。v-choice 展开选项。DatePicker 选择运行时间与有效期。
+[INPUT]: 公共 FormDialog 提供弹窗。当前工作区、排除实时依赖的工作流和任务、原调度记录。v-choice 展开选项。DatePicker 选择运行时间与有效期。
 [OUTPUT]: 保存服务端执行模式、调度周期、重试策略、有效时间和并发策略。
 [POS]: 开发和运维共用。先提交未保存的引用，再写入运维版本。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,8 @@
 <script setup>
 import { computed, ref, reactive } from 'vue'
 import { project, doc, uid, notify, state, commit, describe } from '../workspace/session'
-import { targets, cycles, zones, cron, validCron, scheduleError, streaming } from './schedule'
+import { targets, cycles, zones, cron, validCron, scheduleError } from './schedule'
+import { isFlow } from '../development/design'
 import { updateOps, scheduler, mode, executionLabel } from './run'
 import { invalidParameters } from '../tasks/parameters'
 import Modal from '../../../components/base/FormDialog.vue'
@@ -100,12 +101,12 @@ async function save() {
           required
         >
           <optgroup label="工作流">
-            <option v-for="t in doc.flows.filter((f) => !streaming(f, doc.tasks))" :key="t.id" :value="t.id">
+            <option v-for="t in list.filter(isFlow)" :key="t.id" :value="t.id">
               {{ t.name }}
             </option>
           </optgroup>
           <optgroup label="离线任务">
-            <option v-for="t in doc.tasks.filter((t) => !streaming(t))" :key="t.id" :value="t.id">
+            <option v-for="t in list.filter((t) => !isFlow(t))" :key="t.id" :value="t.id">
               {{ t.name }} · {{ t.table }}
             </option>
           </optgroup>

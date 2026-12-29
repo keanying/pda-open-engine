@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 画布只读状态、当前节点投影、视口、选中任务和提交回调。
- * [OUTPUT]: 处理点选、框选、拖动、端口连线和点击连线。
+ * [INPUT]: 画布只读状态、当前节点投影、视口、选中节点、进入子工作流和提交回调。
+ * [OUTPUT]: 区分进入子工作流、点选、框选、拖动与连线。
  * [POS]: 每次拖动只产生一次可撤销操作。中途取消不改变工作流。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@ import { connectionPairs } from './graph.js'
 import { portPoint } from './links.js'
 import { moveNodes } from './viewGraph.js'
 
-export function useGestures(props, view, graph, edit) {
+export function useGestures(props, view, graph, edit, enter) {
   const selection = shallowRef(new Set()),
     edge = shallowRef(),
     mode = ref('move'),
@@ -71,7 +71,11 @@ export function useGestures(props, view, graph, edit) {
     }
   }
   function node(e, item) {
-    if (props.readonly || e.button !== 0) return
+    if (e.button !== 0) return
+    if (props.readonly) {
+      if (item.flowId) begin(e, 'open', item)
+      return
+    }
     if (mode.value === 'link' && !item.frame) {
       if (source.value) link(source.value, item.key)
       else {
@@ -121,7 +125,10 @@ export function useGestures(props, view, graph, edit) {
     if (!gesture) return
     const { kind, from, extend, initial } = gesture
     if (delta.value) edit((f) => moveNodes(f, initial, delta.value))
-    else if (kind === 'drag' && !extend) select(from.ids)
+    else if (kind === 'open' || (kind === 'drag' && !extend)) {
+      if (from.flowId && !moving.value && (kind === 'open' || mode.value === 'move')) enter(from.flowId)
+      else if (kind === 'drag') select(from.ids)
+    }
     if (kind === 'link') {
       const dest = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-port-node]')?.dataset.portNode
       if (dest && dest !== from.key) link(from.key, dest)

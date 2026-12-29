@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 工作流、tasks.js 的任务类型与图标、graph.js 分组几何与 sqlFile 文件头更新。
- * [OUTPUT]: 区分工作流和任务的图标。分别生成改名或移动后的条目。按层级筛选目录，计算分组、布局及任务引用。
+ * [INPUT]: 工作流、画布选区、tasks.js 的任务类型与图标、graph.js 分组几何与 sqlFile 文件头更新。
+ * [OUTPUT]: 生成手动运行范围和按钮文案。区分工作流和任务的图标。分别生成改名或移动后的条目。按层级筛选目录。计算分组、布局及任务和工作流引用。
  * [POS]: 不依赖界面。调用者只向这些函数传入可修改的草稿副本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,6 +16,7 @@ import {
   projectFlow,
   relayout
 } from '../workflow/graph.js'
+import { nodeId } from '../workflow/references.js'
 import { viewDir, transposeFlow } from '../workflow/links.js'
 
 export const layers = ['ODS', 'DIM', 'DWD', 'DWS', 'ADS']
@@ -23,6 +24,23 @@ export const isFlow = (doc) => Array.isArray(doc?.nodes)
 export const listOf = (doc) => (isFlow(doc) ? 'flows' : 'tasks')
 export const MAX_FOLDER_DEPTH = 5
 export const WORKFLOW_ICON = { id: 'icon-gongzuoliu', label: '工作流' }
+
+export function manualRunScope(entry, selection, mode) {
+  if (isFlow(entry) && selection?.length) {
+    return {
+      selection,
+      label: `运行选中 (${selection.length})`,
+      hint: entry.nodes.some((n) => n.flowId && selection.includes(n.flowId))
+        ? '仅运行选中节点及其内部任务，保留选区内的依赖'
+        : `只运行选中的 ${selection.length} 个任务，保留它们之间的依赖`
+    }
+  }
+  // 完整运行省略 selection。空数组会被服务端判定为无效选区。
+  return {
+    label: mode === 'dlc' ? '运行 DLC' : '运行',
+    hint: isFlow(entry) ? '从头按依赖运行整个工作流' : '按依赖运行当前任务'
+  }
+}
 
 export function entryIcon(entry) {
   return isFlow(entry) ? WORKFLOW_ICON : { id: taskIcon(entry), label: taskLabel(entry) }
@@ -118,7 +136,7 @@ export function catalogRows(doc, expanded, term = '') {
 }
 export function nest(flow, newGroup) {
   const chosen = new Set(newGroup.ids)
-  if (chosen.size < 2) throw Error('请选择至少两个任务')
+  if (chosen.size < 2) throw Error('请选择至少两个节点')
   const groups = flow.groups
   const covered = (g) => g.ids.length && g.ids.every((k) => chosen.has(k))
   const parent = groups
@@ -183,15 +201,15 @@ export function removeLinks(flow, from, to) {
     b = new Set(to)
   flow.edges = flow.edges.filter(([x, y]) => !a.has(x) || !b.has(y))
 }
-export function appendNodes(flow, ids, point) {
-  const used = new Set(flow.nodes.map((n) => n.taskId))
+export function appendNodes(flow, ids, point, asFlow = false) {
+  const used = new Set(flow.nodes.map(nodeId))
   const fresh = [...new Set(ids)].filter((id) => !used.has(id))
-  if (!fresh.length) throw Error('任务已在当前工作流中')
+  if (!fresh.length) throw Error(asFlow ? '该工作流已在画布中' : '任务已在当前工作流中')
   const visible = projectFlow(flow).items
   const start = point || { x: Math.max(-172, ...visible.map((n) => n.x)) + 252, y: 120 }
   const occupied = ({ x, y }) =>
     visible.some((n) => x < n.x + n.w + 14 && x + 206 > n.x && y < n.y + n.h + 14 && y + 110 > n.y)
-  for (const taskId of fresh) {
+  for (const id of fresh) {
     let x = Math.round(start.x),
       y = Math.round(start.y)
     while (occupied({ x, y })) {
@@ -202,7 +220,7 @@ export function appendNodes(flow, ids, point) {
       }
     }
     visible.push({ x, y, w: 192, h: 96 })
-    flow.nodes.push({ taskId, x, y })
+    flow.nodes.push(asFlow ? { flowId: id, x, y } : { taskId: id, x, y })
   }
 }
 export function groupOrder(flow) {

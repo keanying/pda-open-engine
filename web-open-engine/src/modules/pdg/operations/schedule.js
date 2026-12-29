@@ -1,18 +1,35 @@
 /**
- * [INPUT]: 工作流、任务模式或周期表单。
+ * [INPUT]: 任务模式、嵌套工作流与上游依赖，或周期表单。
  * [OUTPUT]: 列出可调度的对象，生成并校验五段 Cron。
  * [POS]: 仅选择离线任务或全离线工作流。服务端按配置生成实例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { nodeId } from '../workflow/references.js'
+
 export const cycles = { hourly: '每小时', daily: '每天', weekly: '每周', monthly: '每月', cron: '自定义 Cron' }
 export const zones = ['Asia/Shanghai', 'Asia/Hong_Kong', 'UTC', 'America/New_York', 'Europe/London']
-export const streaming = (t, tasks = []) =>
-  t?.mode === 'streaming' ||
-  !!t?.nodes?.some((n) => tasks.some((task) => task.id === n.taskId && task.mode === 'streaming'))
-export const targets = (doc) => [
-  ...doc.flows.filter((f) => !streaming(f, doc.tasks)),
-  ...doc.tasks.filter((t) => !streaming(t))
-]
+// 从实时任务反向标记所有使用它的流程和下游，避免逐个展开大画布。
+function streamingIds(tasks, flows) {
+  const result = new Set()
+  const parents = new Map()
+  for (const item of [...tasks, ...flows]) {
+    if (item.mode === 'streaming' || item.engine === 'flink' || item.type === 'flink_jar') result.add(item.id)
+    for (const id of [...(item.dependsOn || []), ...(item.nodes || []).map(nodeId)]) {
+      if (!parents.has(id)) parents.set(id, [])
+      parents.get(id).push(item.id)
+    }
+  }
+  for (const id of result) for (const p of parents.get(id) || []) result.add(p)
+  return result
+}
+export function streaming(t, tasks = [], flows = []) {
+  if (!t) return false
+  return streamingIds(tasks, flows.includes(t) || tasks.includes(t) ? flows : [...flows, t]).has(t.id)
+}
+export function targets(doc) {
+  const live = streamingIds(doc.tasks, doc.flows)
+  return [...doc.flows, ...doc.tasks].filter((t) => !live.has(t.id))
+}
 const ranges = [
   [0, 59],
   [0, 23],

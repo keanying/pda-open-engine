@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 前端提交的目录、任务、工作流、运维及查询快照。
- * [OUTPUT]: 限制开发目录五层，校验参数、引用、分组、基线告警、调度时区、Cron、目标、跨工作流和任务依赖图。
+ * [OUTPUT]: 限制开发目录五层，校验参数、任务与子工作流节点、分组、基线、调度和依赖图。
  * [POS]: 在替换已提交的工作区前校验，不解析或执行脚本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,16 +22,28 @@ func EmptyWorkspace(name string) json.RawMessage {
 	return data
 }
 
+// 任务和工作流共用工作区标识空间，连线与分组沿用对象标识。
+type FlowNode struct {
+	TaskID string  `json:"taskId,omitempty"`
+	FlowID string  `json:"flowId,omitempty"`
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+}
+
+func (n FlowNode) ID() string {
+	if n.FlowID != "" {
+		return n.FlowID
+	}
+	return n.TaskID
+}
+
 type Graph struct {
 	DependsOn          []string
 	Parameters         []execution.Parameter
 	ID, Name, FolderID string
-	Nodes              []struct {
-		TaskID string
-		X, Y   float64
-	}
-	Edges  [][]string
-	Groups []struct {
+	Nodes              []FlowNode
+	Edges              [][]string
+	Groups             []struct {
 		ID, Parent, Name string
 		IDs              []string
 	}
@@ -146,10 +158,17 @@ func ValidTree(parents map[string]string) bool {
 func (f Graph) Check(tasks map[string]bool) error {
 	deg := map[string]int{}
 	for _, n := range f.Nodes {
-		if _, dup := deg[n.TaskID]; dup || !tasks[n.TaskID] {
+		if (n.TaskID == "") == (n.FlowID == "") {
+			return errors.New("节点必须且只能引用一个任务或子工作流")
+		}
+		if n.FlowID == f.ID && n.FlowID != "" {
+			return errors.New("工作流不能引用自身")
+		}
+		id := n.ID()
+		if _, dup := deg[id]; dup || (n.TaskID != "" && !tasks[id]) {
 			return errors.New("节点缺失或重复")
 		}
-		deg[n.TaskID] = 0
+		deg[id] = 0
 	}
 	adj := map[string][]string{}
 	seen := map[[2]string]bool{}
@@ -193,11 +212,11 @@ func (f Graph) Check(tasks map[string]bool) error {
 		members := map[string]bool{}
 		for _, k := range g.IDs {
 			if members[k] {
-				return errors.New("组内任务重复")
+				return errors.New("组内节点重复")
 			}
 			members[k] = true
 			if _, ok := deg[k]; !ok {
-				return errors.New("分组包含无效任务")
+				return errors.New("分组包含无效节点")
 			}
 		}
 	}

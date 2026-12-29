@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实工作区路由、临时目录和本地预览模式。
- * [OUTPUT]: 核对手动运行、取消、版本、草稿和执行模式隔离。
+ * [OUTPUT]: 核对选区内依赖、清空选区后的完整运行、取消、版本、草稿和执行模式隔离。
  * [POS]: 通过 HTTP 验证 API 与调度器的交接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -83,6 +84,50 @@ func TestManualAndHistory(t *testing.T) {
 	in.Revision = 0
 	call(t, m, "POST", runsPath, in, 409, nil)
 	call(t, m, "POST", "/workspace/other/runs", in, 409, nil)
+}
+
+func TestSelectedWorkflowThenFullRun(t *testing.T) {
+	r, m := openTestRunner(t, t.TempDir())
+	in := scheduler.Request{
+		Revision:  1,
+		Target:    "flow_day",
+		Selection: []string{"dwd_paid_order", "dim_retail_store", "ods_store_orders"},
+	}
+	part := manual(t, r, m, in)
+	if part.Status != "success" || !part.Partial || len(part.Nodes) != 3 || len(part.Order) != 3 {
+		t.Fatalf("选中三个任务后运行范围不正确: %+v", part)
+	}
+	for _, id := range in.Selection {
+		if n := part.Nodes[id]; n == nil || n.Status != "success" {
+			t.Fatalf("选中的任务 %s 未执行成功: %+v", id, n)
+		}
+	}
+	paid := part.Nodes["dwd_paid_order"]
+	if len(paid.Parents) != 2 {
+		t.Fatalf("支付明细未保留两条选区内依赖: %v", paid.Parents)
+	}
+	for _, id := range []string{"ods_store_orders", "dim_retail_store"} {
+		n := part.Nodes[id]
+		if len(n.Parents) != 0 || !slices.Contains(paid.Parents, id) || paid.Start < n.End {
+			t.Fatalf("选区内依赖顺序错误: %s %+v, 支付明细 %+v", id, n, paid)
+		}
+	}
+
+	in.Selection = nil
+	full := manual(t, r, m, in)
+	if full.ID == part.ID || full.Status != "success" || full.Partial || len(full.Nodes) != 5 {
+		t.Fatalf("清空选区后未创建完整的新实例: %+v", full)
+	}
+	first, last := full.Nodes["ready"], full.Nodes["check_amount"]
+	if first == nil || last == nil || first.Status != "success" || last.Status != "success" {
+		t.Fatalf("完整实例缺少首尾任务: %+v", full)
+	}
+	for _, id := range part.Order {
+		n := full.Nodes[id]
+		if n == nil || n.Status != "success" || n.Start < first.End || last.Start < n.End {
+			t.Fatalf("完整实例未从头按依赖运行: %s %+v", id, n)
+		}
+	}
 }
 
 func TestDraftFailureAndStop(t *testing.T) {

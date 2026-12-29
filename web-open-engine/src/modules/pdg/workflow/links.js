@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 工作流视图设置与 graph.js 的卡片投影。
+ * [INPUT]: 工作流视图设置、节点标识与 graph.js 的卡片投影。
  * [OUTPUT]: 路由连线、端口坐标、转置和层级标签。
  * [POS]: 只读显示几何，拖动时用新坐标重算路径。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,6 +12,7 @@
 //  4. 方向：左右（LR）或上下（TB）；带泳道的工作流按泳道网格重排，普通工作流整体转置
 //  5. 依赖照实画；收起的分组把组内外的多条线收敛成一条；选中节点时相关连线按流向流动
 //  6. 依赖分层：每张卡片右上角标出它在所在容器（分组内或全局）里的依赖层级
+import { nodeId } from './references.js'
 import { groupBounds, hiddenGroup, groupDepth, levelsOf } from './graph.js'
 
 const TRACK = 12 // 轨道最大间距
@@ -48,7 +49,7 @@ function geometry(flow) {
     return null
   }
   const nodeBox = (id) => {
-    const n = flow.nodes.find((n) => n.taskId === id)
+    const n = flow.nodes.find((n) => nodeId(n) === id)
     return n ? box({ x: n.x, y: n.y, w: 192, h: 96 }) : null
   }
   // 车道沿流向的起止：0=开始节点，1..N=泳道，N+1=结束节点。

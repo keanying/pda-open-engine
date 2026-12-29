@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 工作区内的任务、工作流画布、任务上游和工作流上游。
- * [OUTPUT]: 校验引用和环。把上游工作流的末节点连接到下游起点。
- * [POS]: 提交、打包和运行共用同一套依赖规则。各工作流保留自己的参数。
+ * [OUTPUT]: 统一校验嵌套、上游和画布依赖。把工作流展开为可调度的任务图。
+ * [POS]: 提交、打包和运行共用同一套依赖规则。子工作流继承父级参数，同名参数取子级。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package domain
@@ -34,18 +34,31 @@ type Expansion struct {
 	Target              Graph
 	IDs                 []string
 	Params              map[string][]execution.Parameter
+	Subflows            map[string][]string
 	streaming, External bool
 }
 
 func (n Network) validate() error {
 	taskEdges, flowEdges := map[string][]string{}, map[string][]string{}
+	referenced := map[string]bool{}
 	names := map[string]string{}
 	for id, t := range n.Tasks {
 		taskEdges[id] = t.DependsOn
 		names[id] = t.Name
 	}
 	for id, f := range n.flows {
-		flowEdges[id] = f.DependsOn
+		flowEdges[id] = append([]string(nil), f.DependsOn...)
+		for _, node := range f.Nodes {
+			if node.FlowID != "" {
+				if _, ok := n.flows[node.FlowID]; !ok {
+					return fmt.Errorf("工作流「%s」引用的子工作流 %s 不存在", f.Name, node.FlowID)
+				}
+				flowEdges[id] = append(flowEdges[id], node.FlowID)
+			}
+		}
+		for _, dep := range flowEdges[id] {
+			referenced[dep] = true
+		}
 		names[id] = f.Name
 	}
 	if err := checkDAG("任务", taskEdges, names); err != nil {
@@ -54,13 +67,20 @@ func (n Network) validate() error {
 	if err := checkDAG("工作流", flowEdges, names); err != nil {
 		return err
 	}
+	// 引用图已通过环检查。从各总流程展开一次即可覆盖所有下级，避免逐层重复展开。
 	for _, f := range n.flows {
-		explicit := len(f.DependsOn) > 0
+		if referenced[f.ID] {
+			continue
+		}
+		explicit := len(flowEdges[f.ID]) > 0
 		for _, node := range f.Nodes {
-			explicit = explicit || len(n.Tasks[node.TaskID].DependsOn) > 0
+			if len(n.Tasks[node.TaskID].DependsOn) > 0 {
+				explicit = true
+				break
+			}
 		}
 		if explicit {
-			if _, err := n.Expand(f.ID); err != nil {
+			if _, err := n.expand(f.ID, true); err != nil {
 				return fmt.Errorf("工作流「%s」%w", f.Name, err)
 			}
 		}
@@ -107,27 +127,13 @@ func checkDAG(kind string, parents map[string][]string, names map[string]string)
 	return nil
 }
 
-func endpoints(f Graph, starts bool) []string {
-	skip := map[string]bool{}
-	for _, edge := range f.Edges {
-		if starts {
-			skip[edge[1]] = true
-		} else {
-			skip[edge[0]] = true
-		}
-	}
-	var list []string
-	for _, v := range f.Nodes {
-		if !skip[v.TaskID] {
-			list = append(list, v.TaskID)
-		}
-	}
-	return list
-}
-
 // 调用前已检查画布端点。合并连线后再次校验，防止单图无环、组合后有环。
 func (n Network) Expand(id string) (Expansion, error) {
-	x := Expansion{Params: map[string][]execution.Parameter{}}
+	return n.expand(id, false)
+}
+
+func (n Network) expand(id string, editing bool) (Expansion, error) {
+	x := Expansion{Params: map[string][]execution.Parameter{}, Subflows: map[string][]string{}}
 	parents := map[string][]string{}
 	names := map[string]string{}
 	add := func(k string) {
@@ -160,46 +166,8 @@ func (n Network) Expand(id string) (Expansion, error) {
 	} else if root, ok := n.flows[id]; ok {
 		x.Target = root
 		x.Target.Edges = nil
-		queue := []string{id}
-		visited := map[string]bool{}
-		owners := map[string]string{}
-		for i := 0; i < len(queue); i++ {
-			f, ok := n.flows[queue[i]]
-			if !ok {
-				return x, errors.New("上游工作流不存在")
-			}
-			if visited[f.ID] {
-				continue
-			}
-			visited[f.ID] = true
-			if len(f.Nodes) == 0 && (f.ID != id || len(f.DependsOn) > 0) {
-				return x, fmt.Errorf("依赖链中的工作流「%s」为空", f.Name)
-			}
-			for _, v := range f.Nodes {
-				if owners[v.TaskID] != "" {
-					return x, fmt.Errorf("依赖链中多个工作流引用同一任务「%s」", n.Tasks[v.TaskID].Name)
-				}
-				owners[v.TaskID] = f.ID
-				add(v.TaskID)
-				x.Params[v.TaskID] = f.Parameters
-			}
-			for _, e := range f.Edges {
-				if err := edge(e[0], e[1]); err != nil {
-					return x, err
-				}
-			}
-			for _, prev := range f.DependsOn {
-				x.External = true
-				queue = append(queue, prev)
-				first := endpoints(f, true)
-				for _, end := range endpoints(n.flows[prev], false) {
-					for _, start := range first {
-						if err := edge(end, start); err != nil {
-							return x, err
-						}
-					}
-				}
-			}
+		if err := n.compose(root, editing, &x, add, edge); err != nil {
+			return x, err
 		}
 	} else {
 		return x, errors.New("运行目标不存在")
