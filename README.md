@@ -1,3 +1,10 @@
+<!--
+[INPUT]: 根配置、.env.example、构建脚本和后端命令行。
+[OUTPUT]: 提供本机启动步骤和文档入口。
+[POS]: 仓库入口。部署和故障排查见 docs/。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+
 # pda-open-engine - 数据平台引擎
 
 Go 主入口组合数据服务、标签中心、即席分析、数据开发、知识服务和 Vue 前端。各业务服务也能独立运行。
@@ -17,9 +24,17 @@ Go 主入口组合数据服务、标签中心、即席分析、数据开发、�
 
 前端使用 pnpm 10.28.0。准备 Go、Node.js 和 pnpm，在仓库根目录使用 PowerShell。
 
-默认使用 MySQL 8，本机验证版本为 8.0.29。先准备业务库和账号，配置 `data.mysql` 和环境变量 `PDA_MYSQL_PASSWORD`。启动自动建表并执行后续变更。Redis 缓存环境对比摘要，断开时从 MySQL 重新计算。首次升级先停止旧服务，备份原目录，详见 [MySQL 业务库与迁移](docs/MySQL业务库与迁移.md)。
+默认使用 MySQL 8，本机验证版本为 8.0.29。先准备业务库和账号。首次启动前，在仓库根目录复制[配置模板](.env.example)。
 
-仅在本机试用且尚未配置 MySQL 时，将 `config.yaml` 中的 `data.business` 显式设为 `sqlite`。该模式仅支持回环监听和离线执行。
+```powershell
+if (-not (Test-Path -LiteralPath .\.env)) { Copy-Item -LiteralPath .\.env.example -Destination .\.env }
+```
+
+在 `.env` 填写 `MYSQL_ADDRESS`、`MYSQL_USERNAME`、`MYSQL_DATABASE` 和 `MYSQL_PASSWORD`。启动时自动建表并执行后续变更。首次升级先停止旧服务并备份原目录，详见 [MySQL 业务库与迁移](docs/MySQL业务库与迁移.md)。
+
+后端默认读取 `config.yaml` 同目录的 `.env`。可加 `-env .\.env.pre` 选择另一份完整配置。进程环境变量优先。修改后重启，无需重新打包。真实密码只放在部署环境或本地变量文件里。
+
+仅在本机离线试用时，可在 `.env` 设置 `DATA_BUSINESS=sqlite`，无需 MySQL 密码。该模式仅支持回环监听和离线执行。
 
 ```powershell
 .\build.ps1

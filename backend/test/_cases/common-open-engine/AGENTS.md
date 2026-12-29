@@ -2,6 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 auth/ 验证 backend/common-open-engine/auth 包。
+config/ 验证 backend/common-open-engine/config 包。
 data/ 验证 backend/common-open-engine/data 包。
 execution/ 验证 backend/common-open-engine/execution 包。
 logging/ 验证 backend/common-open-engine/logging 包。

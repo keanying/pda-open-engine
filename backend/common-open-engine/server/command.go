@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 启动参数、服务列表、配置文件和可选的前端文件系统。
+ * [INPUT]: -config、-env 启动参数、服务列表、配置文件和可选的前端文件系统。
  * [OUTPUT]: Run 统一安装日志，再进入服务、数据连接检查或 DLC 探针。
  * [POS]: 所有进程使用相同的日志生命周期。仅在最外层退出进程。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -22,17 +22,18 @@ import (
 
 func Run(id string, web fs.FS, services ...common.Service) {
 	path := flag.String("config", "config.yaml", "配置文件路径")
+	envPath := flag.String("env", "", "环境变量文件路径，默认读取配置文件同目录的 .env")
 	check := flag.Bool("check-data", false, "检查数据连接后退出")
 	probe := flag.String("check-dlc", "", "验证 pdg 或 pdq 的 DLC 提交与取数，默认离线")
 	live := flag.Bool("live", false, "仅和 -check-dlc 一起使用，向已配置的真实引擎提交一次只读探针")
 	flag.Parse()
-	if err := start(*path, id, web, services, *check, *probe, *live); err != nil {
+	if err := start(*path, *envPath, id, web, services, *check, *probe, *live); err != nil {
 		os.Exit(1)
 	}
 }
 
-func start(path, id string, web fs.FS, services []common.Service, check bool, probe string, live bool) (result error) {
-	addr, c, err := load(path, id)
+func start(path, envPath, id string, web fs.FS, services []common.Service, check bool, probe string, live bool) (result error) {
+	addr, c, err := load(path, envPath, id)
 	if err != nil {
 		log.Error().Err(err).Str("service", id).Msg("读取配置失败")
 		return err

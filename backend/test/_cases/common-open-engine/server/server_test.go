@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 根配置、公共客户端和 HTTP 测试请求。
+ * [INPUT]: 根配置副本、临时变量文件、公共客户端和 HTTP 测试请求。
  * [OUTPUT]: 验证路由隔离、客户端共享和前端配置边界。
  * [POS]: 约束前端配置与服务路由的一致性。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -19,7 +19,8 @@ import (
 )
 
 func TestSharedClients(t *testing.T) {
-	_, cfg, err := load("../../../config.yaml", "app")
+	path := testConfigPath(t, "MYSQL_PASSWORD=test-only\n")
+	_, cfg, err := load(path, "", "app")
 	if err != nil {
 		t.Fatal(err)
 	}

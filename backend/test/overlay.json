@@ -1,12 +1,14 @@
 {
   "Replace": {
     "backend/common-open-engine/auth/identity_test.go": "backend/test/_cases/common-open-engine/auth/identity_test.go",
+    "backend/common-open-engine/config/environment_test.go": "backend/test/_cases/common-open-engine/config/environment_test.go",
     "backend/common-open-engine/data/clients_test.go": "backend/test/_cases/common-open-engine/data/clients_test.go",
     "backend/common-open-engine/execution/dlc_test.go": "backend/test/_cases/common-open-engine/execution/dlc_test.go",
     "backend/common-open-engine/execution/oceanus_test.go": "backend/test/_cases/common-open-engine/execution/oceanus_test.go",
     "backend/common-open-engine/execution/parameters_test.go": "backend/test/_cases/common-open-engine/execution/parameters_test.go",
     "backend/common-open-engine/logging/logger_test.go": "backend/test/_cases/common-open-engine/logging/logger_test.go",
     "backend/common-open-engine/server/access_test.go": "backend/test/_cases/common-open-engine/server/access_test.go",
+    "backend/common-open-engine/server/config_test.go": "backend/test/_cases/common-open-engine/server/config_test.go",
     "backend/common-open-engine/server/server_test.go": "backend/test/_cases/common-open-engine/server/server_test.go",
     "backend/common-open-engine/storage/migrate_test.go": "backend/test/_cases/common-open-engine/storage/migrate_test.go",
     "backend/pdg-open-engine/api/collaboration_test.go": "backend/test/_cases/pdg-open-engine/api/collaboration_test.go",

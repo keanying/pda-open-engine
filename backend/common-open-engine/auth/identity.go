@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号配置、平台登录表单或受信网关注入的用户。日志使用 zerolog。
+ * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
  * [OUTPUT]: 提供统一会话、登录退出、个人会话入口和 Current。角色只根据服务端账号表授予。
  * [POS]: 独立服务与主入口使用同一个会话库。环境切换不签发新身份。访问日志只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/keanying/pda-open-engine/backend/common-open-engine/config"
 	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
 	"github.com/ncruces/go-sqlite3/driver"
 	_ "github.com/ncruces/go-sqlite3/embed"
@@ -44,6 +45,7 @@ type Account struct {
 }
 
 type Config struct {
+	Env           config.Environment `yaml:"-" json:"-"`
 	Mode, Storage string
 	TTL           int    `yaml:"ttl_minutes"`
 	Secure        bool   `yaml:"secure_cookie"`
@@ -102,7 +104,7 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 	}
 	s := &Identity{config: c, users: map[string]Account{}, hashes: map[string][]byte{}, failures: map[string][]time.Time{}}
 	if c.Mode == "gateway" {
-		s.gateway = os.Getenv(c.GatewayEnv)
+		s.gateway = c.Env.Get(c.GatewayEnv)
 		if len(strings.TrimSpace(s.gateway)) < 32 {
 			return nil, errors.New("企业网关缺少独立的认证密钥")
 		}
@@ -118,7 +120,7 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 		}
 		s.users[u.ID] = u
 		if c.Mode == "platform" {
-			hash := []byte(os.Getenv(u.HashEnv))
+			hash := []byte(c.Env.Get(u.HashEnv))
 			if cost, err := bcrypt.Cost(hash); err != nil || cost < 10 || cost > 16 {
 				return nil, fmt.Errorf("请为平台账号 %s 设置有效的 bcrypt 哈希环境变量", u.ID)
 			}
