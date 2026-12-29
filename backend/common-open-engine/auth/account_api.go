@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 已登录的平台管理员、同源 JSON 请求与账号存储层。
- * [OUTPUT]: 提供账号清单、新建账号和带版本校验的授权修改。
- * [POS]: 统一会话下的 PDS 管理接口。创建时固定最小权限，授权必须单独提交。
+ * [OUTPUT]: 按生效授权返回联系人姓名。提供账号清单、新建账号和带版本校验的授权修改。等价提交保留有效授权。
+ * [POS]: 统一会话下的 PDS 管理接口。建号按单角色模板初始化。授予业务数据需独立提交。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package auth
@@ -42,9 +42,26 @@ func accountError(w http.ResponseWriter, r *http.Request, err error) {
 	http.Error(w, "账号存储暂不可用", 503)
 }
 
+// 仅向已登录用户展示仍能授权的联系人，不输出账号目录。
+func (s *Identity) accessContacts(w http.ResponseWriter, r *http.Request, result map[string]any) bool {
+	users, err := s.directory(r.Context())
+	if err != nil {
+		accountError(w, r, err)
+		return false
+	}
+	names := []string{}
+	for _, u := range users {
+		if name := strings.TrimSpace(u.Name); u.HasFeature("grant") && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	result["accessContacts"] = names
+	return true
+}
+
 func (s *Identity) accounts(w http.ResponseWriter, r *http.Request, who Principal, rest string) {
 	w.Header().Set("Cache-Control", "no-store")
-	if !who.Can("admin") || !who.HasModule("PDS") {
+	if !who.Can("grant") {
 		http.Error(w, "仅平台管理员可以维护账号和权限", 403)
 		return
 	}
@@ -91,19 +108,31 @@ func (s *Identity) accounts(w http.ResponseWriter, r *http.Request, who Principa
 		http.Error(w, "账号不存在", 404)
 		return
 	}
-	if u.ID == who.ID || slices.Contains(u.Roles, "admin") {
-		http.Error(w, "平台管理员权限由身份配置维护", 403)
+	if !who.MayManage(u, "") {
+		http.Error(w, "仅超级管理员可以维护高权限账号", 403)
 		return
 	}
 	if form.Revision == nil || *form.Revision != u.Revision {
 		accountError(w, r, errConflict)
 		return
 	}
-	if err := form.validate(u); err != nil {
+	if len(form.Roles) == 1 && (!who.MayManage(u, form.Roles[0]) || u.ID == who.ID && !slices.Equal(form.Roles, u.Roles)) {
+		http.Error(w, "不能给自己变更角色或分配高于管理范围的角色", 403)
+		return
+	}
+	ceiling := u
+	if !u.Managed {
+		ceiling = s.users[id]
+	}
+	if err := form.validate(ceiling); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	u.Roles, u.Modules, u.Data = form.Roles, form.Modules, form.Data
+	if form.matches(u) {
+		common.WriteJSON(w, u)
+		return
+	}
+	u.Roles, u.Modules, u.Features, u.Data = form.Roles, form.Modules, form.Features, form.Data
 	u.Revision++
 	if err := s.savePolicy(r.Context(), who.ID, u, false, nil); err != nil {
 		accountError(w, r, err)
@@ -114,13 +143,24 @@ func (s *Identity) accounts(w http.ResponseWriter, r *http.Request, who Principa
 }
 
 func (s *Identity) createAccount(w http.ResponseWriter, r *http.Request, who Principal) {
-	var form struct{ ID, Name, Password string }
+	var form struct{ ID, Name, Password, Role string }
 	if !readAccountRequest(w, r, &form) {
 		return
 	}
 	id, name := strings.TrimSpace(form.ID), strings.TrimSpace(form.Name)
 	if !accountID.MatchString(id) || id == "." || id == ".." || name == "" || utf8.RuneCountInString(name) > 64 || strings.ContainsAny(name, "\r\n\x00") {
 		http.Error(w, "账号限 1 至 96 个英文、数字或 ._@- 字符，姓名限 1 至 64 个字", 400)
+		return
+	}
+	if form.Role == "" {
+		form.Role = "ordinary"
+	}
+	if _, ok := profiles[form.Role]; !ok {
+		http.Error(w, "未知的平台角色", 400)
+		return
+	}
+	if !who.MayManage(Account{}, form.Role) {
+		http.Error(w, "仅超级管理员可以新增高权限账号", 403)
 		return
 	}
 	existing, err := s.lookup(r.Context(), id)
@@ -147,7 +187,7 @@ func (s *Identity) createAccount(w http.ResponseWriter, r *http.Request, who Pri
 		http.Error(w, "当前登录方式无需设置密码", 400)
 		return
 	}
-	u := Account{ID: id, Name: name, Managed: true, Revision: 1, Roles: []string{"viewer"}, Modules: []string{"PDQ"}, Data: &DataAccess{Models: []string{}, Tags: []string{}}}
+	u := configured(Account{ID: id, Name: name, Managed: true, Revision: 1, Roles: []string{form.Role}})
 	if err := s.savePolicy(r.Context(), who.ID, u, true, hash); err != nil {
 		accountError(w, r, err)
 		return

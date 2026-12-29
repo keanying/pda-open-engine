@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDS 数据授权、本地列表（业务域、数据域、数据源、模型、标签）与 shared/samples/pdq.json 中的脱敏样例。
- * [OUTPUT]: 业务域→数据域树、模型的下游服务、数据源的表与汇总引用、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和明文范围生成审批链，区分查询与 API 调用，校验有效期和导出资格）与节点和消息正文。
+ * [OUTPUT]: 按可读列生成模型查询。业务域→数据域树、模型的下游服务、数据源的表与汇总引用、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和明文范围生成审批链，区分查询与 API 调用，校验有效期和导出资格）与节点和消息正文。
  * [POS]: 来源变化：syncTables 比对删表与结构变化，tagIssue / modelIssue 给出暂停计算的标签、受影响下游与通知对象。模型预划分：matchDomain / syncTables（规则配在数据域上，命中为待确认，确认后进目录）。授权期限：addPeriod / expiryState / grant（N 年最长 3 年，通过时起算，续期顺延）。PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -200,6 +200,14 @@ export function modelSpec(name){
   const r=d.retyped.find(x=>x[0]===f.field);if(r){f.change='改类型';f.was=r[1];f.type=r[2]}
  }
  return visibleSpec(row.values[M.table],{...s,fields:[...fields,...d.added.map(([field,cn,type,desc])=>({field,cn,type,desc,tag:null,change:'新增'}))],rows:s.rows.map(r=>[...r,...d.added.map(()=>'0.00')])})
+}
+// 已知模型和字段均来自本地目录。受限模型只向查询页投影可读字段。
+export function modelSQL(name) {
+ const row=modelRow(name)
+ if(!row)return ''
+ const table=row.values[M.table]
+ const fields=identity.user?.data?.fields?.[table]
+ return 'SELECT '+(fields ? fields.join(', ') : '*')+'\nFROM '+table+'\nLIMIT 100'
 }
 // 字段所在模型：按字段名在已知模型中查找
 export function fieldModel(field){return models().find(m=>canField(m.values[M.table],field)&&(specs[m.values[M.table]]?.fields||[]).some(f=>f[0]===field))?.values[0]||''}
@@ -432,7 +440,11 @@ export function hasQuery(records,name,now=new Date()){
 }
 export const assetOperation=item=>item.type==='API'?'API 调用':'查询'
 export function assetAccess(item,records,now=new Date()){
- if(identity.user?.revision && ((item.type==='模型' && canModel(item.code)) || (item.type==='标签' && canTag(item.code))))return '可直接使用'
+ if(identity.user?.data){
+  if(item.type==='模型')return canModel(item.code)?'可直接使用':'需申请'
+  if(item.type==='标签')return canTag(item.code)?'可直接使用':'需申请'
+  if(item.type==='字段')return fieldModel(item.code)?'可直接使用':'需申请'
+ }
  if(item.level==='F1')return '可直接使用'
  const operation=assetOperation(item)
  let pending=false

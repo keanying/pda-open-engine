@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 本地业务域 / 数据域、已确认划分的模型和标签；ModelView 的数据阅览、字段、标签与血缘。
-[OUTPUT]: 目录树按业务域、数据域、模型组织。右侧阅览模型并提供查询和新建标签入口。窄屏将模型信息和操作分行显示。
+[INPUT]: 当前账号的数据授权、本地业务域 / 数据域、已确认划分的模型和标签；ModelView 的数据阅览、字段、标签与血缘。
+[OUTPUT]: 目录树按业务域、数据域、模型组织。单独授权的标签可直接打开。右侧阅览模型并提供查询和新建标签入口。窄屏将模型信息和操作分行显示。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供；新建的标签在「标签定义」中维护；待确认划分和已归档的模型不进目录，来源异常的模型在树上标红。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -12,8 +12,9 @@ import TagDetail from '../../modules/pdt/TagDetail.vue'
 import TagEditor from '../../modules/pdt/TagEditor.vue'
 import Dropdown from '../../components/base/dropdown/Dropdown.vue'
 import DropdownItem from '../../components/base/dropdown/DropdownItem.vue'
-import {domainTree,flatDomains,findDomain,domainPath,subtree,modelsIn,tagsOf,modelRow,modelIssue,M} from '../../mock/catalog'
+import {domainTree,flatDomains,findDomain,domainPath,subtree,modelsIn,tagsOf,tags,modelSpec,modelSQL,modelRow,modelIssue,M} from '../../mock/catalog'
 import {ui,go} from '../../store/workspace'
+import {canModule,mayApply} from '../../store/identity'
 // 默认选中第一个有模型的数据域里的第一个模型
 const firstModel=flatDomains().map(d=>modelsIn(d.name)[0]).find(Boolean)
 const node=ref(firstModel?'m:'+firstModel.values[0]:'')
@@ -34,25 +35,39 @@ const modelCount=computed(()=>flatDomains().reduce((n,d)=>n+modelsIn(d.name).len
 const matched=computed(()=>{const q=term.value.trim().toLowerCase();return flatDomains().some(d=>modelsIn(d.name).some(m=>[m.values[0],m.values[M.table]].join(' ').toLowerCase().includes(q)))})
 const issue=computed(()=>model.value?modelIssue(model.value):null)
 const tag=ref('')
+const independent=computed(()=>tags().filter(t=>!modelRow(t.values[3]) &&
+ t.values.slice(0,2).join(' ').toLowerCase().includes(term.value.trim().toLowerCase())))
 // 新建标签：弹窗（SQL 新建 / 可视化新建），保存后标签挂到当前模型，数据阅览里出现该标签列
 const editor=ref(null)
 function newTag(mode='visual'){editor.value={model:model.value,mode}}
 // 即席查询：带上当前模型的查询语句
-function query(){ui.asset=model.value;ui.sql='SELECT *\nFROM '+row.value[M.table]+'\nLIMIT 100';go('query')}
+function query(){ui.asset=model.value;ui.sql=modelSQL(model.value);go('query')}
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-1">
  <SideLayout title="数据目录" width="232px" :count="modelCount">
-  <template #head><label class="search-box !w-full" @click.stop><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="term" type="search" placeholder="搜索模型或表名" aria-label="搜索模型"></label></template>
+  <template #head><label class="search-box !w-full" @click.stop><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="term" type="search" placeholder="搜索模型、表名或独立标签" aria-label="搜索模型"></label></template>
   <template #side>
    <CatalogTree id="domain-tree" v-model="node" :filter="term"/>
-   <EmptyState v-if="term&&!matched" text="没有匹配的模型" hint="换个关键词"/>
+   <section v-if="independent.length" class="pt-3 border-t mt-3">
+    <h3 class="px-2 text-xs font-semibold text-slate-500 mb-1">单独授权的标签</h3>
+    <button v-for="t in independent" type="button" :key="t.id" class="flex items-center gap-2 text-left w-full p-2 rounded-lg hover:bg-brand-50" @click.stop="tag=t.values[0]">
+      <i class="fa-solid fa-tag text-brand-500"></i>{{ t.values[0] }}
+    </button>
+   </section>
+   <EmptyState v-if="term&&!matched&&!independent.length" text="没有匹配的模型" hint="换个关键词"/>
   </template>
 
   <div id="content">
    <!-- 选中业务域：列出数据域 -->
    <!-- 选中业务域或没有直接模型的数据域：列出下级文件夹 -->
-   <section v-if="kind!=='m'||!node" class="panel">
+   <section v-if="!modelCount" class="panel">
+    <EmptyState :text="independent.length ? '从左侧选择已授权标签' : '暂无可查看的模型'"
+     :hint="mayApply() ? '可分别申请模型和标签权限。' : '请联系平台管理员开通数据权限。'">
+      <a v-if="mayApply()" class="minor" href="#/apply">申请数据权限</a>
+    </EmptyState>
+   </section>
+   <section v-else-if="kind!=='m'||!node" class="panel">
     <h2 class="font-semibold mb-1">{{kind==='d'?name:business?.name||'数据目录'}}</h2>
     <p class="text-xs text-slate-500 mb-4">{{kind==='d'?crumbs:'选择文件夹，展开查看其中的模型'}}</p>
     <div v-if="folderKids.length" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -72,9 +87,9 @@ function query(){ui.asset=model.value;ui.sql='SELECT *\nFROM '+row.value[M.table
      <div class="min-w-0 w-full sm:flex-1 [overflow-wrap:anywhere]">
       <p class="text-xs text-slate-400">{{crumbs}}</p>
       <h2 class="!text-base font-semibold mt-0.5">{{model}}</h2>
-      <p class="text-xs text-slate-500 mt-0.5"><code>{{row[M.source]}} · {{row[M.table]}}</code> · {{row[M.level]}} · 字段 {{row[M.count]}} · 标签 {{tagsOf(model).length}}</p>
+      <p class="text-xs text-slate-500 mt-0.5"><code>{{row[M.source]}} · {{row[M.table]}}</code> · {{row[M.level]}} · 字段 {{modelSpec(model).fields.length}} · 标签 {{tagsOf(model).length}}</p>
      </div>
-     <button class="minor" @click.stop="query"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart text-xs"></i>即席查询</button>
+     <button v-if="canModule('PDQ')" class="minor" @click.stop="query"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart text-xs"></i>即席查询</button>
      <Dropdown placement="bottom-end" :tag="'button'" class="new-tag">
       <template #label><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>新建标签</template>
       <DropdownItem @click="newTag('visual')"><i aria-hidden="true" class="fa-solid fa-sliders dd-ico"></i><span>可视化新建<small class="block text-11 text-slate-400 font-normal">选模型、关联键和标签函数</small></span></DropdownItem>

@@ -118,14 +118,14 @@ test('本地演示保留历史草稿，正式账号与其他账号分开', () =>
     identity.mode = 'demo'
     assert.equal(scoped('doc'), 'doc')
     assert.equal(rolesOf(identity.user), '开发')
-    assert(can('developer') && !can('reviewer'))
+    assert(can('develop') && !can('approveRelease'))
     identity.mode = 'platform'
     const platform = scoped('doc')
     assert.notEqual(platform, 'doc')
-    identity.user = { id: 'wang', roles: ['reviewer', 'publisher'] }
+    identity.user = { id: 'zhou', roles: ['ops'] }
     assert.notEqual(scoped('doc'), platform)
-    assert(!can('developer') && can('reviewer'))
-    assert.equal(rolesOf(identity.user), '审批人 / 发布人')
+    assert(!can('develop') && can('approveOps') && !can('publish'))
+    assert.equal(rolesOf(identity.user), '运维')
   } finally {
     Object.assign(identity, saved)
   }

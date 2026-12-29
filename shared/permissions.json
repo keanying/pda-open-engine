@@ -1,0 +1,27 @@
+{
+  "roles": {
+    "ordinary": {"name":"普通","modules":[],"features":[]},
+    "developer": {"name":"开发","modules":["PDA","PDT","PDQ","PDD","PDG"],"features":["query","develop","pack","requestOps"]},
+    "business": {"name":"运营","modules":["PDT","PDQ"],"features":["query"]},
+    "product": {"name":"产品","modules":["PDT","PDQ"],"features":["query"]},
+    "analyst": {"name":"分析师","modules":["PDT","PDQ"],"features":["query"]},
+    "admin": {"name":"管理员","modules":["PDA","PDT","PDQ","PDD","PDG"],"features":["query","develop","pack","operate","grant","review","approveRelease","publish","audit"]},
+    "superadmin": {"name":"超级管理员","modules":["PDA","PDT","PDQ","PDD","PDG"],"features":["query","develop","pack","requestOps","operate","approveOps","grant","review","approveRelease","publish","audit","system","elevate"]},
+    "ops": {"name":"运维","modules":["PDA","PDT","PDQ","PDD","PDG"],"features":["query","operate","approveOps"]}
+  },
+  "features": {
+    "query": "执行查询",
+    "develop": "编辑开发与试运行",
+    "pack": "打包上线",
+    "requestOps": "申请临时运维",
+    "operate": "跨环境运维",
+    "approveOps": "运维审批",
+    "grant": "账号与数据授权",
+    "review": "数据与导出审批",
+    "approveRelease": "上线审批",
+    "publish": "发布上线",
+    "audit": "访问审计",
+    "system": "全局安全设置",
+    "elevate": "高权限角色管理"
+  }
+}

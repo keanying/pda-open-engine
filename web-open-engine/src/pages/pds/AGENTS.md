@@ -1,23 +1,23 @@
 # src/pages/pds/
 > L2 | Parent: ../AGENTS.md
 
-review.vue 用 Records 展示权限审核。
-releases.vue 按操作环境查询上线单。按状态、单号、提交人、当前处理人和变更说明筛选。分页后打开详情。
-taskPolicy.vue 核对新建任务开关差异。按版本提交全局配置。
+review.vue 按角色切换本人申请、数据与导出审批、运维审批。
+releases.vue 按操作环境读取本人或全部上线单。按状态、单号、提交人、当前处理人和变更说明筛选。分页后打开详情。
+taskPolicy.vue 超级管理员核对新建任务开关差异。按版本提交全局配置。
 auth.vue 读取当前登录来源、角色与会话。允许撤销本账号的其他会话。
-users.vue 管理员按姓名与角色筛选、新增账号和配置授权。其他人仅查看本人。
+users.vue 管理员按姓名与角色筛选、新增账号和配置授权。高权限角色由超级管理员分配。
 moduleAccess.vue 设置账号可访问的模块、业务角色与查询能力。
-roles.vue 说明平台角色权限、作用范围与本人角色。
-levels.vue 用 DataList 展示 PDS 的数据分级。
+roles.vue 展示角色上限。按账号收回或恢复功能。
+levels.vue 按等级、类型和搜索条件列出可授权目录，跳转授权页。
 modelAccess.vue 配置可查询模型。
 fieldAccess.vue 限定已授权模型的可读字段。
 rowAccess.vue 按单字段允许值限定可查询行。
 tagAccess.vue 按编码授权可见标签。
-apply.vue 渲染 PDS 的权限申请；勾选明文时选字段（F4 不可选）并限期 7 / 30 日，侧栏展示审批链和当前账号最近的申请。
-revoke.vue 用 Records 查看授权、到期及撤销记录。排除导出和待审批申请。
-masking.vue 用 DataList 展示 PDS 的字段脱敏，等级列标出能否申请明文。
-credentials.vue 用 DataList 展示 PDS 的应用认证。
-audit.vue 查询真实操作审计。按账号、动作筛选并用游标翻页。
-alerts.vue 用 DataList 展示 PDS 的安全告警。
+apply.vue 为本人申请模型字段与行、标签或 PDG 环境的临时运维权限。
+revoke.vue 查看和回收申请授权。固定授权跳转账号目录。
+masking.vue 按目录列出已脱敏字段与格式，不读取原值。
+credentials.vue 复用 PDD 的账号调试密钥。可查看状态、轮换和撤销。
+audit.vue 查询真实操作审计。开发操作按游标翻页。授权变更按版本查阅。
+alerts.vue 根据账号与申请显示待核查的授权和单据。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

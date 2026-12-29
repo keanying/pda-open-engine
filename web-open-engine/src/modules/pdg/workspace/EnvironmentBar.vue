@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 平台顶栏挂载点、已启用的环境顺序、身份与当前工作区。
+[INPUT]: 打包权限，平台顶栏挂载点、已启用的环境顺序、身份与当前工作区。
 [OUTPUT]: 仅显示当前环境和打包入口。上线单统一在 PDS 查看。切换前保存草稿并交还锁。
 [POS]: 四个 PDG 页面共用。环境选择保存在当前账号的浏览器标签页中。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -41,7 +41,7 @@ async function change(e) {
           {{ stageName[k] }}环境{{ k === 'pre' && site.editor === k ? ' · 开发' : '' }}
         </option>
       </select>
-      <button v-if="can('developer') && nextStage" @click="packing = true" aria-label="打包上线" class="create">
+      <button v-if="can('pack') && nextStage" @click="packing = true" aria-label="打包上线" class="create">
         <i class="fa-solid fa-arrow-up-from-bracket"></i><span>打包上线</span>
       </button>
     </div>

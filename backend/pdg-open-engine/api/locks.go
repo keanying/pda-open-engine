@@ -1,5 +1,5 @@
 /**
- * [INPUT]: storage.Tx 提供业务库事务。repository 的事务和租约读写。平台身份、编辑器窗口标识、对象令牌和工作区快照。
+ * [INPUT]: storage.Tx 提供业务库事务。repository 的事务和租约读写。平台编辑权限、环境运维授权、编辑器窗口标识、对象令牌和工作区快照。
  * [OUTPUT]: 领取、续期、释放与抢占编辑锁。提交时复核令牌，阻止任务与工作流互换标识。检查运行与调度所涉及的子工作流、任务和上游。
  * [POS]: 开发端写入的统一入口。查看不领取锁。抢占保留旧窗口草稿但废止旧令牌。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -32,7 +32,7 @@ func (s *Workspace) operator(r *http.Request, stage string) bool {
 	if stage == s.Stages[0] {
 		return actor(r).Can("developer")
 	}
-	return actor(r).Can("publisher")
+	return actor(r).CanOperate(stage)
 }
 func (s *Workspace) canWrite(r *http.Request, stage string) bool {
 	switch r.PathValue("part") {

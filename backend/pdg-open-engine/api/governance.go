@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台账号、PDS 新建任务配置、审计筛选条件和 PDG 业务库。
- * [OUTPUT]: 读写全局配置，限制管理员写入并核对版本。按账号返回操作审计。
+ * [OUTPUT]: 读写全局配置，仅超级管理员写入并核对版本。按账号返回操作审计。
  * [POS]: PDS 与 PDG 共用此接口。写入与新任务提交使用同一把事务锁。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -36,8 +36,8 @@ func (s *Workspace) taskPolicy(w http.ResponseWriter, r *http.Request) {
 		domain.TaskPolicy
 	}
 	if write {
-		if !user.Can("admin") {
-			http.Error(w, "仅平台管理员可以修改新建任务配置", 403)
+		if !user.Can("system") {
+			http.Error(w, "仅超级管理员可以修改新建任务配置", 403)
 			return
 		}
 		if !decode(w, r, &in) {
@@ -83,7 +83,7 @@ func (s *Workspace) taskPolicy(w http.ResponseWriter, r *http.Request) {
 		}
 		current = updated
 	}
-	if !user.Can("admin") {
+	if !user.Can("system") {
 		current.UpdatedBy = ""
 	}
 	common.WriteJSON(w, current)
@@ -98,7 +98,7 @@ func (s *Workspace) audit(w http.ResponseWriter, r *http.Request) {
 	}
 	filters := r.URL.Query()
 	who, action := filters.Get("actor"), filters.Get("action")
-	if !user.Can("admin") {
+	if !user.Can("audit") {
 		if who != "" && who != user.ID {
 			http.Error(w, "仅平台管理员可以查看其他账号的审计", 403)
 			return

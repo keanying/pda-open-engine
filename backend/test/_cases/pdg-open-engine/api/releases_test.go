@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离的多环境工作区与角色分离的审批请求。
- * [OUTPUT]: 核对源环境整体运行、冻结版本、程序包、审批权限、并发与依赖约束。
+ * [OUTPUT]: 核对源环境整体运行、冻结版本、程序包、本人可见范围、审批权限、并发与依赖约束。
  * [POS]: 用真实 SQLite 事务检查发布后目标版本与历史事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -84,6 +84,20 @@ func TestReleasePath(t *testing.T) {
 	}
 	path := "/releases/" + order.ID
 	note := map[string]string{"comment": "已核对"}
+	for _, role := range []string{"developer", "ops"} {
+		outsider := signed(h, "prod", "旁观", role)
+		var foreign []release.Ticket
+		call(t, outsider, "GET", "/releases", nil, 200, &foreign)
+		if len(foreign) != 0 {
+			t.Fatalf("%s 看到了他人上线单", role)
+		}
+		call(t, outsider, "GET", path, nil, 403, nil)
+		call(t, outsider, "POST", path+"/approve", note, 403, nil)
+		call(t, outsider, "POST", path+"/deploy", note, 403, nil)
+	}
+	call(t, signed(h, "pre", "林", "developer"), "GET", path, nil, 200, nil)
+	call(t, signed(h, "prod", "陈", "admin"), "GET", path, nil, 200, nil)
+	call(t, signed(h, "prod", "超", "superadmin"), "GET", path, nil, 200, nil)
 	call(t, dev, "POST", path+"/approve", note, 403, nil)
 	call(t, prod, "POST", path+"/approve", note, 403, nil)
 	call(t, publish, "POST", path+"/deploy", note, 409, nil)

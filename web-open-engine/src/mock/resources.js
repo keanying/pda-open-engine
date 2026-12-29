@@ -1,9 +1,11 @@
 /**
-[INPUT]: 产品模块定义与演示样例。
+[INPUT]: 产品模块定义、共享标签目录与演示样例。
 [OUTPUT]: 各业务列表字段、初始记录和允许操作。localOnly 标记只供本机演示的安全策略。
 [POS]: 页面和 Mock 接口共享资源名称。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 */
+import tagCatalog from '../../../shared/samples/tags.json' with { type: 'json' }
+
 export const resources = {
   domains: {"source":"domains","title":"数据域","columns":["数据域","编码","业务域","负责人","说明","表名匹配","上级"],"seed":[
     ["订单数据域","D_ORDER","销售业务域","王振宇","订单、订单明细与退款","*_order_*",""],
@@ -32,12 +34,7 @@ export const resources = {
     ["门店库存","ods_store_stock","门店分析库","销售业务域","门店数据域","F1","5","待确认","正常"],
     ["积分导入临时表","tmp_points_import","会员数仓","","","F2","4","未划分","正常"],
     ["会员标签旧表","dim_member_tag_old","会员主库","会员业务域","会员档案域","F2","6","已确认","正常"]],"actions":["确认划分","确认变更","归档","划分域","查询"],"readonly":false},
-  definition: {"source":"definition","title":"标签","columns":["标签","编码","类型","模型","等级","口径","状态"],"seed":[["支付金额合计","TAG_PAY_AMT_SUM","统计","订单明细模型","F2","支付成功金额求和","已发布"],
-    ["支付人数","TAG_PAY_USER_CNT","统计","会员档案","F1","支付用户去重","已发布"],
-    ["客单价","TAG_AVG_ORDER_AMT","组合","订单明细模型","F3","支付金额除以支付人数","审核中"],
-    ["大额订单","TAG_BIG_ORDER_FLAG","规则","会员档案","F4","实付超过1000","草稿"],
-    ["复购人数","TAG_REPURCHASE_30D","SQL","订单明细模型","F2","首次支付后30日复购","已发布"],
-    ["单笔实付金额","TAG_PAY_AMT_V0","基础","会员档案","F1","实付金额","已发布"]],"actions":["分析","创建 API","提交审核","发布","停用"],"readonly":false},
+  definition: {"source":"definition","title":"标签","columns":["标签","编码","类型","模型","等级","口径","状态"],"seed":tagCatalog,"actions":["分析","创建 API","提交审核","发布","停用"],"readonly":false},
   calculation: {"source":"calculation","title":"计算任务","columns":["任务","方式","周期","状态"],"seed":[["订单日汇总","增量","每日","运行中"],
     ["渠道销售","全量","每小时","成功"],
     ["支付趋势","增量","每日","失败"],

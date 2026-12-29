@@ -1,0 +1,162 @@
+/**
+ * [INPUT]: shared 的八类角色定义、登录配置及账号授权快照。
+ * [OUTPUT]: 生成角色默认权限，校验功能和模块上限，按环境判定运维资格。
+ * [POS]: PDS 控制角色分配。PDG 按具体功能鉴权，数据权限与角色分开保存。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+package auth
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+
+	"pda-open-engine/shared"
+)
+
+type roleSpec struct {
+	Modules  []string
+	Features []string
+}
+
+var profiles = func() map[string]roleSpec {
+	var rules struct{ Roles map[string]roleSpec }
+	if err := json.Unmarshal(shared.Permissions, &rules); err != nil {
+		panic(err)
+	}
+	return rules.Roles
+}()
+
+func privileged(role string) bool {
+	return role == "superadmin" || role == "admin" || role == "ops"
+}
+
+// 兼容原来的只读、独立审批人与发布人。旧账号不因此获得账号管理权限。
+func profile(roles []string) (string, roleSpec, bool) {
+	if len(roles) == 1 {
+		if spec, ok := profiles[roles[0]]; ok {
+			return roles[0], spec, true
+		}
+		if roles[0] == "viewer" {
+			return "ordinary", profiles["ordinary"], true
+		}
+	}
+	if !unique(roles, func(string) bool { return true }) {
+		return "", roleSpec{}, false
+	}
+	if len(roles) == 2 && slices.Contains(roles, "viewer") && slices.Contains(roles, "developer") {
+		return "developer", profiles["developer"], true
+	}
+	var features []string
+	for _, role := range roles {
+		switch role {
+		case "reviewer":
+			features = append(features, "approveRelease")
+		case "publisher":
+			features = append(features, "publish", "operate")
+		case "developer":
+			features = append(features, "query", "develop", "pack")
+		case "viewer":
+		default:
+			return "", roleSpec{}, false
+		}
+	}
+	if len(features) == 0 {
+		return "", roleSpec{}, false
+	}
+	return "admin", roleSpec{Modules: profiles["admin"].Modules, Features: features}, true
+}
+
+func (a Account) HasFeature(feature string) bool {
+	features := a.Features
+	if features == nil {
+		_, spec, _ := profile(a.Roles)
+		features = spec.Features
+	}
+	return slices.Contains(features, feature)
+}
+
+// 只在受控环境使用临时运维权限，禁止据此编辑代码或处理上线单。
+func (a Account) CanOperate(stage string) bool {
+	return a.HasFeature("operate") || a.HasFeature("requestOps") && slices.Contains(a.OperationStages, stage)
+}
+
+func (a Account) MayManage(target Account, role string) bool {
+	if !a.HasFeature("grant") {
+		return false
+	}
+	if a.HasFeature("elevate") {
+		return true
+	}
+	return target.ID != a.ID && (len(target.Roles) == 0 || !privileged(target.Roles[0])) && !privileged(role)
+}
+
+func (p *accessPolicy) validate(account Account) error {
+	if len(p.Roles) != 1 {
+		return errors.New("请选择一个平台角色")
+	}
+	role := p.Roles[0]
+	spec, ok := profiles[role]
+	if !ok {
+		return errors.New("未知的平台角色")
+	}
+	if !account.Managed && !slices.Equal(p.Roles, account.Roles) {
+		return errors.New("预置账号的角色由身份配置维护")
+	}
+	if p.Modules == nil || !unique(p.Modules, func(m string) bool { return slices.Contains(spec.Modules, m) }) {
+		return errors.New("模块缺失、重复或超过角色范围")
+	}
+	if p.Features == nil {
+		p.Features = slices.Clone(spec.Features)
+	}
+	if !unique(p.Features, func(k string) bool {
+		return slices.Contains(spec.Features, k) && (account.Managed || account.Features == nil || slices.Contains(account.Features, k))
+	}) {
+		return errors.New("功能重复或超过角色范围")
+	}
+	if role == "superadmin" && (len(p.Features) != len(spec.Features) || len(p.Modules) != len(spec.Modules)) {
+		return errors.New("超级管理员须保留完整管理权限")
+	}
+	if p.Data == nil {
+		return errors.New("请提供数据权限")
+	}
+	if !slices.Contains(p.Modules, "PDQ") && (p.Data.Export || p.Data.DLC) {
+		return errors.New("请先开放 PDQ 再授予导出或 DLC 权限")
+	}
+	if role == "ordinary" && (p.Data.AllTags || p.Data.AllModels || len(p.Data.Models) > 0 || len(p.Data.Tags) > 0) {
+		return errors.New("普通角色仅可进入工作台，不能分配业务数据")
+	}
+	return p.Data.validate()
+}
+
+// 原授权快照缺少功能列表。迁移时仅保留与角色上限相交的权限。
+func (p *accessPolicy) restore(u Account) error {
+	if p.Features == nil {
+		role, spec, ok := profile(p.Roles)
+		if !ok || p.Data == nil {
+			return errors.New("旧授权角色无效")
+		}
+		p.Roles = []string{role}
+		p.Features = slices.Clone(spec.Features)
+		if role != "superadmin" && !slices.Contains(p.Modules, "PDS") {
+			p.Features = slices.DeleteFunc(p.Features, func(k string) bool { return k == "approveRelease" || k == "publish" })
+		}
+		p.Modules = slices.DeleteFunc(p.Modules, func(m string) bool { return !slices.Contains(spec.Modules, m) })
+		if role == "ordinary" {
+			p.Data = emptyData()
+		}
+		if !slices.Contains(p.Modules, "PDQ") {
+			p.Data.Export = false
+			p.Data.DLC = false
+		}
+	}
+	if !u.Managed && u.Features != nil {
+		p.Features = slices.DeleteFunc(p.Features, func(k string) bool { return !slices.Contains(u.Features, k) })
+	}
+	if p.Data != nil {
+		p.Data.Tags = slices.DeleteFunc(p.Data.Tags, func(code string) bool { return !tagCodes[code] })
+	}
+	return p.validate(u)
+}
+
+func emptyData() *DataAccess { return &DataAccess{Models: []string{}, Tags: []string{}} }

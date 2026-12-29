@@ -1,21 +1,30 @@
 /**
- * [INPUT]: 统一身份返回的授权版本、内嵌模型目录和标签编码。
- * [OUTPUT]: 生成独立授权草稿和提交快照。校验模型、字段及单字段行范围。按行分隔原始值，保留值内逗号。
+ * [INPUT]: 统一身份返回的授权版本、内嵌模型目录、字段说明和标签编码。
+ * [OUTPUT]: 按单一角色生成模块、功能和数据授权草稿和提交快照。校验模型、字段及单字段行范围。按行分隔原始值，保留值内逗号。
  * [POS]: PDS 账号列表与授权表单复用。服务端独立验证每次变更。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import specs from '../../../../shared/samples/pdq.json' with { type: 'json' }
+import { profiles } from '../../store/identity.js'
 import { resources } from '../../mock/resources.js'
 
 export const sections = {
-  modules: '模块权限', models: '模型权限', fields: '字段权限', rows: '行级权限', tags: '标签权限'
+  modules: '模块权限', features: '功能授权', models: '模型权限', fields: '字段权限', rows: '行级权限', tags: '标签权限'
 }
 export const products = {
-  PDA: '平台其他页面', PDT: '标签中心', PDQ: '即席分析', PDD: '数据服务', PDG: '数据开发', PDS: '安全中心'
+  PDA: '平台其他页面', PDT: '标签中心', PDQ: '即席分析', PDD: '数据服务', PDG: '数据开发'
 }
 export const tables = resources.models.seed.filter(([, code]) => Object.hasOwn(specs, code))
 export const fieldsOf = code => specs[code]?.fields || []
 export const labels = resources.definition.seed
+// 只取目录元数据。优先使用字段标注的更高等级。
+export const fieldCatalog = tables.flatMap(([model, code, , , ,base]) =>
+  fieldsOf(code).map(([field, name, , note]) => ({
+    model, code, field, name,
+    level: [base, note?.match(/F[1-4]/)?.[0] || base].sort()[1],
+    masked: !!note?.includes('脱敏')
+  }))
+)
 
 export function editPolicy(account) {
   const { roles, modules, revision, data } = account
@@ -23,7 +32,7 @@ export function editPolicy(account) {
     [key, { field: rule.field, values: rule.values.join('\n') }]
   ))
   return {
-    revision, roles: [...roles], modules: [...modules],
+    revision, roles: [...roles], modules: [...modules], features: [...(account.features ?? profiles[roles[0]]?.features ?? [])],
     data: {
       allModels: data.allModels, models: [...(data.models || [])],
       fields: Object.fromEntries(Object.entries(data.fields || {}).map(([key, cols]) => [key, [...cols]])),
@@ -32,8 +41,9 @@ export function editPolicy(account) {
   }
 }
 
-export function toPolicy({ revision, roles, modules, data }) {
-  if (!roles.length) throw new Error('请至少保留一个业务角色')
+export function toPolicy({ revision, roles, modules, features, data }) {
+  if (roles.length !== 1) throw new Error('请选择一个平台角色')
+  if (!modules.includes('PDQ') && (data.export || data.dlc)) throw new Error('需要 PDQ 才能授予导出或 DLC 权限')
   const models = data.allModels ? [] : data.models
   const fields = {}, rows = {}
   for (const [name, code] of tables) {
@@ -50,15 +60,16 @@ export function toPolicy({ revision, roles, modules, data }) {
       rows[code] = { field: rule.field, values }
     }
   }
-  return { revision, roles, modules, data: {
+  return { revision, roles, modules, features, data: {
     ...data, models, fields, rows, tags: data.allTags ? [] : data.tags
   } }
 }
 
-export function accessSummary({ data, modules }, section) {
+export function accessSummary({ data, modules, features }, section) {
   const count = data.allModels ? tables.length : data.models?.length || 0
   switch (section) {
-    case 'modules': return ['首页', ...modules].join(' · ')
+    case 'modules': return [modules.includes('PDA') ? 'PDA' : '工作台', ...modules.filter(code=>code!=='PDA')].join(' · ')
+    case 'features': return (features?.length || 0) + ' 项功能'
     case 'models': return data.allModels ? '全部模型' : count + ' 个模型'
     case 'tags': return data.allTags ? '全部标签' : (data.tags?.length || 0) + ' 个标签'
     default: {

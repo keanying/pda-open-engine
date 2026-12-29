@@ -1,6 +1,6 @@
 <!--
 [INPUT]: resources 提供模型列。按账号授权筛选模型；mock/catalog 提供业务域 / 数据域树、预划分规则与同步。v-choice 选择业务域和数据域。
-[OUTPUT]: 模型列表：只有物理表模型，即已登记数据源采集到的全部表。同步数据源表时按数据域的表名匹配预划分：命中的标为「待确认」并带建议的业务域 / 数据域，可逐个或批量「确认划分」，也可「划分域」改选；未命中的为「未划分」。同步同时比对来源：表被删标「来源已删除」可「归档」，字段被删或改类型标「来源已变更」可「确认变更」，新增字段自动同步；已归档的默认隐藏。按数据域 / 待确认 / 未划分筛选；点击模型打开字段、数据阅览与血缘；不提供手工新建模型。
+[OUTPUT]: 字段数按授权投影。模型列表：只有物理表模型，即已登记数据源采集到的全部表。同步数据源表时按数据域的表名匹配预划分：命中的标为「待确认」并带建议的业务域 / 数据域，可逐个或批量「确认划分」，也可「划分域」改选；未命中的为「未划分」。同步同时比对来源：表被删标「来源已删除」可「归档」，字段被删或改类型标「来源已变更」可「确认变更」，新增字段自动同步；已归档的默认隐藏。按数据域 / 待确认 / 未划分筛选；点击模型打开字段、数据阅览与血缘；不提供手工新建模型。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供；业务域、数据域及表名匹配在「数据领域」中维护。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,7 +11,7 @@ import ModelDetail from "../../modules/pdt/ModelDetail.vue"
 import {resources} from "../../mock/resources"
 import {list,commit} from "../../store/ledger"
 import {canModel} from "../../store/identity"
-import {models,domainTree,M,UNASSIGNED,syncTables,setSource,SRC_BAD} from "../../mock/catalog"
+import {modelSpec,models,domainTree,M,UNASSIGNED,syncTables,setSource,SRC_BAD} from "../../mock/catalog"
 const res=resources.models
 const PENDING='待确认',BAD='来源异常',ARCHIVED='已归档'
 const tree=computed(()=>domainTree())
@@ -32,6 +32,7 @@ const bad=computed(()=>rows.value.filter(r=>SRC_BAD.includes(r.values[M.src])))
 const archived=computed(()=>rows.value.filter(r=>r.values[M.src]===ARCHIVED).length)
 // 待确认的模型在业务域 / 数据域后标「建议」
 const display=(v,i)=>{
+ if(i===M.count)return modelSpec(v[0]).fields.length
  if(i!==M.domain&&i!==M.business)return undefined
  if(!v[i])return UNASSIGNED
  return v[M.assign]===PENDING?v[i]+'（建议）':undefined

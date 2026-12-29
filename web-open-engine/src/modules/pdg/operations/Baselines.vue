@@ -1,11 +1,13 @@
 <!--
-[INPUT]: 公共 FormDialog 提供弹窗。当前环境的运维授权、运维基线、同模式完整提交实例、服务时区和时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
+[INPUT]: 公共 FormDialog 提供弹窗。当前环境的运维授权和 PDS 申请入口、运维基线、同模式完整提交实例、服务时区和时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
 [OUTPUT]: 查询基线，查看并确认当前告警，启停、编辑和删除配置。
 [POS]: 数据基线与运维监控共用。告警确认按日期、触发条件与失败实例隔离。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { operator } from '../../../store/pdgEnvironment.js'
+import { operator, site } from '../../../store/pdgEnvironment.js'
+import { can } from '../../../store/identity.js'
+import { go, ui } from '../../../store/workspace.js'
 import { computed, ref, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue'
 import { project, findDoc, describe, notify } from '../workspace/session'
 import { updateOps, refreshOps, baselineRuns, executionLabel, timezone, serverTime, mode } from './run'
@@ -109,6 +111,8 @@ function saved(changed) {
     >
       <i class="fa-regular fa-bell"></i>待确认告警 {{ count }}
     </button>
+    <button v-if="!embedded && !operator && site.stage!==site.editor && can('requestOps')" class="minor"
+      @click="ui.accessIntent={kind:'ops',asset:site.stage};go('apply')">申请运维权限</button>
     <button class="primary ml-auto" aria-label="新建基线" @click="open('edit')" :disabled="!operator || busy">
       <i class="fa-solid fa-plus"></i>新建基线
     </button>

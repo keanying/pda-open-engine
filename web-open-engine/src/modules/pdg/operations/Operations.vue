@@ -1,11 +1,13 @@
 <!--
-[INPUT]: 公共 FormDialog 提供弹窗。当前环境的运维授权、工作区运维记录、开发文档、服务端实例与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
+[INPUT]: 公共 FormDialog 提供弹窗。当前环境的运维授权和 PDS 申请入口、工作区运维记录、开发文档、服务端实例与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
 [OUTPUT]: 编辑周期任务，查看实例来源、节点状态和日志。基线监控复用 Baselines。
 [POS]: 只修改运维版本，不替换用户未提交的开发草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { operator } from '../../../store/pdgEnvironment.js'
+import { operator, site } from '../../../store/pdgEnvironment.js'
+import { can } from '../../../store/identity.js'
+import { go, ui } from '../../../store/workspace.js'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { project, findDoc, notify, describe } from '../workspace/session'
 import Baselines from './Baselines.vue'
@@ -120,6 +122,8 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
     <span class="dg-chip" :class="scheduler ? 'good' : 'warn'"
       >{{ executionLabel }} · {{ scheduler ? '定时已开启' : '定时已关闭' }}</span
     >
+    <button v-if="!operator && site.stage!==site.editor && can('requestOps')" class="minor"
+      @click="ui.accessIntent={kind:'ops',asset:site.stage};go('apply')">申请运维权限</button>
     <button class="minor ml-auto" @click="toDev()"><i class="fa-solid fa-diagram-project"></i>数据开发</button>
     <button v-if="instances" class="primary" :disabled="busy" @click="refresh">
       <i class="fa-solid fa-rotate"></i>刷新实例

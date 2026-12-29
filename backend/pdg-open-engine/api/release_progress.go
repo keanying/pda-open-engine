@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 统一登录提供审批人与发布人名单。Ticket.Transition 判定当前经办资格。
+ * [INPUT]: 统一登录按功能授权提供审批人与发布人名单。Ticket.Transition 判定当前经办资格。
  * [OUTPUT]: 为单据附上当前可处理的账号与姓名。结束后不返回候选人。
  * [POS]: 列表、详情和操作回执共用。候选人按当前角色重算，实际经办人取冻结事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -23,7 +23,7 @@ type releasePeople struct {
 }
 
 func people(r *http.Request) releasePeople {
-	return releasePeople{auth.RoleMembers(r, "reviewer"), auth.RoleMembers(r, "publisher")}
+	return releasePeople{auth.RoleMembers(r, "approveRelease"), auth.RoleMembers(r, "publish")}
 }
 
 func (p releasePeople) view(t release.Ticket) ticketView {

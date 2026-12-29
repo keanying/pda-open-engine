@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 统一身份配置与业务库。离线时使用会话所在的 SQLite 文件。
- * [OUTPUT]: 按身份来源读取账号和最新授权。建号与初始授权同事务提交。
+ * [OUTPUT]: 按身份来源读取账号，按角色边界还原永久授权。建号与初始授权同事务提交。
  * [POS]: 账号存储层。配置提供预置账号，PDS 维护新增账号与授权历史。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -28,17 +28,23 @@ func initLocalAccounts(db *sql.DB) error {
         provider_type TEXT NOT NULL, account_id TEXT NOT NULL, revision_no INTEGER NOT NULL,
         policy_body BLOB NOT NULL, actor_id TEXT NOT NULL, updated_time INTEGER NOT NULL,
         PRIMARY KEY(provider_type,account_id,revision_no))`)
-	return err
+	if err != nil {
+		return err
+	}
+	return initLocalRequests(db)
 }
 
 func (s *Identity) accountSQL(query string) string {
 	return s.db.SQL(query, strings.ReplaceAll(query, "pda.src_opr_", "main.src_opr_"))
 }
 
-// 预置账号沿用原权限。管理员由部署配置维护，授权界面不能改变其权限。
+// 角色只给入口和操作能力。数据始终单独授权。
 func configured(u Account) Account {
-	u.Modules = slices.Clone(modules)
-	u.Data = &DataAccess{AllModels: true, AllTags: true, Export: true, DLC: true}
+	role, spec, _ := profile(u.Roles)
+	u.Roles = []string{role}
+	u.Modules = slices.Clone(spec.Modules)
+	u.Features = slices.Clone(spec.Features)
+	u.Data = emptyData()
 	return u
 }
 
@@ -47,22 +53,21 @@ func (s *Identity) effective(id, name string, revision int64, body []byte) (Acco
 	if !known && name == "" {
 		return Account{}, nil
 	}
-	if known && slices.Contains(u.Roles, "admin") {
-		return u, nil
-	}
 	var policy accessPolicy
 	if err := json.Unmarshal(body, &policy); err != nil {
 		return Account{}, err
 	}
 	if !known {
 		u = Account{ID: id, Name: name, Managed: true, Roles: policy.Roles}
-	} else {
-		policy.Roles = u.Roles
+	} else if role, _, _ := profile(policy.Roles); role != u.Roles[0] {
+		// 身份配置变更后，旧角色的快照和数据授权不能继承到新角色。
+		u.Revision = revision
+		return u, nil
 	}
-	if err := policy.validate(u); err != nil {
+	if err := policy.restore(u); err != nil {
 		return Account{}, err
 	}
-	u.Revision, u.Modules, u.Data = revision, policy.Modules, policy.Data
+	u.Revision, u.Modules, u.Data, u.Features, u.Roles = revision, policy.Modules, policy.Data, policy.Features, policy.Roles
 	return u, nil
 }
 
@@ -133,7 +138,7 @@ func (s *Identity) passwordHash(ctx context.Context, u Account) ([]byte, error) 
 
 // 版本号参与唯一键。并发提交同一版本时只允许一个写入成功。
 func (s *Identity) savePolicy(ctx context.Context, actor string, u Account, create bool, hash []byte) error {
-	body, err := json.Marshal(accessPolicy{Roles: u.Roles, Modules: u.Modules, Data: u.Data})
+	body, err := json.Marshal(accessPolicy{Roles: u.Roles, Modules: u.Modules, Features: u.Features, Data: u.Data})
 	if err != nil {
 		return err
 	}
@@ -157,6 +162,12 @@ func (s *Identity) savePolicy(ctx context.Context, actor string, u Account, crea
 			return errConflict
 		}
 		return err
+	}
+	// 撤权后清除该账号旧版本的导出内容。保留单据供审计。
+	if !create {
+		if _, err = tx.ExecContext(ctx, s.accountSQL("UPDATE "+requestTable+" SET export_body=NULL WHERE provider_type=? AND account_id=? AND revision_no<? AND export_body IS NOT NULL"), s.config.Mode, u.ID, u.Revision); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

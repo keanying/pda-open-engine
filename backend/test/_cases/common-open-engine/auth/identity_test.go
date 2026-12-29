@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 临时会话库、独立 MySQL 测试库、进程隔离的测试账号和受信网关请求。
+ * [INPUT]: 临时会话库、独立 MySQL 测试库与并发审批、进程隔离的测试账号和受信网关请求。
  * [OUTPUT]: 验证跨模块复用、身份失效、授权联系人、管理员建号授权、审批候选人、模块与数据边界、角色边界和网关头清除。
  * [POS]: 模拟主入口和独立服务共享会话，不依赖企业身份源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -224,7 +224,7 @@ func TestAdminProvisionsAndRevokes(t *testing.T) {
 	authRequest(t, s, "POST", base, body, admin, map[string]string{"Sec-Fetch-Site": "cross-site"}, 403)
 	w := authRequest(t, s, "POST", base, body, admin, nil, 200)
 	var a Account
-	if json.Unmarshal(w.Body.Bytes(), &a) != nil || !a.Managed || a.Revision != 1 || len(a.Modules) != 1 || !a.HasModule("PDQ") || len(a.Roles) != 1 || a.Roles[0] != "viewer" || a.Data == nil || a.Data.Model("dim_store") || a.Data.Export || a.Data.DLC {
+	if json.Unmarshal(w.Body.Bytes(), &a) != nil || !a.Managed || a.Revision != 1 || len(a.Modules) != 0 || a.HasModule("PDQ") || len(a.Roles) != 1 || a.Roles[0] != "ordinary" || a.Data == nil || a.Data.Model("dim_store") || a.Data.Export || a.Data.DLC {
 		t.Fatal(w.Body.String())
 	}
 	authRequest(t, s, "POST", base, body, admin, nil, 409)
@@ -256,15 +256,15 @@ func TestAdminProvisionsAndRevokes(t *testing.T) {
 			t.Fatalf("%s %d %s", path, w.Code, w.Body)
 		}
 	}
-	check("pdq/queries/options", 204)
+	check("pdq/queries/options", 403)
 	for _, path := range []string{"pdd/list", "pdt/list", "pdg/workspace", "pdg/task-policy", "pdg/releases", "pdg/audit", "pdg/environments"} {
 		check(path, 403)
 	}
-	const grant = `{"revision":1,"roles":["reviewer"],"modules":["PDS","PDT"],"data":{"models":["dim_store"],"fields":{"dim_store":["store_id"]},"rows":{"dim_store":{"field":"store_id","values":["SH001"]}}}}`
+	const grant = `{"revision":1,"roles":["analyst"],"modules":["PDT","PDQ"],"data":{"models":["dim_store"],"fields":{"dim_store":["store_id"]},"rows":{"dim_store":{"field":"store_id","values":["SH001"]}}}}`
 	for _, bad := range []string{
-		strings.Replace(grant, "reviewer", "admin", 1),
+		strings.Replace(grant, "analyst", "other", 1),
 		strings.Replace(grant, "PDT", "OTHER", 1),
-		strings.Replace(grant, "PDT", "PDS", 1),
+		strings.Replace(grant, "PDT", "PDQ", 1),
 		strings.Replace(grant, "store_id", "unknown", 1),
 		strings.Replace(grant, "dim_store", "absent", 1),
 		strings.Replace(grant, "SH001", "", 1),
@@ -274,9 +274,9 @@ func TestAdminProvisionsAndRevokes(t *testing.T) {
 	authRequest(t, s, "PUT", base+"/new", grant, admin, nil, 200)
 	authRequest(t, s, "PUT", base+"/new", grant, admin, nil, 409)
 	check("pdt/list", 204)
-	check("pdg/releases", 204)
+	check("pdg/releases", 403)
 	check("pdg/workspace", 403)
-	check("pdq/queries/options", 403)
+	check("pdq/queries/options", 204)
 	authRequest(t, s, "GET", base, "", client, nil, 403)
 	authRequest(t, s, "POST", "pdg/releases/preview", "{}", client, nil, 403)
 	s.Close()
@@ -289,7 +289,7 @@ func TestAdminProvisionsAndRevokes(t *testing.T) {
 	if err != nil || user.Revision != 2 || !user.Data.Field("dim_store", "store_id") || user.Data.Field("dim_store", "city") {
 		t.Fatal(user, err)
 	}
-	authRequest(t, s, "PUT", base+"/new", `{"revision":2,"roles":["viewer"],"modules":[],"data":{}}`, admin, nil, 200)
+	authRequest(t, s, "PUT", base+"/new", `{"revision":2,"roles":["ordinary"],"modules":[],"data":{}}`, admin, nil, 200)
 	check("pdt/list", 403)
 	check("pdg/audit", 403)
 }
@@ -354,10 +354,10 @@ func TestMySQLManagedAccounts(t *testing.T) {
 	member := login.Result().Cookies()[0]
 	authRequest(t, other, "GET", "pdt/models", "", member, nil, 403)
 	u, err := other.lookup(ctx, "analyst.1")
-	if err != nil || u.Name != "数据分析" || u.Revision != 1 || !u.HasModule("PDQ") {
+	if err != nil || u.Name != "数据分析" || u.Revision != 1 || u.HasModule("PDQ") {
 		t.Fatal(u, err)
 	}
-	u.Modules = []string{"PDQ", "PDT"}
+	u = configured(Account{ID: u.ID, Name: u.Name, Revision: u.Revision, Managed: true, Roles: []string{"analyst"}})
 	u.Data = &DataAccess{Models: []string{"dim_store"}}
 	u.Revision++
 	results := make(chan error, 2)
@@ -380,5 +380,31 @@ func TestMySQLManagedAccounts(t *testing.T) {
 	users, err := s.directory(ctx)
 	if err != nil || len(users) != 2 || users[1].Revision != 2 {
 		t.Fatal(users, err)
+	}
+	checkAudit(t, other, admin, "analyst.1", "director")
+	a := queueOne(t, other, member, tagBody)
+	authRequest(t, s, "POST", requestPath, tagBody, member, nil, 409)
+	decisions := make(chan int, 2)
+	for _, service := range []*Identity{s, other} {
+		go func() {
+			r := httptest.NewRequest("POST", "/api/"+requestPath+"/"+a.ID+"/approve", strings.NewReader("{}"))
+			r.Header.Set("Content-Type", "application/json")
+			r.AddCookie(admin)
+			w := httptest.NewRecorder()
+			service.Wrap("/api", http.NotFoundHandler()).ServeHTTP(w, r)
+			decisions <- w.Code
+		}()
+	}
+	c1, c2 := <-decisions, <-decisions
+	if (c1 != 200 || c2 != 409) && (c1 != 409 || c2 != 200) {
+		t.Fatalf("并发审批结果 %d / %d", c1, c2)
+	}
+	live, err := other.liveAccount(ctx, "analyst.1")
+	if err != nil || len(live.Data.Tags) != 1 || live.Data.Tags[0] != a.Asset {
+		t.Fatal(live, err)
+	}
+	authRequest(t, s, "POST", requestPath+"/"+a.ID+"/revoke", `{"comment":"核对完成"}`, admin, nil, 200)
+	if live, err = other.liveAccount(ctx, live.ID); err != nil || len(live.Data.Tags) != 0 || !live.Data.Model("dim_store") {
+		t.Fatal(live, err)
 	}
 }

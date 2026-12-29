@@ -1,24 +1,77 @@
 <!--
-[INPUT]: resources 提供资产分级列与样例。
-[OUTPUT]: 模型、字段与衍生标签的分级说明和资产分级列表。
-[POS]: PDS 路由内容，导航和顶部搜索由 App 提供。
+[INPUT]: PDS 可授权模型、字段和标签目录。
+[OUTPUT]: 按等级、类型、名称或编码筛选，进入对应授权页面。
+[POS]: 安全中心展示元数据等级。等级不授予查询权。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import DataList from "../../components/data/DataList.vue"
-import {resources} from "../../mock/resources"
-import {ui} from "../../store/workspace"
+import { computed, ref, watch } from 'vue'
+import { tables, fieldCatalog, labels } from '../../modules/pds/access.js'
+
+const grades = { F1:'公共', F2:'受限', F3:'敏感', F4:'高敏' }
+const links = { 模型:'modelAccess', 字段:'fieldAccess', 标签:'tagAccess' }
+const catalog = [
+  ...tables.map(([name,code,,,source,level]) => ({type:'模型',name,code,source,level})),
+  ...fieldCatalog.map(({model,code,field,name,level,masked}) =>
+    ({type:'字段',name,code:code+'.'+field,source:model,level,masked})),
+  ...labels.map(([name,code,,source,level]) => ({type:'标签',name,code,source,level}))
+]
+const term = ref(''), grade = ref(''), type = ref('')
+const page = ref(1), size = ref(10)
+const matches = computed(() => catalog.filter(r => (!type.value || type.value === r.type) &&
+  [r.code,r.name,r.source].join(' ').toLowerCase().includes(term.value.trim().toLowerCase())))
+const rows = computed(() => matches.value.filter(r => !grade.value || r.level === grade.value))
+const visible = computed(() => rows.value.slice((page.value-1)*size.value,page.value*size.value))
+watch([term,type,grade], () => { page.value=1 })
+function reset() { term.value=grade.value=type.value='' }
 </script>
 <template>
-<main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="数据分级" desc="维护模型、字段和衍生标签的 F1～F4 等级。模型等级为下限，字段和衍生标签按适用的更高等级判断。"/>
-<section id="levels" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div class="panel border-t-4 border-emerald-400"><div class="flex items-center justify-between"><span class="text-xl font-bold text-emerald-600">F1</span><span class="text-xs text-slate-500">公共 · 412 项</span></div><ul class="mt-3 space-y-1.5 text-xs text-slate-600"><li><i aria-hidden="true" class="fa-regular fa-eye w-4 text-slate-400"></i>全部登录用户跨组织可查看</li><li><i aria-hidden="true" class="fa-regular fa-clock w-4 text-slate-400"></i>公共查看免申请</li><li><i aria-hidden="true" class="fa-solid fa-file-export w-4 text-slate-400"></i>导出须审批</li></ul></div>
-        <div class="panel border-t-4 border-sky-400"><div class="flex items-center justify-between"><span class="text-xl font-bold text-sky-600">F2</span><span class="text-xs text-slate-500">受限 · 638 项</span></div><ul class="mt-3 space-y-1.5 text-xs text-slate-600"><li><i aria-hidden="true" class="fa-regular fa-eye w-4 text-slate-400"></i>申请获批后按授权范围查看</li><li><i aria-hidden="true" class="fa-regular fa-clock w-4 text-slate-400"></i>7 日 / 30 日 / 90 日 / N 年</li><li><i aria-hidden="true" class="fa-solid fa-file-export w-4 text-slate-400"></i>导出须审批</li></ul></div>
-        <div class="panel border-t-4 border-amber-400"><div class="flex items-center justify-between"><span class="text-xl font-bold text-amber-600">F3</span><span class="text-xs text-slate-500">敏感 · 174 项</span></div><ul class="mt-3 space-y-1.5 text-xs text-slate-600"><li><i aria-hidden="true" class="fa-regular fa-eye w-4 text-slate-400"></i>授权范围 + 脱敏策略查看</li><li><i aria-hidden="true" class="fa-regular fa-clock w-4 text-slate-400"></i>7 日 / 30 日 / 90 日 / N 年</li><li><i aria-hidden="true" class="fa-solid fa-file-export w-4 text-slate-400"></i>导出须审批</li></ul></div>
-        <div class="panel border-t-4 border-rose-400"><div class="flex items-center justify-between"><span class="text-xl font-bold text-rose-600">F4</span><span class="text-xs text-slate-500">高敏 · 39 项</span></div><ul class="mt-3 space-y-1.5 text-xs text-slate-600"><li><i aria-hidden="true" class="fa-regular fa-eye w-4 text-slate-400"></i>最高等级，授权 + 脱敏查看</li><li><i aria-hidden="true" class="fa-regular fa-clock w-4 text-slate-400"></i>7 日 / 30 日 / 90 日 / N 年</li><li><i aria-hidden="true" class="fa-solid fa-file-export w-4 text-slate-400"></i>导出须审批</li></ul></div>
-      </section>
-
- <DataList v-bind="resources.levels"/>
-</main>
+  <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
+    <PageHeader title="数据分级" desc="按模型、字段和标签查看分级。所有等级都需要单独授权，字段等级不低于模型等级。"/>
+    <nav class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="按数据等级筛选">
+      <button v-for="(label,key) of grades" :key="key" class="panel flex items-center gap-2 grade"
+        :class="key" :aria-pressed="grade===key" @click="grade=grade===key?'':key">
+        <b>{{ key }}</b>{{ label }}<span class="ml-auto">{{ matches.filter(r=>r.level===key).length }} 项</span>
+      </button>
+    </nav>
+    <section class="panel ledger flex flex-col">
+      <div class="flex items-center flex-wrap gap-2 mb-3">
+        <h2 class="font-semibold mr-auto">{{ grade || '全部等级' }} · {{ rows.length }} 项</h2>
+        <label class="search-box"><i class="fa-solid fa-magnifying-glass"></i>
+          <input type="search" aria-label="搜索分级资源" placeholder="搜索名称、编码或归属" v-model="term"/>
+        </label>
+        <select class="control" aria-label="资源类型" v-choice v-model="type">
+          <option value="">全部类型</option>
+          <option v-for="(_,key) in links" :key="key">{{ key }}</option>
+        </select>
+        <button class="minor" @click="reset">重置</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="semi-table">
+          <thead><tr><th>名称</th><th>编码</th><th>类型</th><th>归属</th><th>等级</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr v-for="r in visible" :key="r.type+r.code">
+              <td>{{ r.name }}</td><td><code>{{ r.code }}</code></td><td>{{ r.type }}</td><td>{{ r.source || '未划分' }}</td>
+              <td><span class="pill">{{ r.level }}</span></td>
+              <td>
+                <a v-if="r.masked" class="op mr-2" href="#/masking">脱敏说明</a>
+                <a class="op" :href="'#/'+links[r.type]">{{ r.type }}权限</a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <EmptyState v-if="!rows.length" text="没有匹配的资源"><button class="minor" @click="reset">清空筛选</button></EmptyState>
+      </div>
+      <Pager v-model:page="page" v-model:size="size" :total="rows.length" />
+    </section>
+  </main>
 </template>
+<style scoped>
+.grade { border: 1px solid transparent; padding: 1rem; }
+.grade:hover, .grade[aria-pressed="true"] { background: #f4f5ff; border-color: #6366f1; }
+.grade b { font-size: 1.15rem; }
+.F1 b { color: #047857; }
+.F2 b { color: #0369a1; }
+.F3 b { color: #b45309; }
+.F4 b { color: #be123c; }
+</style>

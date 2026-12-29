@@ -1,7 +1,7 @@
 <!--
-[INPUT]: 操作审计接口、登录角色、环境与动作名称。
-[OUTPUT]: 按账号、操作和流水游标查询。展示变更说明，隔离样例日志。
-[POS]: 管理员查看全部操作，其他人由服务端限制为本人。
+[INPUT]: 访问审计权限、操作审计接口、登录角色、环境与动作名称。
+[OUTPUT]: 按账号与操作筛选开发流水。切换到账号授权历史。
+[POS]: 仅持有审计权限的账号可访问。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -11,9 +11,11 @@ import { loadAudit } from '../../api/pds.js'
 import { stageName } from '../../store/pdgEnvironment.js'
 import { timeOf } from '../../modules/pds/tickets.js'
 import { auditActions } from '../../modules/pds/governance.js'
+import AccessAudit from '../../modules/pds/AccessAudit.vue'
 import GovernancePage from '../../modules/pds/GovernancePage.vue'
 
-const admin = can('admin')
+const admin = can('audit')
+const policy = ref(false)
 const rows = ref([]), cursors = ref(['']), next = ref('')
 const actor = ref(''), action = ref(''), busy = ref(false), error = ref('')
 const filtered = ref({ actor: '', action: '' })
@@ -49,12 +51,17 @@ onMounted(() => load())
 </script>
 <template>
   <GovernancePage title="访问审计" source="audit"
-    :desc="(admin ? '查看全部账号' : '仅查看本人') + '的开发操作，包含编辑占锁、上线审批、实时作业和任务配置变更。'">
+    desc="开发操作包含编辑占锁、上线审批和任务配置。授权变更按账号保留每个版本。">
     <template #actions>
-      <a class="minor" href="#/taskPolicy">新建任务配置</a>
-      <button class="minor" :disabled="busy" @click="load()"><i class="fa-solid fa-rotate-right"></i>刷新</button>
+      <a v-if="can('system')" class="minor" href="#/taskPolicy">新建任务配置</a>
+      <button v-if="!policy" class="minor" :disabled="busy" @click="load()"><i class="fa-solid fa-rotate-right"></i>刷新</button>
     </template>
-    <section class="panel ledger flex flex-col" :aria-busy="busy">
+    <nav class="flex gap-2" aria-label="审计类型">
+      <button class="chip-btn" :class="{'is-on':!policy}" :aria-pressed="!policy" @click="policy=false">开发操作</button>
+      <button class="chip-btn" :class="{'is-on':policy}" :aria-pressed="policy" @click="policy=true">授权变更</button>
+    </nav>
+    <AccessAudit v-if="policy"/>
+    <section v-else class="panel ledger flex flex-col" :aria-busy="busy">
       <form class="flex flex-wrap items-center gap-2 mb-3" @submit.prevent="load()">
         <h2 class="text-base font-semibold mr-auto">操作记录</h2>
         <label v-if="admin" class="search-box">

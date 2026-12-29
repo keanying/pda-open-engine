@@ -1,13 +1,19 @@
 <!--
-[INPUT]: canExport 限制报表导出。Vue 响应式状态与平台运营设计和工作区交互。v-choice 选择业务域。
+[INPUT]: CopyButton 复制闲置资产提醒。canExport 限制导出记录入口。Vue 响应式状态与平台运营设计和工作区交互。v-choice 选择业务域。
 [OUTPUT]: 平台运营页面。
 [POS]: PDA 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {ref,computed} from 'vue'
+import CopyButton from '../../components/data/CopyButton.vue'
+const idle = ref()
+function reminders() {
+  return [...idle.value.rows].map(({cells}) =>
+    cells[2].textContent + '，请核对闲置资产「' + cells[0].firstElementChild.textContent + '」，最近使用在' + cells[3].textContent + '。'
+  ).join('\n')
+}
 import {canExport} from '../../store/identity'
-import {ui} from '../../store/workspace'
 const range=ref('近 30 日'),domain=ref('全部业务域')
 const factor=computed(()=>({'近 7 日':.36,'近 30 日':1,'近 90 日':2.1}[range.value])*(domain.value==='全部业务域'?1:domain.value==='销售业务域'?.72:.28))
 </script>
@@ -21,7 +27,7 @@ const factor=computed(()=>({'近 7 日':.36,'近 30 日':1,'近 90 日':2.1}[ran
 <div class="flex flex-wrap gap-1" @click.stop><button v-for="opt in ['近 7 日','近 30 日','近 90 日']" :key="opt" :class="range===opt?'primary':'minor'" @click="range=opt">{{opt}}</button></div>
 
 <select v-choice class="control" v-model="domain" aria-label="业务域"><option>全部业务域</option><option>销售业务域</option><option>会员业务域</option></select>
-          <button v-if="canExport()" class="minor"><i aria-hidden="true" class="fa-solid fa-download"></i>导出报表</button>
+          <a v-if="canExport()" class="minor" href="#/export"><i aria-hidden="true" class="fa-solid fa-download"></i>导出记录</a>
         </div>
       </div>
       <section id="kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
@@ -74,12 +80,12 @@ const factor=computed(()=>({'近 7 日':.36,'近 30 日':1,'近 90 日':2.1}[ran
       <section id="idle-assets" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] overflow-hidden">
         <div class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-4">
           <div><h2 class="font-semibold text-slate-900">闲置资产</h2><p class="text-xs text-slate-500 mt-0.5">30 日内无查询、无 API 调用的已发布资产</p></div>
-          <button class="minor"><i aria-hidden="true" class="fa-regular fa-paper-plane"></i>批量通知负责人</button>
+          <CopyButton class="minor" :text="reminders" hint="复制闲置资产及负责人提醒，供核对后发送" label="复制提醒文案" />
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-sm min-w-[720px]">
             <thead><tr class="text-left text-xs text-slate-500 bg-slate-50 border-y border-slate-100 whitespace-nowrap"><th class="font-medium px-5 py-2.5">资产</th><th class="font-medium px-3 py-2.5">业务域</th><th class="font-medium px-3 py-2.5">负责人</th><th class="font-medium px-3 py-2.5">最近使用</th><th class="font-medium px-3 py-2.5">下游引用</th><th class="font-medium px-5 py-2.5 text-right">建议</th></tr></thead>
-            <tbody class="divide-y divide-slate-100">
+            <tbody ref="idle" class="divide-y divide-slate-100">
               <tr><td class="px-5 py-3"><div class="font-medium text-slate-800">门店坪效（旧）</div><div class="text-11 font-mono text-slate-400">TAG_STORE_AREA_EFF · 组合标签</div></td><td class="px-3 py-3 text-xs text-slate-600">销售 › 门店</td><td class="px-3 py-3 text-xs text-slate-600">王振宇</td><td class="px-3 py-3 text-xs text-slate-500">94 天前</td><td class="px-3 py-3 text-xs text-slate-500">0</td><td class="px-5 py-3 text-right"><span class="text-11 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">建议归档</span></td></tr>
               <tr><td class="px-5 py-3"><div class="font-medium text-slate-800">商品库存快照模型</div><div class="text-11 font-mono text-slate-400">ods_stock_snapshot · 物理表模型</div></td><td class="px-3 py-3 text-xs text-slate-600">供应链 › 库存</td><td class="px-3 py-3 text-xs text-slate-600">何嘉豪</td><td class="px-3 py-3 text-xs text-slate-500">41 天前</td><td class="px-3 py-3 text-xs text-slate-500">2 标签</td><td class="px-5 py-3 text-right"><span class="text-11 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">通知负责人</span></td></tr>
               <tr><td class="px-5 py-3"><div class="font-medium text-slate-800">会员积分流水接口</div><div class="text-11 font-mono text-slate-400">GET /member/points-log · v1</div></td><td class="px-3 py-3 text-xs text-slate-600">会员 › 会员行为</td><td class="px-3 py-3 text-xs text-slate-600">周雨桐</td><td class="px-3 py-3 text-xs text-slate-500">36 天前</td><td class="px-3 py-3 text-xs text-slate-500">1 应用订阅</td><td class="px-5 py-3 text-right"><span class="text-11 px-2 py-0.5 rounded-full bg-coral-50 text-coral-500">建议下线</span></td></tr>

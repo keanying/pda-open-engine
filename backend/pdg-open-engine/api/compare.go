@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 平台开发角色、相邻环境和已提交的版本。
+ * [INPUT]: 打包上线权限、相邻环境和已提交的版本。
  * [OUTPUT]: 只读对比接口返回版本摘要或单项明细。版本过期要求刷新。
  * [POS]: 工作区读取与版本校验共用快照。仅摘要使用 Redis。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -29,7 +29,7 @@ func (s *Workspace) compare(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	if !actor(r).Can("developer") || in.Source != s.stage(r) || !s.adjacent(in.Source, in.Target) {
+	if !actor(r).Can("pack") || in.Source != s.stage(r) || !s.adjacent(in.Source, in.Target) {
 		http.Error(w, "请在源环境与下一启用环境对比", 403)
 		return
 	}

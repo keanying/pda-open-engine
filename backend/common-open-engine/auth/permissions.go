@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 平台角色、PDS 授权快照及编译时固定的查询模型目录。
- * [OUTPUT]: 判断模块入口、共享业务接口、模型、字段与行范围。校验管理员提交的策略。
+ * [INPUT]: 平台角色、PDS 授权快照及编译时固定的查询模型和标签目录。
+ * [OUTPUT]: 判断模块入口、共享业务接口、模型、字段与行范围。校验授权策略，按集合比对有效范围。
  * [POS]: 统一身份层负责授权。PDG 的环境、操作角色和编辑锁继续独立校验。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,17 +9,25 @@ package auth
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 
 	"pda-open-engine/shared/samples"
 )
 
-var modules = []string{"PDA", "PDT", "PDQ", "PDD", "PDG", "PDS"}
-var businessRoles = []string{"viewer", "developer", "reviewer", "publisher"}
-var tagCode = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,95}$`)
+var tagCodes = func() map[string]bool {
+	var rows [][]string
+	if err := json.Unmarshal(samples.Tags, &rows); err != nil {
+		panic(err)
+	}
+	codes := map[string]bool{}
+	for _, row := range rows {
+		codes[row[1]] = true
+	}
+	return codes
+}()
 
 type RowScope struct {
 	Field  string   `json:"field"`
@@ -53,22 +61,39 @@ func (d DataAccess) Field(table, field string) bool {
 
 func (a Account) HasModule(id string) bool { return slices.Contains(a.Modules, id) }
 
-// 上线单和任务配置由 PDG 托管。按页面归属授权，不能把整个 PDG 开给审批人。
+// PDS 功能独立鉴权。运维审批不授予任何上线权限。
 func (a Account) allows(module, rest, method string) bool {
+	read := method == http.MethodGet || method == http.MethodHead
 	if module == "pdk" {
-		return !a.Managed
+		return false
+	}
+	if module == "pdq" && (rest == "queries" || strings.HasPrefix(rest, "queries/")) && rest != "queries/options" && !a.HasFeature("query") {
+		return false
 	}
 	if module == "pdg" {
-		read := method == http.MethodGet || method == http.MethodHead
+		dev := a.HasModule("PDG")
+		releases := a.HasFeature("approveRelease") || a.HasFeature("publish")
+		owner := dev && a.HasFeature("pack")
 		switch {
-		case read && (rest == "environments" || rest == "task-policy"):
-			return a.HasModule("PDG") || a.HasModule("PDS")
-		case rest == "task-policy", rest == "audit":
-			return a.HasModule("PDS")
+		case rest == "environments":
+			return read && (dev || releases)
+		case rest == "task-policy":
+			return read && dev || a.HasFeature("system")
+		case rest == "audit":
+			return a.HasFeature("audit")
 		case method == http.MethodPost && (rest == "releases" || rest == "releases/compare" || rest == "releases/preview"):
-			return a.HasModule("PDG")
+			return owner
 		case rest == "releases" || strings.HasPrefix(rest, "releases/"):
-			return a.HasModule("PDS")
+			if read {
+				return owner || releases
+			}
+			if strings.HasSuffix(rest, "/withdraw") {
+				return owner || releases
+			}
+			if strings.HasSuffix(rest, "/deploy") {
+				return a.HasFeature("publish")
+			}
+			return a.HasFeature("approveRelease")
 		}
 	}
 	return a.HasModule(strings.ToUpper(module))
@@ -116,30 +141,41 @@ func (d DataAccess) validate() error {
 			return errors.New("行范围需要已授权的模型、有效字段和 1 至 100 个不重复的值")
 		}
 	}
-	if (d.AllTags && len(d.Tags) > 0) || !unique(d.Tags, tagCode.MatchString) {
+	if (d.AllTags && len(d.Tags) > 0) || !unique(d.Tags, func(code string) bool { return tagCodes[code] }) {
 		return errors.New("标签编码无效、重复或与全部标签互斥")
 	}
 	return nil
 }
 
 type accessPolicy struct {
-	Roles   []string    `json:"roles"`
-	Modules []string    `json:"modules"`
-	Data    *DataAccess `json:"data"`
+	Roles    []string    `json:"roles"`
+	Modules  []string    `json:"modules"`
+	Features []string    `json:"features"`
+	Data     *DataAccess `json:"data"`
 }
 
-func (p accessPolicy) validate(account Account) error {
-	if p.Modules == nil || !unique(p.Modules, func(m string) bool { return slices.Contains(modules, m) }) {
-		return errors.New("模块列表缺失、重复或包含未开放模块")
+// 校验已排除重复项。勾选顺序、空列表与空映射的序列化差异不产生新版本。
+func sameSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
 	}
-	if len(p.Roles) == 0 || !unique(p.Roles, func(r string) bool { return slices.Contains(businessRoles, r) }) {
-		return errors.New("请选择有效的业务角色，平台管理员只能由身份配置指定")
+	if slices.Equal(a, b) {
+		return true
 	}
-	if !account.Managed && !slices.Equal(p.Roles, account.Roles) {
-		return errors.New("预置账号的角色由身份配置维护")
+	for _, v := range a {
+		if !slices.Contains(b, v) {
+			return false
+		}
 	}
-	if p.Data == nil {
-		return errors.New("请提供数据权限")
-	}
-	return p.Data.validate()
+	return true
+}
+
+func (p accessPolicy) matches(u Account) bool {
+	a, b := p.Data, u.Data
+	return slices.Equal(p.Roles, u.Roles) && sameSet(p.Modules, u.Modules) && sameSet(p.Features, u.Features) &&
+		a.AllModels == b.AllModels && sameSet(a.Models, b.Models) && a.AllTags == b.AllTags && sameSet(a.Tags, b.Tags) &&
+		a.Export == b.Export && a.DLC == b.DLC && maps.EqualFunc(a.Fields, b.Fields, sameSet) &&
+		maps.EqualFunc(a.Rows, b.Rows, func(x, y RowScope) bool {
+			return x.Field == y.Field && sameSet(x.Values, y.Values)
+		})
 }

@@ -3,7 +3,7 @@
 
 service.go 定义 Service 契约。OpenStorage 接收模块目录和共享业务库。
 response.go 使用 WriteJSON 输出不缓存的 JSON。
-auth/ 在业务库读写登录会话。解析企业网关和角色。
+auth/ 校验统一登录、角色与数据范围。按账号持久化授权版本、审批单和导出快照。
 config/ 读取进程环境和单个变量文件。只解析后端指定的字段。
 data/ 校验并共享 MySQL、StarRocks、Redis 和 Kafka 连接。
 execution/ 共享 SQL、参数、DLC 与 Oceanus 执行器。

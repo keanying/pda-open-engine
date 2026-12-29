@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 同源 runtime-config.json、当前账号和浏览器 HTTP 接口。
- * [OUTPUT]: 统一处理会话失效、授权版本变更、超时和响应错误。serviceRequest 支持 JSON 和文件响应。
+ * [OUTPUT]: 统一处理会话失效、永久与临时授权变更、超时和响应错误。serviceRequest 支持 JSON 和文件响应。
  * [POS]: 服务状态、SQL 编辑和 PDG 项目共用。只缓存成功读取的路由配置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,7 +16,9 @@ async function request(path,options={}){
   throw error
  }
  const revision=response.headers?.get?.('X-PDA-Revision')
- if(revision!=null && identity.user && Number(revision)!==identity.user.revision){
+ const scope=response.headers?.get?.('X-PDA-Scope')
+ if(identity.user && ((revision!=null && Number(revision)!==identity.user.revision) ||
+     (scope && identity.user.scope && scope!==identity.user.scope))){
   window.dispatchEvent(new Event('pda-access-changed'))
   throw new Error('账号权限已调整，正在刷新页面')
  }

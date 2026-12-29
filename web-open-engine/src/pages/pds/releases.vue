@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 后端启用的环境、平台账号和该环境收发的上线单。
+[INPUT]: 后端启用的环境、独立审批与发布权限、本人或该环境的上线单。
 [OUTPUT]: 提供独立的操作环境、当前处理人搜索、状态筛选、分页与详情入口。
 [POS]: PDS 加载单据时不打开 PDG 工作区，也不领取编辑锁。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,7 +8,7 @@
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { loadEnvironments, listReleases, releaseDetails } from '../../api/pdg.js'
 import { site, stageName } from '../../store/pdgEnvironment.js'
-import { can } from '../../store/identity.js'
+import { mayRelease } from '../../store/identity.js'
 import { labels, handlerNames, filterTickets, timeOf } from '../../modules/pds/tickets.js'
 import ReleaseDetail from '../../modules/pds/ReleaseDetail.vue'
 import VanishingInput from '../../components/base/VanishingInput.vue'
@@ -40,7 +40,7 @@ async function fetchPage(id = '') {
     const config = await loadEnvironments()
     stages.value = config.stages
     if (!stages.value.includes(stage.value)) {
-      const preferred = can('reviewer') || can('publisher') ? stages.value[1] : site.stage
+      const preferred = mayRelease() ? stages.value[1] : site.stage
       stage.value = stages.value.includes(preferred) ? preferred : config.editor
     }
     orders.value = await listReleases(stage.value)
@@ -61,12 +61,13 @@ function changeStage(event) {
 }
 function changed(ticket) {
   orders.value = orders.value.map((t) => (t.id === ticket.id ? ticket : t))
+  page.value = Math.min(page.value, Math.max(1, Math.ceil(rows.value.length / size.value)))
 }
 onMounted(() => fetchPage())
 </script>
 <template>
   <main id="main" @click.stop class="px-4 sm:px-6 pb-8 space-y-4">
-    <PageHeader title="上线单" desc="提交人在源环境撤回申请，审批人和发布人在目标环境操作。">
+    <PageHeader :title="mayRelease() ? '上线单' : '我的上线申请'" :desc="mayRelease() ? '提交人在源环境撤回申请，审批人和发布人在目标环境操作。' : '仅列出本人提交的上线单。选择源环境可撤回待批或待发布的申请。'">
       <select
         v-if="stages.length"
         v-choice
