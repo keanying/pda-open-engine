@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 工作区目录和不含脚本的实例快照。主入口和独立 PDG 共用本机 SQLite 文件。
+ * [INPUT]: 工作区业务库和不含脚本的实例快照。主入口和独立 PDG 共用 MySQL。
  * [OUTPUT]: 按逻辑分钟领取周期实例，串行检查并发策略，保存进度、取消意图和终态。裁剪日志时保留基线摘要。
  * [POS]: 运行记录不修改运维版本。超过心跳期限的实例转为待核对，永不自动重放。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,18 +8,19 @@ package scheduler
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"path/filepath"
 	"time"
 
+	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
+	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/repository"
 	"github.com/ncruces/go-sqlite3/driver"
 	_ "github.com/ncruces/go-sqlite3/embed"
 )
 
 type journal struct {
-	db   *sql.DB
+	db   *storage.Database
 	zone *time.Location
 }
 
@@ -36,7 +37,10 @@ var errFull = errors.New("工作区运行队列已满")
 
 const staleAfter = 45 * time.Second
 
-func openJournal(dir string, zone *time.Location) (*journal, error) {
+func openJournal(dir string, zone *time.Location, business *storage.Database) (*journal, error) {
+	if business.IsMySQL() {
+		return &journal{business, zone}, nil
+	}
 	path, err := filepath.Abs(filepath.Join(dir, "runs.db"))
 	if err != nil {
 		return nil, err
@@ -61,17 +65,20 @@ func openJournal(dir string, zone *time.Location) (*journal, error) {
 		db.Close()
 		return nil, err
 	}
-	return &journal{db, zone}, nil
+	return &journal{storage.Local(db), zone}, nil
 }
 
 func (j *journal) claim(ctx context.Context, v *Instance, policy string) (bool, error) {
-	tx, err := j.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable})
+	tx, err := repository.BeginWrite(ctx, j.db)
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
 	now := time.Now()
-	if _, err = tx.Exec("UPDATE runs SET live=0,lost=1 WHERE live=1 AND beat<?", now.Add(-staleAfter).UnixMilli()); err != nil {
+	if _, err = tx.Exec(tx.SQL(
+		"UPDATE pda.src_opr_pdg_run_f SET live_status=0,lost_status=1 WHERE live_status=1 AND heartbeat_time<?",
+		"UPDATE main.runs SET live=0,lost=1 WHERE live=1 AND beat<?",
+	), now.Add(-staleAfter).UnixMilli()); err != nil {
 		return false, err
 	}
 	if v.Trigger == "schedule" {
@@ -79,8 +86,12 @@ func (j *journal) claim(ctx context.Context, v *Instance, policy string) (bool, 
 		if err != nil {
 			return false, err
 		}
-		res, err := tx.Exec(`INSERT INTO ticks(space,plan,minute) VALUES (?,?,?)
-    ON CONFLICT(space,plan) DO UPDATE SET minute=excluded.minute WHERE excluded.minute>ticks.minute`, v.Workspace, v.Schedule, planned.Unix()/60)
+		res, err := tx.Exec(tx.SQL(
+			`INSERT INTO pda.src_opr_pdg_tick_f(workspace_id,plan_id,scheduled_minute) VALUES(?,?,?) AS incoming
+ ON DUPLICATE KEY UPDATE scheduled_minute=GREATEST(pda.src_opr_pdg_tick_f.scheduled_minute,incoming.scheduled_minute)`,
+			`INSERT INTO main.ticks(space,plan,minute) VALUES (?,?,?)
+    ON CONFLICT(space,plan) DO UPDATE SET minute=excluded.minute WHERE excluded.minute>ticks.minute`,
+		), v.Workspace, v.Schedule, planned.Unix()/60)
 		if err != nil {
 			return false, err
 		}
@@ -89,7 +100,10 @@ func (j *journal) claim(ctx context.Context, v *Instance, policy string) (bool, 
 		}
 	}
 	var total, prior int
-	err = tx.QueryRow("SELECT COUNT(*),COUNT(CASE WHEN plan=? THEN 1 END) FROM runs WHERE space=? AND live=1", v.Schedule, v.Workspace).Scan(&total, &prior)
+	err = tx.QueryRow(tx.SQL(
+		"SELECT COUNT(*),COUNT(CASE WHEN plan_id=? THEN 1 END) FROM pda.src_opr_pdg_run_f WHERE workspace_id=? AND live_status=1",
+		"SELECT COUNT(*),COUNT(CASE WHEN plan=? THEN 1 END) FROM main.runs WHERE space=? AND live=1",
+	), v.Schedule, v.Workspace).Scan(&total, &prior)
 	if err != nil {
 		return false, err
 	}
@@ -112,7 +126,10 @@ func (j *journal) claim(ctx context.Context, v *Instance, policy string) (bool, 
 	if err != nil {
 		return false, err
 	}
-	_, err = tx.Exec("INSERT INTO runs(id,space,plan,live,beat,body) VALUES (?,?,?,?,?,?)", v.ID, v.Workspace, v.Schedule, v.End == 0, now.UnixMilli(), body)
+	_, err = tx.Exec(tx.SQL(
+		"INSERT INTO pda.src_opr_pdg_run_f(run_id,workspace_id,plan_id,live_status,heartbeat_time,run_body) VALUES(?,?,?,?,?,?)",
+		"INSERT INTO main.runs(id,space,plan,live,beat,body) VALUES (?,?,?,?,?,?)",
+	), v.ID, v.Workspace, v.Schedule, v.End == 0, now.UnixMilli(), body)
 	if err != nil {
 		return false, err
 	}
@@ -123,26 +140,29 @@ func (j *journal) claim(ctx context.Context, v *Instance, policy string) (bool, 
 }
 
 // 先保留活动实例，再保留最近的终态。在同一事务内将移出的终态折叠到当日摘要。
-func (j *journal) trim(tx *sql.Tx, space string, now time.Time) error {
-	rows, err := tx.Query(`DELETE FROM runs WHERE live=0 AND seq IN (
-  SELECT seq FROM runs WHERE space=? ORDER BY live DESC,seq DESC LIMIT -1 OFFSET 60
- ) RETURNING body,lost,beat`, space)
+func (j *journal) trim(tx *storage.Tx, space string, now time.Time) error {
+	rows, err := tx.Query(tx.SQL(
+		"SELECT run_no,run_body,lost_status,heartbeat_time FROM pda.src_opr_pdg_run_f WHERE workspace_id=? ORDER BY live_status DESC,run_no DESC LIMIT 18446744073709551615 OFFSET 60",
+		"SELECT seq,body,lost,beat FROM main.runs WHERE space=? ORDER BY live DESC,seq DESC LIMIT -1 OFFSET 60",
+	), space)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	var removed []Instance
+	var expired []int64
 	for rows.Next() {
 		var v Instance
 		var body []byte
 		var lost bool
-		var beat int64
-		if err = rows.Scan(&body, &lost, &beat); err != nil {
+		var beat, seq int64
+		if err = rows.Scan(&seq, &body, &lost, &beat); err != nil {
 			return err
 		}
 		if err = json.Unmarshal(body, &v); err != nil {
 			return err
 		}
+		expired = append(expired, seq)
 		if lost {
 			v.End, v.Status = beat, "unknown"
 		}
@@ -153,17 +173,32 @@ func (j *journal) trim(tx *sql.Tx, space string, now time.Time) error {
 	if err = rows.Err(); err != nil {
 		return err
 	}
+	for _, seq := range expired {
+		if _, err = tx.Exec(tx.SQL("DELETE FROM pda.src_opr_pdg_run_f WHERE run_no=? AND live_status=0", "DELETE FROM main.runs WHERE seq=? AND live=0"), seq); err != nil {
+			return err
+		}
+	}
 	midnight := j.midnight(now)
-	if _, err = tx.Exec("DELETE FROM outcomes WHERE space=? AND finished<?", space, midnight); err != nil {
+	if _, err = tx.Exec(tx.SQL(
+		"DELETE FROM pda.src_opr_pdg_outcome_f WHERE workspace_id=? AND finished_time<?",
+		"DELETE FROM main.outcomes WHERE space=? AND finished<?",
+	), space, midnight); err != nil {
 		return err
 	}
 	for _, v := range removed {
 		if v.End < midnight {
 			continue
 		}
-		if _, err = tx.Exec(`INSERT INTO outcomes(space,mode,target,id,status,finished) VALUES (?,?,?,?,?,?)
+		if _, err = tx.Exec(tx.SQL(
+			`INSERT INTO pda.src_opr_pdg_outcome_f(workspace_id,engine_type,target_id,run_id,run_status,finished_time) VALUES(?,?,?,?,?,?) AS incoming
+ ON DUPLICATE KEY UPDATE
+ run_id=IF(incoming.finished_time>pda.src_opr_pdg_outcome_f.finished_time,incoming.run_id,pda.src_opr_pdg_outcome_f.run_id),
+ run_status=IF(incoming.finished_time>pda.src_opr_pdg_outcome_f.finished_time,incoming.run_status,pda.src_opr_pdg_outcome_f.run_status),
+ finished_time=GREATEST(pda.src_opr_pdg_outcome_f.finished_time,incoming.finished_time)`,
+			`INSERT INTO main.outcomes(space,mode,target,id,status,finished) VALUES (?,?,?,?,?,?)
    ON CONFLICT(space,mode,target) DO UPDATE SET id=excluded.id,status=excluded.status,finished=excluded.finished
-   WHERE excluded.finished>outcomes.finished`, space, v.Mode, v.Target, v.ID, v.Status, v.End); err != nil {
+   WHERE excluded.finished>outcomes.finished`,
+		), space, v.Mode, v.Target, v.ID, v.Status, v.End); err != nil {
 			return err
 		}
 	}
@@ -176,7 +211,10 @@ func (j *journal) midnight(now time.Time) int64 {
 }
 
 func (j *journal) earlier(space, mode string, now time.Time) ([]Outcome, error) {
-	rows, err := j.db.Query("SELECT id,target,status,finished FROM outcomes WHERE space=? AND mode=? AND finished>=? ORDER BY finished DESC,target", space, mode, j.midnight(now))
+	rows, err := j.db.Query(j.db.SQL(
+		"SELECT run_id,target_id,run_status,finished_time FROM pda.src_opr_pdg_outcome_f WHERE workspace_id=? AND engine_type=? AND finished_time>=? ORDER BY finished_time DESC,target_id",
+		"SELECT id,target,status,finished FROM main.outcomes WHERE space=? AND mode=? AND finished>=? ORDER BY finished DESC,target",
+	), space, mode, j.midnight(now))
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +236,10 @@ func (j *journal) write(v *Instance) error {
 		return err
 	}
 	now := time.Now()
-	res, err := j.db.Exec("UPDATE runs SET live=?,beat=?,body=? WHERE id=? AND live=1 AND beat>=?", v.End == 0, now.UnixMilli(), body, v.ID, now.Add(-staleAfter).UnixMilli())
+	res, err := j.db.Exec(j.db.SQL(
+		"UPDATE pda.src_opr_pdg_run_f SET live_status=?,heartbeat_time=GREATEST(heartbeat_time+1,?),run_body=? WHERE run_id=? AND live_status=1 AND heartbeat_time>=?",
+		"UPDATE main.runs SET live=?,beat=?,body=? WHERE id=? AND live=1 AND beat>=?",
+	), v.End == 0, now.UnixMilli(), body, v.ID, now.Add(-staleAfter).UnixMilli())
 	if err != nil {
 		return err
 	}
@@ -213,20 +254,44 @@ func (j *journal) pulse(v *Instance, queue bool) (stop, ready bool, err error) {
 	var prior int
 	now := time.Now()
 	cutoff := now.Add(-staleAfter).UnixMilli()
-	err = j.db.QueryRow(`UPDATE runs SET beat=? WHERE id=? AND live=1 AND beat>=? RETURNING stop,(
-   SELECT COUNT(*) FROM runs older WHERE older.space=runs.space AND older.plan=runs.plan
-   AND older.live=1 AND older.seq<runs.seq AND older.beat>=?
- )`, now.UnixMilli(), v.ID, cutoff, cutoff).Scan(&stop, &prior)
-	return stop, !queue || prior == 0, err
+	tx, err := j.db.Begin(context.Background(), true)
+	if err != nil {
+		return false, false, err
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec(tx.SQL(
+		"UPDATE pda.src_opr_pdg_run_f SET heartbeat_time=? WHERE run_id=? AND live_status=1 AND heartbeat_time>=?",
+		"UPDATE main.runs SET beat=? WHERE id=? AND live=1 AND beat>=?",
+	), now.UnixMilli(), v.ID, cutoff); err != nil {
+		return false, false, err
+	}
+	err = tx.QueryRow(tx.SQL(
+		`SELECT r.stop_status,(SELECT COUNT(*) FROM pda.src_opr_pdg_run_f older WHERE older.workspace_id=r.workspace_id
+ AND older.plan_id=r.plan_id AND older.live_status=1 AND older.run_no<r.run_no AND older.heartbeat_time>=?)
+ FROM pda.src_opr_pdg_run_f r WHERE r.run_id=? AND r.live_status=1 AND r.heartbeat_time>=?`,
+		`SELECT r.stop,(SELECT COUNT(*) FROM main.runs older WHERE older.space=r.space AND older.plan=r.plan
+ AND older.live=1 AND older.seq<r.seq AND older.beat>=?)
+ FROM main.runs r WHERE r.id=? AND r.live=1 AND r.beat>=?`,
+	), cutoff, v.ID, cutoff).Scan(&stop, &prior)
+	if err != nil {
+		return false, false, err
+	}
+	return stop, !queue || prior == 0, tx.Commit()
 }
 
 func (j *journal) cancel(space, id string) error {
-	_, err := j.db.Exec("UPDATE runs SET stop=1 WHERE space=? AND id=? AND live=1", space, id)
+	_, err := j.db.Exec(j.db.SQL(
+		"UPDATE pda.src_opr_pdg_run_f SET stop_status=1 WHERE workspace_id=? AND run_id=? AND live_status=1",
+		"UPDATE main.runs SET stop=1 WHERE space=? AND id=? AND live=1",
+	), space, id)
 	return err
 }
 
 func (j *journal) list(space, key string) ([]Instance, error) {
-	rows, err := j.db.Query(`SELECT body,lost,live,beat FROM runs WHERE space=? AND (?='' OR id=?) ORDER BY live DESC,seq DESC LIMIT 60`, space, key, key)
+	rows, err := j.db.Query(j.db.SQL(
+		"SELECT run_body,lost_status,live_status,heartbeat_time FROM pda.src_opr_pdg_run_f WHERE workspace_id=? AND (?='' OR run_id=?) ORDER BY live_status DESC,run_no DESC LIMIT 60",
+		"SELECT body,lost,live,beat FROM main.runs WHERE space=? AND (?='' OR id=?) ORDER BY live DESC,seq DESC LIMIT 60",
+	), space, key, key)
 	if err != nil {
 		return nil, err
 	}

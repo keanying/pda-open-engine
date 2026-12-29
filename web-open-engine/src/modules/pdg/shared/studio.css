@@ -1,32 +1,12 @@
 /**
- * [INPUT]: PDA 全局变量、面板、表格与 semi-modal。
- * [OUTPUT]: 约束开发工作区、操作栏、上线对比弹窗、表单和表格的可用宽高。
- * [POS]: 仅作用于 PDG 页面和浮层。
+ * [INPUT]: 公共 forms.css、工作区面板和表格。
+ * [OUTPUT]: 约束开发工作区、操作栏和表格的可用宽高。
+ * [POS]: 仅作用于 PDG 工作区。共用表单由 components/base 提供。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-.pdg,
-.dg-modal,
-.dg-toast {
-  font-size: max(12px, 0.92rem);
-  color: #334155;
-  --dg-line: #e9ebf1;
-  --dg-accent: #5355e9;
-}
-.pdg h2,
-.dg-modal h2 {
-  font-weight: 650;
-  color: #141d32;
-}
 .pdg h2 small {
   font-weight: 400;
   color: #8190a9;
-}
-.dg-frame,
-.dg-stack {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
 }
 .dg-frame {
   height: calc(100dvh - 6rem);
@@ -51,25 +31,6 @@
     font-size: 12px;
     padding-inline: 6px;
   }
-}
-.dg-bar,
-.dg-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-}
-.dg-actions {
-  white-space: nowrap;
-  flex-wrap: nowrap;
-}
-.dg-bar {
-  flex: none;
-}
-.dg-bar :is(.minor, .primary),
-.dg-actions :is(.minor, .primary) {
-  height: 2.1rem;
-  white-space: nowrap;
 }
 .dg-link {
   color: #5152dc;
@@ -141,18 +102,6 @@
   min-width: 16rem;
   overflow-wrap: anywhere;
 }
-.dg-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  white-space: nowrap;
-  border-radius: 5px;
-  padding: 0.2rem 0.45rem;
-  background: #eef0ff;
-  color: #5354d9;
-  font-size: max(10.5px, 0.8rem);
-  font-weight: 500;
-}
 .dg-chip.gray {
   background: #f1f3f7;
   color: #617087;
@@ -190,60 +139,6 @@
 }
 .dg-toast.failure > i {
   color: #f43f5e;
-}
-.dg-modal {
-  width: min(36rem, 94vw);
-}
-.dg-modal.large {
-  width: min(113rem, 92vw);
-}
-.dg-modal.large .semi-modal-b > * {
-  flex-shrink: 0;
-}
-.dg-modal.wide {
-  width: min(59rem, 94vw);
-}
-.dg-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-.dg-fields label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  min-width: 0;
-}
-.dg-fields :is(input:not([type='checkbox'], [type='radio']), select, textarea),
-.pdg .dg-input {
-  min-width: 0;
-  max-width: 100%;
-  border-radius: 6px;
-  padding: 0.6rem 0.8rem;
-  color: #20293d;
-  background: #f3f4f7;
-  outline-offset: 0;
-  border: 1px solid transparent;
-  font-size: inherit;
-}
-.dg-fields :is(input, select, textarea):focus,
-.pdg .dg-input:focus {
-  outline: none;
-  background: white;
-  border-color: #696af2;
-}
-.dg-fields label.inline {
-  flex-direction: row;
-  align-items: center;
-}
-.dg-fields :is(input[type='checkbox'], input[type='radio']) {
-  accent-color: #5d5fef;
-}
-.dg-fields .hint,
-.pdg .hint {
-  color: #7c899e;
-  font-size: max(11px, 0.84rem);
-  line-height: 1.6;
 }
 .dg-grid {
   display: grid;

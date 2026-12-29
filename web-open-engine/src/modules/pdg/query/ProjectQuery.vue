@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 数据查询文件和参数、PDQ 只读服务、导入的数仓字段及共用结果表格。
+[INPUT]: 公共 FormDialog 提供弹窗。数据查询文件和参数、PDQ 只读服务、导入的数仓字段及共用结果表格。
 [OUTPUT]: 按明确的数据来源运行或停止查询。结果分页，历史只存代码、参数和执行摘要。
 [POS]: 服务端执行与本机字段模拟分开。查询文档与历史使用独立的查询版本。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -20,7 +20,7 @@ import QueryResults from '../../pdq/QueryResults.vue'
 import CopyButton from '../../../components/data/CopyButton.vue'
 import CodeEditor from '../tasks/CodeEditor.vue'
 import QueryNav from './QueryNav.vue'
-import Modal from '../shared/Modal.vue'
+import Modal from '../../../components/base/FormDialog.vue'
 import Parameters from '../tasks/Parameters.vue'
 
 const {

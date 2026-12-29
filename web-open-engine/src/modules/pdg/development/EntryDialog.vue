@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 目录或画布的操作、候选目录、TaskChoices 类型与引擎选项、TaskIcon 工作流标识。v-choice 选择工作流、目录和任务属性。
+[INPUT]: 公共 FormDialog 提供弹窗。目录或画布的操作、候选目录、TaskChoices 类型与引擎选项、TaskIcon 工作流标识。v-choice 选择工作流、目录和任务属性。
 [OUTPUT]: 新建时固定类型与引擎。先领取所有受影响任务和工作流的编辑锁。新建代码时填写文件头。
 [POS]: 工作流引用目录任务，删除任务时同步清理所有引用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,7 +13,7 @@ import TaskIcon from '../tasks/TaskIcon.vue'
 import TaskChoices from './TaskChoices.vue'
 import { removeNodes } from '../workflow/graph'
 import { mock } from '../../../mock/mock'
-import Modal from '../shared/Modal.vue'
+import Modal from '../../../components/base/FormDialog.vue'
 const props = defineProps({ spec: { type: Object, required: true } })
 const emit = defineEmits(['close', 'open'])
 const { kind, item, list, flowId, point } = props.spec

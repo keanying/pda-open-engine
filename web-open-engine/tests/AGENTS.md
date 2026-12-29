@@ -14,8 +14,9 @@
 - queryAssistant.test.js 校验语句定位、连续追问、纠错和生成 SQL 的样例结果。
 - editorSave.test.js 验证连续编辑、快捷键、离开、保存失败、窗口冲突和本地草稿隔离。
 - queryExecution.test.js 验证执行模式、提交次数、原快照翻页、历史归属、切换、取消与过期。
-- pdgEnvironment.test.js 核对切换前保存、账号环境偏好和请求头。
-- pdgCollaboration.test.js 核对账号隔离、独立修改合并、版本冲突、上游选择和差异。
+- pdgEnvironment.test.js 核对切换前保存、账号环境偏好、对比请求和 PDS 操作环境隔离。
+- pdsReleases.test.js 核对上线单筛选、身份分离、操作环境与结束状态。
+- pdgCollaboration.test.js 核对账号隔离、独立修改合并、版本冲突、上游选择、逐行差异、配置顺序和状态标记。
 - pdg.test.js 检验改名、移动、同名冲突和五层限制。核对工作流和七类任务的 SVG 标识。覆盖空工作流。用内嵌样例验证分组和连线。验证服务端进度与日志、时间参数、调度、查询和撤销。另测入口、基线告警和列表裁剪、各类脚本文件头和多行选区。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

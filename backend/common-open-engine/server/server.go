@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已校验的配置、服务生命周期、公共连接池和可选前端资源。
- * [OUTPUT]: run 依次建立连接、监听和启动业务协程。
+ * [OUTPUT]: run 在监听前执行 MySQL 结构迁移，向统一身份与业务模块注入共享连接。
  * [POS]: 公共 HTTP 服务。退出时先等待任务再关闭会话和数据连接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,6 +21,7 @@ import (
 	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
 	"github.com/keanying/pda-open-engine/backend/common-open-engine/auth"
 	"github.com/keanying/pda-open-engine/backend/common-open-engine/data"
+	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
 	"github.com/rs/zerolog/log"
 )
 
@@ -51,7 +52,22 @@ func run(path, addr string, c config, web fs.FS, services []common.Service, chec
 	if c.Identity.Mode == "demo" && host != "localhost" && !net.ParseIP(host).IsLoopback() {
 		return errors.New("演示账号只允许本机监听")
 	}
-	identity, err := auth.Open(filepath.Dir(path), c.Identity, c.Execution.PDG.Mode == "dlc" || c.Execution.PDQ.Mode == "dlc" || c.Execution.PDG.Oceanus.Enabled)
+	cloud := c.Execution.PDG.Mode == "dlc" || c.Execution.PDQ.Mode == "dlc" || c.Execution.PDG.Oceanus.Enabled
+	var business *storage.Database
+	if c.Data.Business == "sqlite" {
+		if cloud || (host != "localhost" && !net.ParseIP(host).IsLoopback()) {
+			return errors.New("sqlite 仅限本机离线运行，云执行请使用 mysql")
+		}
+		log.Warn().Msg("本机离线模式，业务记录保存在 SQLite")
+	} else {
+		initCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		business, err = storage.Open(initCtx, clients.MySQL, c.Data.MySQL.Database)
+		cancel()
+		if err != nil {
+			return err
+		}
+	}
+	identity, err := auth.OpenWithStore(filepath.Dir(path), c.Identity, cloud, business)
 	if err != nil {
 		return err
 	}
@@ -83,7 +99,7 @@ func run(path, addr string, c config, web fs.FS, services []common.Service, chec
 		if !filepath.IsAbs(dir) {
 			dir = filepath.Join(filepath.Dir(path), dir)
 		}
-		if err := s.OpenStorage(dir); err != nil {
+		if err := s.OpenStorage(dir, business); err != nil {
 			return fmt.Errorf("%s 初始化存储失败: %w", s.ID, err)
 		}
 	}

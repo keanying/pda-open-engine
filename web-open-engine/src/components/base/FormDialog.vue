@@ -1,11 +1,12 @@
 <!--
-[INPUT]: 标题、确认文案、忙碌或禁用状态、表单插槽和上线单宽度。
+[INPUT]: forms.css、标题、确认文案、忙碌或禁用状态、表单插槽和宽度。
 [OUTPUT]: 通过原生 dialog 限制焦点。提交和取消由调用方处理。
-[POS]: 复用 PDA 的半透明遮罩和居中表单样式。
+[POS]: PDG 开发与 PDS 审批共用原生居中弹窗。业务状态由父组件持有。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { onMounted, ref, onBeforeUnmount } from 'vue'
+import './forms.css'
 defineProps({
   title: String,
   ok: { type: String, default: '保存' },

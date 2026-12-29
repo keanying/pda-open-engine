@@ -1,24 +1,65 @@
 <!--
-[INPUT]: 冻结清单的上线前后版本和目标环境名。
-[OUTPUT]: 显示程序包摘要，并排展示代码或配置，标记新增、替换、移除和沿用，支持检索对象。
-[POS]: 预检、审批与上线共用同一组件。代码内容按纯文本渲染。
+[INPUT]: 摘要和单项加载函数，或预检及审批的完整快照。
+[OUTPUT]: 按对象筛选和对比两侧代码与配置。切换对象时忽略迟到响应。
+[POS]: PDG 与 PDS 共用。单据始终读取冻结内容，不读取最新开发代码。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { ref, computed, watch } from 'vue'
-import { matches, changes, kinds, textOf, lineDiff } from './packaging'
-const props = defineProps({ manifest: Object, target: String })
+import { ref, computed, watch, shallowRef } from 'vue'
+import { matches, kinds, textOf, lineDiff } from './difference.js'
+import ChangeLabel from './ChangeLabel.vue'
+import VanishingInput from '../base/VanishingInput.vue'
+const props = defineProps({
+  manifest: Object,
+  target: String,
+  source: String,
+  loadItem: Function,
+  initialKey: String
+})
 const term = ref(''),
-  selected = ref(''),
+  selected = ref(props.initialKey || ''),
   code = ref(false),
   page = ref(0)
+const busy = ref(false),
+  error = ref(''),
+  current = shallowRef(),
+  retry = ref(0)
+const keyOf = (row) => row.kind + ':' + row.id
 const list = computed(() => props.manifest.items.filter((row) => matches(row, term.value)))
-const current = computed(
+const active = computed(
   () =>
-    list.value.find((x) => x.kind + ':' + x.id === selected.value) ||
-    list.value.find((x) => x.kind === 'task' && x.status === 'modified') ||
-    list.value.find((x) => x.kind === 'task') ||
+    list.value.find((row) => keyOf(row) === selected.value) ||
+    list.value.find((row) => row.kind === 'task' && row.status === 'modified') ||
+    list.value.find((row) => row.kind === 'task' && row.status === 'added') ||
+    list.value.find((row) => row.status === 'modified' || row.status === 'added') ||
     list.value[0]
+)
+watch(
+  [active, retry],
+  async ([row], _, onCleanup) => {
+    let alive = true
+    onCleanup(() => {
+      alive = false
+    })
+    current.value = undefined
+    error.value = ''
+    busy.value = false
+    if (!row) return
+    if (!props.loadItem) {
+      current.value = row
+      return
+    }
+    busy.value = true
+    try {
+      const item = await props.loadItem(row)
+      if (alive) current.value = item
+    } catch (e) {
+      if (alive) error.value = e.message
+    } finally {
+      if (alive) busy.value = false
+    }
+  },
+  { immediate: true }
 )
 const hasCode = computed(() => !!(current.value?.after?.code || current.value?.before?.code))
 const rows = computed(() =>
@@ -44,22 +85,27 @@ watch(
 <template>
   <div class="compare">
     <aside>
-      <input v-model="term" type="search" aria-label="筛选变更对象" placeholder="搜索对象" />
+      <VanishingInput live v-model="term" class="shrink-0" label="筛选变更对象" :placeholders="['搜索名称、标识或表名']" />
       <div class="overflow-auto">
         <button
           type="button"
           v-for="row of list"
-          :key="row.kind + row.id"
-          @click="selected = row.kind + ':' + row.id"
-          :class="{ chosen: row === current }"
+          :key="keyOf(row)"
+          @click="selected = keyOf(row)"
+          :class="{ chosen: row === active }"
+          :aria-pressed="row === active"
         >
           <span class="truncate">{{ row.name }}</span>
-          <small>{{ kinds[row.kind] }} · {{ changes[row.status] }}</small>
+          <small>{{ kinds[row.kind] }} · <ChangeLabel :status="row.status" /></small>
         </button>
         <p v-if="!list.length" class="hint p-3">没有匹配的变更</p>
       </div>
     </aside>
-    <section v-if="current" class="dg-stack">
+    <p v-if="busy" class="hint m-auto" role="status">正在读取对比内容…</p>
+    <p v-else-if="error" role="alert" class="m-auto text-rose-600">
+      {{ error }}<button class="minor" type="button" @click="retry++">重试</button>
+    </p>
+    <section v-else-if="current" class="dg-stack">
       <div class="dg-bar px-3 py-2">
         <strong class="truncate flex-1">{{ current.name }}</strong>
         <span v-if="pages > 1"
@@ -73,12 +119,28 @@ watch(
         JAR SHA-256 · {{ current.jarDigest }}
       </div>
       <div class="compare-title">
-        <span>{{ target }} · 当前版本 v{{ manifest.targetRevision }}</span>
-        <span>上线后 · {{ changes[current.status] }}</span>
+        <span
+          >{{ target }} · v{{ manifest.targetRevision
+          }}{{ current.status === 'added' ? ' · 暂无此对象' : '' }}</span
+        >
+        <span
+          >{{
+            loadItem && current.status !== 'retained'
+              ? source + ' · v' + manifest.revision
+              : loadItem
+                ? '仅目标环境存在'
+                : '上线后'
+          }}
+          · <ChangeLabel :status="current.status"
+        /></span>
       </div>
-      <div class="overflow-auto flex-1" :key="current.id + code + page">
+      <div
+        class="overflow-auto flex-1"
+        :key="keyOf(current) + code + page"
+        :class="{ newlyAdded: current.status === 'added' }"
+      >
         <div v-for="(row, i) in rows.slice(page * limit, (page + 1) * limit)" :key="i" class="code-line">
-          <code :class="{ before: row.mark && row.a }"
+          <code :class="{ before: current.status !== 'retained' && row.mark && row.a }"
             ><i>{{ row.a }}</i
             ><span>{{ row.left }}</span></code
           >
@@ -164,5 +226,24 @@ code i {
 }
 .after {
   background: #dcf8e7;
+}
+.newlyAdded .after {
+  background: #fff1f3;
+}
+.compare-title span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .compare {
+    grid-template-columns: 155px minmax(0, 1fr);
+  }
+  .dg-bar {
+    gap: 3px;
+  }
+  code i {
+    width: 2em;
+    margin-right: 4px;
+  }
 }
 </style>

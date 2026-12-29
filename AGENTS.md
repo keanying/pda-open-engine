@@ -10,21 +10,21 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 ## 目录
 
 - backend/ 存放 Go 服务。业务模块通过 common.Service 声明接口。公共 server 负责进程启动。
-  - common-open-engine/ 分为 auth、data、execution、logging 和 server。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
+  - common-open-engine/ 分为 auth、data、execution、logging、server 和 storage。storage 在监听前按版本执行 MySQL DDL。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
   - pda-open-engine-app/ 组合五个服务，编译时嵌入 Vue 构建产物。
   - pdd-open-engine/ 数据服务。
   - pdt-open-engine/ 标签中心。
   - pdq-open-engine/ editor 负责 SQL 词法与排版。query 提供只读执行、取消与快照分页。
   - pdk-open-engine/ 知识服务。
-  - pdg-open-engine/ api 接收请求。domain 校验工作区和依赖。repository 保存元数据。release 预检并约束上线单。scheduler 运行计划与实例。
+  - pdg-open-engine/ api 接收请求。domain 校验工作区和依赖。repository 保存元数据。release 对比相邻环境并冻结上线单。scheduler 运行计划与实例。
 - shared/samples/ 保存两份脱敏 JSON。Go 只读嵌入，前端直接引用。此处不放业务逻辑。
-- web-open-engine/ 构建 40 个 Vue 页面（源码在 src/，页面按模块分目录），提供统一登录、跨环境上线审批、只读查询和独立代理。
+- web-open-engine/ 构建 41 个 Vue 页面（源码在 src/，页面按模块分目录），提供统一登录、跨环境上线审批、只读查询和独立代理。
   路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
   PDG 数据开发、数据查询与 PDQ 即席查询共用 CodeMirror 编辑快捷键。
   PDG 新建 SQL、Python 和 Shell 与 PDQ 新建 SQL 共用文件头。
   自动填写文件名、作者和创建日期。用途、说明和变更记录由用户手填。
   PDQ 自动保存查询文件。PDD 和 PDT 的 SQL 编辑器自动保存本地草稿。三处都支持 Ctrl+S。
-  PDG 直达数据开发。Ctrl+S 提交开发或查询草稿。数据基线与数据运维共用运维版本。
+  PDG 直达数据开发。打包时可按表名检查环境差异。PDS 的 releases 独立选择操作环境，审核和发布上线单。Ctrl+S 提交开发或查询草稿。数据基线与数据运维共用运维版本。
   services.pdg.storage 默认使用 .pda-data/pdg-demo。原 .pda-data/pdg 保留本机案例。
   开发目录最多五层。运行进度和日志来自服务端。PDG 数据查询与 PDQ 即席查询共用只读接口。
   本机导入数据不进入 Git 或构建产物。
@@ -35,7 +35,9 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 ## 配置与构建
 
 - config.yaml 声明地址、API 前缀、前端代理、连接、日志和身份来源。默认仅本机演示。
-- identity.storage 保存同机共享会话。PDG 使用 metadata.db 和 runs.db。迁移与接入见 docs/PDG协作发布与联调.md。
+- data.business 默认 mysql。统一会话和 PDG 共享业务库。Redis 仅缓存环境差异摘要。
+- 后端 DDL 存放在 backend/common-open-engine/storage/ddl/。按编号追加脚本。表名用 src_opr_实体_f，SQL 使用库名限定表名。读 docs/MySQL业务库与迁移.md。
+- identity.storage 仅供离线 sqlite 使用。services.pdg.storage 保存程序包和旧数据。协作规则见 docs/PDG协作发布与联调.md。
 - execution.pdg.environments 决定上线顺序。首个环境负责开发。runtime 指定运行环境。Oceanus 默认关闭。
 - execution.pdg 默认 preview，按分钟编排与校验。execution.pdq 默认 local。两个服务按需独立启用 dlc。见 docs/PDG与PDQ运行手册.md。
 - go.mod 和 go.sum 定义模块路径并校验依赖。

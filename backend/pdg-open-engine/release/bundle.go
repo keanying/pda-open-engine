@@ -1,6 +1,6 @@
 /**
  * [INPUT]: domain 提供工作区校验和索引。源版本、目标版本、工作流及任务选择。
- * [OUTPUT]: 递归收集上游和目录。生成合并后的工作区与逐对象差异。为程序包保存核对摘要。
+ * [OUTPUT]: 递归收集上游和目录。生成合并后的工作区与可按表标识搜索的差异。为程序包保存核对摘要。
  * [POS]: 预览和提交共用打包逻辑。任务被排除时复用目标已有版本，禁止悬空引用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -31,6 +31,7 @@ type Item struct {
 	Kind      string          `json:"kind"`
 	ID        string          `json:"id"`
 	Name      string          `json:"name"`
+	Table     string          `json:"table,omitempty"`
 	Status    string          `json:"status"`
 	Before    json.RawMessage `json:"before,omitempty"`
 	After     json.RawMessage `json:"after,omitempty"`
@@ -49,11 +50,13 @@ type Bundle struct {
 
 func (b *Bundle) add(kind string, row json.RawMessage, previous json.RawMessage, keep bool) {
 	entry := domain.Describe(row)
-	v := Item{Kind: kind, ID: entry.ID, Name: entry.Name, Before: previous, After: row, Status: "modified"}
+	v := Item{Kind: kind, ID: entry.ID, Name: entry.Name, Table: entry.Table, Before: previous, After: row, Status: "modified"}
 	switch {
 	case keep:
 		v.Status = "retained"
 		v.After = previous
+		kept := domain.Describe(previous)
+		v.Name, v.Table = kept.Name, kept.Table
 	case previous == nil:
 		v.Status = "added"
 	case domain.SameJSON(previous, row):

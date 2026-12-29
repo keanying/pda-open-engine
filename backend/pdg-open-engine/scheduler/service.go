@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 配置、元数据目录、执行上下文和可选的 DLC。
  * [OUTPUT]: Start 拉起调度。按工作区读取、停止实例并查询基线。
- * [POS]: HTTP 层只调用 Runner。关闭调度后释放 runs.db。
+ * [POS]: HTTP 层只调用 Runner。共享业务库由宿主关闭。离线运行结束后释放 runs.db。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package scheduler
@@ -54,7 +54,7 @@ func Start(ctx context.Context, c execution.Config, s *repository.Catalog) (*Run
 	default:
 		return nil, errors.New("PDG mode 仅支持 preview 或 dlc")
 	}
-	r.journal, err = openJournal(s.Dir, r.Zone)
+	r.journal, err = openJournal(s.Dir, r.Zone, s.DB)
 	if err != nil {
 		return nil, fmt.Errorf("无法打开运行记录 %w", err)
 	}

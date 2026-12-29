@@ -1,5 +1,5 @@
 /**
- * [INPUT]: repository 的事务和租约读写。平台身份、编辑器窗口标识、对象令牌和工作区快照。
+ * [INPUT]: storage.Tx 提供业务库事务。repository 的事务和租约读写。平台身份、编辑器窗口标识、对象令牌和工作区快照。
  * [OUTPUT]: 领取、续期、释放与抢占编辑锁。提交时复核令牌和任务类型。按上游检查运行与调度。
  * [POS]: 开发端写入的统一入口。查看不领取锁。抢占保留旧窗口草稿但废止旧令牌。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,6 @@
 package api
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +19,7 @@ import (
 
 	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
 	"github.com/keanying/pda-open-engine/backend/common-open-engine/auth"
+	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
 	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
 	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/repository"
 	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/scheduler"
@@ -98,7 +98,7 @@ func (s *Workspace) locks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	p, err := s.LockSummary(tx, stage)
+	p, err := s.ActiveSummary(tx, stage)
 	if err != nil || p.ID != r.PathValue("id") {
 		http.Error(w, "工作区已更换", 409)
 		return
@@ -173,7 +173,7 @@ func (s *Workspace) locks(w http.ResponseWriter, r *http.Request) {
 	common.WriteJSON(w, map[string]any{"locks": locks, "revision": p.Revision, "now": now})
 }
 
-func guardChanges(tx *sql.Tx, p domain.Project, in request, u auth.Principal, stage string, require bool) error {
+func guardChanges(tx *storage.Tx, p domain.Project, in request, u auth.Principal, stage string, require bool) error {
 	before, after := domain.Assets(p.Workspace), domain.Assets(in.Data)
 	var locks map[string]domain.Lease
 	if require {
@@ -231,7 +231,7 @@ func (s *Workspace) allowRun(r *http.Request, p domain.Project, in scheduler.Req
 }
 
 // 调度变更同时检查原目标和新目标。未改变的计划不阻塞其他人保存基线。
-func (s *Workspace) guardSchedules(tx *sql.Tx, r *http.Request, p domain.Project, next []byte) error {
+func (s *Workspace) guardSchedules(tx *storage.Tx, r *http.Request, p domain.Project, next []byte) error {
 	if s.stage(r) != s.Stages[0] {
 		return nil
 	}

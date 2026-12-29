@@ -1,0 +1,95 @@
+/**
+ * [INPUT]: 平台开发角色、相邻环境和已提交的版本。
+ * [OUTPUT]: 只读对比接口返回版本摘要或单项明细。版本过期要求刷新。
+ * [POS]: 工作区读取与版本校验共用快照。仅摘要使用 Redis。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+package api
+
+import (
+	"net/http"
+	"slices"
+
+	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
+	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/release"
+	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/repository"
+)
+
+type comparisonRequest struct {
+	Source         string `json:"source"`
+	Target         string `json:"target"`
+	Revision       int    `json:"revision"`
+	TargetRevision *int   `json:"targetRevision,omitempty"`
+	Kind           string `json:"kind,omitempty"`
+	ID             string `json:"id,omitempty"`
+}
+
+func (s *Workspace) compare(w http.ResponseWriter, r *http.Request) {
+	var in comparisonRequest
+	if !decode(w, r, &in) {
+		return
+	}
+	if !actor(r).Can("developer") || in.Source != s.stage(r) || !s.adjacent(in.Source, in.Target) {
+		http.Error(w, "请在源环境与下一启用环境对比", 403)
+		return
+	}
+	detail := in.Kind != "" || in.ID != ""
+	if detail && (in.ID == "" || !slices.Contains([]string{"task", "flow", "folder"}, in.Kind) || in.TargetRevision == nil) {
+		http.Error(w, "请选择对比对象和目标版本", 422)
+		return
+	}
+	tx, err := s.Transaction(r.Context(), false)
+	if err != nil {
+		http.Error(w, "环境对比存储忙", 503)
+		return
+	}
+	defer tx.Rollback()
+	src, err := s.ActiveSummary(tx, in.Source)
+	if err != nil {
+		http.Error(w, "源环境读取失败", 503)
+		return
+	}
+	dst, err := s.ActiveSummary(tx, in.Target)
+	if err != nil {
+		http.Error(w, "目标环境读取失败", 503)
+		return
+	}
+	if src.Revision != in.Revision || (in.TargetRevision != nil && *in.TargetRevision != dst.Revision) {
+		http.Error(w, "源或目标版本已变化，请刷新后重新对比", 409)
+		return
+	}
+	var key string
+	if !detail {
+		key = s.comparisons.Key(in.Source, in.Target, src, dst)
+		if m, ok := s.comparisons.Load(r.Context(), key); ok && m.Revision == src.Revision && m.TargetRevision == dst.Revision {
+			tx.Rollback()
+			common.WriteJSON(w, m)
+			return
+		}
+	}
+	a, err := repository.Head(tx, in.Source)
+	if err != nil {
+		http.Error(w, "源环境读取失败", 503)
+		return
+	}
+	b, err := repository.Head(tx, in.Target)
+	if err != nil {
+		http.Error(w, "目标环境读取失败", 503)
+		return
+	}
+	// 释放数据库连接后再解析大脚本或写入缓存。
+	tx.Rollback()
+	m, err := release.Compare(a, b, in.Kind, in.ID)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if detail && len(m.Items) == 0 {
+		http.Error(w, "对比对象不存在", 404)
+		return
+	}
+	if !detail {
+		s.comparisons.Save(r.Context(), key, m)
+	}
+	common.WriteJSON(w, m)
+}

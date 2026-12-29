@@ -5,7 +5,9 @@ Pager.vue 分页条：总数、页码、上下页和每页条数，位于所在�
 StatusTag.vue 按语义着色、带图标的圆角状态标签（进行中类统一天蓝色，页面内手写状态标签沿用同一配色）。
 UserCell.vue 首字头像加名称。
 EmptyState.vue 空状态插画、说明和下一步提示；列表、申请记录、资产检索和标签目录筛选无结果时提供「清空筛选」。
-VanishingInput.vue 顶栏与资产筛选使用单行搜索。AI小数用 multiline 发送多行问题。v-model 保存草稿。submit 返回去掉两端空白的文本。focus() 聚焦输入框。
+FormDialog.vue 在视口居中显示原生表单。PDG 与 PDS 复用提交和取消逻辑。
+forms.css 定义表单、弹窗宽度、操作栏和标记。保留搜索框独立样式。
+VanishingInput.vue 顶栏与资产筛选使用单行搜索。live 支持表单内筛选、清空与 Esc。AI小数用 multiline 发送多行问题。v-model 保存草稿。submit 返回去掉两端空白的文本。focus() 聚焦输入框。
 Drawer.vue 提供右侧抽屉。标题、内容与底部操作分别适配可用高度。Esc 或遮罩关闭。
 PopupPanel.vue 将浮层挂在当前对话框或页面顶层。随视口和控件尺寸变化重排。外部交互与 Esc 关闭。
 SelectPanel.vue 读取 v-choice 控件的选项和分组。过滤长列表，方向键跳过禁用项，确认后触发原生值变更。

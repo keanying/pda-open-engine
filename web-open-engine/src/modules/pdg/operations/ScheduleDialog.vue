@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前工作区、可选的工作流或任务、原调度记录。v-choice 展开选项。DatePicker 选择运行时间与有效期。
+[INPUT]: 公共 FormDialog 提供弹窗。当前工作区、可选的工作流或任务、原调度记录。v-choice 展开选项。DatePicker 选择运行时间与有效期。
 [OUTPUT]: 保存服务端执行模式、调度周期、重试策略、有效时间和并发策略。
 [POS]: 开发和运维共用。先提交未保存的引用，再写入运维版本。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,7 +10,7 @@ import { project, doc, uid, notify, state, commit, describe } from '../workspace
 import { targets, cycles, zones, cron, validCron, scheduleError, streaming } from './schedule'
 import { updateOps, scheduler, mode, executionLabel } from './run'
 import { invalidParameters } from '../tasks/parameters'
-import Modal from '../shared/Modal.vue'
+import Modal from '../../../components/base/FormDialog.vue'
 
 const props = defineProps({ item: Object, initial: String })
 const emit = defineEmits(['close'])

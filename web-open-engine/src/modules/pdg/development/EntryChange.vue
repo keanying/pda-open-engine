@@ -1,12 +1,12 @@
 <!--
-[INPUT]: 开发或查询目录、操作类型和待处理条目。design 校验重名和移动目标。v-choice 选择目标目录。
+[INPUT]: 公共 FormDialog 提供弹窗。开发或查询目录、操作类型和待处理条目。design 校验重名和移动目标。v-choice 选择目标目录。
 [OUTPUT]: 重命名只接收新名称，移动只接收目标目录。提交时返回更新后的条目。
 [POS]: Studio 与 QueryNav 共用单项操作弹窗。调用方负责各自的草稿和撤销记录。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, ref, onMounted } from 'vue'
-import Modal from '../shared/Modal.vue'
+import Modal from '../../../components/base/FormDialog.vue'
 import { changeEntry, moveTargets, folderOptions } from './design'
 const props = defineProps({
   files: { type: Object, required: true },

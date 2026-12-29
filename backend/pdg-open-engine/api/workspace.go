@@ -1,6 +1,6 @@
 /**
  * [INPUT]: repository.Catalog、scheduler.Runner、Oceanus 客户端和公共连接池。
- * [OUTPUT]: Workspace 绑定工作区路由和执行器。返回元数据，按序关闭实例库和元数据库。
+ * [OUTPUT]: Workspace 绑定路由、执行器和 Redis 差异摘要缓存。返回元数据，按序关闭实例库和元数据库。
  * [POS]: 模块挂载点。主服务只注册按环境隔离的单工作区接口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,8 +20,9 @@ import (
 
 type Workspace struct {
 	repository.Catalog
-	runner  *scheduler.Runner
-	oceanus streamClient
+	comparisons repository.ComparisonCache
+	runner      *scheduler.Runner
+	oceanus     streamClient
 }
 
 func (s *Workspace) Start(ctx context.Context, c execution.Config) error {
@@ -60,11 +61,14 @@ func (s *Workspace) stage(r *http.Request) string {
 	return s.Stages[0]
 }
 
-func (s *Workspace) Register(mux *http.ServeMux, _ *data.Clients) {
+func (s *Workspace) Register(mux *http.ServeMux, clients *data.Clients) {
 	if s.runner != nil {
 		mux = s.runner.Cloud.Routes(mux)
 		s.registerRuns(mux)
 		s.collaborationRoutes(mux)
+		if clients != nil && s.DB.IsMySQL() {
+			s.comparisons = repository.ComparisonCache{Client: clients.Redis, Database: s.DB.Name()}
+		}
 		s.releaseRoutes(mux)
 		s.streamRoutes(mux)
 	}

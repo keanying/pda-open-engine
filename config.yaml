@@ -39,7 +39,7 @@ services:
     domain: http://127.0.0.1:8084
   pdg:
     domain: http://127.0.0.1:8085
-    # 精简样例使用独立目录。原导入案例和提交保留在 .pda-data/pdg。
+    # 程序包和历史数据所在目录。首次启用 MySQL 时导入已有的离线工作区。
     storage: .pda-data/pdg-demo
 
 # 服务端执行。默认只编排校验任务和查询内存样例，不创建云资源。
@@ -93,6 +93,8 @@ execution:
 
 # 仅后端使用。密码取自指定环境变量，本地无密码时留空。
 data:
+  # MySQL 为业务库。仅在本机离线演示时显式改成 sqlite，连接异常不会自动切换。
+  business: mysql
   timeout: 5s
   mysql:
     address: 127.0.0.1:3306

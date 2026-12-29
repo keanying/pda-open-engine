@@ -1,17 +1,17 @@
 <!--
 [INPUT]: 平台顶栏挂载点、已启用的环境顺序、身份与当前工作区。
-[OUTPUT]: 显示角色可用的上线入口和当前环境。切换前保存草稿并交还锁。
+[OUTPUT]: 仅显示当前环境和打包入口。上线单统一在 PDS 查看。切换前保存草稿并交还锁。
 [POS]: 四个 PDG 页面共用。环境选择保存在当前账号的浏览器标签页中。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { ref, onMounted, defineAsyncComponent } from 'vue'
+import { ref, defineAsyncComponent } from 'vue'
 import { site, nextStage, stageName, switchStage } from '../../../store/pdgEnvironment.js'
 import { can } from '../../../store/identity'
 import { notify } from './session'
 
 const ReleaseCenter = defineAsyncComponent(() => import('../release/ReleaseCenter.vue'))
-const panel = ref(''),
+const packing = ref(false),
   switching = ref(false)
 async function change(e) {
   const next = e.target.value
@@ -25,12 +25,6 @@ async function change(e) {
     switching.value = false
   }
 }
-onMounted(() => {
-  if (sessionStorage.getItem('pda.pdg.openTickets')) {
-    sessionStorage.removeItem('pda.pdg.openTickets')
-    panel.value = 'list'
-  }
-})
 </script>
 <template>
   <Teleport to="#pdg-site">
@@ -47,15 +41,12 @@ onMounted(() => {
           {{ stageName[k] }}环境{{ k === 'pre' && site.editor === k ? ' · 开发' : '' }}
         </option>
       </select>
-      <button @click="panel = 'list'" aria-label="上线单">
-        <i class="fa-solid fa-list-check"></i><span>上线单</span>
-      </button>
-      <button v-if="can('developer') && nextStage" @click="panel = 'create'" aria-label="打包上线" class="create">
+      <button v-if="can('developer') && nextStage" @click="packing = true" aria-label="打包上线" class="create">
         <i class="fa-solid fa-arrow-up-from-bracket"></i><span>打包上线</span>
       </button>
     </div>
   </Teleport>
-  <ReleaseCenter v-if="panel" :create="panel === 'create'" @close="panel = ''" />
+  <ReleaseCenter v-if="packing" @close="packing = false" />
 </template>
 <style scoped>
 .site-bar {

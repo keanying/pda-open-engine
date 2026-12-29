@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前环境的运维授权、运维基线、同模式完整提交实例、服务时区和时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
+[INPUT]: 公共 FormDialog 提供弹窗。当前环境的运维授权、运维基线、同模式完整提交实例、服务时区和时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
 [OUTPUT]: 查询基线，查看并确认当前告警，启停、编辑和删除配置。
 [POS]: 数据基线与运维监控共用。告警确认按日期、触发条件与失败实例隔离。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,7 +13,7 @@ import { toDev } from '../workspace/tabs'
 import { evaluateBaseline, events } from './baseline'
 import BaselineDialog from './BaselineDialog.vue'
 import TaskIcon from '../tasks/TaskIcon.vue'
-import Modal from '../shared/Modal.vue'
+import Modal from '../../../components/base/FormDialog.vue'
 defineProps({ embedded: Boolean })
 const now = ref(serverTime())
 let timer

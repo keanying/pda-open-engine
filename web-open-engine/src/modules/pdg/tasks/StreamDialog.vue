@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 已提交任务、运行环境授权、Oceanus 状态和服务端回执。
+[INPUT]: 公共 FormDialog 提供弹窗。已提交任务、运行环境授权、Oceanus 状态和服务端回执。
 [OUTPUT]: 提供离线检查、启动、暂停、恢复、停止及云上状态核对。
 [POS]: 明确区分下发、运行与待核对。仅确认后发送一次变更请求。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,7 +10,7 @@ import { site, stageName, operator } from '../../../store/pdgEnvironment.js'
 import { streamRequest } from '../../../api/pdg'
 import { project, state } from '../workspace/session'
 import { owns } from '../workspace/leases'
-import Modal from '../shared/Modal.vue'
+import Modal from '../../../components/base/FormDialog.vue'
 
 const props = defineProps({ task: Object })
 const emit = defineEmits(['close'])

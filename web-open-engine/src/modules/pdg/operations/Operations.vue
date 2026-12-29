@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前环境的运维授权、工作区运维记录、开发文档、服务端实例与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
+[INPUT]: 公共 FormDialog 提供弹窗。当前环境的运维授权、工作区运维记录、开发文档、服务端实例与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
 [OUTPUT]: 编辑周期任务，查看实例来源、节点状态和日志。基线监控复用 Baselines。
 [POS]: 只修改运维版本，不替换用户未提交的开发草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,7 +16,7 @@ import { cycles } from './schedule'
 import RunBar from './RunBar.vue'
 import ScheduleDialog from './ScheduleDialog.vue'
 import TaskIcon from '../tasks/TaskIcon.vue'
-import Modal from '../shared/Modal.vue'
+import Modal from '../../../components/base/FormDialog.vue'
 const sections = { schedules: '周期任务', instances: '运行实例', baselines: '基线监控' }
 const part = ref('schedules'),
   query = ref(''),

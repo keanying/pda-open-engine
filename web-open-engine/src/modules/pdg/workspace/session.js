@@ -1,18 +1,17 @@
 /**
  * [INPUT]: api/pdg 的环境快照、leases 的独占令牌、cache 的个人草稿与 history 的增量记录。顶栏和工作区共用 workspaceError。
  * [OUTPUT]: 开发、查询、基线和运维共享单一工作区。提交先核对锁并合并不同对象的独立修改。
- * [POS]: 协调草稿恢复与冲突。导出 JSON 草稿，下载程序包时保留二进制原文。
+ * [POS]: 重进受控环境重新读取上线版本。协调开发草稿与冲突。导出 JSON 草稿，下载程序包时保留二进制原文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { computed, reactive, ref, shallowRef, onMounted, onBeforeUnmount, toRaw } from 'vue'
 import { workspaceError } from '../../../store/health'
-import { applySite, developer, activeFile } from '../../../store/pdgEnvironment.js'
+import { site, applySite, developer, activeFile } from '../../../store/pdgEnvironment.js'
 import { loadProject, savePart, getMetadata, loadEnvironments } from '../../../api/pdg'
 import { acquire, leaseTokens, connectLocks, disconnectLocks, release, owns, remoteVersion } from './leases'
 import { edits, rebase } from './rebase'
 import { restore, persist, clearDraft, newId } from './cache'
 import { remember, replay } from './history'
-import '../shared/studio.css'
 
 export const project = shallowRef()
 export const doc = shallowRef()
@@ -160,7 +159,10 @@ async function read(fresh) {
   counts()
 }
 async function ensure() {
-  if (project.value) return
+  if (project.value) {
+    if (site.stage !== site.editor) await read(await loadProject())
+    return
+  }
   return (loading ??= loadEnvironments()
     .then(applySite)
     .then(() => read())
@@ -306,7 +308,9 @@ export async function saveSection(part, data) {
 export function download(name, data, type = 'application/json') {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(
-    data instanceof Blob ? data : new Blob([typeof data === 'string' ? data : JSON.stringify(data, null, 2)], { type })
+    data instanceof Blob
+      ? data
+      : new Blob([typeof data === 'string' ? data : JSON.stringify(data, null, 2)], { type })
   )
   a.download = name
   a.click()

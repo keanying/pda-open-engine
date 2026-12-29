@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 根配置的 data 节点。
  * [OUTPUT]: Config、SQLConfig 和地址校验函数。
- * [POS]: 统一主服务和独立服务的连接参数。
+ * [POS]: 主服务和独立服务共用业务库类型与连接参数。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package data
@@ -22,6 +22,7 @@ type SQLConfig struct {
 }
 
 type Config struct {
+	Business  string `yaml:"business"`
 	Timeout   time.Duration
 	MySQL     SQLConfig `yaml:"mysql"`
 	StarRocks SQLConfig `yaml:"starrocks"`
@@ -47,6 +48,9 @@ func validateAddress(name, address string) error {
 }
 
 func (c Config) validate() error {
+	if c.Business != "" && c.Business != "mysql" && c.Business != "sqlite" {
+		return fmt.Errorf("data.business 仅支持 mysql 或本机演示 sqlite")
+	}
 	if c.Timeout <= 0 {
 		return fmt.Errorf("data.timeout 必须大于零")
 	}

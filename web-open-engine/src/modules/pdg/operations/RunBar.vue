@@ -1,5 +1,5 @@
 <!--
-[INPUT]: run 的当前服务端实例、节点进度和阶段日志。TaskLog 展示逐行记录。
+[INPUT]: 公共 FormDialog 提供弹窗。run 的当前服务端实例、节点进度和阶段日志。TaskLog 展示逐行记录。
 [OUTPUT]: 进度条点击后打开实时日志。支持停止、清除和定位运行对象。
 [POS]: 数据开发常驻编辑区底部。运维仅在存在实例时展示。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,7 +8,7 @@
 import { computed, ref } from 'vue'
 import { run, clock, clearRun, stop } from './run'
 import { counts, labels, runPercent } from './plan'
-import Modal from '../shared/Modal.vue'
+import Modal from '../../../components/base/FormDialog.vue'
 import TaskLog from '../../../components/data/TaskLog.vue'
 
 defineProps({ active: String, persistent: Boolean })

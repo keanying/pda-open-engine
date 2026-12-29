@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前工作流的只读状态、TaskIcon 标识空工作流和任务引擎。工作流、任务字典、几何投影、视口和服务端运行状态。
+[INPUT]: 公共 FormDialog 提供弹窗。当前工作流的只读状态、TaskIcon 标识空工作流和任务引擎。工作流、任务字典、几何投影、视口和服务端运行状态。
 [OUTPUT]: 编辑分组和依赖。通过独立菜单触发工作流或任务的改名与移动。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -17,7 +17,7 @@ import { run, start } from '../operations/run'
 import { labels } from '../operations/plan'
 import { taskLabel } from '../tasks/tasks'
 import TaskIcon from '../tasks/TaskIcon.vue'
-import Modal from '../shared/Modal.vue'
+import Modal from '../../../components/base/FormDialog.vue'
 import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
 import './canvas.css'

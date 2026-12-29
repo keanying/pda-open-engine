@@ -1,5 +1,5 @@
 /**
- * [INPUT]: identity 账号配置、平台登录表单或受信网关注入的用户。日志使用 zerolog。
+ * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号配置、平台登录表单或受信网关注入的用户。日志使用 zerolog。
  * [OUTPUT]: 提供统一会话、登录退出、个人会话入口和 Current。角色只根据服务端账号表授予。
  * [POS]: 独立服务与主入口使用同一个会话库。环境切换不签发新身份。访问日志只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
 	"github.com/ncruces/go-sqlite3/driver"
 	_ "github.com/ncruces/go-sqlite3/embed"
 	"golang.org/x/crypto/bcrypt"
@@ -69,7 +70,7 @@ func WithPrincipal(r *http.Request, u Principal) *http.Request {
 }
 
 type Identity struct {
-	db       *sql.DB
+	db       *storage.Database
 	config   Config
 	users    map[string]Account
 	hashes   map[string][]byte
@@ -83,6 +84,10 @@ const cookieName = "pda_session"
 var accountID = regexp.MustCompile(`^[A-Za-z0-9._@-]{1,96}$`)
 
 func Open(base string, c Config, cloud bool) (*Identity, error) {
+	return OpenWithStore(base, c, cloud, nil)
+}
+
+func OpenWithStore(base string, c Config, cloud bool, business *storage.Database) (*Identity, error) {
 	if c.Mode != "demo" && c.Mode != "platform" && c.Mode != "gateway" {
 		return nil, errors.New("请配置 identity.mode 为 demo、platform 或 gateway")
 	}
@@ -123,6 +128,10 @@ func Open(base string, c Config, cloud bool) (*Identity, error) {
 	if c.Mode == "gateway" {
 		return s, nil
 	}
+	if business != nil {
+		s.db = business
+		return s, nil
+	}
 	dir := c.Storage
 	if dir == "" {
 		dir = ".pda-data/identity"
@@ -146,7 +155,7 @@ func Open(base string, c Config, cloud bool) (*Identity, error) {
 		db.Close()
 		return nil, err
 	}
-	s.db = db
+	s.db = storage.Local(db)
 	return s, nil
 }
 func (s *Identity) Close() {
@@ -176,7 +185,10 @@ func (s *Identity) identify(r *http.Request) (Principal, error) {
 		return Principal{}, nil
 	}
 	var uid string
-	err := s.db.QueryRowContext(r.Context(), "SELECT account FROM sessions WHERE token=? AND provider=? AND expires>?", key, s.config.Mode, time.Now().Unix()).Scan(&uid)
+	err := s.db.QueryRowContext(r.Context(), s.db.SQL(
+		"SELECT account_id FROM pda.src_opr_pds_session_f WHERE session_digest=? AND provider_type=? AND expire_time>?",
+		"SELECT account FROM main.sessions WHERE token=? AND provider=? AND expires>?",
+	), key, s.config.Mode, time.Now().Unix()).Scan(&uid)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Principal{}, nil
 	}
@@ -256,12 +268,18 @@ func (s *Identity) session(w http.ResponseWriter, r *http.Request, who Principal
 		digest = hex.EncodeToString(sum[:])
 		result["user"] = user
 	}
-	tx, err := s.db.BeginTx(r.Context(), &sql.TxOptions{Isolation: sql.LevelSerializable})
+	tx, err := s.db.Begin(r.Context(), true)
 	if err == nil {
 		defer tx.Rollback()
-		_, err = tx.Exec("DELETE FROM sessions WHERE token=? OR expires<=?", sessionKey(r), time.Now().Unix())
+		_, err = tx.Exec(tx.SQL(
+			"DELETE FROM pda.src_opr_pds_session_f WHERE session_digest=? OR expire_time<=?",
+			"DELETE FROM main.sessions WHERE token=? OR expires<=?",
+		), sessionKey(r), time.Now().Unix())
 		if err == nil && user.ID != "" {
-			_, err = tx.Exec("INSERT INTO sessions VALUES(?,?,?,?)", digest, user.ID, s.config.Mode, time.Now().Unix()+int64(cookie.MaxAge))
+			_, err = tx.Exec(tx.SQL(
+				"INSERT INTO pda.src_opr_pds_session_f(session_digest,account_id,provider_type,expire_time) VALUES(?,?,?,?)",
+				"INSERT INTO main.sessions VALUES(?,?,?,?)",
+			), digest, user.ID, s.config.Mode, time.Now().Unix()+int64(cookie.MaxAge))
 		}
 		if err == nil {
 			err = tx.Commit()

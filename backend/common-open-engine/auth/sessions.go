@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 平台会话库、已认证账号和当前会话摘要。日志使用 zerolog。
+ * [INPUT]: MySQL 或本地演示会话库、已认证账号和当前会话摘要。日志使用 zerolog。
  * [OUTPUT]: 列出本账号的有效会话。按公开标识退出另一会话。
  * [POS]: PDS 只读自己的会话列表。企业身份的会话由网关维护。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -35,7 +35,10 @@ func (s *Identity) activeSessions(w http.ResponseWriter, r *http.Request, u Prin
 		return
 	}
 	key := strings.TrimPrefix(rest, "session/active/")
-	rows, err := s.db.QueryContext(r.Context(), "SELECT token,expires FROM sessions WHERE account=? AND provider=? AND expires>? ORDER BY expires DESC", u.ID, s.config.Mode, time.Now().Unix())
+	rows, err := s.db.QueryContext(r.Context(), s.db.SQL(
+		"SELECT session_digest,expire_time FROM pda.src_opr_pds_session_f WHERE account_id=? AND provider_type=? AND expire_time>? ORDER BY expire_time DESC",
+		"SELECT token,expires FROM main.sessions WHERE account=? AND provider=? AND expires>? ORDER BY expires DESC",
+	), u.ID, s.config.Mode, time.Now().Unix())
 	if err != nil {
 		http.Error(w, "读取会话失败", 503)
 		return
@@ -76,7 +79,10 @@ func (s *Identity) activeSessions(w http.ResponseWriter, r *http.Request, u Prin
 		http.Error(w, "会话不存在或已退出", 404)
 		return
 	}
-	if _, err = s.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE token=? AND account=? AND provider=?", revoke, u.ID, s.config.Mode); err != nil {
+	if _, err = s.db.ExecContext(r.Context(), s.db.SQL(
+		"DELETE FROM pda.src_opr_pds_session_f WHERE session_digest=? AND account_id=? AND provider_type=?",
+		"DELETE FROM main.sessions WHERE token=? AND account=? AND provider=?",
+	), revoke, u.ID, s.config.Mode); err != nil {
 		http.Error(w, "退出会话失败", 503)
 		return
 	}

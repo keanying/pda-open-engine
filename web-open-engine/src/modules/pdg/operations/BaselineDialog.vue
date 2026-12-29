@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前基线、服务时区、开发对象与运维快照。v-choice 筛选保障对象，DatePicker 选择保障时间。
+[INPUT]: 公共 FormDialog 提供弹窗。当前基线、服务时区、开发对象与运维快照。v-choice 筛选保障对象，DatePicker 选择保障时间。
 [OUTPUT]: 保存保障对象、每日截止时间、负责人和页面告警规则。
 [POS]: 只写运维版本。草稿中的新对象需先在数据开发提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -9,7 +9,7 @@ import { reactive, ref } from 'vue'
 import { doc, project, uid, describe, notify } from '../workspace/session'
 import { updateOps, timezone } from './run'
 import { events, checkBaseline } from './baseline'
-import Modal from '../shared/Modal.vue'
+import Modal from '../../../components/base/FormDialog.vue'
 
 const props = defineProps({ item: Object })
 const emit = defineEmits(['close'])

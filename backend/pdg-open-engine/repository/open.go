@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 存储目录、脱敏样例和 domain 校验规则。
- * [OUTPUT]: Catalog.Open 初始化目录、案例元数据、压缩副本和持久化目录。
+ * [INPUT]: 业务数据库、程序包目录、脱敏样例和 domain 校验规则。
+ * [OUTPUT]: OpenWithStore 打开业务库与案例元数据。Open 供本机离线测试。
  * [POS]: 首次启动读取 seed.json 或内嵌数据。失败时关闭已建立的连接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,18 +9,18 @@ package repository
 import (
 	"bytes"
 	"compress/gzip"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
 	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
 )
 
 type Catalog struct {
-	DB                   *sql.DB
+	DB                   *storage.Database
 	Stages               []string
 	Runtime              string
 	Dir                  string
@@ -28,7 +28,10 @@ type Catalog struct {
 	Metadata, Compressed []byte
 }
 
-func (s *Catalog) Open(dir string) (failure error) {
+func (s *Catalog) Open(dir string) error { return s.OpenWithStore(dir, nil) }
+
+func (s *Catalog) OpenWithStore(dir string, db *storage.Database) (failure error) {
+	s.DB = db
 	defer func() {
 		if failure != nil && s.DB != nil {
 			s.DB.Close()
