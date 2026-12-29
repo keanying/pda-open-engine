@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 工作流的任务节点、依赖和嵌套分组。
+ * [INPUT]: 工作流的任务、子工作流、依赖和嵌套分组。references.js 统一标识。
  * [OUTPUT]: 校验连线，计算投影、分层和横纵泳道布局。
  * [POS]: 纯几何计算，供画布、目录删除与测试共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { nodeId } from './references.js'
+
 export function worldPoint(camera, p) {
   return { x: (p.x - camera.x) / (camera.scale * (camera.aspect || 1)), y: (p.y - camera.y) / camera.scale }
 }
@@ -46,7 +48,7 @@ export function hiddenGroup(flow, g) {
   return false
 }
 export function removeNodes(flow, ids) {
-  flow.nodes = flow.nodes.filter((n) => !ids.has(n.taskId))
+  flow.nodes = flow.nodes.filter((n) => !ids.has(nodeId(n)))
   flow.edges = flow.edges.filter((e) => e.every((id) => !ids.has(id)))
   flow.groups.forEach((g) => (g.ids = g.ids.filter((id) => !ids.has(id))))
   flow.groups = flow.groups.filter((g) => g.ids.length)
@@ -63,7 +65,7 @@ function boxOf(flow, group, seen) {
     inKid = new Set(kids.flatMap((c) => c.ids))
   const members = new Set(group.ids)
   const rects = flow.nodes
-    .filter((n) => members.has(n.taskId) && !inKid.has(n.taskId))
+    .filter((n) => members.has(nodeId(n)) && !inKid.has(nodeId(n)))
     .map((n) => ({ x: n.x, y: n.y, w: 192, h: 96 }))
   for (const c of kids) {
     const b = boxOf(flow, c, seen)
@@ -89,9 +91,9 @@ export function groupBounds(flow, group) {
 export function projectFlow(flow) {
   const hidden = new Map(),
     items = [],
-    byTask = new Map()
+    byNode = new Map()
   const visible = flow.groups.filter((g) => g.collapsed && !hiddenGroup(flow, g))
-  const keys = new Set(flow.nodes.map((n) => n.taskId))
+  const keys = new Set(flow.nodes.map(nodeId))
   for (const g of visible) {
     const b = groupBounds(flow, g)
     if (!b) continue
@@ -99,20 +101,22 @@ export function projectFlow(flow) {
     items.push(item)
     for (const id of item.ids) {
       hidden.set(id, g.id)
-      byTask.set(id, item)
+      byNode.set(id, item)
     }
   }
   for (const n of flow.nodes) {
-    if (hidden.has(n.taskId)) continue
-    const item = { key: 'task:' + n.taskId, ids: [n.taskId], x: n.x, y: n.y, w: 192, h: 96 }
+    const id = nodeId(n)
+    if (hidden.has(id)) continue
+    const item = { key: (n.flowId ? 'flow:' : 'task:') + id, ids: [id], x: n.x, y: n.y, w: 192, h: 96 }
+    if (n.flowId) item.flowId = n.flowId
     items.push(item)
-    byTask.set(n.taskId, item)
+    byNode.set(id, item)
   }
   const edges = [],
     seen = new Set()
   for (const [a, b] of flow.edges) {
-    const from = byTask.get(a),
-      to = byTask.get(b)
+    const from = byNode.get(a),
+      to = byNode.get(b)
     if (!from || !to || from.key === to.key) continue
     const key = JSON.stringify([from.key, to.key])
     if (seen.has(key)) continue
@@ -138,7 +142,7 @@ export function connectionPairs(flow, fromKey, toKey) {
       pairs.push([a, b])
       next.push([a, b])
     }
-  if (!pairs.length) throw Error('这些任务已连接')
+  if (!pairs.length) throw Error('这些节点已连接')
   return pairs
 }
 
@@ -216,7 +220,7 @@ export function layoutGroupInner(flow, g, TB) {
   for (const k of kids) if (!k.collapsed) layoutGroupInner(flow, k, TB)
   const before = groupBounds(flow, { ...g, collapsed: false })
   if (!before) return
-  const pos = new Map(flow.nodes.map((n) => [n.taskId, n])),
+  const pos = new Map(flow.nodes.map((n) => [nodeId(n), n])),
     unit = (id) => inKid.get(id) ?? id
   const items = []
   for (const id of g.ids) {
@@ -259,15 +263,15 @@ export function layoutGroupInner(flow, g, TB) {
 export function autoLayered(flow, TB) {
   const tops = flow.groups.filter((g) => !g.parent)
   for (const g of tops) if (!g.collapsed) layoutGroupInner(flow, g, TB)
-  const pos = new Map(flow.nodes.map((n) => [n.taskId, n])),
+  const pos = new Map(flow.nodes.map((n) => [nodeId(n), n])),
     topOf = new Map()
   tops.forEach((g) => g.ids.forEach((id) => topOf.set(id, g.id)))
   const unit = (id) => topOf.get(id) ?? id,
     items = []
   for (const n of flow.nodes) {
-    const u = unit(n.taskId)
+    const u = unit(nodeId(n))
     if (items.some((i) => i.id === u)) continue
-    if (u === n.taskId) items.push({ id: u, la: TB ? 96 : 192, lc: TB ? 192 : 96 })
+    if (u === nodeId(n)) items.push({ id: u, la: TB ? 96 : 192, lc: TB ? 192 : 96 })
     else {
       const g = tops.find((g) => g.id === u),
         b = groupBounds(flow, g)
@@ -312,7 +316,7 @@ export function relayout(flow) {
   const L = flow?.layout
   if (!L || !L.lanes) return false
   const TB = L.dir === 'TB',
-    pos = new Map(flow.nodes.map((n) => [n.taskId, n])),
+    pos = new Map(flow.nodes.map((n) => [nodeId(n), n])),
     G = new Map(flow.groups.map((g) => [g.id, g]))
   const ext = (gid) => {
     const g = G.get(gid),

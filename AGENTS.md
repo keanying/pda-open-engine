@@ -17,7 +17,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
   - pdt-open-engine/ 标签中心。
   - pdq-open-engine/ editor 负责 SQL 词法与排版。query 提供只读执行、取消与快照分页。
   - pdk-open-engine/ 知识服务。
-  - pdg-open-engine/ api 接收请求。domain 校验工作区和依赖。repository 保存元数据。release 对比相邻环境并冻结上线单。scheduler 运行计划与实例。
+  - pdg-open-engine/ api 接收请求。domain 校验工作区与嵌套依赖。按子工作流的入口和出口展开任务图。repository 保存元数据。release 对比相邻环境并冻结上线单。scheduler 运行计划与实例。
 - shared/samples/ 保存两份脱敏 JSON。Go 只读嵌入，前端直接引用。此处不放业务逻辑。
 - web-open-engine/ 构建 41 个 Vue 页面（源码在 src/，页面按模块分目录），提供统一登录、跨环境上线审批、只读查询和独立代理。
   test/ 集中放置前端测试。执行 `pnpm --dir web-open-engine test`。
@@ -28,7 +28,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
   PDQ 自动保存查询文件。PDD 和 PDT 的 SQL 编辑器自动保存本地草稿。三处都支持 Ctrl+S。
   PDG 直达数据开发。打包时可按表名检查环境差异。PDS 的 releases 独立选择操作环境，审核和发布上线单。Ctrl+S 提交开发或查询草稿。数据基线与数据运维共用运维版本。
   services.pdg.storage 默认使用 .pda-data/pdg-demo。原 .pda-data/pdg 保留本机案例。
-  开发目录最多五层。运行进度和日志来自服务端。PDG 数据查询与 PDQ 即席查询共用只读接口。
+  开发目录最多五层。工作流内可混排任务和子工作流。点击子工作流进入原画布。运行进度和日志来自服务端。PDG 数据查询与 PDQ 即席查询共用只读接口。
   本机导入数据不进入 Git 或构建产物。
 - docs/ 集中存放产品、技术与后续开发文档。新增文档同步维护 docs/README.md 和 docs/AGENTS.md。
 - 数据方案/ 存放汇报、预算、经营分析、行业报告和大屏样例，不参与构建。

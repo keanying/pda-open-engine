@@ -1,12 +1,12 @@
 <!--
 [INPUT]: 任务、字段定位、lineage 数据与运维调度。
-[OUTPUT]: 浏览表 DDL、字段上下游和质量断言。按图标区分调度依赖中的工作流和任务。
+[OUTPUT]: 浏览表 DDL、字段上下游和质量断言。按层级显示任务和所在子工作流的调度依赖。
 [POS]: 只读数仓说明与当前工作流依赖共用任务标签页。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, ref, watch, defineAsyncComponent } from 'vue'
-import { doc, metadata, project, taskByTable, taskMap, notify } from '../workspace/session'
+import { doc, findDoc, metadata, project, taskByTable, taskMap, notify } from '../workspace/session'
 import { lookup, dependencies, columnTone } from './lineage'
 import TaskIcon from './TaskIcon.vue'
 import { writeClipboard } from '../../../components/data/resultCopy'
@@ -58,7 +58,7 @@ const nodeLabels = {
   desc: '说明'
 }
 function go(name, column) {
-  const t = target(name) || doc.value.flows.find((f) => f.id === name)
+  const t = findDoc(name) || taskByTable.value.get(name)
   if (t) emit('open', t.id, column ? { column } : null)
   else notify('未找到对应的开发任务 ' + name, true)
 }
@@ -96,6 +96,7 @@ async function copy(s) {
           <TaskIcon :task="d.flow" class="mr-1.5" />{{ d.flow.name }}
           <i class="fa-solid fa-arrow-up-right-from-square"></i>
         </button>
+        <small class="hint ml-2" v-if="d.via">经子工作流「{{ findDoc(d.via)?.name }}」</small>
         <div class="dg-grid mt-3">
           <div v-for="[key, label] in groups" :key="key">
             <b>{{ label }} · {{ d[key].length }}</b>
@@ -105,10 +106,10 @@ async function copy(s) {
                 :key="id"
                 class="ref-link"
                 @click="go(id)"
-                v-tip="taskMap.get(id)?.table"
+                v-tip="findDoc(id)?.table || findDoc(id)?.name"
               >
-                <TaskIcon v-if="taskMap.has(id)" :task="taskMap.get(id)" class="mr-1.5" />{{
-                  taskMap.get(id)?.name || id
+                <TaskIcon v-if="findDoc(id)" :task="findDoc(id)" class="mr-1.5" />{{
+                  findDoc(id)?.name || id
                 }}
               </button>
               <span v-if="!d[key].length" class="hint">无</span>

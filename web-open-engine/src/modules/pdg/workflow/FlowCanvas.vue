@@ -1,15 +1,16 @@
 <!--
-[INPUT]: 工作流、只读与运行权限、任务字典、几何投影、视口和服务端运行状态。
-[OUTPUT]: 编辑分组和依赖。向 Studio 提供选中任务 ID 快照和运行事件。通过菜单发起改名与移动。
+[INPUT]: 工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
+[OUTPUT]: 拖入目录条目，编辑分组和依赖。向 Studio 传递节点选区、运行和进入子工作流事件。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, ref, shallowRef, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
-import { modify, taskMap, notify, uid } from '../workspace/session'
+import { doc, modify, taskMap, notify, uid } from '../workspace/session'
 import { useViewport } from './viewport'
 import { useGestures } from './gestures'
-import { arrange, arrangeGroup, direction, nest, ungroup, toggleGroup, removeLinks } from '../development/design'
+import { nodeId, memberSummary, checkReferences } from './references'
+import { appendNodes, arrange, arrangeGroup, direction, nest, ungroup, toggleGroup, removeLinks } from '../development/design'
 import { edgeStyle, viewDir, levelBadges } from './links'
 import { groupBounds, removeNodes } from './graph'
 import { projection, routes, highlight, statusMap, preview, neighbors } from './viewGraph'
@@ -22,8 +23,14 @@ import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
 import './canvas.css'
 
-const props = defineProps({ flow: { type: Object, required: true }, readonly: Boolean, canRun: Boolean })
-const emit = defineEmits(['open', 'action', 'run-selected'])
+const props = defineProps({
+  flow: { type: Object, required: true },
+  parentFlow: Object,
+  readonly: Boolean,
+  canRun: Boolean
+})
+const emit = defineEmits(['open', 'enter', 'action', 'run-selected'])
+const flows = computed(() => new Map(doc.value.flows.map((f) => [f.id, f])))
 // 只读时分组的展开状态仅存在当前画布，不写入工作流。
 const localGroups = ref(new Set())
 const displayFlow = computed(() =>
@@ -34,7 +41,9 @@ const displayFlow = computed(() =>
         groups: props.flow.groups.map((g) => (localGroups.value.has(g.id) ? { ...g, collapsed: !g.collapsed } : g))
       }
 )
-const graph = computed(() => projection(preview(displayFlow.value, selection.value, delta.value), taskMap.value))
+const graph = computed(() =>
+  projection(preview(displayFlow.value, selection.value, delta.value), taskMap.value, flows.value)
+)
 const paths = computed(() => routes(props.flow, graph.value))
 const all = computed(() => [...graph.value.frames, ...graph.value.items])
 const view = useViewport(props.flow.id, all)
@@ -55,8 +64,9 @@ const {
   clear,
   select,
   tool
-} = useGestures(props, view, graph, edit)
-defineExpose({ selectedTaskIds: computed(() => [...selection.value]) })
+} = useGestures(props, view, graph, edit, (id) => emit('enter', id))
+defineExpose({ selectedNodeIds: computed(() => [...selection.value]) })
+const unit = computed(() => [...selection.value].some((id) => flows.value.has(id)) ? '个节点' : '个任务')
 const flowMenu = ref()
 function showFlowMenu(event) {
   const { left, bottom } = event.currentTarget.getBoundingClientRect()
@@ -74,7 +84,7 @@ const levels = ref(true),
     const q = needle.value.trim().toLowerCase()
     if (!q) return []
     return props.flow.nodes
-      .map((n) => taskMap.value.get(n.taskId))
+      .map((n) => (n.flowId ? flows.value.get(n.flowId) : taskMap.value.get(n.taskId)))
       .filter((t) => t && [t.name, t.table].join(' ').toLowerCase().includes(q))
   })
 const badges = computed(() => (levels.value ? levelBadges(props.flow, graph.value.items) : []))
@@ -82,7 +92,11 @@ const tb = computed(() => viewDir(props.flow) === 'TB')
 const curve = computed(() => edgeStyle(props.flow) === 'curve')
 const picked = computed(() => highlight(graph.value, selection.value))
 const adjacent = computed(() => neighbors(props.flow.edges, selection.value))
-const status = computed(() => statusMap(all.value, run.value?.target === props.flow.id ? run.value : null))
+const status = computed(() => {
+  const instance = run.value
+  const included = instance?.target === props.flow.id || Object.hasOwn(instance?.subflows || {}, props.flow.id)
+  return statusMap(all.value, included ? instance : null)
+})
 const group = computed(() => props.flow.groups.find((g) => g.id === subject.value?.groupId))
 const wrapper = computed(
   () =>
@@ -122,10 +136,10 @@ function hint(i) {
   const timer = i.task && s ? timerText(run.value.nodes[i.task.id]) : ''
   return [
     i.name,
-    i.task?.table || i.ids.length + ' 个任务',
+    i.flow ? memberSummary(i.flow) : i.task?.table || i.ids.length + ' 个节点',
     s?.error || (s && labels[s.status]),
     timer,
-    i.groupId ? '双击展开分组' : '双击打开任务'
+    i.groupId ? '双击展开分组' : i.flowId ? '点击进入子工作流 · Ctrl + 点击选中' : '双击打开任务'
   ]
     .filter(Boolean)
     .join(' · ')
@@ -178,6 +192,7 @@ function toggle(i) {
 function expand(i) {
   if (mode.value === 'link') return
   if (i.groupId) toggle(i)
+  else if (i.flowId) emit('enter', i.flowId)
   else emit('open', i.ids[0])
 }
 function lookUp(t) {
@@ -219,6 +234,21 @@ function action(kind, atMenu = false) {
   const point = { x: pos.x - 96, y: pos.y - 48 }
   emit('action', { kind, flowId: props.flow.id, point })
 }
+function dropNode(e) {
+  if (props.readonly) return
+  const flowId = e.dataTransfer.getData('application/x-pdg-flow')
+  const id = flowId || e.dataTransfer.getData('application/x-pdg-task')
+  if (!id || !(flowId ? flows : taskMap).value.has(id)) return
+  const pos = view.world(view.point(e))
+  edit((f) => {
+    appendNodes(f, [id], { x: pos.x - 96, y: pos.y - 48 }, !!flowId)
+    checkReferences(doc.value, f)
+  })
+}
+function changeSubject(kind) {
+  const { flow, task } = subject.value
+  emit('action', { kind, item: flow || task, list: flow ? 'flows' : 'tasks' })
+}
 function prompt(action) {
   error.value = ''
   dialog.value = action
@@ -253,7 +283,7 @@ function keydown(e) {
   if (e.key === 'Delete' && (selection.value.size || edge.value)) prompt(edge.value ? 'edge' : 'remove')
   if ((e.metaKey || e.ctrlKey) && e.key === 'a' && host.value?.contains(e.target)) {
     e.preventDefault()
-    select(props.flow.nodes.map((n) => n.taskId))
+    select(props.flow.nodes.map(nodeId))
   }
 }
 function box(i) {
@@ -273,7 +303,7 @@ const tones = ['normal', 'up', 'down', 'chosen', 'running', 'success']
 function cardClasses(i) {
   const p = picked.value
   return [
-    i.groupId ? 'cluster' : 'task',
+    i.groupId ? 'cluster' : i.flowId ? 'subflow' : 'task',
     status.value.get(i.key)?.status,
     {
       active: p.active.has(i.key) || source.value === i.key,
@@ -287,7 +317,8 @@ watch(
   () => props.flow,
   (f, prev) => {
     if (f.nodes.length > prev.nodes.length) {
-      const added = f.nodes.filter((n) => !prev.nodes.some((old) => old.taskId === n.taskId)).map((n) => n.taskId)
+      const old = new Set(prev.nodes.map(nodeId))
+      const added = f.nodes.map(nodeId).filter((id) => !old.has(id))
       nextTick(() => {
         if (f.nodes.length <= 10) fit()
         else if (added.length === 1) {
@@ -298,7 +329,7 @@ watch(
     }
     if (edge.value && !paths.value.some((p) => p.key === edge.value.key)) edge.value = null
     if (selection.value.size) {
-      const available = new Set(f.nodes.map((n) => n.taskId))
+      const available = new Set(f.nodes.map(nodeId))
       if ([...selection.value].some((id) => !available.has(id))) clear()
     }
   }
@@ -309,12 +340,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
 
 <template>
   <header class="dg-bar flow-toolbar">
+    <button
+      v-if="parentFlow"
+      class="minor back-flow"
+      :aria-label="'返回上级工作流 ' + parentFlow.name"
+      v-tip="'返回上级工作流 · ' + parentFlow.name"
+      @click="emit('open', parentFlow.id)"
+    >
+      <i class="fa-solid fa-arrow-left"></i><span class="truncate">{{ parentFlow.name }}</span>
+    </button>
     <template v-if="!readonly">
       <button class="minor" @click="action('task')" aria-label="新建节点" v-tip="'新建节点'">
         <i class="fa-solid fa-plus"></i><span>新建节点</span>
       </button>
       <button class="minor" @click="action('add')" aria-label="添加已有任务" v-tip="'添加已有任务'">
         <i class="fa-solid fa-folder-plus"></i><span>添加已有任务</span>
+      </button>
+      <button class="minor" @click="action('addFlow')" aria-label="添加工作流" v-tip="'引用已有工作流'">
+        <TaskIcon workflow decorative /><span>添加工作流</span>
       </button>
       <span class="divider-line"></span>
       <button
@@ -388,15 +431,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         ><i class="fa-solid fa-magnifying-glass"></i
         ><input
           type="search"
-          placeholder="定位任务或表名"
+          placeholder="定位任务、工作流或表名"
           v-model="needle"
           @keyup.enter="lookUp(matches[0])"
           @keydown.esc="needle = ''"
       /></label>
       <div v-if="needle.trim()" class="found-nodes">
-        <p class="hint py-1 px-2">匹配 {{ matches.length }} 个任务</p>
+        <p class="hint py-1 px-2">匹配 {{ matches.length }} 个节点</p>
         <button v-for="t in matches" :key="t.id" @click="lookUp(t)">
-          {{ t.name }}<span class="hint block">{{ t.table }}</span>
+          {{ t.name }}<span class="hint block">{{ t.nodes ? '工作流 · ' + memberSummary(t) : t.table }}</span>
         </button>
       </div>
     </div>
@@ -418,6 +461,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
     tabindex="0"
     :class="[mode, { moving, tb, tiny: scale < 0.56, small: scale < 0.78 }]"
     @pointerdown.prevent="blank"
+    @dragover.prevent
+    @drop.prevent="dropNode"
     @contextmenu.prevent="menuAt"
     @wheel.prevent="wheel"
     @mousedown="needle = ''"
@@ -500,25 +545,29 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         ></button>
         <div class="node-name">
           <i v-if="i.groupId" class="fa-solid type-icon fa-layer-group"></i>
-          <span v-else class="type-icon"><TaskIcon :task="i.task" /></span>
+          <span v-else class="type-icon"><TaskIcon :task="i.flow || i.task" :workflow="!!i.flowId" /></span>
           <b class="truncate">{{ shortName(i) }}</b>
           <span v-if="i.groupId" class="node-count">{{ i.ids.length }}</span>
           <button
             class="node-open"
-            :aria-label="(i.groupId ? '展开分组 ' : '打开任务 ') + i.name"
+            :aria-label="(i.groupId ? '展开分组 ' : i.flowId ? '进入工作流 ' : '打开任务 ') + i.name"
             @pointerdown.stop
             @click.stop="expand(i)"
           >
-            <i class="fa-solid" :class="i.groupId ? 'fa-chevron-right' : 'fa-arrow-up-right-from-square'"></i>
+            <i class="fa-solid" :class="i.groupId || i.flowId ? 'fa-chevron-right' : 'fa-arrow-up-right-from-square'"></i>
           </button>
         </div>
         <div v-if="status.has(i.key)" class="node-status">
           <span>{{ labels[status.get(i.key).status] }}</span>
-          <span v-if="i.groupId">{{ status.get(i.key).finished }}/{{ status.get(i.key).total }}</span>
+          <span v-if="i.groupId || i.flowId">{{ status.get(i.key).finished }}/{{ status.get(i.key).total }}</span>
           <progress :value="status.get(i.key).finished" :max="status.get(i.key).total"></progress>
         </div>
         <div v-else-if="i.groupId" class="node-caption">任务分组 · 双击展开</div>
-        <template v-else>
+        <template v-else-if="i.flow">
+          <div class="node-caption truncate">{{ memberSummary(i.flow) }}</div>
+          <div class="node-tech"><small>子工作流</small>点击进入</div>
+        </template>
+        <template v-else-if="i.task">
           <div class="node-caption truncate">{{ i.task.table }}</div>
           <div class="node-tech">
             <small>{{ taskLabel(i.task) }}</small
@@ -530,12 +579,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
     </div>
     <div v-if="!flow.nodes.length" class="drop-start" @pointerdown.stop>
       <TaskIcon :task="flow" decorative />
-      <h2>添加第一个任务</h2>
-      <p class="hint">新建节点或从开发目录添加已有任务，再拖动端口连接上下游。</p>
-      <button v-if="!readonly" class="primary" @click="action('task')">新建节点</button>
+      <h2>添加任务或工作流</h2>
+      <p class="hint">从开发目录拖入任务或工作流，拖动端口连接上下游。</p>
+      <div v-if="!readonly" class="dg-actions">
+        <button class="primary" @click="action('task')">新建节点</button>
+        <button class="minor" @click="action('addFlow')">从目录添加工作流</button>
+      </div>
     </div>
     <div v-if="!readonly && (selection.size || linkHint || edge)" class="selection-tip" @pointerdown.stop>
-      <span>{{ linkHint || (edge ? '已选中依赖' : '已选 ' + selection.size + ' 个任务') }}</span>
+      <span>{{ linkHint || (edge ? '已选中依赖' : '已选 ' + selection.size + ' ' + unit) }}</span>
       <span v-if="selection.size && !linkHint" class="hint"
         >上游 {{ adjacent.up }} · 下游 {{ adjacent.down }}</span
       >
@@ -551,7 +603,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
     </div>
   </div>
   <footer class="dg-bar canvas-foot">
-    <span>{{ flow.nodes.length }} 个任务 · {{ flow.edges.length }} 条依赖 · {{ flow.groups.length }} 个分组</span>
+    <span>{{ memberSummary(flow) }} · {{ flow.edges.length }} 条依赖 · {{ flow.groups.length }} 个分组</span>
     <span class="hint">拖动平移 · 滚轮缩放 · Ctrl 多选 · 右键操作</span>
     <div class="dg-actions ml-auto">
       <button class="op-icon" @click="zoom(scale / 1.2)" aria-label="缩小" v-tip="'缩小'">
@@ -582,13 +634,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         >
       </template>
       <template v-else>
-        <DropdownItem @click="emit('open', subject.ids[0])">打开任务</DropdownItem>
-        <DropdownItem @click="emit('action', { kind: 'rename', item: subject.task, list: 'tasks' })"
-          >重命名</DropdownItem
-        >
-        <DropdownItem @click="emit('action', { kind: 'move', item: subject.task, list: 'tasks' })"
-          >移动到目录</DropdownItem
-        >
+        <DropdownItem @click="expand(subject)">{{ subject.flow ? '进入工作流' : '打开任务' }}</DropdownItem>
+        <DropdownItem @click="changeSubject('rename')">重命名</DropdownItem>
+        <DropdownItem @click="changeSubject('move')">移动到目录</DropdownItem>
       </template>
       <DropdownItem v-if="selection.size > 1" @click="prompt('group')">创建分组</DropdownItem>
       <DropdownItem @click="emit('run-selected')" :disabled="!canRun || !selection.size">运行选中</DropdownItem>
@@ -597,6 +645,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
     <template v-else>
       <DropdownItem @click="action('task', true)">新建节点</DropdownItem>
       <DropdownItem @click="action('add', true)">添加已有任务</DropdownItem>
+      <DropdownItem @click="action('addFlow', true)">添加工作流</DropdownItem>
       <DropdownItem @click="layout(arrange)">自动排布</DropdownItem>
       <DropdownItem @click="fit">适应画布</DropdownItem>
     </template>
@@ -617,8 +666,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
       将删除「{{ edge.from.name }}」到「{{ edge.to.name }}」的直接依赖。分组之间可能包含多条依赖。
     </p>
     <p v-else-if="dialog === 'remove'">
-      从本工作流移除 {{ selection.size }} 个任务及其连线。开发目录中的任务仍会保留。
+      从本工作流移除 {{ selection.size }} {{ unit }}及其连线。开发目录中的任务和工作流仍会保留。
     </p>
-    <p v-else>解除「{{ group?.name }}」的分组，保留其中的任务和连线。</p>
+    <p v-else>解除「{{ group?.name }}」的分组，保留其中的节点和连线。</p>
   </Modal>
 </template>

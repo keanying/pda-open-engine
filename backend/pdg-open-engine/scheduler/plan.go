@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区的已提交版本或本地校验草稿、目标、选中节点、计划及逻辑触发时间。
- * [OUTPUT]: 展开上游工作流和任务。冻结节点、参数和范围。只把状态与任务名写入实例，不落盘脚本和参数值。
+ * [OUTPUT]: 按画布选区展开子工作流和任务。冻结成员标识、依赖和状态。不落盘脚本和参数值。
  * [POS]: 根据同一份依赖快照生成手动和周期执行计划。云端下发前检查全部节点的兼容性。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -48,23 +48,24 @@ type line struct {
 }
 type Instance struct {
 	zone      *time.Location
-	ID        string           `json:"id"`
-	Workspace string           `json:"project"`
-	Target    string           `json:"target"`
-	Name      string           `json:"name"`
-	Revision  int              `json:"revision"`
-	Mode      string           `json:"mode"`
-	Status    string           `json:"status"`
-	Start     int64            `json:"start"`
-	End       int64            `json:"end,omitempty"`
-	Planned   string           `json:"planned"`
-	Schedule  string           `json:"schedule,omitempty"`
-	Trigger   string           `json:"trigger"`
-	Partial   bool             `json:"partial"`
-	Draft     bool             `json:"draft"`
-	Nodes     map[string]*node `json:"nodes"`
-	Order     []string         `json:"order"`
-	Log       []line           `json:"log"`
+	ID        string              `json:"id"`
+	Workspace string              `json:"project"`
+	Target    string              `json:"target"`
+	Name      string              `json:"name"`
+	Revision  int                 `json:"revision"`
+	Mode      string              `json:"mode"`
+	Status    string              `json:"status"`
+	Start     int64               `json:"start"`
+	End       int64               `json:"end,omitempty"`
+	Planned   string              `json:"planned"`
+	Schedule  string              `json:"schedule,omitempty"`
+	Trigger   string              `json:"trigger"`
+	Partial   bool                `json:"partial"`
+	Draft     bool                `json:"draft"`
+	Nodes     map[string]*node    `json:"nodes"`
+	Subflows  map[string][]string `json:"subflows,omitempty"`
+	Order     []string            `json:"order"`
+	Log       []line              `json:"log"`
 }
 type step struct {
 	sql      string
@@ -133,6 +134,37 @@ func prepare(t domain.Task, vars execution.Variables, cloud *execution.DLC) step
 	}
 }
 
+// 选区只接受当前画布的节点，子工作流作为整体参与执行。
+func selectedNodes(chain domain.Expansion, selection []string) (map[string]bool, error) {
+	if selection == nil {
+		return nil, nil
+	}
+	available := map[string]bool{}
+	for _, n := range chain.Target.Nodes {
+		available[n.ID()] = true
+	}
+	selected := map[string]bool{}
+	for _, id := range selection {
+		if !available[id] || selected[id] {
+			return nil, errors.New("选区含重复节点或节点不属于当前工作流")
+		}
+		selected[id] = true
+	}
+	if len(selected) == 0 {
+		return nil, errors.New("局部运行至少需要一个节点")
+	}
+	queue := append([]string(nil), selection...)
+	for i := 0; i < len(queue); i++ {
+		for _, child := range chain.Subflows[queue[i]] {
+			if !selected[child] {
+				selected[child] = true
+				queue = append(queue, child)
+			}
+		}
+	}
+	return selected, nil
+}
+
 func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at time.Time, scheduled bool) (*plan, error) {
 	data := p.Workspace
 	draft := req.HasDraft()
@@ -161,17 +193,20 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 	if len(ids) == 0 {
 		return nil, errors.New("请先添加任务")
 	}
-	selected := map[string]bool{}
-	for _, k := range req.Selection {
-		selected[k] = true
+	if req.Selection != nil && (r.Cloud != nil || chain.External || policy.ID != "" || scheduled) {
+		return nil, errors.New("云端、周期调度或跨对象依赖请执行完整计划")
 	}
-	if req.Selection != nil && (r.Cloud != nil || chain.External) {
-		return nil, errors.New("云端或跨对象依赖请执行完整计划")
-	}
-	if req.Selection != nil && (len(selected) == 0 || len(selected) != len(req.Selection) || policy.ID != "") {
-		return nil, errors.New("局部运行需要不重复的选中任务，不能指定周期配置")
+	selected, err := selectedNodes(chain, req.Selection)
+	if err != nil {
+		return nil, err
 	}
 	v := Instance{zone: r.Zone, ID: domain.NewID(), Workspace: p.ID, Target: target.ID, Name: target.Name, Revision: p.Revision, Mode: r.Mode, Status: "running", Start: time.Now().UnixMilli(), Planned: at.Format(time.RFC3339), Schedule: policy.ID, Trigger: "manual", Draft: draft, Nodes: map[string]*node{}}
+	v.Subflows = map[string][]string{}
+	for id, members := range chain.Subflows {
+		if selected == nil || selected[id] {
+			v.Subflows[id] = members
+		}
+	}
 	if scheduled {
 		v.Trigger = "schedule"
 	}
@@ -180,7 +215,7 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 		return nil, err
 	}
 	for _, key := range ids {
-		if req.Selection != nil && !selected[key] {
+		if selected != nil && !selected[key] {
 			continue
 		}
 		t := tasks[key]
@@ -194,9 +229,6 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 			job.dates = vars.Dates()
 			result.steps[key] = job
 		}
-	}
-	if req.Selection != nil && len(v.Order) != len(selected) {
-		return nil, errors.New("选中任务不属于当前工作流")
 	}
 	v.Partial = len(v.Order) != len(ids)
 	for _, edge := range target.Edges {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 视口单位 --pixel、节点状态和依赖投影。
- * [OUTPUT]: 绘制开发画布和空工作流标识。小比例下保留任务名、进度和连接端口。工具栏按可用宽度收紧。
+ * [OUTPUT]: 区分任务、子工作流、分组与返回上级入口。小比例下保留任务名、进度和连接端口。工具栏按可用宽度收紧。
  * [POS]: 坐标以工作流像素为准。工具栏沿用 PDA 按钮和表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -31,7 +31,10 @@
 .pdg .canvas-panel {
   container-type: inline-size;
 }
-@container (max-width:790px) {
+.pdg .flow-toolbar .back-flow {
+  max-width: min(11rem, 15cqw);
+}
+@container (max-width:960px) {
   .pdg .flow-toolbar {
     gap: 0.3rem;
     padding: 0.42rem 0.55rem;
@@ -49,7 +52,7 @@
     display: none;
   }
 }
-@container (max-width:685px) {
+@container (max-width:860px) {
   .pdg .flow-toolbar .minor span,
   .pdg .flow-toolbar .divider-line {
     display: none;
@@ -278,6 +281,20 @@
   border-color: #b5b9f7;
   border-left-color: var(--tone);
 }
+.dg-node.subflow {
+  --tone: #585adb;
+  --fill: #e9eaff;
+  border-color: #b7bcf9;
+  border-left-color: var(--tone);
+  background: #f7f8ff;
+  cursor: pointer;
+}
+.dg-canvas.select .dg-node.subflow {
+  cursor: crosshair;
+}
+.dg-node.subflow .node-open {
+  color: var(--tone);
+}
 .dg-node.linked {
   cursor: crosshair;
 }
@@ -450,7 +467,7 @@
 .dg-canvas.tiny .node-name {
   gap: 0.3em;
 }
-.dg-canvas.tiny .task .node-name {
+.dg-canvas.tiny :is(.task, .subflow) .node-name {
   font-size: 0.91em;
 }
 .dg-canvas.tiny .node-status {
@@ -487,6 +504,7 @@
 }
 .dg-canvas .drop-start {
   --task-icon-size: 2.4rem;
+  width: min(92%, 36rem);
   position: absolute;
   top: 50%;
   left: 50%;

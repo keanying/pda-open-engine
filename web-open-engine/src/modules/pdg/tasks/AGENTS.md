@@ -10,8 +10,8 @@ codeView.js 用共享 editorSetup 创建 CodeMirror 实例。按任务类型加�
 formatter.js 在 Worker 内按语言调用 SQL、Python 或 Shell 格式化器。
 JarEditor.vue 按锁编辑程序包地址、入口类和参数。上传到开发端。下载时按当前环境核对任务引用。
 StreamDialog.vue 展示 Oceanus 绑定和回执。分离离线检查、查态与启停操作。
-TaskMeta.vue 展示 DDL、字段血缘和质量规则。调度依赖按图标区分所属工作流及上下游任务。支持跨任务定位。
-lineage.js 从案例表查找规则。直接依赖始终从当前工作流计算。
+TaskMeta.vue 展示 DDL、字段血缘和质量规则。按层展示子工作流及上下游节点。支持跨任务定位。
+lineage.js 从案例表查找规则。逐层计算任务和所在子工作流的直接依赖。
 Parameters.vue 在右侧 Dock 交替着色。只读时禁用输入。DatePicker 选择固定时间到秒。保留相对时间、预览和错误提示。
 parameters.js 校验各行名称和时间参数。转换输入类型和环境变量。
 timeParams.js 解析固定时间、T 偏移和业务日表达式。仅用于界面预览和数仓字段模拟。固定值不做时区换算。

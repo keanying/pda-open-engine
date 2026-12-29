@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 平台角色、对象锁、开发工作区、当前页签、画布选区与执行模式。
-[OUTPUT]: 统一按钮和快捷键的运行范围。显示锁、上游和进度。支持批量关闭页签、改名、移动和目录定位。
+[OUTPUT]: 按当前画布统一按钮和快捷键的运行范围。记住子工作流的来路。显示锁、上游和进度。支持批量关闭页签、改名、移动和目录定位。
 [POS]: 数据开发视图。持久化由 session 完成，节点或任务组件只操作草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -40,6 +40,16 @@ import Parameters from '../tasks/Parameters.vue'
 import ScheduleDialog from '../operations/ScheduleDialog.vue'
 
 const { target, active, tabs, strip, location, open, close, closeRange } = useTabs()
+// 同一工作流能被多个总流程引用。按最近一次进入的画布返回。
+const parents = ref(new Map())
+const parentFlow = computed(() => {
+  const id = parents.value.get(active.value)
+  return id && doc.value.flows.find((f) => f.id === id && f.nodes.some((n) => n.flowId === active.value))
+})
+function enterFlow(id) {
+  parents.value.set(id, active.value)
+  open(id)
+}
 const readOnly = computed(() => !owns(active.value))
 const unavailable = computed(
   () => !target.value || !operator.value || (site.stage === site.editor && readOnly.value)
@@ -74,6 +84,7 @@ watch(
   () => tabs.value.map((t) => t.id),
   (next, before) => {
     const closed = before.filter((id) => !next.includes(id))
+    for (const id of closed) parents.value.delete(id)
     if (closed.length && !state.submitting) release(closed).catch((e) => notify(e.message, true))
   }
 )
@@ -84,8 +95,9 @@ const devTree = ref()
 const dialog = shallowRef(),
   schedule = ref(false),
   canvas = ref()
+const hasStream = computed(() => streaming(target.value, doc.value.tasks, doc.value.flows))
 const running = computed(() => run.value?.status === 'running')
-const scope = computed(() => manualRunScope(target.value, canvas.value?.selectedTaskIds, mode.value))
+const scope = computed(() => manualRunScope(target.value, canvas.value?.selectedNodeIds, mode.value))
 const canRun = computed(
   () =>
     !unavailable.value &&
@@ -230,8 +242,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           </button>
           <button
             class="minor"
-            :disabled="unavailable || streaming(target, doc.tasks)"
-            v-tip="target && streaming(target, doc.tasks) ? '实时作业不使用周期调度' : '设置周期调度'"
+            :disabled="unavailable || hasStream"
+            v-tip="target && hasStream ? '实时作业不使用周期调度' : '设置周期调度'"
             @click="schedule = true"
           >
             <i class="fa-regular fa-clock"></i>调度
@@ -258,6 +270,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           :key="active"
           ref="canvas"
           :flow="target"
+          :parent-flow="parentFlow"
+          @enter="enterFlow"
           :can-run="canRun"
           @run-selected="scope.selection && runCurrent()"
           @open="open"
@@ -300,7 +314,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
     @save="saveEntry"
     @close="dialog = null"
   />
-  <EntryDialog v-else-if="dialog" :spec="dialog" @close="dialog = null" @open="open" />
+  <EntryDialog
+    v-else-if="dialog"
+    :key="dialog.kind"
+    :spec="dialog"
+    @new-flow="dialog = { ...dialog, kind: 'flow' }"
+    @close="dialog = null"
+    @open="open"
+  />
   <ScheduleDialog v-if="schedule" :item="currentSchedule" :initial="active" @close="schedule = false" />
 </template>
 <style scoped>

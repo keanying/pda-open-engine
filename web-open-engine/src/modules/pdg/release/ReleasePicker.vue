@@ -1,12 +1,13 @@
 <!--
 [INPUT]: 工作区、打包选择与服务端的相邻环境差异。
 [OUTPUT]: 在任务标题栏搜索两列，识别新增与内容变更，逐项打开对比。
-[POS]: 保留手选与上游关联。服务端按预检版本再次校验依赖。
+[POS]: 区分手选、子工作流与上游关联。服务端按预检版本再次校验依赖。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed } from 'vue'
 import { doc } from '../workspace/session'
+import { memberSummary } from '../workflow/references'
 import { collect } from './packaging.js'
 import { matches } from '../../../components/release/difference.js'
 import ChangeLabel from '../../../components/release/ChangeLabel.vue'
@@ -52,7 +53,7 @@ defineExpose({ keeping, missing })
           />
           <input v-else type="checkbox" v-model="form.flows" :value="f.id" :aria-label="f.name" />
           <TaskIcon :task="f" /><span class="truncate" v-tip="f.name">{{ f.name }}</span>
-          <small>{{ f.nodes.length }} 个任务</small>
+          <small class="truncate" v-tip="memberSummary(f)">{{ memberSummary(f) }}</small>
         </label>
         <button
           type="button"

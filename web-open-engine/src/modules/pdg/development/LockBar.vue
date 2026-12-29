@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。当前任务或工作流、平台身份、服务端锁状态和上游选择。
-[OUTPUT]: 显示谁在何时占锁，提供只读查看、释放、抢锁确认与依赖维护。
+[OUTPUT]: 显示谁在何时占锁，提供只读查看、释放、抢锁确认与依赖维护。校验上游和子工作流的组合引用。
 [POS]: 画布和任务编辑器使用同一份令牌。持有人变化后旧草稿仍留在原窗口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,6 +9,7 @@ import { computed, ref, shallowRef } from 'vue'
 import { developer, site, stageName } from '../../../store/pdgEnvironment.js'
 import { doc, state, project, notify, modify, refreshBase, flush } from '../workspace/session'
 import { acquire, leases, take, release, owns, since, lockIssue, remoteVersion } from '../workspace/leases'
+import { checkReferences } from '../workflow/references'
 import { isFlow, listOf } from './design'
 import Modal from '../../../components/base/FormDialog.vue'
 import TaskIcon from '../tasks/TaskIcon.vue'
@@ -75,6 +76,7 @@ async function run(kind) {
       if (JSON.stringify(props.target.dependsOn || []) !== JSON.stringify(upstream.value)) {
         modify(listOf(props.target), id, (t) => {
           t.dependsOn = [...upstream.value]
+          if (isFlow(t)) checkReferences(doc.value, t)
         })
       }
     }

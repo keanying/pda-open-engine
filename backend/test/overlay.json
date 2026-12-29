@@ -13,6 +13,7 @@
     "backend/common-open-engine/storage/migrate_test.go": "backend/test/_cases/common-open-engine/storage/migrate_test.go",
     "backend/pdg-open-engine/api/collaboration_test.go": "backend/test/_cases/pdg-open-engine/api/collaboration_test.go",
     "backend/pdg-open-engine/api/compare_test.go": "backend/test/_cases/pdg-open-engine/api/compare_test.go",
+    "backend/pdg-open-engine/api/nested_test.go": "backend/test/_cases/pdg-open-engine/api/nested_test.go",
     "backend/pdg-open-engine/api/releases_test.go": "backend/test/_cases/pdg-open-engine/api/releases_test.go",
     "backend/pdg-open-engine/api/runs_test.go": "backend/test/_cases/pdg-open-engine/api/runs_test.go",
     "backend/pdg-open-engine/api/service_test.go": "backend/test/_cases/pdg-open-engine/api/service_test.go",
