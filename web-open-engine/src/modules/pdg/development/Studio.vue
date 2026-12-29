@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 平台角色、对象锁、开发工作区、节点自检、当前页签、画布选区与执行模式。
-[OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。按钮和快捷键共用选区。记住子工作流的来路。显示锁、上游和进度。支持批量关闭页签、改名、移动和目录定位。
+[OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新时同步工作区与运行状态并保留草稿。按钮和快捷键共用选区。记住子工作流的来路。显示锁、上游和进度。支持批量关闭页签、改名、移动和目录定位。
 [POS]: 数据开发视图。持久化由 session 完成，节点或任务组件只操作草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -14,6 +14,7 @@ import {
   updateLocked,
   put,
   notify,
+  describe,
   refreshBase,
   download,
   historyState,
@@ -29,7 +30,7 @@ import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
 import TaskIcon from '../tasks/TaskIcon.vue'
 import { useTabs } from '../workspace/tabs'
-import { run, start, stop, busyRun, executionLabel, mode } from '../operations/run'
+import { run, start, stop, busyRun, executionLabel, mode, refreshFlowRuns } from '../operations/run'
 import { invalidParameters } from '../tasks/parameters'
 import { streaming } from '../operations/schedule'
 import DevTree from './DevTree.vue'
@@ -100,6 +101,21 @@ const dialog = shallowRef(),
   canvas = ref()
 const hasStream = computed(() => streaming(target.value, doc.value.tasks, doc.value.flows))
 const running = computed(() => run.value?.status === 'running')
+const refreshing = ref(false)
+async function refreshWorkflow() {
+  if (refreshing.value) return
+  const id = active.value
+  refreshing.value = true
+  try {
+    await refreshBase()
+    if (active.value !== id || !(await refreshFlowRuns(id))) return
+    if (active.value === id) notify(state.dirty ? '工作流已刷新，已保留本地草稿' : '已刷新工作流和运行状态')
+  } catch (e) {
+    notify(describe(e), true)
+  } finally {
+    refreshing.value = false
+  }
+}
 const scope = computed(() => manualRunScope(target.value, canvas.value?.selectedNodeIds, mode.value))
 const canRun = computed(
   () =>
@@ -107,6 +123,7 @@ const canRun = computed(
     (!isFlow(target.value) || target.value.nodes.length > 0) &&
     !running.value &&
     !busyRun.value &&
+    !refreshing.value &&
     !!mode.value &&
     (mode.value !== 'dlc' || site.runtime === site.stage)
 )
@@ -289,6 +306,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           @enter="enterFlow"
           @inspect="inspect('manual')"
           :can-run="canRun"
+          :refreshing="refreshing"
+          @refresh="refreshWorkflow"
           @run-selected="scope.selection && runCurrent()"
           @open="open"
           @action="dialog = $event"

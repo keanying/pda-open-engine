@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 服务端实例、当日基线摘要和工作流节点 ID。
- * [OUTPUT]: 映射状态文字、完成比例、运维列表和基线记录。不在浏览器生成运行事件。
+ * [INPUT]: 服务端实例、当前工作区版本、草稿实例标识和当日基线摘要。
+ * [OUTPUT]: 匹配画布版本和工作流范围。映射状态文字、完成比例、运维列表和基线记录。
  * [POS]: 数据开发、画布与运维读取同一份实例，按节点终态计算进度。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,6 +13,15 @@ export const labels = {
   stopped: '已停止',
   unknown: '待核对'
 }
+// 子工作流沿用父实例的成员快照。其他窗口的草稿即使版本号相同也不能套用。
+export function includesFlow(run, id) {
+  return !!run && (run.target === id || Object.hasOwn(run.subflows || {}, id))
+}
+export function matchesCanvas(run, project, dirty, draftId) {
+  if (!run || !project || run.project !== project.id || run.revision !== project.revision) return false
+  return run.draft ? !!draftId && run.id === draftId : !dirty
+}
+
 export function counts(run, ids = run.order) {
   const values = { total: 0, waiting: 0, running: 0, success: 0, failed: 0, skipped: 0, stopped: 0, unknown: 0 }
   for (const id of ids) {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作流投影、任务和工作流字典、实例的子工作流成员和空节点记录。
- * [OUTPUT]: 构造外框、卡片、连线、直接邻居计数和聚合运行状态。有成员的子流程始终展示成员或进度。
+ * [OUTPUT]: 构造外框、卡片、连线、直接邻居计数和聚合运行状态。区分没有成员、成员全部跳过和实际执行的子工作流。
  * [POS]: 手势过程只生成预览。松开鼠标后由画布写入历史。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -39,9 +39,22 @@ export function statusMap(items, run) {
   for (const i of items) {
     const ids = leafIds(i.ids, run.subflows)
     const stat = counts(run, ids)
+    const ignored = run.ignored ? ids.filter((id) => Object.hasOwn(run.ignored, id)) : []
     if (!stat.total) {
-      const empty = ids.find((id) => run.ignored && Object.hasOwn(run.ignored, id))
-      if (empty && !i.flow?.nodes?.length) result.set(i.key, { ...stat, status: 'skipped', empty: true, error: run.ignored[empty] })
+      if (!ignored.length) continue
+      const members = i.flow?.nodes
+      // 新增或替换成员后，不能把上一次空工作流的跳过记录挂到新成员上。
+      if (members?.length) {
+        const snapshot = new Set(run.subflows?.[i.ids[0]])
+        if (snapshot.size !== members.length || members.some((n) => !snapshot.has(nodeId(n)))) continue
+      }
+      result.set(i.key, {
+        ...stat,
+        status: 'skipped',
+        empty: !members?.length,
+        ignored: ignored.length,
+        error: run.ignored[ignored[0]]
+      })
       continue
     }
     let status = 'waiting'
@@ -51,7 +64,8 @@ export function statusMap(items, run) {
     else if (stat.stopped) status = 'stopped'
     else if (stat.skipped) status = 'skipped'
     else if (stat.success === stat.total) status = 'success'
-    result.set(i.key, { ...stat, status, error: i.task ? run.nodes[i.task.id]?.error : '' })
+    const issue = ids.find((id) => run.nodes[id]?.status === status && run.nodes[id].error)
+    result.set(i.key, { ...stat, status, ignored: ignored.length, error: issue ? run.nodes[issue].error : '' })
   }
   return result
 }

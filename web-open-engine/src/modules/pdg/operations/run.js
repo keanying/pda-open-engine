@@ -1,26 +1,24 @@
 /**
  * [INPUT]: session 的工作区与开发版本。api/pdg 请求运行与运维接口。plan 适配服务端实例与基线摘要。
- * [OUTPUT]: 提交、跟踪、停止和恢复实例。只向当前版本的画布提供运行标记。
+ * [OUTPUT]: 提交、跟踪、停止和恢复实例。手动刷新复用轮询，按工作流范围与当前版本恢复最近一次运行。
  * [POS]: ProjectFrame 挂载期间订阅状态。离开页面停止轮询，服务端继续执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { computed, ref, shallowRef, watch } from 'vue'
 import { doc, project, notify, state, describe } from '../workspace/session'
+import { activeFile } from '../../../store/pdgEnvironment.js'
 import { savePart, loadProject, loadRuns, startRun, getRun, cancelRun } from '../../../api/pdg'
-import { instanceRecord, baselineRecords } from './plan'
+import { instanceRecord, baselineRecords, includesFlow, matchesCanvas } from './plan'
 
 const history = shallowRef([])
 const earlier = shallowRef([])
 export const run = shallowRef()
 const draftRun = shallowRef()
-export const canvasRun = computed(() => {
-  const instance = run.value
-  const current = project.value
-  if (!instance || !current || instance.project !== current.id || instance.revision !== current.revision) return
-  if (instance.draft) {
-    if (draftRun.value?.id === instance.id && draftRun.value.doc === doc.value) return instance
-  } else if (!state.dirty && !state.conflict) return instance
-})
+function visibleOnCanvas(instance) {
+  const draftId = draftRun.value?.doc === doc.value ? draftRun.value?.id : undefined
+  return !state.conflict && matchesCanvas(instance, project.value, state.dirty, draftId)
+}
+export const canvasRun = computed(() => (visibleOnCanvas(run.value) ? run.value : undefined))
 export const clock = ref(Date.now())
 export const busyRun = ref(false)
 export const mode = ref('')
@@ -55,7 +53,7 @@ function updateOne(v) {
   if (!run.value || run.value.id === v.id || run.value.status !== 'running') run.value = v
 }
 
-async function refreshRuns(id) {
+async function refreshRuns(id, flowId) {
   const turn = ++sequence
   const res = await loadRuns(id)
   if (turn !== sequence || project.value?.id !== id) return
@@ -67,8 +65,15 @@ async function refreshRuns(id) {
   clockOffset = res.now - Date.now()
   clock.value = serverTime()
   const live = res.runs.find((v) => v.status === 'running')
-  const latest = res.runs.find((v) => v.id === run.value?.id)
+  // 普通轮询保留用户关注的实例。手动刷新按返回顺序查找本画布最近一次可用结果。
+  const latest = flowId && activeFile.id === flowId
+    ? res.runs.find((v) => v.mode === res.mode && includesFlow(v, flowId) && visibleOnCanvas(v))
+    : res.runs.find((v) => v.id === run.value?.id)
   run.value = live || latest
+}
+
+export function refreshFlowRuns(flowId) {
+  return wake?.(flowId)
 }
 
 export function useRuns() {
@@ -89,27 +94,28 @@ export function useRuns() {
         lastError = false,
         generation = 0,
         full = 0
-      async function tick() {
+      async function tick(flowId) {
         clearTimeout(timer)
         const step = ++generation
         try {
-          if (!lastError && run.value?.status === 'running' && Date.now() - full < 12000) {
+          if (!flowId && !lastError && run.value?.status === 'running' && Date.now() - full < 12000) {
             const key = run.value.id
             const turn = ++sequence
             const v = await getRun(id, key)
             if (turn === sequence && run.value?.id === key) updateOne(v)
           } else {
-            await refreshRuns(id)
+            await refreshRuns(id, flowId)
             full = Date.now()
           }
           lastError = false
         } catch (e) {
-          if (!lastError && !closed) notify('运行状态读取失败，' + describe(e), true)
+          if (!closed && generation === step && (flowId || !lastError)) notify('运行状态读取失败，' + describe(e), true)
           lastError = true
         }
         if (!closed && generation === step) {
           const active = run.value?.status === 'running'
           timer = setTimeout(tick, lastError ? 5000 : active ? (mode.value === 'dlc' ? 1200 : 300) : 15000)
+          return !lastError
         }
       }
       wake = tick
