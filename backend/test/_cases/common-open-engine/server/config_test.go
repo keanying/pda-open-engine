@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/data"
+	"pda-open-engine/backend/common-open-engine/data"
 )
 
 func testConfigPath(t *testing.T, contents string) string {

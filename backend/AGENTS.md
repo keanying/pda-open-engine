@@ -10,6 +10,7 @@ pdq-open-engine/ SQL 编辑辅助与只读查询。
 pdk-open-engine/ 知识服务。
 pdg-open-engine/ 数据开发、调度、相邻环境对比、上线和运维。
 
+后端与测试共用根目录 go.mod。内部包从 `pda-open-engine/backend/...` 导入。共享样例从 `pda-open-engine/shared/samples` 导入。
 业务包通过 common.Service 描述生命周期。独立入口与主入口调用公共 server.Run。
 业务包不导入主应用。客户端与服务端只共享协议与脱敏样例。
 

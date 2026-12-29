@@ -27,14 +27,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/config"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
 	"github.com/ncruces/go-sqlite3/driver"
 	_ "github.com/ncruces/go-sqlite3/embed"
+	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/bcrypt"
 
-	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
-	"github.com/rs/zerolog/log"
+	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/common-open-engine/config"
+	"pda-open-engine/backend/common-open-engine/storage"
 )
 
 type Account struct {

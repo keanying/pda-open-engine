@@ -17,9 +17,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/auth"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
-	"github.com/keanying/pda-open-engine/shared/samples"
+	"pda-open-engine/backend/common-open-engine/auth"
+	"pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/shared/samples"
 )
 
 func call(t *testing.T, h http.Handler, method, path string, in any, status int, out any) {

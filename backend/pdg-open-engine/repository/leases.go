@@ -7,8 +7,8 @@
 package repository
 
 import (
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/common-open-engine/storage"
+	"pda-open-engine/backend/pdg-open-engine/domain"
 )
 
 func ReadLeases(db Reader, space, stage string, now int64) (map[string]domain.Lease, error) {

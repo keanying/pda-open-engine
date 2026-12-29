@@ -15,11 +15,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/auth"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/scheduler"
-	"github.com/keanying/pda-open-engine/shared/samples"
+	"pda-open-engine/backend/common-open-engine/auth"
+	"pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/pdg-open-engine/scheduler"
+	"pda-open-engine/shared/samples"
 )
 
 func sharedService(t *testing.T, dir string, stages ...string) (*Workspace, http.Handler) {

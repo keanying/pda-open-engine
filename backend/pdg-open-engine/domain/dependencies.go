@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/common-open-engine/execution"
 )
 
 type Network struct {

@@ -14,8 +14,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/data"
+	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/common-open-engine/data"
 )
 
 func TestSharedClients(t *testing.T) {

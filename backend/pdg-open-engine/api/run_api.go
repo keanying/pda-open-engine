@@ -14,11 +14,12 @@ import (
 	"slices"
 	"time"
 
-	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/repository"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/scheduler"
 	"github.com/rs/zerolog/log"
+
+	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/pdg-open-engine/repository"
+	"pda-open-engine/backend/pdg-open-engine/scheduler"
 )
 
 func (s *Workspace) registerRuns(mux *http.ServeMux) {

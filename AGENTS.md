@@ -43,7 +43,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 - identity.storage 仅供离线 sqlite 使用。services.pdg.storage 保存程序包和旧数据。协作规则见 docs/PDG协作发布与联调.md。
 - execution.pdg.environments 决定上线顺序。首个环境负责开发。runtime 指定运行环境。Oceanus 默认关闭。
 - execution.pdg 默认 preview，按分钟编排与校验。execution.pdq 默认 local。两个服务按需独立启用 dlc。见 docs/PDG与PDQ运行手册.md。
-- go.mod 和 go.sum 定义模块路径并校验依赖。
+- go.mod 声明唯一 Go 模块 `pda-open-engine`。内部导入统一使用 `pda-open-engine/backend/...` 和 `pda-open-engine/shared/...`。go.sum 校验第三方依赖。
 - build.ps1 调用 `pnpm run build` 同步锁定的依赖并构建前端，再编译六个程序。
 - README.md 提供快速启动和文档入口。
 - docs/MODULES.md 记录 V1.0 模块定位、功能分组、职责边界、操作路径和已确认的产品规则。

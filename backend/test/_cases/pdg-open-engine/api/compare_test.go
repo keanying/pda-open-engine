@@ -9,8 +9,8 @@ package api
 import (
 	"testing"
 
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/release"
+	"pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/pdg-open-engine/release"
 )
 
 func TestEnvironmentComparison(t *testing.T) {

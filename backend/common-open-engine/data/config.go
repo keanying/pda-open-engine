@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/config"
+	"pda-open-engine/backend/common-open-engine/config"
 )
 
 type SQLConfig struct {

@@ -13,10 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/config"
 	tc "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/profile"
 	dlc "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/dlc/v20210125"
+
+	"pda-open-engine/backend/common-open-engine/config"
 )
 
 type Config struct {

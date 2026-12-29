@@ -10,8 +10,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/release"
+	"pda-open-engine/backend/common-open-engine/storage"
+	"pda-open-engine/backend/pdg-open-engine/release"
 )
 
 func (s *Catalog) Tickets(ctx context.Context, stage string) ([]json.RawMessage, error) {

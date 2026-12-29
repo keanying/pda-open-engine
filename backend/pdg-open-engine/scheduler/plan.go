@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/pdg-open-engine/domain"
 )
 
 type Request struct {

@@ -15,8 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/common-open-engine/storage"
+	"pda-open-engine/backend/pdg-open-engine/domain"
 )
 
 type Catalog struct {

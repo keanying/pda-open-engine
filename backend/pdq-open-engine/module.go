@@ -9,10 +9,10 @@ package pdq
 import (
 	"net/http"
 
-	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/data"
-	"github.com/keanying/pda-open-engine/backend/pdq-open-engine/editor"
-	"github.com/keanying/pda-open-engine/backend/pdq-open-engine/query"
+	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/common-open-engine/data"
+	"pda-open-engine/backend/pdq-open-engine/editor"
+	"pda-open-engine/backend/pdq-open-engine/query"
 )
 
 func Service() common.Service {

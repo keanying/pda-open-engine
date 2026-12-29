@@ -13,7 +13,7 @@ import (
 	"net/http"
 	"strings"
 
-	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
+	common "pda-open-engine/backend/common-open-engine"
 )
 
 func Register(mux *http.ServeMux) {

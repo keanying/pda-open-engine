@@ -10,7 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/pdg-open-engine/domain"
 )
 
 // Compare 对全部对象返回摘要。指定 kind 与 id 时只返回该对象的两侧内容。

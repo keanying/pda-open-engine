@@ -13,9 +13,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/release"
 	"github.com/redis/go-redis/v9"
+
+	"pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/pdg-open-engine/release"
 )
 
 type ComparisonCache struct {

@@ -12,12 +12,13 @@ import (
 	"os"
 	"regexp"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/auth"
-	settings "github.com/keanying/pda-open-engine/backend/common-open-engine/config"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/data"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/logging"
 	"gopkg.in/yaml.v3"
+
+	"pda-open-engine/backend/common-open-engine/auth"
+	settings "pda-open-engine/backend/common-open-engine/config"
+	"pda-open-engine/backend/common-open-engine/data"
+	"pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/common-open-engine/logging"
 )
 
 type endpoint struct{ Domain, Storage string }

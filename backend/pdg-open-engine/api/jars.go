@@ -20,10 +20,10 @@ import (
 	"slices"
 	"strings"
 
-	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/release"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/repository"
+	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/pdg-open-engine/release"
+	"pda-open-engine/backend/pdg-open-engine/repository"
 )
 
 var jarID = regexp.MustCompile(`^[a-f0-9]{32}\.jar$`)
