@@ -95,29 +95,29 @@ execution:
 data:
   # MySQL 为业务库。仅在本机离线演示时显式改成 sqlite，连接异常不会自动切换。
   business: mysql
-  timeout: 5s
+  timeout: 15s
   mysql:
-    address: 127.0.0.1:3306
-    username: pda
-    password_env: PDA_MYSQL_PASSWORD
-    database: pda
+    address: 192.168.110.250:3306
+    username: pdadata
+    password_env: ApyyGHiCT2ZwA8Z6
+    database: pdadata
     max_open: 20
     max_idle: 5
     lifetime: 5m
   starrocks:
     # FE 的 MySQL 协议查询端口
     address: 127.0.0.1:9030
-    username: pda
+    username: pdadata
     password_env: PDA_STARROCKS_PASSWORD
-    database: pda
+    database: pdadata
     max_open: 10
     max_idle: 3
     lifetime: 5m
   redis:
-    address: 127.0.0.1:6379
+    address: 192.168.110.250:6378
     username: ""
-    password_env: PDA_REDIS_PASSWORD
-    db: 0
+    password_env: Ef2AAHEB6jxNA4ST
+    db: 2
     pool_size: 10
   kafka:
     brokers: [127.0.0.1:9092]
