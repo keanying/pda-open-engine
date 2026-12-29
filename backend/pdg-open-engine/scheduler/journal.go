@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区业务库和不含脚本的实例快照。主入口和独立 PDG 共用 MySQL。
- * [OUTPUT]: 按逻辑分钟领取周期实例，串行检查并发策略，保存进度、取消意图和终态。裁剪日志时保留基线摘要。
+ * [OUTPUT]: 按逻辑分钟领取周期实例，串行检查并发策略，保存进度、取消意图和终态。裁剪日志时保留基线和上线预检摘要。
  * [POS]: 运行记录不修改运维版本。超过心跳期限的实例转为待核对，永不自动重放。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -59,6 +59,10 @@ func openJournal(dir string, zone *time.Location, business *storage.Database) (*
  CREATE TABLE IF NOT EXISTS outcomes (
    space TEXT NOT NULL, mode TEXT NOT NULL, target TEXT NOT NULL,
    id TEXT NOT NULL, status TEXT NOT NULL, finished INTEGER NOT NULL,
+   PRIMARY KEY(space,mode,target));
+ CREATE TABLE IF NOT EXISTS run_checks (
+   space TEXT NOT NULL, mode TEXT NOT NULL, target TEXT NOT NULL,
+   seq INTEGER NOT NULL, revision INTEGER NOT NULL, body BLOB NOT NULL,
    PRIMARY KEY(space,mode,target));
  CREATE TABLE IF NOT EXISTS ticks (
   space TEXT NOT NULL, plan TEXT NOT NULL, minute INTEGER NOT NULL, PRIMARY KEY(space,plan));`)
@@ -151,6 +155,7 @@ func (j *journal) trim(tx *storage.Tx, space string, now time.Time) error {
 	}
 	defer rows.Close()
 	var removed []Instance
+	var checks []runCheck
 	var expired []int64
 	for rows.Next() {
 		var v Instance
@@ -167,12 +172,20 @@ func (j *journal) trim(tx *storage.Tx, space string, now time.Time) error {
 		if lost {
 			v.End, v.Status = beat, "unknown"
 		}
+		if !v.Draft && !v.Partial && v.End != 0 {
+			checks = append(checks, summarize(v, seq))
+		}
 		if !v.Draft && !v.Partial && v.Status != "skipped" && v.End != 0 {
 			removed = append(removed, v)
 		}
 	}
 	if err = rows.Err(); err != nil {
 		return err
+	}
+	for _, check := range checks {
+		if err := check.archive(tx); err != nil {
+			return err
+		}
 	}
 	for _, seq := range expired {
 		if _, err = tx.Exec(tx.SQL("DELETE FROM pda.src_opr_pdg_run_f WHERE run_no=? AND live_status=0", "DELETE FROM main.runs WHERE seq=? AND live=0"), seq); err != nil {
@@ -289,7 +302,11 @@ func (j *journal) cancel(space, id string) error {
 }
 
 func (j *journal) list(space, key string) ([]Instance, error) {
-	rows, err := j.db.Query(j.db.SQL(
+	return j.snapshots(j.db, space, key)
+}
+
+func (j *journal) snapshots(db repository.Reader, space, key string) ([]Instance, error) {
+	rows, err := db.Query(db.SQL(
 		"SELECT run_body,lost_status,live_status,heartbeat_time FROM pda.src_opr_pdg_run_f WHERE workspace_id=? AND (?='' OR run_id=?) ORDER BY live_status DESC,run_no DESC LIMIT 60",
 		"SELECT body,lost,live,beat FROM main.runs WHERE space=? AND (?='' OR id=?) ORDER BY live DESC,seq DESC LIMIT 60",
 	), space, key, key)

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。当前工作区、已启用的下一环境和已提交的版本。
-[OUTPUT]: 发起环境对比、依赖预检和打包申请。提交成功后关闭弹窗。
+[OUTPUT]: 按首轮差异预选任务。发起环境对比、依赖预检和打包申请。
 [POS]: PDG 只负责发起申请。上线单与审批入口归 PDS。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,7 +11,9 @@ import { compareEnvironments, releasePreview, submitRelease } from '../../../api
 import { state, project, doc, notify, refreshBase } from '../workspace/session'
 import Modal from '../../../components/base/FormDialog.vue'
 import ReleasePicker from './ReleasePicker.vue'
+import { taskChoices } from './packaging.js'
 import ReleaseDiff from '../../../components/release/ReleaseDiff.vue'
+import RunVerification from '../../../components/release/RunVerification.vue'
 
 const emit = defineEmits(['close'])
 const step = ref('pick'),
@@ -28,7 +30,7 @@ const form = ref({
   target: nextStage.value,
   revision: project.value.revision,
   flows: doc.value.flows.some((f) => f.id === id) ? [id] : [],
-  tasks: doc.value.tasks.some((t) => t.id === id) ? [id] : [],
+  tasks: [],
   exclude: [],
   reason: ''
 })
@@ -62,13 +64,17 @@ function versions() {
 }
 function refresh() {
   return work(async () => {
+    const last = summary.value
     summary.value = undefined
     if (!draft.value) await refreshBase()
     const data = form.value
     data.revision = project.value.revision
     data.flows = data.flows.filter((id) => doc.value.flows.some((row) => row.id === id))
-    data.tasks = data.tasks.filter((id) => doc.value.tasks.some((row) => row.id === id))
     const snapshot = await compareEnvironments(versions())
+    if (!last || last.revision !== snapshot.revision || last.targetRevision !== snapshot.targetRevision) {
+      data.tasks = taskChoices(snapshot)
+      data.exclude = []
+    }
     data.targetRevision = snapshot.targetRevision
     summary.value = snapshot
   })
@@ -102,8 +108,10 @@ function confirm() {
       step.value = 'preview'
     })
   return work(async () => {
-    await submitRelease(form.value)
-    notify('已提交审批，请在 PDS 安全中心的「上线单」查看进度')
+    const ticket = await submitRelease(form.value)
+    const names = ticket.handlers?.map((u) => u.name).join('、')
+    const pending = names ? `等待${names}在${target}审批` : '暂无可审批人，请联系平台管理员'
+    notify(`已提交 · ${pending}。在 PDS「上线单」查看进度`)
     emit('close')
   })
 }
@@ -150,12 +158,14 @@ onMounted(refresh)
     <p v-if="draft" class="text-amber-700" role="alert">
       环境对比只包含已提交版本。请先提交开发草稿，再打包上线。
     </p>
+    <p v-if="step === 'pick' && busy && !summary" class="hint">正在对比环境差异…</p>
     <ReleasePicker
-      v-if="step === 'pick'"
+      v-if="step === 'pick' && summary && !draft"
       ref="picking"
       v-model="form"
       v-model:search="search"
-      :summary="draft ? undefined : summary"
+      :summary="summary"
+      :busy="busy"
       @compare="compare"
     />
     <ReleaseDiff
@@ -166,7 +176,8 @@ onMounted(refresh)
       :initial-key="initialKey"
       :load-item="loadItem"
     />
-    <template v-else>
+    <template v-else-if="step === 'preview'">
+      <RunVerification v-if="preview.verification" :check="preview.verification" />
       <ReleaseDiff :target="target" :manifest="preview" />
       <label v-if="preview.changed"
         >变更说明<textarea

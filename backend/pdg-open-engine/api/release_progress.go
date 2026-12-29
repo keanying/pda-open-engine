@@ -1,0 +1,50 @@
+/**
+ * [INPUT]: 统一登录提供审批人与发布人名单。Ticket.Transition 判定当前经办资格。
+ * [OUTPUT]: 为单据附上当前可处理的账号与姓名。结束后不返回候选人。
+ * [POS]: 列表、详情和操作回执共用。候选人按当前角色重算，实际经办人取冻结事件。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+package api
+
+import (
+	"net/http"
+
+	"pda-open-engine/backend/common-open-engine/auth"
+	"pda-open-engine/backend/pdg-open-engine/release"
+)
+
+type ticketView struct {
+	release.Ticket
+	Handlers []auth.Member `json:"handlers"`
+}
+
+type releasePeople struct {
+	reviewers, publishers []auth.Member
+}
+
+func people(r *http.Request) releasePeople {
+	return releasePeople{auth.RoleMembers(r, "reviewer"), auth.RoleMembers(r, "publisher")}
+}
+
+func (p releasePeople) view(t release.Ticket) ticketView {
+	out := ticketView{Ticket: t, Handlers: []auth.Member{}}
+	var action string
+	var candidates []auth.Member
+	switch t.Status {
+	case "pending":
+		action, candidates = "approve", p.reviewers
+	case "approved":
+		action, candidates = "deploy", p.publishers
+	default:
+		return out
+	}
+	for _, person := range candidates {
+		// 在副本上复用审批规则，保证展示的人确实能处理此单。
+		copy := t
+		who := release.Actor{ID: person.ID, Name: person.Name, Reviewer: action == "approve", Publisher: action == "deploy"}
+		if copy.Transition(action, t.Target, who) == nil {
+			out.Handlers = append(out.Handlers, person)
+		}
+	}
+	return out
+}

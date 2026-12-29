@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时会话库、进程隔离的测试账号和受信网关请求。
- * [OUTPUT]: 验证跨模块复用、身份失效、管理员账号目录的读权限、角色边界和网关头清除。
+ * [OUTPUT]: 验证跨模块复用、身份失效、管理员账号目录与审批候选人、角色边界和网关头清除。
  * [POS]: 模拟主入口和独立服务共享会话，不依赖企业身份源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -166,8 +166,37 @@ func TestAccountDirectory(t *testing.T) {
 	admin := login("director")
 	authRequest(t, s, "PUT", path, "{}", admin, nil, 405)
 	w := authRequest(t, s, "GET", path, "", admin, nil, 200)
+	if strings.Contains(w.Body.String(), "PDA_TEST_HASH") {
+		t.Fatal("账号目录不应带出口令配置")
+	}
 	var rows []Account
 	if json.Unmarshal(w.Body.Bytes(), &rows) != nil || len(rows) != 2 || rows[0].ID != "director" || rows[1].ID != "test" || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("账号目录与统一身份配置不符")
+	}
+}
+
+func TestRoleMembers(t *testing.T) {
+	cfg := Config{Mode: "demo", Users: []Account{
+		{ID: "test", Name: "开发", Roles: []string{"developer"}},
+		{ID: "review", Name: "审批人", Roles: []string{"reviewer"}},
+	}}
+	s, err := Open(t.TempDir(), cfg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	login := authRequest(t, s, "POST", "pdg/session", `{"id":"test"}`, nil, nil, 200)
+	req := httptest.NewRequest("GET", "/api/pdg/releases", nil)
+	req.AddCookie(login.Result().Cookies()[0])
+	w := httptest.NewRecorder()
+	s.Wrap("/api", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		users := RoleMembers(r, "reviewer")
+		if len(users) != 1 || users[0] != (Member{ID: "review", Name: "审批人"}) || len(RoleMembers(r, "publisher")) != 0 {
+			t.Fatal("未按目标角色提供可处理人", users)
+		}
+		w.WriteHeader(204)
+	})).ServeHTTP(w, req)
+	if w.Code != 204 {
+		t.Fatalf("未进入业务接口 %d", w.Code)
 	}
 }

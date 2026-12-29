@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离的多环境工作区与角色分离的审批请求。
- * [OUTPUT]: 检查打包差异、程序包、冻结版本、审批权限、并发与依赖约束。
+ * [OUTPUT]: 核对源环境整体运行、冻结版本、程序包、审批权限、并发与依赖约束。
  * [POS]: 用真实 SQLite 事务检查发布后目标版本与历史事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"net/http"
 	"os"
 	"slices"
 	"testing"
@@ -21,9 +22,28 @@ import (
 	"pda-open-engine/backend/pdg-open-engine/scheduler"
 )
 
+func runForRelease(t *testing.T, s *Workspace, h http.Handler, p domain.Project, target string) scheduler.Instance {
+	t.Helper()
+	return runForCheck(t, s, h, p.ID, scheduler.Request{Revision: p.Revision, Target: target})
+}
+
+func runForCheck(t *testing.T, s *Workspace, h http.Handler, workspace string, in scheduler.Request) scheduler.Instance {
+	t.Helper()
+	path := "/workspace/" + workspace + "/runs"
+	var key struct{ ID string }
+	call(t, h, "POST", path, in, 202, &key)
+	s.runner.Wait()
+	var v scheduler.Instance
+	call(t, h, "GET", path+"/"+key.ID, nil, 200, &v)
+	if v.Status != "success" {
+		t.Fatalf("运行 %s 未成功，%+v", in.Target, v)
+	}
+	return v
+}
+
 func TestReleasePath(t *testing.T) {
 	dir := t.TempDir()
-	_, h := sharedService(t, dir, "pre", "prod")
+	s, h := sharedService(t, dir, "pre", "prod")
 	dev := signed(h, "pre", "林", "developer", "reviewer", "publisher")
 	prod := signed(h, "prod", "林", "developer", "reviewer", "publisher")
 	review := signed(h, "prod", "周", "reviewer", "publisher")
@@ -38,7 +58,12 @@ func TestReleasePath(t *testing.T) {
 	call(t, prod, "POST", "/workspace/"+dst.ID+"/runs", scheduler.Request{Target: "ready", Draft: src.Workspace}, 403, nil)
 	in := release.Selection{Source: "pre", Target: "prod", Flows: []string{"flow_day"}, Revision: src.Revision, Reason: "首次上线"}
 	var preview release.Manifest
+	call(t, dev, "POST", "/releases/preview", in, 422, nil)
+	full := runForRelease(t, s, dev, src, "flow_day")
 	call(t, dev, "POST", "/releases/preview", in, 200, &preview)
+	if v := preview.Verification; v == nil || len(v.Runs) != 1 || v.Runs[0].RunID != full.ID || v.Runs[0].Count != 5 || v.Source != "pre" || v.Mode != "preview" {
+		t.Fatalf("预检未关联完整运行 %+v", v)
+	}
 	if n := preview.Changed; n != 7 {
 		t.Fatalf("未自动展开 5 个任务、工作流和目录，实际 %d", n)
 	}
@@ -50,6 +75,8 @@ func TestReleasePath(t *testing.T) {
 	in.Tasks = []string{"dws_pos_realtime"}
 	call(t, prod, "POST", "/releases", in, 403, nil)
 	var order, other release.Ticket
+	call(t, dev, "POST", "/releases", in, 422, nil)
+	runForRelease(t, s, dev, src, "dws_pos_realtime")
 	call(t, dev, "POST", "/releases", in, 200, &order)
 	call(t, dev, "POST", "/releases", in, 200, &other)
 	if order.Status != "pending" || order.Changed != 9 {
@@ -92,6 +119,9 @@ func TestReleasePath(t *testing.T) {
 		t.Fatal("沿用目标版本时不应带入源环境变更")
 	}
 	in.Exclude = nil
+	call(t, dev, "POST", "/releases", in, 422, nil)
+	runForRelease(t, s, dev, src, "flow_day")
+	runForRelease(t, s, dev, src, "dws_pos_realtime")
 	call(t, dev, "POST", "/releases", in, 200, &order)
 	reject := "/releases/" + order.ID + "/reject"
 	call(t, review, "POST", reject, map[string]string{}, 422, nil)
@@ -145,6 +175,10 @@ func TestMixedDependencies(t *testing.T) {
 	if err != nil || len(b.Manifest.Items) != 5 {
 		t.Fatal("上下游未全部打包", err)
 	}
+	roots, err := release.RequiredRuns(domain.Project{Workspace: doc}, release.Selection{Flows: []string{"down", "up"}, Tasks: []string{"A", "B", "C"}})
+	if err != nil || len(roots) != 1 || roots[0].ID != "down" || !slices.Equal(roots[0].Tasks, []string{"A", "B", "C"}) {
+		t.Fatalf("完整运行已覆盖的上游不需要另跑 %+v %v", roots, err)
+	}
 	target := rewrite(t, doc, "A", "dependsOn", []string{"C"})
 	if _, err = release.Pack(domain.Project{Workspace: doc}, domain.Project{Workspace: target, Ops: domain.WorkspaceRows(nil)[0].Ops}, release.Selection{Flows: []string{"down"}, Exclude: []string{"A"}}); err == nil {
 		t.Fatal("沿用目标版本导致组合环时必须阻止上线")
@@ -187,6 +221,8 @@ func TestJarReleaseBetweenEnvironments(t *testing.T) {
 	call(t, dev, "PUT", writePath, in, 200, nil)
 	sel := release.Selection{Source: "dev", Target: "pre", Revision: src.Revision + 1, TargetRevision: &dst.Revision, Tasks: []string{"jar"}, Reason: "发布作业"}
 	var order release.Ticket
+	call(t, dev, "GET", "/workspace", nil, 200, &src)
+	runForRelease(t, s, dev, src, "jar")
 	call(t, dev, "POST", "/releases", sel, 200, &order)
 	base := "/releases/" + order.ID
 	note := map[string]string{"comment": "复核版本"}

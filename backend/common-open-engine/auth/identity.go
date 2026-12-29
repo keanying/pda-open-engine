@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
- * [OUTPUT]: 提供统一会话、登录退出、个人会话、管理员账号清单和 Current。角色只根据服务端账号表授予。
+ * [OUTPUT]: 提供统一会话、登录退出和管理员账号清单。RoleMembers 仅返回指定角色的账号标识和姓名。
  * [POS]: 独立服务与主入口使用同一个会话库。环境切换不签发新身份。访问日志只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -61,6 +61,24 @@ type Principal struct {
 func (u Principal) Can(role string) bool { return slices.Contains(u.Roles, role) }
 
 type principalKey struct{}
+type directoryKey struct{}
+
+// Member 只包含业务页面展示处理人需要的字段。
+type Member struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func RoleMembers(r *http.Request, role string) []Member {
+	users, _ := r.Context().Value(directoryKey{}).([]Account)
+	var members []Member
+	for _, u := range users {
+		if slices.Contains(u.Roles, role) {
+			members = append(members, Member{ID: u.ID, Name: u.Name})
+		}
+	}
+	return members
+}
 
 func Current(r *http.Request) Principal {
 	u, _ := r.Context().Value(principalKey{}).(Principal)
@@ -355,6 +373,6 @@ func (s *Identity) Wrap(api string, next http.Handler) http.Handler {
 			return
 		}
 		r.Header.Set("X-PDA-User", u.ID)
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), directoryKey{}, s.config.Users)))
 	})
 }

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
+[INPUT]: canvasRun 提供当前版本的执行状态。工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
 [OUTPUT]: 拖入目录条目，编辑分组和依赖。标出空节点和失效引用。向 Studio 传递选区、运行、自检和进入子工作流事件。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -14,7 +14,7 @@ import { appendNodes, arrange, arrangeGroup, direction, nest, ungroup, toggleGro
 import { edgeStyle, viewDir, levelBadges } from './links'
 import { groupBounds, removeNodes } from './graph'
 import { projection, routes, highlight, statusMap, preview, neighbors } from './viewGraph'
-import { run } from '../operations/run'
+import { canvasRun as run } from '../operations/run'
 import { labels } from '../operations/plan'
 import { taskLabel } from '../tasks/tasks'
 import TaskIcon from '../tasks/TaskIcon.vue'

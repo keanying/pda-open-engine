@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区的已提交版本或本地校验草稿、目标、选中节点、计划、逻辑触发时间及新建任务配置。
- * [OUTPUT]: 按选区展开子工作流和任务。记录空节点的跳过原因，仅对实际试跑任务检查新增开关或已提交属性。按有效依赖派发。不落盘脚本和参数值。
+ * [OUTPUT]: 选区请求始终标记为局部运行。按选区展开子工作流和任务。记录空节点的跳过原因，仅对实际试跑任务检查新增开关或已提交属性。按有效依赖派发。不落盘脚本和参数值。
  * [POS]: 根据同一份依赖快照生成手动和周期执行计划。云端下发前检查全部节点的兼容性。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -194,7 +194,7 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 	v := Instance{
 		zone: r.Zone, ID: domain.NewID(), Workspace: p.ID, Target: target.ID, Name: target.Name,
 		Revision: p.Revision, Mode: r.Mode, Status: "running", Start: time.Now().UnixMilli(),
-		Planned: at.Format(time.RFC3339), Schedule: policy.ID, Trigger: "manual", Draft: draft,
+		Planned: at.Format(time.RFC3339), Schedule: policy.ID, Trigger: "manual", Draft: draft, Partial: selected != nil,
 		Nodes: map[string]*node{}, Order: []string{}, Ignored: map[string]string{}, Subflows: map[string][]string{},
 	}
 	for id, members := range chain.Subflows {
@@ -208,7 +208,6 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 	result := &plan{steps: map[string]step{}, policy: policy}
 	for _, key := range ids {
 		if selected != nil && !selected[key] {
-			v.Partial = true
 			continue
 		}
 		if reason := chain.Empty[key]; reason != "" {

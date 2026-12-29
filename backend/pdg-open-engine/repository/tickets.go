@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。元数据事务、release.Ticket 和不可变上线内容。
- * [OUTPUT]: 按环境查询单据，创建时冻结工作区和清单。审批时只更新单据状态与记录。
+ * [OUTPUT]: 按环境读取结构化单据，创建时冻结工作区和清单。审批时只更新单据状态与记录。
  * [POS]: 与目标版本和审计共用调用方事务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,7 +14,7 @@ import (
 	"pda-open-engine/backend/pdg-open-engine/release"
 )
 
-func (s *Catalog) Tickets(ctx context.Context, stage string) ([]json.RawMessage, error) {
+func (s *Catalog) Tickets(ctx context.Context, stage string) ([]release.Ticket, error) {
 	rows, err := s.DB.QueryContext(ctx, s.DB.SQL(
 		"SELECT ticket_body FROM pda.src_opr_pdg_release_f WHERE source_code=? OR target_code=? ORDER BY created_time DESC,ticket_id",
 		"SELECT record FROM main.tickets WHERE source=? OR target=? ORDER BY created DESC",
@@ -23,13 +23,17 @@ func (s *Catalog) Tickets(ctx context.Context, stage string) ([]json.RawMessage,
 		return nil, err
 	}
 	defer rows.Close()
-	list := []json.RawMessage{}
+	list := []release.Ticket{}
 	for rows.Next() {
 		var raw []byte
 		if err := rows.Scan(&raw); err != nil {
 			return nil, err
 		}
-		list = append(list, raw)
+		var t release.Ticket
+		if err := json.Unmarshal(raw, &t); err != nil {
+			return nil, err
+		}
+		list = append(list, t)
 	}
 	return list, rows.Err()
 }

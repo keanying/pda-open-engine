@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时目录、零售案例、两个共享存储的调度器和可控逻辑时间。
- * [OUTPUT]: 验证周期去重、时区、队列、失联、基线保留和云端隔离。
+ * [OUTPUT]: 验证周期去重、时区、队列、失联、基线保留、完整运行依据和云端隔离。
  * [POS]: 直接测试调度器和实例库。HTTP 行为由 api/runs_test.go 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -86,6 +86,48 @@ func TestScheduleLimits(t *testing.T) {
 		if _, err := bad.Parse(); err == nil {
 			t.Error(bad)
 		}
+	}
+}
+
+func TestReleaseRunsAfterTrim(t *testing.T) {
+	r := openTestRunner(t, t.TempDir())
+	ctx := context.Background()
+	insert := func(v Instance) {
+		v.Workspace, v.Mode = "retail-mini", "preview"
+		v.End = time.Now().UnixMilli()
+		if ok, err := r.journal.claim(ctx, &v, "parallel"); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	insert(Instance{ID: "first", Revision: 2, Target: "parent", Status: "failed"})
+	insert(Instance{ID: "full", Revision: 2, Target: "parent", Status: "success", Nodes: map[string]*node{"a": {ID: "a", Status: "success"}}})
+	insert(Instance{ID: "invalid", Revision: 2, Target: "other", Status: "success", Nodes: map[string]*node{"b": {ID: "b", Status: "skipped"}}})
+	for i := 0; i < 64; i++ {
+		insert(Instance{ID: domain.NewID(), Revision: 2, Target: "parent", Status: "failed", Draft: i%2 == 0, Partial: i%2 == 1})
+	}
+	get := func(space string, rev int) map[string]FullRun {
+		t.Helper()
+		records, err := r.ReleaseRuns(ctx, nil, space, rev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return records
+	}
+	v := get("retail-mini", 2)
+	if a := v["parent"]; a.ID != "full" || a.Status != "success" || len(a.Tasks) != 1 || a.Tasks[0] != "a" || v["other"].Status != "incomplete" {
+		t.Fatalf("裁剪后应保留有效凭据并拒绝不完整实例 %+v", v)
+	}
+	if len(get("retail-mini~pre", 2)) != 0 || len(get("retail-mini", 3)) != 0 {
+		t.Fatal("跨版本或跨环境误用凭据")
+	}
+	r.Mode = "dlc"
+	if len(get("retail-mini", 2)) != 0 {
+		t.Fatal("本地校验不能当作云端运行")
+	}
+	r.Mode = "preview"
+	insert(Instance{ID: "retry", Revision: 2, Target: "parent", Status: "failed"})
+	if got := get("retail-mini", 2)["parent"]; got.ID != "retry" || got.Status != "failed" {
+		t.Fatalf("不能回退到旧成功记录 %+v", got)
 	}
 }
 

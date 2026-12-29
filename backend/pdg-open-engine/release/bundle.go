@@ -1,6 +1,6 @@
 /**
  * [INPUT]: domain 提供工作区校验和索引。源版本、目标版本、工作流及任务选择。
- * [OUTPUT]: 递归收集子工作流、任务、上游和目录。生成合并后的工作区与可按表标识搜索的差异。为程序包保存核对摘要。
+ * [OUTPUT]: 递归收集成员、上游和目录。保留空工作流结构。生成合并结果和带运行凭据的变更清单。
  * [POS]: 预览和提交共用打包逻辑。任务被排除时复用目标已有版本，禁止悬空引用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -38,10 +38,11 @@ type Item struct {
 }
 
 type Manifest struct {
-	Items          []Item `json:"items"`
-	Changed        int    `json:"changed"`
-	Revision       int    `json:"revision"`
-	TargetRevision int    `json:"targetRevision"`
+	Verification   *Verification `json:"verification,omitempty"`
+	Items          []Item        `json:"items"`
+	Changed        int           `json:"changed"`
+	Revision       int           `json:"revision"`
+	TargetRevision int           `json:"targetRevision"`
 }
 type Bundle struct {
 	Manifest  Manifest        `json:"manifest"`
@@ -145,9 +146,6 @@ func Pack(source, dest domain.Project, in Selection) (Bundle, error) {
 		var f domain.Graph
 		if json.Unmarshal(flows[k], &f) != nil {
 			return b, errors.New("工作流或上游不存在")
-		}
-		if len(f.Nodes) == 0 {
-			return b, fmt.Errorf("工作流「%s」为空", f.Name)
 		}
 		wantFlows[k] = true
 		if err := addFolder(f.FolderID); err != nil {

@@ -1,16 +1,18 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。已冻结的上线快照、操作环境、账号与审批历史。
-[OUTPUT]: 核对差异与操作记录。根据角色和环境提供审批、驳回、发布与撤回。
+[OUTPUT]: 展示审批链路、运行依据与差异。按角色和环境提供审批、驳回、发布与撤回。
 [POS]: 只向上线单接口写操作意见，不改变开发环境或修改任务。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { computed, ref, shallowRef } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 import { identity } from '../../store/identity.js'
 import { stageName } from '../../store/pdgEnvironment.js'
 import { transitionRelease } from '../../api/pdg.js'
 import { labels, actions, available, timeOf } from './tickets.js'
 import ReleaseDiff from '../../components/release/ReleaseDiff.vue'
+import RunVerification from '../../components/release/RunVerification.vue'
+import ApprovalChain from './ApprovalChain.vue'
 import Modal from '../../components/base/FormDialog.vue'
 const props = defineProps({ detail: { type: Object, required: true }, stage: { type: String, required: true } })
 const emit = defineEmits(['close', 'changed'])
@@ -22,6 +24,7 @@ const action = ref(''),
   error = ref(''),
   busy = ref(false)
 const target = stageName[ticket.value.target]
+const overview = ref()
 function reset() {
   action.value = ''
   comment.value = ''
@@ -39,6 +42,8 @@ async function confirm() {
     ticket.value = await transitionRelease(props.stage, ticket.value.id, action.value, comment.value.trim())
     emit('changed', ticket.value)
     reset()
+    await nextTick()
+    overview.value?.scrollIntoView({ block: 'nearest' })
   } catch (e) {
     error.value = e.message
   } finally {
@@ -59,25 +64,20 @@ async function confirm() {
     @submit="confirm"
     @close="emit('close')"
   >
-    <div class="dg-bar">
+    <div ref="overview" class="dg-bar">
       <span class="dg-chip">{{ stageName[ticket.source] }} v{{ manifest.revision }}</span>
       <i class="fa-solid fa-arrow-right text-slate-400"></i>
       <span class="dg-chip">{{ target }} · 基线 v{{ manifest.targetRevision }}</span>
       <span class="hint">{{ manifest.changed }} 个对象变更 · 操作环境为{{ stageName[stage] }}</span>
       <span class="ml-auto"><StatusTag :text="labels[ticket.status]" /></span>
     </div>
-    <ReleaseDiff :target="target" :manifest="manifest" />
-    <div class="events">
-      <div v-for="event in ticket.events" :key="event.time + event.action">
-        <time>{{ timeOf(event.time) }}</time>
-        <strong>{{ event.name }} · {{ stageName[event.stage] }} · {{ actions[event.action] }}</strong>
-        <span>{{ event.comment }}</span>
-      </div>
-    </div>
-    <p v-if="ticket.status === 'pending'" class="hint">由其他审批人在{{ target }}环境审核。</p>
-    <p v-else-if="ticket.status === 'approved'" class="hint">
-      由独立发布人在{{ target }}环境发布。只替换清单所列对象，保留目标调度。
+    <ApprovalChain :ticket="ticket" />
+    <RunVerification v-if="manifest.verification" :check="manifest.verification" />
+    <p v-else-if="['pending', 'approved'].includes(ticket.status)" class="text-amber-700">
+      旧单未记录整体运行依据，请提交人撤回后重新预检。
     </p>
+    <ReleaseDiff :target="target" :manifest="manifest" />
+    <p v-if="ticket.status === 'approved'" class="hint">发布只替换清单所列对象，保留目标调度。</p>
     <p v-else-if="ticket.status === 'deployed'" class="text-emerald-700">
       已写入{{ target }} v{{ manifest.targetRevision + 1 }}。没有触发手工运行。
     </p>
@@ -96,30 +96,11 @@ async function confirm() {
       <template v-else>
         <button v-if="allowed.withdraw" type="button" class="minor" @click="action = 'withdraw'">撤回</button>
         <button v-if="allowed.review" type="button" class="minor" @click="action = 'reject'">驳回</button>
-        <button v-if="allowed.review" type="button" class="minor" @click="action = 'approve'">审批通过</button>
-        <button v-if="allowed.publish" type="button" class="minor" @click="action = 'deploy'">
+        <button v-if="allowed.review && manifest.verification" type="button" class="minor" @click="action = 'approve'">审批通过</button>
+        <button v-if="allowed.publish && manifest.verification" type="button" class="minor" @click="action = 'deploy'">
           发布到{{ target }}
         </button>
       </template>
     </template>
   </Modal>
 </template>
-<style scoped>
-.events > div {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  padding: 6px 0;
-  font-size: 12px;
-  border-bottom: 1px solid var(--dg-line);
-}
-time {
-  color: #6b7c93;
-}
-.events span {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-</style>

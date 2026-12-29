@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 打包选择、逐行差异、草稿合并与平台账号。
- * [OUTPUT]: 验证关联上游、沿用、差异标识、冲突阻断和个人草稿隔离。
+ * [OUTPUT]: 验证逐项勾选、全选和按搜索结果全选、关联上游、沿用、差异标识、冲突阻断和个人草稿隔离。
  * [POS]: 通过工作台使用的纯函数回归协作和上线边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { edits, rebase } from '../src/modules/pdg/workspace/rebase.js'
-import { collect } from '../src/modules/pdg/release/packaging.js'
+import { collect, taskChoices, selectVisible, selectionScope } from '../src/modules/pdg/release/packaging.js'
 import { lineDiff, textOf, matches, changes } from '../src/components/release/difference.js'
 import { identity, scoped, rolesOf, can } from '../src/store/identity.js'
 
@@ -129,4 +129,58 @@ test('本地演示保留历史草稿，正式账号与其他账号分开', () =>
   } finally {
     Object.assign(identity, saved)
   }
+})
+
+test('新建上线单预选新增与变更任务，搜索全选保留其他选择', () => {
+  const summary = {
+    items: [
+      { kind: 'task', id: 'one', status: 'added' },
+      { kind: 'task', id: 'two', status: 'modified' },
+      { kind: 'task', id: 'extra', status: 'same' },
+      { kind: 'task', id: 'sales', status: 'same' },
+      { kind: 'task', id: 'cost', status: 'retained' },
+      { kind: 'flow', id: 'rootFlow', status: 'modified' },
+      { kind: 'folder', id: 'root', status: 'added' }
+    ]
+  }
+  const tasks = taskChoices(summary)
+  assert.deepEqual(tasks, ['one', 'two'])
+  assert.deepEqual(taskChoices(), [])
+  const shown = [base.tasks[1], base.tasks[2]]
+  assert.deepEqual(selectVisible(tasks, shown, true), ['one', 'two', 'sales'])
+  assert.deepEqual(selectVisible(tasks, shown, false), ['one'])
+  assert.deepEqual(selectVisible(tasks, [], true), tasks)
+  let scope = selectionScope(base, { flows: ['rootFlow'], tasks }, summary)
+  assert.deepEqual(scope.keeping, ['sales'])
+  assert.deepEqual(scope.missing, [])
+  scope = selectionScope(base, { flows: ['rootFlow'], tasks: ['two'] }, summary)
+  assert.deepEqual(scope.missing, ['one'])
+  assert.deepEqual(scope.keeping, ['one', 'sales'])
+  scope = selectionScope(base, { flows: [], tasks: ['two'] }, summary)
+  assert.deepEqual(scope.missing, [])
+  assert.deepEqual(scope.keeping, ['sales'])
+  assert.deepEqual(tasks, ['one', 'two'])
+})
+
+test('逐个勾选、按表标识全选、取消当前结果和全量切换互不丢失选择', () => {
+  const rows = [
+    { id: 'a', name: '订单采集', table: 'ods_order' },
+    { id: 'b', name: '订单汇总', table: 'dws_order' },
+    { id: 'c', name: '维度表', table: 'dim_store' },
+    { id: 'd', name: '门店采集', table: 'ods_store' }
+  ]
+  const found = (term) => rows.filter((row) => matches(row, term))
+  let ids = selectVisible([], [rows[2]], true)
+  assert.deepEqual(ids, ['c'])
+  ids = selectVisible(ids, found('ods_'), true)
+  assert.deepEqual(ids, ['c', 'a', 'd'])
+  ids = selectVisible(ids, found('订单'), true)
+  assert.deepEqual(ids, ['c', 'a', 'd', 'b'])
+  ids = selectVisible(ids, found('ods_'), false)
+  assert.deepEqual(ids, ['c', 'b'])
+  assert.deepEqual(selectVisible(ids, found('不存在'), false), ids)
+  assert.deepEqual(selectVisible(ids, [rows[2]], false), ['b'])
+  const all = selectVisible(ids, found(''), true)
+  assert.deepEqual(new Set(all), new Set(['a', 'b', 'c', 'd']))
+  assert.deepEqual(selectVisible(all, found(''), false), [])
 })

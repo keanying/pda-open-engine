@@ -1,6 +1,6 @@
 /**
  * [INPUT]: session 的工作区与开发版本。api/pdg 请求运行与运维接口。plan 适配服务端实例与基线摘要。
- * [OUTPUT]: 提交、跟踪、停止和恢复实例。运维配置独立保存，服务端历史与旧记录只在视图合并。
+ * [OUTPUT]: 提交、跟踪、停止和恢复实例。只向当前版本的画布提供运行标记。
  * [POS]: ProjectFrame 挂载期间订阅状态。离开页面停止轮询，服务端继续执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,6 +12,15 @@ import { instanceRecord, baselineRecords } from './plan'
 const history = shallowRef([])
 const earlier = shallowRef([])
 export const run = shallowRef()
+const draftRun = shallowRef()
+export const canvasRun = computed(() => {
+  const instance = run.value
+  const current = project.value
+  if (!instance || !current || instance.project !== current.id || instance.revision !== current.revision) return
+  if (instance.draft) {
+    if (draftRun.value?.id === instance.id && draftRun.value.doc === doc.value) return instance
+  } else if (!state.dirty && !state.conflict) return instance
+})
 export const clock = ref(Date.now())
 export const busyRun = ref(false)
 export const mode = ref('')
@@ -33,7 +42,9 @@ export const baselineRuns = computed(() => baselineRecords(history.value, earlie
 let sequence = 0
 let wake
 export function clearRun() {
-  if (run.value?.status !== 'running') run.value = undefined
+  if (run.value?.status === 'running') return
+  run.value = undefined
+  draftRun.value = undefined
 }
 
 function updateOne(v) {
@@ -68,6 +79,7 @@ export function useRuns() {
       if (id !== previous && run.value?.project !== id) {
         timezone.value = ''
         run.value = undefined
+        draftRun.value = undefined
         history.value = []
         earlier.value = []
         mode.value = ''
@@ -158,6 +170,7 @@ export async function start(target, selection, scheduleId) {
     const v = await getRun(p.id, id)
     if (project.value?.id !== p.id) return
     sequence++
+    draftRun.value = data.draft ? { id, doc: data.draft } : undefined
     run.value = v
     updateOne(v)
     wake?.()
