@@ -14,10 +14,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
-	"github.com/keanying/pda-open-engine/shared/samples"
 	sqlite "github.com/ncruces/go-sqlite3"
 	_ "github.com/ncruces/go-sqlite3/embed"
+
+	"pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/shared/samples"
 )
 
 type sample struct {

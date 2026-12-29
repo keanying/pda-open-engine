@@ -11,8 +11,8 @@ import (
 	"net/http"
 	"strings"
 
-	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/data"
+	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/common-open-engine/data"
 )
 
 func router(api string, web fs.FS, services []common.Service, clients *data.Clients) http.Handler {

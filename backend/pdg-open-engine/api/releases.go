@@ -14,13 +14,14 @@ import (
 	"strings"
 	"time"
 
-	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/auth"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/release"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/repository"
 	"github.com/rs/zerolog/log"
+
+	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/common-open-engine/auth"
+	"pda-open-engine/backend/common-open-engine/storage"
+	"pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/pdg-open-engine/release"
+	"pda-open-engine/backend/pdg-open-engine/repository"
 )
 
 func (s *Workspace) releaseRoutes(mux *http.ServeMux) {

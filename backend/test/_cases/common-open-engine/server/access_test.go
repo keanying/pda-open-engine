@@ -16,11 +16,12 @@ import (
 	"strings"
 	"testing"
 
-	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/auth"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/data"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/logging"
 	"github.com/rs/zerolog/log"
+
+	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/common-open-engine/auth"
+	"pda-open-engine/backend/common-open-engine/data"
+	"pda-open-engine/backend/common-open-engine/logging"
 )
 
 func TestRouteLogging(t *testing.T) {

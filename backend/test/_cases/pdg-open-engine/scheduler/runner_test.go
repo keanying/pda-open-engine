@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/repository"
+	"pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/pdg-open-engine/repository"
 )
 
 func openTestRunner(t *testing.T, dir string) *Runner {

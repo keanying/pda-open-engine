@@ -15,7 +15,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/keanying/pda-open-engine/backend/test/testdb"
+	"pda-open-engine/backend/test/testdb"
 )
 
 func TestScriptContract(t *testing.T) {

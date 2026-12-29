@@ -1,4 +1,4 @@
-module github.com/keanying/pda-open-engine
+module pda-open-engine
 
 go 1.26.0
 

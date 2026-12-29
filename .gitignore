@@ -30,8 +30,10 @@ profile.cov
 go.work
 go.work.sum
 
-# env file
+# 环境配置只提交仓库根目录的空白模板。
 .env
+.env.*
+!/.env.example
 
 # Editor/IDE
 # .idea/

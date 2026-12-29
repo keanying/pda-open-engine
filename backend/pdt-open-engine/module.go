@@ -6,7 +6,7 @@
  */
 package pdt
 
-import common "github.com/keanying/pda-open-engine/backend/common-open-engine"
+import common "pda-open-engine/backend/common-open-engine"
 
 func Service() common.Service {
 	return common.Service{ID: "pdt", Name: "标签中心"}

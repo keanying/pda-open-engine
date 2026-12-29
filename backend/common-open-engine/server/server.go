@@ -18,11 +18,12 @@ import (
 	"path/filepath"
 	"time"
 
-	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/auth"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/data"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
 	"github.com/rs/zerolog/log"
+
+	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/common-open-engine/auth"
+	"pda-open-engine/backend/common-open-engine/data"
+	"pda-open-engine/backend/common-open-engine/storage"
 )
 
 func run(path, addr string, c config, web fs.FS, services []common.Service, check bool) (result error) {

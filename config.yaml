@@ -1,4 +1,4 @@
-# [INPUT]: 后端读取账号和执行器的环境变量。前端只读取公开的地址配置。
+# [INPUT]: 后端优先读取进程变量，再读取 -env 指定文件或同目录 .env。前端只读取公开的地址配置。
 # [OUTPUT]: 定义地址、数据连接、登录、日志和运行环境。
 # [POS]: 主入口、独立服务和前端代理共享此配置。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -43,22 +43,22 @@ services:
     storage: .pda-data/pdg-demo
 
 # 服务端执行。默认只编排校验任务和查询内存样例，不创建云资源。
-# 开启 dlc 前请阅读 docs/PDG与PDQ运行手册.md。只配置环境变量名。
+# 开启 dlc 前请阅读 docs/PDG与PDQ运行手册.md。凭据项只配置环境变量名。
 execution:
   pdg:
     # 从左向右逐级上线。支持 [dev, prod] 或 [pre, prod]。首个环境承接开发。
     environments: [dev, pre, prod]
     # 留空时在首个环境触发定时计划。每个进程只为一个环境开启定时调度及云执行。
-    runtime: ""
+    runtime: "${APP_ENV:-}"
     mode: preview
     scheduler: true
     timezone: Asia/Shanghai
     dlc:
-      region: ""
-      database: ""
-      catalog: DataLakeCatalog
-      engine: ""
-      resource_group: ""
+      region: "${PDA_PDG_DLC_REGION:-}"
+      database: "${PDA_PDG_DLC_DATABASE:-}"
+      catalog: "${PDA_PDG_DLC_CATALOG:-DataLakeCatalog}"
+      engine: "${PDA_PDG_DLC_ENGINE:-}"
+      resource_group: "${PDA_PDG_DLC_RESOURCE_GROUP:-}"
       task_type: SparkSQLTask
       secret_id_env: PDA_PDG_DLC_SECRET_ID
       secret_key_env: PDA_PDG_DLC_SECRET_KEY
@@ -67,9 +67,9 @@ execution:
     # 为运行环境绑定已有 Oceanus 作业，配置样例见 PDG 运行手册。
     oceanus:
       enabled: false
-      environment: ""
-      region: ""
-      workspace_id: ""
+      environment: "${PDA_PDG_OCEANUS_ENVIRONMENT:-}"
+      region: "${PDA_PDG_OCEANUS_REGION:-}"
+      workspace_id: "${PDA_PDG_OCEANUS_WORKSPACE_ID:-}"
       secret_id_env: PDA_PDG_OCEANUS_SECRET_ID
       secret_key_env: PDA_PDG_OCEANUS_SECRET_KEY
       token_env: ""
@@ -80,45 +80,46 @@ execution:
     timeout_seconds: 60
     ttl_minutes: 10
     dlc:
-      region: ""
-      database: ""
-      catalog: DataLakeCatalog
-      engine: ""
-      resource_group: ""
+      region: "${PDA_PDQ_DLC_REGION:-}"
+      database: "${PDA_PDQ_DLC_DATABASE:-}"
+      catalog: "${PDA_PDQ_DLC_CATALOG:-DataLakeCatalog}"
+      engine: "${PDA_PDQ_DLC_ENGINE:-}"
+      resource_group: "${PDA_PDQ_DLC_RESOURCE_GROUP:-}"
       task_type: SQLTask
       secret_id_env: PDA_PDQ_DLC_SECRET_ID
       secret_key_env: PDA_PDQ_DLC_SECRET_KEY
       token_env: ""
       gateway_key_env: PDA_PDQ_GATEWAY_KEY
 
-# 仅后端使用。密码取自指定环境变量，本地无密码时留空。
+# 后端解析整字段引用。使用 MySQL 时必须设置 MYSQL_PASSWORD。
+# ${变量名:-默认值} 在未设置或为空时取默认值。密码只允许空默认值。
 data:
   # MySQL 为业务库。仅在本机离线演示时显式改成 sqlite，连接异常不会自动切换。
-  business: mysql
-  timeout: 15s
+  business: "${DATA_BUSINESS:-mysql}"
+  timeout: 5s
   mysql:
-    address: 192.168.110.250:3306
-    username: pdadata
-    password_env: ApyyGHiCT2ZwA8Z6
-    database: pdadata
+    address: "${MYSQL_ADDRESS:-127.0.0.1:3306}"
+    username: "${MYSQL_USERNAME:-pda}"
+    password: "${MYSQL_PASSWORD}"
+    database: "${MYSQL_DATABASE:-pda}"
     max_open: 20
     max_idle: 5
     lifetime: 5m
   starrocks:
     # FE 的 MySQL 协议查询端口
-    address: 127.0.0.1:9030
-    username: pdadata
-    password_env: PDA_STARROCKS_PASSWORD
-    database: pdadata
+    address: "${STARROCKS_ADDRESS:-127.0.0.1:9030}"
+    username: "${STARROCKS_USERNAME:-pda}"
+    password: "${STARROCKS_PASSWORD:-}"
+    database: "${STARROCKS_DATABASE:-pda}"
     max_open: 10
     max_idle: 3
     lifetime: 5m
   redis:
-    address: 192.168.110.250:6378
-    username: ""
-    password_env: Ef2AAHEB6jxNA4ST
-    db: 2
+    address: "${REDIS_ADDRESS:-127.0.0.1:6379}"
+    username: "${REDIS_USERNAME:-}"
+    password: "${REDIS_PASSWORD:-}"
+    db: 0
     pool_size: 10
   kafka:
-    brokers: [127.0.0.1:9092]
-    client_id: pda-open-engine
+    brokers: ["${KAFKA_BROKERS:-127.0.0.1:9092}"]
+    client_id: "${KAFKA_CLIENT_ID:-pda-open-engine}"

@@ -1,6 +1,6 @@
 <!--
-[INPUT]: config.yaml、storage/ddl 版本脚本与 PDG 原始数据目录。
-[OUTPUT]: 说明新库接入、登录诊断、旧库迁移、缓存边界、升级和故障恢复。
+[INPUT]: config.yaml、.env.example、启动变量、storage/ddl 版本脚本与 PDG 原始数据目录。
+[OUTPUT]: 说明按环境启动、新库接入、登录诊断、旧库迁移、缓存边界、升级和故障恢复。
 [POS]: 主程序与独立模块的共享启动约定。上线操作见 PDG 协作手册。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,8 +13,8 @@
 
 1. 准备 MySQL 业务库和应用账号。仓库默认库名与账号均为 `pda`。使用 InnoDB、utf8mb4。集成测试使用 MySQL 8.0.29。
 2. 在业务库范围内授予读写表、建表、修改表和建索引所需权限。应用不创建数据库和账号。程序通过 `GET_LOCK` 串行执行结构变更。
-3. 在 `config.yaml` 保留 `data.business: mysql`。填写 `data.mysql.address`、`username`、`database` 和 `data.redis.address`。库名只允许 1 至 64 位英文字母、数字和下划线。
-4. 通过运行环境注入 `PDA_MYSQL_PASSWORD` 和 `PDA_REDIS_PASSWORD`。配置项 `password_env` 只填变量名。默认 Redis 使用 DB 0。主程序与独立服务应连接同一套业务库和缓存。
+3. 首次配置时将 [`.env.example`](../.env.example) 复制到 `config.yaml` 同目录，命名为 `.env`。在副本中填写 `MYSQL_ADDRESS`、`MYSQL_USERNAME`、`MYSQL_DATABASE` 和 `MYSQL_PASSWORD`。库名只允许 1 至 64 位英文字母、数字和下划线。
+4. 填写 `REDIS_ADDRESS`。按实例配置 `REDIS_USERNAME` 和 `REDIS_PASSWORD`。默认 Redis 使用 DB 0。主程序与独立服务应连接同一套业务库和缓存。
 
 首次接入旧数据时，先完成下一节的停写与备份。从仓库根目录启动。
 
@@ -27,9 +27,30 @@
 
 `-check-data` 只探测 MySQL、StarRocks、Redis 与 Kafka 的连通性。检查失败会返回非零退出码。它不执行 DDL。`-check-dlc` 也不初始化业务表。
 
+## 在不同环境启动
+
+后端只读取一个变量文件。默认读取所选 YAML 同目录的 `.env`。省略 `-env` 时允许该文件不存在。显式指定的文件必须可读。`-config` 和 `-env` 的相对路径都从启动工作目录解析。
+
+在 IDEA 或 GoLand 的「运行 → 编辑配置」中将工作目录设为仓库根目录。「程序参数」可填 `-config .\config.yaml -env .\.env.pre`。需要时将各环境存成不同的运行配置。不要在程序参数中填密码。
+
+从模板分别准备各环境的完整副本。每次只执行目标环境对应的命令。
+
+```powershell
+.\bin\pda-open-engine-app.exe -env .\.env.dev
+.\bin\pda-open-engine-app.exe -env .\.env.pre
+.\bin\pda-open-engine-app.exe -env .\.env.prod
+```
+
+文件名只决定读取哪份配置。在文件中填写 `APP_ENV=dev`、`APP_ENV=pre` 或 `APP_ENV=prod` 指定 PDG 调度环境，留空取 `execution.pdg.environments` 的首项。运行环境必须已启用。数据库连接由 `MYSQL_*` 单独指定。部署前仍需配置正式登录与执行模式，见 [PDG 协作发布与联调](PDG协作发布与联调.md)。
+
+- 进程变量优先于选定文件。进程中显式空值也覆盖文件。`${变量名:-默认值}` 在值为空或缺失时取默认值。`${变量名}` 需要非空值。后端只替换指定字段的整值，不改写 YAML。
+- 兼容旧配置的 `password_env` 字段。与 `password` 二选一。默认模板也接受旧变量 `PDA_MYSQL_PASSWORD`、`PDA_STARROCKS_PASSWORD` 和 `PDA_REDIS_PASSWORD`。同一来源优先使用新名称。切换环境时检查 IDE 中是否残留旧变量。
+- 使用 UTF-8 和每行一个 `KEY=value`。空行和以 `#` 开头的注释行会跳过。含空格、`#`、`$`、`=` 或反斜杠的值建议用单引号包住。单引号内保留原文。双引号支持转义。文件内不展开变量。重复变量会阻止启动。
+- 环境文件只供后端读取。限制文件读取权限。不要把密码写入模板、构建产物或前端目录。修改变量文件后重启对应后端进程。
+
 ## 启动时报 MySQL 1045
 
-核对启动参数 `-config` 指定的文件和 IDE 的工作目录。`data.mysql.password_env` 只填环境变量名，默认是 `PDA_MYSQL_PASSWORD`。程序读取当前进程的环境变量。
+默认配置下，缺少密码会在连接前提示 `缺少非空环境变量 MYSQL_PASSWORD`。检查 `-config`、`-env`、工作目录以及进程中是否有同名空变量。
 
 - `using password: NO` 表示本次连接没有使用密码。在 IDEA 或 GoLand 的「运行 → 编辑配置」中选择实际启动后端的配置，在「环境变量」中设置对应变量，重新启动。避免把密码写入共享运行配置或提交到 Git。
 - `using password: YES` 表示连接携带了密码。核对目标实例、账号密码和 MySQL 允许该账号连接的来源主机。
@@ -92,7 +113,7 @@ ORDER BY version_no;
 
 Redis 缓存相邻环境的对象差异摘要，保留五分钟。键包含库、环境、工作区标识、版本与更新时间的摘要。任一侧版本变化都会换键。缓存不含脚本正文、配置、凭据或审批决定。Redis 不可用时，按 MySQL 中的同一份版本快照计算。预检、提交、审批和发布均读取业务库。
 
-仅本机离线演示可将 `data.business` 显式改为 `sqlite`。只允许回环监听，不能开启真实 DLC 或 Oceanus。此时会话在 `identity.storage`，元数据和实例在 `services.pdg.storage`。该模式不回写 MySQL。PDQ 的 `local` 仍在内存 SQLite 上只读查询脱敏样例，与业务库独立。
+仅本机离线演示可在 `.env` 设置 `DATA_BUSINESS=sqlite`。只允许回环监听，不能开启真实 DLC 或 Oceanus。此时会话在 `identity.storage`，元数据和实例在 `services.pdg.storage`。该模式不回写 MySQL。PDQ 的 `local` 仍在内存 SQLite 上只读查询脱敏样例，与业务库独立。
 
 ## 集成测试
 

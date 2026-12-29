@@ -18,9 +18,10 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/logging"
 	"github.com/rs/zerolog/log"
+
+	"pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/common-open-engine/logging"
 )
 
 type Service struct {

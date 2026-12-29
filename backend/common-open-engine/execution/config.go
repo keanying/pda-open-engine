@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 服务端 execution 配置和各模块独立的凭据环境变量。
- * [OUTPUT]: Config 提供环境顺序、运行环境与执行选项。Connect 只构造显式启用的 DLC 客户端。Routes 限定可信网关入口。
+ * [INPUT]: 服务端 execution 配置和公共变量读取器。
+ * [OUTPUT]: Config.Bind 绑定云端参数。Config 提供环境顺序、运行环境与执行选项。Connect 只构造显式启用的 DLC 客户端。Routes 限定可信网关入口。
  * [POS]: PDG 与 PDQ 共用配置边界。浏览器只接收运行模式和本地标识。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,13 +10,14 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
 	tc "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/profile"
 	dlc "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/dlc/v20210125"
+
+	"pda-open-engine/backend/common-open-engine/config"
 )
 
 type Config struct {
@@ -40,6 +41,7 @@ type Config struct {
 
 // 每个任务固定绑定一个已创建的 Oceanus 作业，前端不传云端作业标识。
 type OceanusOptions struct {
+	Env         config.Environment `yaml:"-" json:"-"`
 	Enabled     bool
 	Environment string
 	Region      string
@@ -59,6 +61,7 @@ type OceanusJob struct {
 }
 
 type Options struct {
+	Env           config.Environment `yaml:"-" json:"-"`
 	Region        string
 	Database      string
 	Catalog       string
@@ -69,6 +72,18 @@ type Options struct {
 	SecretEnv     string `yaml:"secret_key_env"`
 	TokenEnv      string `yaml:"token_env"`
 	GatewayEnv    string `yaml:"gateway_key_env"`
+}
+
+func (c *Config) Bind(env config.Environment) error {
+	for _, dlc := range []*Options{&c.PDG.DLC, &c.PDQ.DLC} {
+		dlc.Env = env
+		if err := env.Expand(&dlc.Region, &dlc.Database, &dlc.Catalog, &dlc.Engine, &dlc.ResourceGroup, &dlc.TaskType); err != nil {
+			return err
+		}
+	}
+	o := &c.PDG.Oceanus
+	o.Env = env
+	return env.Expand(&c.PDG.Runtime, &o.Environment, &o.Region, &o.Workspace)
 }
 
 func (o Options) validate() error {
@@ -88,7 +103,7 @@ func (o Options) Connect() (*DLC, error) {
 	if err := o.validate(); err != nil {
 		return nil, err
 	}
-	id, key, token, gate := os.Getenv(o.IDEnv), os.Getenv(o.SecretEnv), os.Getenv(o.TokenEnv), os.Getenv(o.GatewayEnv)
+	id, key, token, gate := o.Env.Get(o.IDEnv), o.Env.Get(o.SecretEnv), o.Env.Get(o.TokenEnv), o.Env.Get(o.GatewayEnv)
 	if id == "" || key == "" || (o.TokenEnv != "" && token == "") || len(strings.TrimSpace(gate)) < 32 || gate == id || gate == key || gate == token {
 		return nil, errors.New("DLC 缺少有效凭据或独立网关密钥（至少 32 字节）")
 	}

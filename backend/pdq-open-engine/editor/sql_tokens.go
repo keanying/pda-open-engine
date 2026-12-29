@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/common-open-engine/execution"
 )
 
 type sqlToken struct {

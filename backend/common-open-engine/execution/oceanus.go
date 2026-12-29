@@ -1,5 +1,5 @@
 /**
- * [INPUT]: Oceanus 2019-04-22 SDK、按任务绑定的云作业及已提交的 Flink 配置。
+ * [INPUT]: Oceanus 2019-04-22 SDK、公共变量读取器、按任务绑定的云作业及已提交的 Flink 配置。
  * [OUTPUT]: 构造 SQL 或 JAR 配置，按创建返回的版本启动，支持查态、停止、暂停和恢复。
  * [POS]: 云端只接受服务端的作业映射。异步回执和运行状态分开，不自动重放变更。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"unicode"
 
@@ -62,7 +61,7 @@ func (o OceanusOptions) Connect(runtime string) (*Oceanus, error) {
 		}
 		used[job.ID] = true
 	}
-	id, key, token := os.Getenv(o.IDEnv), os.Getenv(o.SecretEnv), os.Getenv(o.TokenEnv)
+	id, key, token := o.Env.Get(o.IDEnv), o.Env.Get(o.SecretEnv), o.Env.Get(o.TokenEnv)
 	if id == "" || key == "" || o.TokenEnv != "" && token == "" {
 		return nil, errors.New("缺少 Oceanus 凭据")
 	}

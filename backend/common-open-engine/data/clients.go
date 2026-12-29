@@ -1,5 +1,5 @@
 /**
- * [INPUT]: Config、环境变量和 MySQL、Redis、Kafka 驱动。
+ * [INPUT]: Config、密码变量引用和 MySQL、Redis、Kafka 驱动。
  * [OUTPUT]: Open 创建 Clients，Check 检查连接，Close 释放资源。MySQLLoginError 解释 1045。
  * [POS]: 每个进程共享客户端。业务模块负责查询和消息内容。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,7 +11,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -26,10 +25,14 @@ type Clients struct {
 	timeout          time.Duration
 }
 
-func openSQL(c SQLConfig, timeout time.Duration) (*sql.DB, error) {
+func openSQL(c SQLConfig, timeout time.Duration, optional bool) (*sql.DB, error) {
+	password, err := c.env.Password(c.Password, c.PasswordEnv, optional)
+	if err != nil {
+		return nil, err
+	}
 	cfg := mysql.NewConfig()
 	cfg.Net, cfg.Addr = "tcp", c.Address
-	cfg.User, cfg.Passwd, cfg.DBName = c.Username, os.Getenv(c.PasswordEnv), c.Database
+	cfg.User, cfg.Passwd, cfg.DBName = c.Username, password, c.Database
 	cfg.ParseTime = true
 	cfg.Timeout = timeout
 	connector, err := mysql.NewConnector(cfg)
@@ -49,16 +52,18 @@ func (c SQLConfig) MySQLLoginError(err error) error {
 	if !errors.As(err, &cause) || cause.Number != 1045 {
 		return err
 	}
+	password, _ := c.env.Password(c.Password, c.PasswordEnv, true)
 	switch {
+	case password != "":
+		return fmt.Errorf("%w。已读取 MySQL 密码，请核对连接地址、账号密码和来源主机授权", err)
+	case c.Password != "":
+		return fmt.Errorf("%w。未读到 MySQL 密码，请检查 data.mysql.password 对应的环境变量", err)
 	case c.PasswordEnv == "":
 		return fmt.Errorf("%w。data.mysql.password_env 未指定变量名，请核对是否允许无密码登录", err)
-	case os.Getenv(c.PasswordEnv) == "":
-		if c.PasswordEnv == "PDA_MYSQL_PASSWORD" {
-			return fmt.Errorf("%w。启动进程未读到非空的 PDA_MYSQL_PASSWORD，请在运行配置的环境变量中设置后重启", err)
-		}
-		return fmt.Errorf("%w。未读到 MySQL 密码，请检查 data.mysql.password_env 填写的是变量名，并在启动进程中设置该变量", err)
+	case c.PasswordEnv == "PDA_MYSQL_PASSWORD":
+		return fmt.Errorf("%w。启动进程未读到非空的 PDA_MYSQL_PASSWORD，请在运行配置的环境变量中设置后重启", err)
 	default:
-		return fmt.Errorf("%w。已读取 MySQL 密码，请核对连接地址、账号密码和来源主机授权", err)
+		return fmt.Errorf("%w。未读到 MySQL 密码，请检查 data.mysql.password_env 填写的是变量名，并在启动进程中设置该变量", err)
 	}
 }
 
@@ -66,11 +71,15 @@ func Open(c Config) (*Clients, error) {
 	if err := c.validate(); err != nil {
 		return nil, err
 	}
-	source, err := openSQL(c.MySQL, c.Timeout)
+	redisPassword, err := c.Redis.env.Password(c.Redis.Password, c.Redis.PasswordEnv, false)
+	if err != nil {
+		return nil, fmt.Errorf("redis: %w", err)
+	}
+	source, err := openSQL(c.MySQL, c.Timeout, c.Business == "sqlite")
 	if err != nil {
 		return nil, fmt.Errorf("mysql: %w", err)
 	}
-	analytics, err := openSQL(c.StarRocks, c.Timeout)
+	analytics, err := openSQL(c.StarRocks, c.Timeout, false)
 	if err != nil {
 		source.Close()
 		return nil, fmt.Errorf("starrocks: %w", err)
@@ -82,7 +91,7 @@ func Open(c Config) (*Clients, error) {
 		return nil, fmt.Errorf("kafka: %w", err)
 	}
 	cache := redis.NewClient(&redis.Options{
-		Addr: c.Redis.Address, Username: c.Redis.Username, Password: os.Getenv(c.Redis.PasswordEnv),
+		Addr: c.Redis.Address, Username: c.Redis.Username, Password: redisPassword,
 		DB: c.Redis.DB, PoolSize: c.Redis.PoolSize, DialTimeout: c.Timeout, ContextTimeoutEnabled: true,
 	})
 	return &Clients{MySQL: source, StarRocks: analytics, Redis: cache, Kafka: queue, timeout: c.Timeout}, nil

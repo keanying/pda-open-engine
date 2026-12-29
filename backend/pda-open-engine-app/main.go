@@ -7,13 +7,13 @@
 package main
 
 import (
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/server"
-	"github.com/keanying/pda-open-engine/backend/pda-open-engine-app/web"
-	pdd "github.com/keanying/pda-open-engine/backend/pdd-open-engine"
-	pdg "github.com/keanying/pda-open-engine/backend/pdg-open-engine"
-	pdk "github.com/keanying/pda-open-engine/backend/pdk-open-engine"
-	pdq "github.com/keanying/pda-open-engine/backend/pdq-open-engine"
-	pdt "github.com/keanying/pda-open-engine/backend/pdt-open-engine"
+	"pda-open-engine/backend/common-open-engine/server"
+	"pda-open-engine/backend/pda-open-engine-app/web"
+	pdd "pda-open-engine/backend/pdd-open-engine"
+	pdg "pda-open-engine/backend/pdg-open-engine"
+	pdk "pda-open-engine/backend/pdk-open-engine"
+	pdq "pda-open-engine/backend/pdq-open-engine"
+	pdt "pda-open-engine/backend/pdt-open-engine"
 )
 
 func main() {

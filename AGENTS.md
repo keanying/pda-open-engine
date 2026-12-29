@@ -11,7 +11,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 - backend/ 存放 Go 服务。业务模块通过 common.Service 声明接口。公共 server 负责进程启动。
   - test/ 集中放置 Go 用例和测试辅助包。用例按 `_cases/模块/包/` 分目录，新增文件须登记 `overlay.json`。保留 `go test ./...` 入口。
-  - common-open-engine/ 分为 auth、data、execution、logging、server 和 storage。storage 在监听前按版本执行 MySQL DDL。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
+  - common-open-engine/ 分为 auth、config、data、execution、logging、server 和 storage。storage 在监听前按版本执行 MySQL DDL。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
   - pda-open-engine-app/ 组合五个服务，编译时嵌入 Vue 构建产物。
   - pdd-open-engine/ 数据服务。
   - pdt-open-engine/ 标签中心。
@@ -37,16 +37,17 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 ## 配置与构建
 
 - config.yaml 声明地址、API 前缀、前端代理、连接、日志和身份来源。默认仅本机演示。
+- .env.example 是后端变量模板。config/ 优先读进程变量，再读 YAML 同目录的 .env。-env 指定的文件取代默认文件。MySQL 模式要求 MYSQL_PASSWORD，兼容 PDA_MYSQL_PASSWORD。
 - data.business 默认 mysql。统一会话和 PDG 共享业务库。Redis 仅缓存环境差异摘要。
 - 后端 DDL 存放在 backend/common-open-engine/storage/ddl/。按编号追加脚本。表名用 src_opr_实体_f，SQL 使用库名限定表名。读 docs/MySQL业务库与迁移.md。
 - identity.storage 仅供离线 sqlite 使用。services.pdg.storage 保存程序包和旧数据。协作规则见 docs/PDG协作发布与联调.md。
 - execution.pdg.environments 决定上线顺序。首个环境负责开发。runtime 指定运行环境。Oceanus 默认关闭。
 - execution.pdg 默认 preview，按分钟编排与校验。execution.pdq 默认 local。两个服务按需独立启用 dlc。见 docs/PDG与PDQ运行手册.md。
-- go.mod 和 go.sum 定义模块路径并校验依赖。
+- go.mod 声明唯一 Go 模块 `pda-open-engine`。内部导入统一使用 `pda-open-engine/backend/...` 和 `pda-open-engine/shared/...`。go.sum 校验第三方依赖。
 - build.ps1 调用 `pnpm run build` 同步锁定的依赖并构建前端，再编译六个程序。
 - README.md 提供快速启动和文档入口。
 - docs/MODULES.md 记录 V1.0 模块定位、功能分组、职责边界、操作路径和已确认的产品规则。
-- .gitignore 排除生成文件和 IDE 配置。
+- .gitignore 排除本地变量文件、生成文件和 IDE 配置。保留根目录 .env.example。
 
 业务包通过 common.Service.Register 扩展子路由。独立入口与主入口共享业务包。
 业务包不依赖主应用。前端不导入后端源码。新增代码按职责放入已有层。

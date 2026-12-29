@@ -7,8 +7,8 @@
 package pdg
 
 import (
-	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/api"
+	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/pdg-open-engine/api"
 )
 
 func Service() common.Service {

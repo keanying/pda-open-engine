@@ -13,10 +13,11 @@ import (
 	"net/http"
 	"strconv"
 
-	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/auth"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
 	"github.com/rs/zerolog/log"
+
+	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/common-open-engine/auth"
+	"pda-open-engine/backend/common-open-engine/execution"
 )
 
 func (s *Service) Register(parent *http.ServeMux) {

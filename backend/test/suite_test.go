@@ -1,5 +1,5 @@
 /**
- * [INPUT]: _cases 下的 Go 用例、overlay.json 和仓库内的被测包。
+ * [INPUT]: _cases 下的 Go 用例、overlay.json、根配置、环境模板和仓库内的被测包。
  * [OUTPUT]: go test ./... 校验目录映射，再用 Go 原生测试工具执行包内用例。
  * [POS]: 仅测试进程使用。映射隐藏本入口，保证子进程只执行一次。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -23,7 +23,7 @@ func casePaths(t *testing.T, root fs.FS) map[string]string {
 	const cases = "backend/test/_cases/"
 	const entry = "backend/test/suite_test.go"
 	want := map[string]string{entry: ""}
-	for _, dir := range []string{"backend", "shared", "config.yaml", "go.mod", "go.sum"} {
+	for _, dir := range []string{"backend", "shared", "config.yaml", ".env.example", "go.mod", "go.sum"} {
 		err := fs.WalkDir(root, dir, func(path string, item fs.DirEntry, err error) error {
 			if err != nil || item.IsDir() {
 				return err
@@ -38,7 +38,7 @@ func casePaths(t *testing.T, root fs.FS) map[string]string {
 			}
 			// 外层 go test 缓存也要感知子进程使用的源码、配置和样例变化。
 			switch filepath.Ext(path) {
-			case ".go", ".sql", ".json", ".yaml", ".mod", ".sum":
+			case ".go", ".sql", ".json", ".yaml", ".example", ".mod", ".sum":
 				_, err = fs.Stat(root, path)
 			}
 			return err

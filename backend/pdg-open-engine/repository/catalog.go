@@ -18,12 +18,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
-	"github.com/keanying/pda-open-engine/shared/samples"
 	"github.com/ncruces/go-sqlite3/driver"
 	_ "github.com/ncruces/go-sqlite3/embed"
+
+	"pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/common-open-engine/storage"
+	"pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/shared/samples"
 )
 
 const schema = `CREATE TABLE IF NOT EXISTS origin (

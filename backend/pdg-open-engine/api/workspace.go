@@ -11,11 +11,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/data"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/repository"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/scheduler"
 	"github.com/rs/zerolog/log"
+
+	"pda-open-engine/backend/common-open-engine/data"
+	"pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/pdg-open-engine/repository"
+	"pda-open-engine/backend/pdg-open-engine/scheduler"
 )
 
 type Workspace struct {

@@ -10,9 +10,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/data"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
+	"pda-open-engine/backend/common-open-engine/data"
+	"pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/common-open-engine/storage"
 )
 
 type Service struct {

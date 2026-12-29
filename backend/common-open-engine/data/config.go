@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 根配置的 data 节点。
- * [OUTPUT]: Config、SQLConfig 和地址校验函数。
+ * [INPUT]: 根配置的 data 节点和公共环境变量读取器。
+ * [OUTPUT]: Config.Bind 展开连接参数，保留密码引用。校验连接与业务库选项。
  * [POS]: 主服务和独立服务共用业务库类型与连接参数。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,10 +10,15 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 	"time"
+
+	"pda-open-engine/backend/common-open-engine/config"
 )
 
 type SQLConfig struct {
+	env                         config.Environment
+	Password                    string `yaml:"password" json:"-"`
 	Address, Username, Database string
 	PasswordEnv                 string `yaml:"password_env"`
 	MaxOpen                     int    `yaml:"max_open"`
@@ -27,6 +32,8 @@ type Config struct {
 	MySQL     SQLConfig `yaml:"mysql"`
 	StarRocks SQLConfig `yaml:"starrocks"`
 	Redis     struct {
+		env               config.Environment
+		Password          string `yaml:"password" json:"-"`
 		Address, Username string
 		PasswordEnv       string `yaml:"password_env"`
 		DB                int
@@ -36,6 +43,27 @@ type Config struct {
 		Brokers  []string
 		ClientID string `yaml:"client_id"`
 	}
+}
+
+// 先解析地址与账号。仅在打开客户端时读取密码，离线探针不依赖业务库密码。
+func (c *Config) Bind(env config.Environment) error {
+	c.MySQL.env, c.StarRocks.env, c.Redis.env = env, env, env
+	if err := env.Expand(&c.Business, &c.MySQL.Address, &c.MySQL.Username, &c.MySQL.Database,
+		&c.StarRocks.Address, &c.StarRocks.Username, &c.StarRocks.Database,
+		&c.Redis.Address, &c.Redis.Username, &c.Kafka.ClientID); err != nil {
+		return err
+	}
+	var brokers []string
+	for _, entry := range c.Kafka.Brokers {
+		if err := env.Expand(&entry); err != nil {
+			return err
+		}
+		for _, address := range strings.Split(entry, ",") {
+			brokers = append(brokers, strings.TrimSpace(address))
+		}
+	}
+	c.Kafka.Brokers = brokers
+	return nil
 }
 
 func validateAddress(name, address string) error {

@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/pdg-open-engine/domain"
 )
 
 type Selection struct {

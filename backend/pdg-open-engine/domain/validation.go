@@ -13,7 +13,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/common-open-engine/execution"
 )
 
 func EmptyWorkspace(name string) json.RawMessage {

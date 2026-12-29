@@ -11,8 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
+	"pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/common-open-engine/storage"
 )
 
 type StreamRecord struct {

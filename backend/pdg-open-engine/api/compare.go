@@ -10,9 +10,9 @@ import (
 	"net/http"
 	"slices"
 
-	common "github.com/keanying/pda-open-engine/backend/common-open-engine"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/release"
-	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/repository"
+	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/pdg-open-engine/release"
+	"pda-open-engine/backend/pdg-open-engine/repository"
 )
 
 type comparisonRequest struct {
