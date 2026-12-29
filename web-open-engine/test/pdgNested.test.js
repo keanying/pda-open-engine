@@ -1,11 +1,14 @@
 /**
- * [INPUT]: PDG 的目录、画布、任务依赖、调度与发布纯函数。
- * [OUTPUT]: 验证多层引用、选区、连线、跳过与成功标识、画布刷新、重复检查和打包边界。
+ * [INPUT]: PDG 工作流、手势、任务依赖、调度与发布函数。
+ * [OUTPUT]: 验证多层引用、点选与拖动、分组标题避线、运行标识、刷新、重复检查和打包边界。
  * [POS]: 以离线分层工作流验证同一引用在各页面的含义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { effectScope } from 'vue'
+import { useGestures } from '../src/modules/pdg/workflow/gestures.js'
+import { headerSlot } from '../src/modules/pdg/workflow/links.js'
 import { appendNodes, arrange, direction, manualRunScope, nest } from '../src/modules/pdg/development/design.js'
 import {
   checkReferences,
@@ -70,6 +73,82 @@ test('任务和工作流混排、连线、分组和移除都保留目录原件',
   assert.deepEqual(main.edges, [['dwd', 'check']])
   assert(main.nodes.some((n) => n.flowId === dwd.id))
   assert.deepEqual(ods, original)
+})
+
+test('任务与子工作流共用点选、多选和拖动规则。只读选择不写入坐标', (t) => {
+  const { main, graph } = warehouse()
+  arrange(main)
+  const props = { flow: main, readonly: false }
+  const view = { camera: { value: { scale: 0.5 } }, point: (e) => ({ x: e.clientX, y: e.clientY }) }
+  const scope = effectScope()
+  const previous = globalThis.window
+  globalThis.window = new EventTarget()
+  t.after(() => {
+    scope.stop()
+    if (previous === undefined) delete globalThis.window
+    else globalThis.window = previous
+  })
+  const model = { value: graph() }
+  const edits = []
+  const { node, selection, delta } = scope.run(() =>
+    useGestures(props, view, model, (change) => edits.push(change))
+  )
+  function press(key, modifiers = {}) {
+    const item = model.value.items.find((i) => i.key === key)
+    node({ button: 0, clientX: 0, clientY: 0, ...modifiers }, item)
+  }
+  const move = () => window.dispatchEvent(Object.assign(new Event('pointermove'), { clientX: 5, clientY: 10 }))
+  const release = () => window.dispatchEvent(new Event('pointerup'))
+  press('flow:ods')
+  release()
+  assert.deepEqual([...selection.value], ['ods'])
+  press('task:ready', { ctrlKey: true })
+  release()
+  assert.deepEqual([...selection.value], ['ods', 'ready'])
+  press('task:ready')
+  move()
+  assert.deepEqual(delta.value, { x: 10, y: 20 })
+  release()
+  assert.deepEqual([...selection.value], ['ods', 'ready'])
+  assert.equal(edits.length, 1)
+  press('task:ready')
+  release()
+  assert.deepEqual([...selection.value], ['ready'])
+  press('flow:ods')
+  move()
+  window.dispatchEvent(new Event('pointercancel'))
+  release()
+  assert.equal(delta.value, null)
+  props.readonly = true
+  press('task:ready')
+  move()
+  release()
+  assert.deepEqual([...selection.value], ['ready'])
+  press('flow:ods', { shiftKey: true })
+  release()
+  assert.deepEqual([...selection.value], ['ready', 'ods'])
+  assert.equal(edits.length, 1)
+})
+
+test('分组标题避开曲线和折线。单列分组按两侧空位避开相邻卡片', () => {
+  const frame = { x: 0, y: 0, w: 228, h: 200, name: '清洗与汇总' }
+  for (const wire of [
+    { points: [[114, -20], [114, 80]], radius: 8 },
+    { cubic: true, points: [[114, -20], [114, 0], [114, 60], [114, 80]] }
+  ]) {
+    const open = headerSlot(frame, [wire])
+    assert(open.left > 114 && open.width >= 130)
+    const neighbor = { x: 232, y: 0, w: 180, h: 96 }
+    const tight = headerSlot(frame, [wire], [frame, neighbor])
+    assert(tight.left < 0 && tight.width === open.width && tight.left + tight.width < 114)
+    const both = headerSlot(frame, [wire], [neighbor, { ...neighbor, x: -184 }])
+    assert(both.left >= 0 && both.left + both.width <= frame.w && both.width >= 64)
+    assert(both.left + both.width < 114 || both.left > 114)
+  }
+  const between = headerSlot(frame, [50, 180].map((x) => ({ points: [[x, -4], [x, 45]] })))
+  assert(between.left > 50 && between.left + between.width < 180)
+  const blocked = headerSlot(frame, [{ points: [[0, 17], [228, 17]] }])
+  assert(blocked.left > frame.w && Number.isFinite(blocked.width))
 })
 
 test('允许不同总流程复用同一子流程，拒绝自嵌套、上游成环和重复执行', () => {
