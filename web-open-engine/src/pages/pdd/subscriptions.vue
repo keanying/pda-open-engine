@@ -7,10 +7,10 @@
 -->
 <script setup>
 import {ref,computed} from 'vue'
-import ApiDebug from "../../components/business/ApiDebug.vue"
-import CopyButton from '../../components/business/CopyButton.vue'
-import ApiDetail from "../../components/business/ApiDetail.vue"
-import ApiKeyDialog from "../../components/business/ApiKeyDialog.vue"
+import ApiDebug from "../../modules/pdd/ApiDebug.vue"
+import CopyButton from '../../components/data/CopyButton.vue'
+import ApiDetail from "../../modules/pdd/ApiDetail.vue"
+import ApiKeyDialog from "../../modules/pdd/ApiKeyDialog.vue"
 import VanishingInput from "../../components/base/VanishingInput.vue"
 import {list} from "../../store/ledger"
 import {resources} from "../../mock/resources"

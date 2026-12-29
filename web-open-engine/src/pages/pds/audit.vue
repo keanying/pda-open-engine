@@ -5,7 +5,7 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import DataList from "../../components/business/DataList.vue"
+import DataList from "../../components/data/DataList.vue"
 import {resources} from "../../mock/resources"
 import {ui} from "../../store/workspace"
 </script>

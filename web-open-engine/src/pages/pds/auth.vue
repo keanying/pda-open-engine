@@ -6,8 +6,8 @@
 -->
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { identity, rolesOf } from '../../identity'
-import { serviceRequest } from '../../api'
+import { identity, rolesOf } from '../../store/identity'
+import { serviceRequest } from '../../api/http'
 
 const modes = { platform: '平台统一登录', demo: '平台统一登录 · 本机演示', gateway: '企业身份网关' }
 const gateway = identity.mode === 'gateway'

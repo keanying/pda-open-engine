@@ -5,7 +5,7 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import Records from '../../components/business/Records.vue'
+import Records from '../../components/approval/Records.vue'
 function openTickets(){
  sessionStorage.setItem('pda.pdg.openTickets','1')
 }

@@ -5,7 +5,7 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import Records from '../../components/business/Records.vue'
+import Records from '../../components/approval/Records.vue'
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">

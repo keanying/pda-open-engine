@@ -12,6 +12,8 @@ web:
 api: /api
 logging:
   directory: logs
+  # 控制台和每日 JSON 文件使用相同级别。支持 debug、info、warn、error。
+  level: info
   health: false
 # demo 仅供本地样例。platform 从配置的环境变量读取 bcrypt 哈希。企业网关见运行手册。
 identity:

@@ -6,8 +6,8 @@
  */
 import { test } from 'node:test'
 import { EditorState, EditorSelection } from '@codemirror/state'
-import { splitLines } from '../src/components/business/editorSelection.js'
-import { evaluateBaseline, checkBaseline } from '../src/pages/pdg/studio/baseline.js'
+import { splitLines } from '../src/components/editor/editorSelection.js'
+import { evaluateBaseline, checkBaseline } from '../src/modules/pdg/operations/baseline.js'
 import { routes as pages, menus, aliases } from '../src/router/routes.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -20,8 +20,8 @@ import {
   projectFlow,
   worldPoint,
   zoomAt
-} from '../src/pages/pdg/studio/graph.js'
-import { portPoint, levelBadges, viewDir } from '../src/pages/pdg/studio/links.js'
+} from '../src/modules/pdg/workflow/graph.js'
+import { portPoint, levelBadges, viewDir } from '../src/modules/pdg/workflow/links.js'
 import {
   appendNodes,
   catalogRows,
@@ -37,7 +37,7 @@ import {
   ungroup,
   arrange,
   arrangeGroup
-} from '../src/pages/pdg/studio/design.js'
+} from '../src/modules/pdg/development/design.js'
 import {
   projection,
   routes,
@@ -46,11 +46,11 @@ import {
   moveNodes,
   preview,
   neighbors
-} from '../src/pages/pdg/studio/viewGraph.js'
-import { lookup, dependencies } from '../src/pages/pdg/studio/lineage.js'
-import { remember, replay } from '../src/pages/pdg/studio/history.js'
-import { cron, validCron, targets, scheduleError } from '../src/pages/pdg/studio/schedule.js'
-import { instanceRecord, counts, runPercent, baselineRecords } from '../src/pages/pdg/studio/plan.js'
+} from '../src/modules/pdg/workflow/viewGraph.js'
+import { lookup, dependencies } from '../src/modules/pdg/tasks/lineage.js'
+import { remember, replay } from '../src/modules/pdg/workspace/history.js'
+import { cron, validCron, targets, scheduleError } from '../src/modules/pdg/operations/schedule.js'
+import { instanceRecord, counts, runPercent, baselineRecords } from '../src/modules/pdg/operations/plan.js'
 import {
   normalizeTask,
   validateJar,
@@ -58,13 +58,13 @@ import {
   SQL_ENGINES,
   taskIcon,
   taskLabel
-} from '../src/pages/pdg/studio/tasks.js'
-import { paramError, invalidParameters, envOf } from '../src/pages/pdg/studio/parameters.js'
-import { resolveParameter } from '../src/pages/pdg/studio/timeParams.js'
-import { injectParams, sampleModel } from '../src/pages/pdg/studio/queryData.js'
+} from '../src/modules/pdg/tasks/tasks.js'
+import { paramError, invalidParameters, envOf } from '../src/modules/pdg/tasks/parameters.js'
+import { resolveParameter } from '../src/modules/pdg/tasks/timeParams.js'
+import { injectParams, sampleModel } from '../src/modules/pdg/query/queryData.js'
 
 const { project, metadata } = JSON.parse(
-  readFileSync(new URL('../../pdg-open-engine/sample/demo.json', import.meta.url), 'utf8')
+  readFileSync(new URL('../../shared/samples/pdg.json', import.meta.url), 'utf8')
 )
 const doc = project.workspace
 const tasks = new Map(doc.tasks.map((t) => [t.id, t]))
@@ -168,7 +168,7 @@ test('移动文件夹排除自身、子树和当前上级，查询目录保留�
 })
 
 test('开发目录区分工作流和七类任务图标，空工作流仍显示专属标识', () => {
-  const sprite = readFileSync(new URL('../src/pages/pdg/studio/task-icons.svg', import.meta.url), 'utf8')
+  const sprite = readFileSync(new URL('../src/modules/pdg/tasks/task-icons.svg', import.meta.url), 'utf8')
   const icons = new Set([...sprite.matchAll(/<symbol\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]))
   const engines = {
     spark: 'icon-sparkSQL',

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 根目录 config.yaml、Vue 插件和 本地 JetBrains Mono 许可文件。
- * [OUTPUT]: 开发与预览代理、嵌入目录和随字体分发的许可文件。
+ * [INPUT]: 根目录 config.yaml、Vue 插件和本地 JetBrains Mono 许可文件。
+ * [OUTPUT]: 开发与预览代理、浏览器构建和主程序静态资源同步。
  * [POS]: 前端独立运行时复用平台的同源 API 路径。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { parse } from 'yaml'
+import { embeddedWeb } from './build/embeddedWeb.js'
 
 const { app, web, services, api } = parse(readFileSync(new URL('../config.yaml', import.meta.url), 'utf8'))
 const { hostname, port } = new URL(web.domain)
@@ -35,7 +36,7 @@ const fontLicense = {
 
 export default defineConfig({
   publicDir: false,
-  plugins: [vue(), fontLicense, { name: 'runtime-config', configureServer: runtime, configurePreviewServer: runtime }],
+  plugins: [vue(), fontLicense, embeddedWeb, { name: 'runtime-config', configureServer: runtime, configurePreviewServer: runtime }],
   server, preview: server,
   build: { outDir: 'public/dist' }
 })

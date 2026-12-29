@@ -6,7 +6,7 @@
 -->
 <script setup>
 import { ui } from "../../store/workspace.js"
-import ApprovalRule from "../../components/business/ApprovalRule.vue"
+import ApprovalRule from "../../components/approval/ApprovalRule.vue"
 import {computed,watch} from "vue"
 import {maskedFields,assetLevel,maxLevel,PLAIN_PERIODS,MAX_YEARS} from "../../mock/catalog"
 const plain=computed(()=>ui.operations.includes('明文'))

@@ -6,7 +6,7 @@
 -->
 <script setup>
 import {ref,computed,watch} from 'vue'
-import SearchResults from '../../components/business/SearchResults.vue'
+import SearchResults from '../../modules/pda/SearchResults.vue'
 import VanishingInput from '../../components/base/VanishingInput.vue'
 import Dropdown from '../../components/base/dropdown/Dropdown.vue'
 import DropdownItem from '../../components/base/dropdown/DropdownItem.vue'

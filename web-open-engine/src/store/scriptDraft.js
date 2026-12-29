@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {watch} from 'vue'
-import {scoped} from '../identity.js'
+import {scoped} from './identity.js'
 import {useEditorSave} from './editorSave.js'
 
 export function useScriptDraft(form,mode,dialog,identity){

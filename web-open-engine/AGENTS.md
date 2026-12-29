@@ -1,7 +1,7 @@
 # web-open-engine/
 > L2 | Parent: ../AGENTS.md
 
-## 根目录：构建与嵌入
+## 根目录与构建
 package.json 通过 packageManager 指定 pnpm 10.28.0。`pnpm run build` 按锁文件同步依赖，再执行 Vite 构建。优先使用本地缓存。仅允许 esbuild 运行依赖构建脚本。PDG 和 PDQ 共用 CodeMirror 和多选快捷键。PDG 通过独立线程格式化脚本。PDQ 用后端词表补全并调用 SQL 格式化接口。两模块共用服务端只读查询和快照分页。
 pnpm-lock.yaml 锁定前端依赖。安装时用 `pnpm install --frozen-lockfile`。变更依赖时同步提交此文件。
 vite.config.js 从根配置生成代理和运行时配置。生产构建将字体许可写入 licenses/JetBrainsMono.txt。
@@ -9,10 +9,10 @@ tailwind.config.js 定义扫描范围、圆角、颜色和字号。界面与代�
 postcss.config.js 编译 Tailwind 工具类并补齐浏览器前缀。
 index.html 固定浏览器标题「数据平台引擎」，引用图标并加载 src/main.js。
 favicon.svg 内嵌 128×128 的原始 PNG，用同一圆角裁剪路径显示标签页和主侧栏的 Logo。
-embed.go 将 pnpm 构建的静态资源交给 Go 主入口。
+build/ 将生产构建产物同步到主应用的静态资源目录。Go 代码位于 backend/。
 
 ## 目录
-src/ 统一登录后加载页面。身份、运行时配置、公共组件和业务页面分层。PDG 按环境隔离工作区与发布操作。
+src/ 统一登录后加载页面。按 api、store、components、modules 和 pages 分层。PDG 按环境隔离工作区与发布操作。
 tests/ 使用 Node 内置测试框架。执行 `pnpm test` 运行全部用例。覆盖本地数据、审批、API、查询和脚本文件头、多选、SQL 编辑、AI小数追问与纠错、自动保存与草稿恢复、结果复制、浮层定位、查询取消、快照分页、PDG 工作流、基线、草稿合并和打包差异。用例见 tests/AGENTS.md。
 public/ 保存构建产物。
 

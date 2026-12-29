@@ -6,7 +6,7 @@
 -->
 <script setup>
 import {ref,nextTick} from 'vue'
-import DataList from "../../components/business/DataList.vue"
+import DataList from "../../components/data/DataList.vue"
 import {resources} from "../../mock/resources"
 import {list,commit} from "../../store/ledger"
 import {messageDetail} from "../../mock/catalog"

@@ -5,7 +5,7 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 */
 import {reactive} from 'vue'
-import {scoped} from '../identity.js'
+import {scoped} from './identity.js'
 const cache=reactive({})
 // v7：数据域可嵌套（增加「上级」列，最多 5 层），标签可单独移动文件夹（tagDirs）；旧版本地记录不再沿用
 const prefix=scoped('pda.tables.v7.')

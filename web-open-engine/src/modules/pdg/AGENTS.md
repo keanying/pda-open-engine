@@ -1,0 +1,15 @@
+# pdg/
+> L2 | Parent: ../AGENTS.md
+
+workspace/ 加载工作区。共享编辑租约、草稿、历史、标签页和环境切换。
+development/ 组织开发目录、标签页和新建入口。
+tasks/ 编辑脚本、参数与 JAR。展示血缘并控制实时任务。
+workflow/ 绘制和编辑工作流，校验依赖与连线。
+release/ 预检、审批和发布，展示版本差异。
+query/ 编辑查询文件，复用服务端只读查询。
+operations/ 展示运行进度、调度、基线与运维记录。
+shared/ 提供模块内的弹窗、分栏、通知与样式。
+
+工作区通过 api/pdg.js 访问后端。store/pdgEnvironment.js 保存环境与当前文件。
+
+[PROTOCOL]: Update this header on change, then check AGENTS.md

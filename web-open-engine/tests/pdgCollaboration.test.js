@@ -6,9 +6,9 @@
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { edits, rebase } from '../src/pages/pdg/studio/rebase.js'
-import { lineDiff, collect, textOf, matches } from '../src/pages/pdg/studio/packaging.js'
-import { identity, scoped, rolesOf, can } from '../src/identity.js'
+import { edits, rebase } from '../src/modules/pdg/workspace/rebase.js'
+import { lineDiff, collect, textOf, matches } from '../src/modules/pdg/release/packaging.js'
+import { identity, scoped, rolesOf, can } from '../src/store/identity.js'
 
 const base = {
   folders: [{ id: 'root', name: '根目录' }],

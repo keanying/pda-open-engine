@@ -1,0 +1,229 @@
+/**
+ * [INPUT]: 临时目录、零售案例、两个共享存储的调度器和可控逻辑时间。
+ * [OUTPUT]: 验证周期去重、时区、队列、失联、基线保留和云端隔离。
+ * [POS]: 直接测试调度器和实例库。HTTP 行为由 api/runs_test.go 验证。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+package scheduler
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/keanying/pda-open-engine/backend/common-open-engine/execution"
+	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
+	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/repository"
+)
+
+func openTestRunner(t *testing.T, dir string) *Runner {
+	t.Helper()
+	catalog := new(repository.Catalog)
+	if err := catalog.Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { catalog.DB.Close() })
+	ctx, cancel := context.WithCancel(context.Background())
+	r, err := Start(ctx, execution.Config{}, catalog)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cancel()
+		if err := r.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	r.previewDelay = time.Millisecond
+	return r
+}
+
+func TestTickClaimsAndClock(t *testing.T) {
+	dir := t.TempDir()
+	a := openTestRunner(t, dir)
+	b := openTestRunner(t, dir)
+	// 上海 7 点对应前一天 UTC 23 点。
+	at := time.Date(2026, 12, 28, 23, 0, 4, 0, time.UTC)
+	if err := a.fire(at.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	var group sync.WaitGroup
+	for _, r := range []*Runner{a, b} {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			if err := r.fire(at); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	group.Wait()
+	a.wg.Wait()
+	b.wg.Wait()
+	if err := b.fire(at); err != nil {
+		t.Fatal(err)
+	}
+	list, err := a.journal.list("retail-mini", "")
+	if err != nil || len(list) != 1 || list[0].Status != "success" || list[0].Planned != "2026-12-29T07:00:00+08:00" || list[0].Trigger != "schedule" {
+		t.Fatal(list, err)
+	}
+}
+
+func TestScheduleLimits(t *testing.T) {
+	s := domain.Schedule{Cron: "*/5 7 * * 1-5", Timezone: "Asia/Shanghai", Start: "2026-12-28T07:00", End: "2026-12-28T07:05"}
+	rule, err := s.Parse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 27, 23, 0, 0, 0, time.UTC)
+	if !rule.Matches(at) || rule.Matches(at.Add(5*time.Minute)) {
+		t.Fatal("时间范围错误")
+	}
+	for _, bad := range []domain.Schedule{{Cron: "70 1 * * *"}, {Cron: "* * * * 7"}, {Cron: "* * * * */8"}, {Cron: "* * * * *", Timezone: "xx"}, {Cron: "* * * * *", Concurrency: "force"}, {Cron: "* * * * *", Timeout: -10}, {Cron: "* * * * *", Start: s.End, End: s.Start}, {Cron: "* * * * *", Retries: 3}} {
+		if _, err := bad.Parse(); err == nil {
+			t.Error(bad)
+		}
+	}
+}
+
+func TestQueueSkipParallelAndRecovery(t *testing.T) {
+	dir := t.TempDir()
+	r := openTestRunner(t, dir)
+	other := openTestRunner(t, dir)
+	p, err := r.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := domain.Schedule{ID: "same", Target: "flow_day", Concurrency: "queue"}
+	claim := func(j *journal, at int, rule string) *Instance {
+		t.Helper()
+		plan, err := r.Build(p, Request{Target: "flow_day"}, policy, time.Unix(60*int64(at), 0).UTC(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		accepted, err := j.claim(context.Background(), &plan.Instance, rule)
+		if err != nil || !accepted {
+			t.Fatal(accepted, err)
+		}
+		return &plan.Instance
+	}
+	first := claim(r.journal, 1, "queue")
+	next := claim(other.journal, 2, "queue")
+	probe := func(j *journal, v *Instance, queue, stop, ready bool) {
+		t.Helper()
+		got, can, err := j.pulse(v, queue)
+		if err != nil || got != stop || can != ready {
+			t.Fatal(got, can, err)
+		}
+	}
+	probe(other.journal, next, true, false, false)
+	skipped := claim(r.journal, 3, "skip")
+	if skipped.Status != "skipped" || skipped.End == 0 || skipped.Nodes["check_amount"].Status != "skipped" {
+		t.Fatal(skipped)
+	}
+	independent := claim(r.journal, 4, "parallel")
+	probe(other.journal, independent, false, false, true)
+	if err := other.journal.cancel(p.ID, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	probe(r.journal, first, true, true, true)
+	first.finishWaiting("stopped", "已停止")
+	if err := r.journal.write(first); err != nil {
+		t.Fatal(err)
+	}
+	probe(other.journal, next, true, false, true)
+	// 进程失联后不能再覆盖待核对状态，也不能自动重放。
+	_, err = r.journal.db.Exec("UPDATE runs SET beat=0 WHERE id=?", next.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := other.journal.pulse(next, false); err == nil {
+		t.Fatal("不应恢复过期执行权")
+	}
+	if err := other.journal.write(next); err == nil {
+		t.Fatal("过期实例不能重新写入")
+	}
+	list, err := r.journal.list(p.ID, next.ID)
+	if err != nil || len(list) != 1 || list[0].Status != "unknown" {
+		t.Fatal(list, err)
+	}
+	if ok, err := r.journal.claim(context.Background(), next, "queue"); err != nil || ok {
+		t.Fatal("重复领取旧批次", err)
+	}
+}
+func TestCloudPlanIsolation(t *testing.T) {
+	r := openTestRunner(t, t.TempDir())
+	p, _ := r.Current()
+	at := time.Date(2026, 12, 28, 23, 0, 0, 0, time.UTC)
+	v, err := r.Build(p, Request{Target: "flow_day"}, domain.Schedule{}, at.In(r.Zone), false)
+	if err != nil || !strings.Contains(v.steps["ods_store_orders"].dates, "bizdate=20261228") {
+		t.Fatal(err, v.steps)
+	}
+	// 不提供任何 SDK 客户端。混合工作流必须在下发前整批拒绝。
+	r.Cloud = &execution.DLC{}
+	r.Mode = "dlc"
+	if _, err := r.Build(p, Request{Target: "flow_day"}, domain.Schedule{}, at, false); err == nil {
+		t.Fatal("混合作业不应部分执行")
+	}
+	if _, err := r.Build(p, Request{Target: "flow_day", Draft: p.Workspace}, domain.Schedule{}, at, false); err == nil {
+		t.Fatal("未提交版本禁止云运行")
+	}
+	if err := r.fire(at); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := r.journal.list(p.ID, "")
+	if err != nil || len(runs) != 0 {
+		t.Fatal("预置调度不得升级为云端执行", runs, err)
+	}
+}
+
+func TestLiveAndBaselineOutliveHistory(t *testing.T) {
+	r := openTestRunner(t, t.TempDir())
+	now := time.Now()
+	insert := func(v Instance) {
+		v.Workspace, v.Mode = "retail-mini", "preview"
+		if v.Target == "" {
+			v.Target = "flow_day"
+		}
+		ok, err := r.journal.claim(context.Background(), &v, "parallel")
+		if err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	insert(Instance{ID: "active", Schedule: "other", Status: "running"})
+	insert(Instance{ID: "complete", Status: "success", End: now.UnixMilli()})
+	insert(Instance{ID: "older", Status: "failed", End: now.Add(-time.Minute).UnixMilli()})
+	insert(Instance{ID: "partial", Status: "failed", Partial: true, End: now.Add(time.Second).UnixMilli()})
+	insert(Instance{ID: "skip", Status: "skipped", End: now.Add(time.Second).UnixMilli()})
+	for i := 0; i < 65; i++ {
+		insert(Instance{ID: domain.NewID(), Status: "failed", Draft: true, End: now.Add(time.Second).UnixMilli()})
+	}
+	var res struct {
+		Runs    []Instance
+		Earlier []Outcome
+	}
+	var err error
+	res.Runs, err = r.List("retail-mini", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Earlier, err = r.Earlier("retail-mini", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Runs) != 60 || res.Runs[0].ID != "active" || len(res.Earlier) != 1 || res.Earlier[0].ID != "complete" || res.Earlier[0].Status != "success" {
+		t.Fatal("活动实例或当天基线丢失", len(res.Runs), res.Earlier)
+	}
+	for _, tc := range []struct {
+		mode string
+		at   time.Time
+	}{{"dlc", now}, {"preview", now.In(r.Zone).AddDate(0, 0, 1)}} {
+		out, err := r.journal.earlier("retail-mini", tc.mode, tc.at)
+		if err != nil || len(out) != 0 {
+			t.Fatal("基线不应跨模式或跨天", out, err)
+		}
+	}
+}

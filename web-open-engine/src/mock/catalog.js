@@ -1,10 +1,10 @@
 /**
- * [INPUT]: 本地列表（业务域、数据域、数据源、模型、标签）与 pdq-open-engine/sample.json 中的脱敏样例。
+ * [INPUT]: 本地列表（业务域、数据域、数据源、模型、标签）与 shared/samples/pdq.json 中的脱敏样例。
  * [OUTPUT]: 业务域→数据域树、模型的下游服务、数据源的表与汇总引用、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和是否明文生成审批链）与节点和消息正文。
  * [POS]: 来源变化：syncTables 比对删表与结构变化，tagIssue / modelIssue 给出暂停计算的标签、受影响下游与通知对象。模型预划分：matchDomain / syncTables（规则配在数据域上，命中为待确认，确认后进目录）。授权期限：addPeriod / expiryState / grant（N 年最长 3 年，通过时起算，续期顺延）。PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import specs from '../../../pdq-open-engine/sample.json' with { type: 'json' }
+import specs from '../../../shared/samples/pdq.json' with { type: 'json' }
 import {resources} from './resources.js'
 import {list,commit} from '../store/ledger.js'
 

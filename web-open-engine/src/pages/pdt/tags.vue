@@ -6,10 +6,10 @@
 -->
 <script setup>
 import {ref,computed} from 'vue'
-import CatalogTree from '../../components/business/CatalogTree.vue'
-import ModelView from '../../components/business/ModelView.vue'
-import TagDetail from '../../components/business/TagDetail.vue'
-import TagEditor from '../../components/business/TagEditor.vue'
+import CatalogTree from '../../modules/pdt/CatalogTree.vue'
+import ModelView from '../../modules/pdt/ModelView.vue'
+import TagDetail from '../../modules/pdt/TagDetail.vue'
+import TagEditor from '../../modules/pdt/TagEditor.vue'
 import Dropdown from '../../components/base/dropdown/Dropdown.vue'
 import DropdownItem from '../../components/base/dropdown/DropdownItem.vue'
 import {domainTree,flatDomains,findDomain,domainPath,subtree,modelsIn,tagsOf,modelRow,modelIssue,M} from '../../mock/catalog'

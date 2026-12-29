@@ -43,7 +43,7 @@ function assets(){
  return result
 }
 // v3：申请记录带期限与授权时间（period、approvedAt、expiresAt、renewOf）
-import {identity,rolesOf,scoped} from '../identity.js'
+import {identity,rolesOf,scoped} from '../store/identity.js'
 const key = scoped('pda.mock.v3')
 // 「会员手机号」7 日授权 6 天前通过，明天到期，用于演示到期提醒和续期
 const ago=d=>new Date(Date.now()-d*864e5).toISOString()

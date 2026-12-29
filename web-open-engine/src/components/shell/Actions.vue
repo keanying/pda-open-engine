@@ -5,10 +5,10 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import CodeBlock from '../business/CodeBlock.vue'
+import CodeBlock from '../editor/CodeBlock.vue'
 import {ref,watch,computed} from 'vue'
 import {ui,go,startFlow} from '../../store/workspace'
-import Records from '../business/Records.vue'
+import Records from '../approval/Records.vue'
 import {approvalChain,assetLevel,maxLevel,fieldLevel,plainAllowed,hasPlain,PLAIN_PERIODS,MAX_YEARS,grant} from '../../mock/catalog'
 import {preview} from '../../mock/queries'
 import {commit,list} from '../../store/ledger'

@@ -5,18 +5,21 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 数据客户端使用 go-sql-driver/mysql 1.9.3、go-redis 9.17.2 和 franz-go 1.18.1。
 执行服务使用 go-sqlite3 0.26.3 和 cron/v3 3.0.1。
 腾讯云 Go SDK 的 common 和 dlc 为 1.3.240。oceanus 为 1.3.232。
-账号使用 x/crypto 0.39.0。日志使用 logoru 0.0.0-20260101185750-406f23a8901c。
+账号使用 x/crypto 0.39.0。日志使用 zerolog 1.35.1。
 
 ## 目录
 
-- common-open-engine/ 提供数据连接、统一登录、个人会话和 JSON 响应。execution/ 封装 SQL、参数、DLC 探针与执行、结果边界和 Oceanus 作业控制。
-- pdd-open-engine/ 提供数据服务。
-- pdt-open-engine/ 提供标签中心。
-- pdq-open-engine/ 提供 SQL 编辑、异步查询、取消与快照分页。默认在内存 SQLite 查询内嵌脱敏样例。
-- pdk-open-engine/ 提供知识服务。
-- pdg-open-engine/ 按环境保存工作区、对象索引、编辑锁与上线单。校验依赖并冻结审批版本。运行环境负责批调度和 Oceanus 作业。
-- pda-open-engine-app/ 组合五个服务和前端。主进程与独立进程共用登录、日志和联调入口。
-- web-open-engine/ 构建 40 个 Vue 页面（源码在 src/，页面按模块分目录），提供统一登录、跨环境上线审批、只读查询、独立代理和 Go 嵌入接口。
+- backend/ 存放 Go 服务。业务模块通过 common.Service 声明接口。公共 server 负责进程启动。
+  - common-open-engine/ 分为 auth、data、execution、logging 和 server。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
+  - pda-open-engine-app/ 组合五个服务，编译时嵌入 Vue 构建产物。
+  - pdd-open-engine/ 数据服务。
+  - pdt-open-engine/ 标签中心。
+  - pdq-open-engine/ editor 负责 SQL 词法与排版。query 提供只读执行、取消与快照分页。
+  - pdk-open-engine/ 知识服务。
+  - pdg-open-engine/ api 接收请求。domain 校验工作区和依赖。repository 保存元数据。release 预检并约束上线单。scheduler 运行计划与实例。
+- shared/samples/ 保存两份脱敏 JSON。Go 只读嵌入，前端直接引用。此处不放业务逻辑。
+- web-open-engine/ 构建 40 个 Vue 页面（源码在 src/，页面按模块分目录），提供统一登录、跨环境上线审批、只读查询和独立代理。
+  路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
   PDG 数据开发、数据查询与 PDQ 即席查询共用 CodeMirror 编辑快捷键。
   PDG 新建 SQL、Python 和 Shell 与 PDQ 新建 SQL 共用文件头。
   自动填写文件名、作者和创建日期。用途、说明和变更记录由用户手填。
@@ -41,7 +44,8 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 - docs/MODULES.md 记录 V1.0 模块定位、功能分组、职责边界、操作路径和已确认的产品规则。
 - .gitignore 排除生成文件和 IDE 配置。
 
-业务包通过 Service.Register 扩展子路由。独立入口与主入口共享业务包。
+业务包通过 common.Service.Register 扩展子路由。独立入口与主入口共享业务包。
+业务包不依赖主应用。前端不导入后端源码。新增代码按职责放入已有层。
 
 ## Git 提交规范
 

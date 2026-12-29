@@ -172,19 +172,34 @@ oceanus:
 
 ## 运行日志和验证
 
-从 GoLand 或 IDEA 启动时，运行配置的工作目录选择仓库根目录。控制台和 `logging.directory` 同步输出。服务按本机自然日切换文件，例如 `logs/app-YYYY-MM-DD.log`、`logs/pdg-YYYY-MM-DD.log` 和 `logs/pdq-YYYY-MM-DD.log`。默认省略健康轮询。设置 `logging.health: true` 可记录健康检查。
+从 GoLand 或 IDEA 启动时，运行配置的工作目录选择仓库根目录。主应用、独立进程和联调入口采用 zerolog。控制台显示可读文本，`logging.directory` 中每个新事件写成一行 JSON。目录相对配置文件解析。升级当天保留已有文本行。服务按本机自然日切换文件，例如 `logs/app-YYYY-MM-DD.log`、`logs/pdg-YYYY-MM-DD.log` 和 `logs/pdq-YYYY-MM-DD.log`。默认省略健康轮询。设置 `logging.health: true` 可记录健康检查。
 
 ```powershell
 Get-Content -Path ("logs/app-" + (Get-Date -Format "yyyy-MM-dd") + ".log") -Tail 50 -Wait
 ```
 
-HTTP 日志保留请求号、方法、路由模板、账号、状态和耗时。响应头 `X-Request-ID` 用于查找请求。运行日志包含实例、节点、次数、状态或云请求号。访问日志不记录参数、Cookie、正文和 SQL。日志目录和元数据库包含业务标识，需限制读取并自行配置备份与保留期限。
+配置 `logging.level` 可选择 `debug`、`info`、`warn`、`error`。默认值 `info` 同时适用于控制台和文件。HTTP 4xx 记为 warn，5xx 或未捕获的业务异常记为 error。
+
+HTTP 日志按响应头 `X-Request-ID` 查找 `request_id`。记录 `service`、`method`、`route`、`account`、`status` 和 `elapsed_ms`。PDG 使用 `run_id`、`node_id` 或 `ticket_id` 追踪实例、节点和上线单。PDQ 使用 `query_id` 跟踪查询。云服务回执使用 `cloud_request_id`。
+
+手动运行与查询受理事件会同时记录请求号和实例或查询标识。按请求号找到标识后，可继续查询异步执行进度。执行失败记为 `error`，结果未决记为 `warn`，成功或主动停止记为 `info`。
+
+```powershell
+$path = Join-Path 'logs' ('app-' + (Get-Date -Format 'yyyy-MM-dd') + '.log')
+Get-Content -Encoding UTF8 -LiteralPath $path -Tail 1000 |
+    Where-Object { $_ -match '^\{' } |
+    ConvertFrom-Json |
+    Where-Object { $_.message -eq 'HTTP' -and $_.status -ge 400 } |
+    Select-Object time, request_id, method, route, status, elapsed_ms
+```
+
+访问日志不记录参数、Cookie、正文和 SQL。日志目录和元数据库包含业务标识，需限制读取并自行配置备份与保留期限。
 
 ```powershell
 go test -count=1 ./...
 go vet ./...
 pnpm --dir web-open-engine test
-go test -count=1 -run Oceanus ./common-open-engine/execution ./pdg-open-engine
+go test -count=1 -run Oceanus ./backend/common-open-engine/execution ./backend/pdg-open-engine/api
 ```
 
 测试使用临时目录和隔离响应。实云验收仍需在专用测试环境核对权限、资源、输出、停止与费用。

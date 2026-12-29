@@ -87,7 +87,7 @@
 
 ## 本机案例与存储
 
-按[开发指南](开发指南.md)启动。主服务默认监听 8089。独立 PDG 的命令是 `go run ./pdg-open-engine/cmd`，默认监听 8085。`config.yaml` 中的 `services.pdg.storage` 相对配置文件解析，默认值为 `.pda-data/pdg-demo`。运行服务的账号需要目录读写权限。
+按[开发指南](开发指南.md)启动。主服务默认监听 8089。独立 PDG 的命令是 `go run ./backend/pdg-open-engine/cmd`，默认监听 8085。`config.yaml` 中的 `services.pdg.storage` 相对配置文件解析，默认值为 `.pda-data/pdg-demo`。运行服务的账号需要目录读写权限。
 
 精简样例使用独立的工作区标识 `retail-mini`，以隔离旧浏览器草稿。原本机案例仍在 `.pda-data/pdg`。要恢复该案例，将 `services.pdg.storage` 改回原目录并重启服务。
 
@@ -98,7 +98,7 @@
 在仓库根目录执行。需要 Python 3.9 或更高版本，仅使用标准库。下例把案例写入一个新目录。
 
 ```powershell
-python pdg-open-engine/import_sample.py "C:\path\to\devui.zip" .pda-data/pdg-example
+python backend/pdg-open-engine/tools/import_sample.py "C:\path\to\devui.zip" .pda-data/pdg-example
 ```
 
 1. 输入可以是包含一个 `data/devui.db` 的 ZIP，或 SQLite 文件本身。导入器选任务最多的案例记录，读取目录、脚本、工作流、周期配置、表、字段、血缘和规则。不会运行附件程序。示例 IPv4 地址会替换为文档地址。

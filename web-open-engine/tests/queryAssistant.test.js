@@ -7,7 +7,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {assist,runSql} from '../src/mock/sqlrun.js'
-import {statementAt} from '../src/components/business/sqlLanguage.js'
+import {statementAt} from '../src/components/editor/sqlLanguage.js'
 
 const storage=new Map()
 Object.defineProperty(globalThis,'localStorage',{value:{

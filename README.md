@@ -4,6 +4,14 @@ Go 主入口组合数据服务、标签中心、即席分析、数据开发、�
 
 **[文档中心](docs/README.md)** · [产品模块规划](docs/MODULES.md) · [开发指南](docs/开发指南.md) · [标签计算与多粒度存储](docs/标签计算与多粒度存储.md)
 
+## 代码目录
+
+- [backend](backend/) 包含 Go 主程序、公共组件和五个独立服务。
+- [web-open-engine](web-open-engine/) 是 Vue 和 pnpm 的工作目录。
+- [shared/samples](shared/samples/) 提供两端复用的脱敏数据。
+
+在仓库根目录运行 Go 命令。主程序的包路径为 `./backend/pda-open-engine-app`。各服务与前端沿用根目录的 `config.yaml`。后端通过 zerolog 向控制台和按日文件写入日志，详见[日志查询](docs/PDG协作发布与联调.md#运行日志和验证)。
+
 ## Windows 快速启动
 
 前端使用 pnpm 10.28.0。准备好 Go、Node.js 和 pnpm 后，在仓库根目录使用 PowerShell。

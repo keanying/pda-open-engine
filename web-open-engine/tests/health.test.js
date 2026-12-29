@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { checkHealth, summarizeHealth } from '../src/store/health.js'
-import { readJSON } from '../src/api.js'
+import { readJSON } from '../src/api/http.js'
 
 const config = { api: '/v2/api', services: [{ id: 'pdd' }, { id: 'pdg' }] }
 const ok = (id) => ({ id, status: 'ok' })

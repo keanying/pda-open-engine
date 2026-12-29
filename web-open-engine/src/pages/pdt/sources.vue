@@ -6,10 +6,10 @@
 -->
 <script setup>
 import {ref,watch} from 'vue'
-import DataList from "../../components/business/DataList.vue"
-import ModelDetail from "../../components/business/ModelDetail.vue"
-import TagDetail from "../../components/business/TagDetail.vue"
-import SourceExplorer from "../../components/business/SourceExplorer.vue"
+import DataList from "../../components/data/DataList.vue"
+import ModelDetail from "../../modules/pdt/ModelDetail.vue"
+import TagDetail from "../../modules/pdt/TagDetail.vue"
+import SourceExplorer from "../../modules/pdt/SourceExplorer.vue"
 import {resources} from "../../mock/resources"
 import {list} from "../../store/ledger"
 import {sourceRefs} from "../../mock/catalog"

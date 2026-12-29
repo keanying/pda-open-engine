@@ -5,7 +5,7 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import TaskList from "../../components/business/TaskList.vue"
+import TaskList from "../../components/data/TaskList.vue"
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">

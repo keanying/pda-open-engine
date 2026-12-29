@@ -6,10 +6,10 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {compileCatalog,suggestSQL,completeSQL,highlightSQL} from '../src/components/business/sqlLanguage.js'
-import {highlightJson} from '../src/components/business/highlightJson.js'
+import {compileCatalog,suggestSQL,completeSQL,highlightSQL} from '../src/components/editor/sqlLanguage.js'
+import {highlightJson} from '../src/components/editor/highlightJson.js'
 import {effectScope} from 'vue'
-import {toTSV,useCopyFeedback} from '../src/components/business/resultCopy.js'
+import {toTSV,useCopyFeedback} from '../src/components/data/resultCopy.js'
 
 const select={name:'SELECT',kind:'keyword'}
 const udf={name:'TEAM_TOTAL',kind:'function',signature:'TEAM_TOTAL(expr)'}

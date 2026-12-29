@@ -19,7 +19,7 @@ const now=(d=new Date())=>{return `${String(d.getMonth()+1).padStart(2,'0')}-${S
 export const dirs=()=>list('queryDirs',dirSeed)
 export const tasks=()=>list('queryTasks',taskSeed)
 const latestTasks=()=>readList('queryTasks',taskSeed)
-import {scoped} from '../identity.js'
+import {scoped} from './identity.js'
 const selectionKey=scoped('pda.query.current')
 export function activeTaskId(){
  let id

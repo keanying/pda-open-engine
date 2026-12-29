@@ -6,11 +6,11 @@
 -->
 <script setup>
 import {ref} from 'vue'
-import DataList from "../../components/business/DataList.vue"
-import TagDetail from "../../components/business/TagDetail.vue"
-import ModelDetail from "../../components/business/ModelDetail.vue"
-import TagEditor from "../../components/business/TagEditor.vue"
-import TaskList from "../../components/business/TaskList.vue"
+import DataList from "../../components/data/DataList.vue"
+import TagDetail from "../../modules/pdt/TagDetail.vue"
+import ModelDetail from "../../modules/pdt/ModelDetail.vue"
+import TagEditor from "../../modules/pdt/TagEditor.vue"
+import TaskList from "../../components/data/TaskList.vue"
 import {resources} from "../../mock/resources"
 import {tagIssue} from "../../mock/catalog"
 // 来源模型异常的标签在名称后标「暂停计算」等

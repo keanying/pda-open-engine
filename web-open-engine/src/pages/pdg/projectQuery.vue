@@ -5,9 +5,9 @@
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { developer } from './studio/client'
-import ProjectFrame from './studio/ProjectFrame.vue'
-import ProjectQuery from './studio/ProjectQuery.vue'
+import { developer } from '../../store/pdgEnvironment.js'
+import ProjectFrame from '../../modules/pdg/workspace/ProjectFrame.vue'
+import ProjectQuery from '../../modules/pdg/query/ProjectQuery.vue'
 </script>
 <template>
   <ProjectFrame

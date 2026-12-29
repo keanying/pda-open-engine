@@ -7,10 +7,10 @@
 -->
 <script setup>
 import {ref,computed,nextTick,watch} from 'vue'
-import DomainTree from '../../components/business/DomainTree.vue'
-import ModelDetail from '../../components/business/ModelDetail.vue'
-import TagDetail from '../../components/business/TagDetail.vue'
-import TagEditor from '../../components/business/TagEditor.vue'
+import DomainTree from '../../modules/pdt/DomainTree.vue'
+import ModelDetail from '../../modules/pdt/ModelDetail.vue'
+import TagDetail from '../../modules/pdt/TagDetail.vue'
+import TagEditor from '../../modules/pdt/TagEditor.vue'
 import {domainTree,flatDomains,findDomain,domainPath,subtree,models,modelsIn,tagsIn,tagsOf,tagDomain,matchDomain,moveModel,moveTag,M} from '../../mock/catalog'
 import {commit,list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
