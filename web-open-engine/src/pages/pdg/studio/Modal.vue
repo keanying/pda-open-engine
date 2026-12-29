@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 标题、确认文案、忙碌状态和表单插槽。
+[INPUT]: 标题、确认文案、忙碌或禁用状态、表单插槽和上线单宽度。
 [OUTPUT]: 通过原生 dialog 限制焦点。提交和取消由调用方处理。
 [POS]: 复用 PDA 的半透明遮罩和居中表单样式。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,6 +12,8 @@ defineProps({
   dismiss: Boolean,
   danger: Boolean,
   wide: Boolean,
+  large: Boolean,
+  disabled: Boolean,
   busy: Boolean,
   error: String
 })
@@ -25,7 +27,7 @@ onBeforeUnmount(() => dialog.value?.close())
     ref="dialog"
     :aria-label="title"
     class="semi-modal dg-modal"
-    :class="{ wide }"
+    :class="{ wide, large }"
     @cancel.prevent="!busy && $emit('close')"
   >
     <form @submit.prevent="$emit('submit')">
@@ -48,7 +50,7 @@ onBeforeUnmount(() => dialog.value?.close())
           @click="$emit('close')"
         >
           取消</button
-        ><button type="submit" class="primary" :class="{ danger }" :disabled="busy">
+        ><button type="submit" class="primary" :class="{ danger }" :disabled="busy || disabled">
           {{ busy ? '处理中…' : ok }}
         </button>
       </footer>

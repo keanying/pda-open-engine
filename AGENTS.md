@@ -3,19 +3,20 @@
 Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 本机构建使用 Go 1.27.4、Node 22.22.0 和 pnpm 10.28.0。
 数据客户端使用 go-sql-driver/mysql 1.9.3、go-redis 9.17.2 和 franz-go 1.18.1。
-执行服务使用 go-sqlite3 0.26.3、cron/v3 3.0.1、腾讯云 Go SDK common 和 dlc 1.3.240。
+执行服务使用 go-sqlite3 0.26.3 和 cron/v3 3.0.1。
+腾讯云 Go SDK 的 common 和 dlc 为 1.3.240。oceanus 为 1.3.232。
+账号使用 x/crypto 0.39.0。日志使用 logoru 0.0.0-20260101185750-406f23a8901c。
 
 ## 目录
 
-- common-open-engine/ 提供数据连接、连通性检查和 JSON 响应函数。execution/ 共享 SQL 解析、参数、DLC 客户端和结果边界。
-
+- common-open-engine/ 提供数据连接、统一登录、个人会话和 JSON 响应。execution/ 封装 SQL、参数、DLC 探针与执行、结果边界和 Oceanus 作业控制。
 - pdd-open-engine/ 提供数据服务。
 - pdt-open-engine/ 提供标签中心。
 - pdq-open-engine/ 提供 SQL 编辑、异步查询、取消与快照分页。默认在内存 SQLite 查询内嵌脱敏样例。
 - pdk-open-engine/ 提供知识服务。
-- pdg-open-engine/ 提供单一开发工作区。保存工作流、查询、调度、基线告警和程序包。按时区派发依赖，跟踪运行与停止。
-- pda-open-engine-app/ 组合五个服务和前端，提供 HTTP 启动逻辑。
-- web-open-engine/ 构建 40 个 Vue 页面（源码在 src/，页面按模块分目录），提供本地列表、服务端只读查询和模拟审批、独立代理和 Go 嵌入接口。
+- pdg-open-engine/ 按环境保存工作区、对象索引、编辑锁与上线单。校验依赖并冻结审批版本。运行环境负责批调度和 Oceanus 作业。
+- pda-open-engine-app/ 组合五个服务和前端。主进程与独立进程共用登录、日志和联调入口。
+- web-open-engine/ 构建 40 个 Vue 页面（源码在 src/，页面按模块分目录），提供统一登录、跨环境上线审批、只读查询、独立代理和 Go 嵌入接口。
   PDG 数据开发、数据查询与 PDQ 即席查询共用 CodeMirror 编辑快捷键。
   PDG 新建 SQL、Python 和 Shell 与 PDQ 新建 SQL 共用文件头。
   自动填写文件名、作者和创建日期。用途、说明和变更记录由用户手填。
@@ -30,7 +31,9 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 ## 配置与构建
 
-- config.yaml 声明服务地址、API 前缀、前端代理和后端数据连接。
+- config.yaml 声明地址、API 前缀、前端代理、连接、日志和身份来源。默认仅本机演示。
+- identity.storage 保存同机共享会话。PDG 使用 metadata.db 和 runs.db。迁移与接入见 docs/PDG协作发布与联调.md。
+- execution.pdg.environments 决定上线顺序。首个环境负责开发。runtime 指定运行环境。Oceanus 默认关闭。
 - execution.pdg 默认 preview，按分钟编排与校验。execution.pdq 默认 local。两个服务按需独立启用 dlc。见 docs/PDG与PDQ运行手册.md。
 - go.mod 和 go.sum 定义模块路径并校验依赖。
 - build.ps1 调用 `pnpm run build` 同步锁定的依赖并构建前端，再编译六个程序。

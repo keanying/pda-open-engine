@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 工作区标识与 JAR 二进制流。
- * [OUTPUT]: 返回工作区内的文件标识，按标识下载，限制 50 MiB。
+ * [INPUT]: 操作环境、账号、工作区标识和已提交的项目内 JAR 地址。
+ * [OUTPUT]: 限制上传 50 MiB。冻结并复核本地程序包摘要，按环境引用下载。
  * [POS]: 仅在配置的存储目录中读写。上传内容不进入程序执行路径。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,11 +8,16 @@ package pdg
 
 import (
 	"archive/zip"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	common "github.com/keanying/pda-open-engine/common-open-engine"
@@ -33,6 +38,10 @@ func (s *store) jarDir(key string) string {
 	return ""
 }
 func (s *store) upload(w http.ResponseWriter, r *http.Request) {
+	if s.runner != nil && (s.stage(r) != s.stages[0] || !actor(r).Can("developer")) {
+		http.Error(w, "只允许开发环境上传", 403)
+		return
+	}
 	dir := s.jarDir(r.PathValue("id"))
 	if dir == "" {
 		http.NotFound(w, r)
@@ -76,15 +85,123 @@ func (s *store) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	common.WriteJSON(w, map[string]any{"id": key, "name": name, "size": size})
 }
+
+// 已发布版本保留上传时的文件标识。停用源环境后仍可读取目标版本引用的文件。
+func (s *store) projectJar(uri string) string {
+	ref, ok := strings.CutPrefix(uri, "project://")
+	if !ok {
+		return ""
+	}
+	space, file, ok := strings.Cut(ref, "/")
+	if !ok || !filepath.IsLocal(space) || space == "." || strings.ContainsAny(space, "/\\:") || !jarID.MatchString(file) {
+		return ""
+	}
+	return filepath.Join(s.dir, "jars", space, file)
+}
+
+func localJar(row json.RawMessage) string {
+	var t task
+	if len(row) == 0 || json.Unmarshal(row, &t) != nil || (t.Type != "flink_jar" && t.Type != "spark_jar") || !strings.HasPrefix(t.Jar.URI, "project://") {
+		return ""
+	}
+	return t.Jar.URI
+}
+
+func jarDigest(path string) (string, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 50<<20 {
+		return "", fmt.Errorf("本地 JAR 不可用")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// 提交时把程序包摘要写入冻结清单。审批和发布不接受被替换的同名文件。
+func (s *store) checkJars(m manifest, frozen bool) error {
+	seen := map[string]string{}
+	for i := range m.Items {
+		entry := &m.Items[i]
+		if entry.Kind != "task" {
+			continue
+		}
+		uri := localJar(entry.After)
+		if uri == "" {
+			continue
+		}
+		if _, ok := seen[uri]; !ok {
+			digest, err := jarDigest(s.projectJar(uri))
+			if err != nil {
+				return fmt.Errorf("任务「%s」的本地 JAR 不存在或无法读取，请重新上传并提交", entry.Name)
+			}
+			seen[uri] = digest
+		}
+		if frozen && seen[uri] != entry.JarDigest {
+			return fmt.Errorf("任务「%s」的 JAR 内容与提交时不一致，请重新核对", entry.Name)
+		}
+		entry.JarDigest = seen[uri]
+	}
+	return nil
+}
+
+func (s *store) downloadPath(r *http.Request, file string) string {
+	space := r.PathValue("id")
+	if s.runner == nil {
+		if dir := s.jarDir(space); dir != "" {
+			return filepath.Join(dir, file)
+		}
+		return ""
+	}
+	stage := s.stage(r)
+	if !slices.Contains(s.stages, stage) {
+		return ""
+	}
+	p, err := head(s.db, stage)
+	if err != nil || p.ID != space {
+		return ""
+	}
+	var d struct{ Tasks []task }
+	if json.Unmarshal(p.Workspace, &d) != nil {
+		return ""
+	}
+	for _, t := range d.Tasks {
+		if t.Type != "flink_jar" && t.Type != "spark_jar" {
+			continue
+		}
+		path := s.projectJar(t.Jar.URI)
+		if path != "" && filepath.Base(path) == file {
+			return path
+		}
+	}
+	// 新上传的草稿还没有进入任务版本，仅开发端能直接读取。
+	if stage == s.stages[0] && actor(r).Can("developer") {
+		return filepath.Join(s.dir, "jars", space, file)
+	}
+	return ""
+}
+
 func (s *store) download(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("file")
-	dir := s.jarDir(r.PathValue("id"))
-	if dir == "" || !jarID.MatchString(key) {
+	if !jarID.MatchString(key) {
+		http.NotFound(w, r)
+		return
+	}
+	path := s.downloadPath(r, key)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Content-Disposition", "attachment; filename="+key)
 	w.Header().Set("Content-Type", "application/java-archive")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	http.ServeFile(w, r, filepath.Join(dir, key))
+	w.Header().Set("Cache-Control", "private, no-store")
+	http.ServeFile(w, r, path)
 }

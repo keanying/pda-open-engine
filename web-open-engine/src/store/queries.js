@@ -1,5 +1,5 @@
 /**
- * [INPUT]: ledger 提供列表、最新存储快照和单条写入。mock.currentUser 和 sqlFile 提供文件头。
+ * [INPUT]: 当前账号、ledger 提供列表、最新存储快照和单条写入。mock.currentUser 和 sqlFile 提供文件头。
  * [OUTPUT]: 维护三级文件夹、查询文件和选中项。另一窗口改过同一文件时另存副本。
  * [POS]: 查询文件全文存在 queryTasks。仅选中项使用 sessionStorage，避免不同窗口互相切换文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -19,7 +19,8 @@ const now=(d=new Date())=>{return `${String(d.getMonth()+1).padStart(2,'0')}-${S
 export const dirs=()=>list('queryDirs',dirSeed)
 export const tasks=()=>list('queryTasks',taskSeed)
 const latestTasks=()=>readList('queryTasks',taskSeed)
-const selectionKey='pda.query.current'
+import {scoped} from '../identity.js'
+const selectionKey=scoped('pda.query.current')
 export function activeTaskId(){
  let id
  try{id=Number(sessionStorage.getItem(selectionKey))}catch{/* 禁用会话存储时打开首项。 */}

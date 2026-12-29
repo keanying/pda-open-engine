@@ -59,13 +59,15 @@ editor.css 统一代码中文字宽与查找面板样式。
 EditorShortcuts.vue 从状态栏打开快捷键说明。即席查询另列出 SQL 补全键。
 ScriptDraftStatus.vue 显示 SQL 本地草稿状态。支持立即保存、重试和二次确认放弃。
 TaskList.vue 任务列表 + 右侧 TaskLog，任务中心、标签定义里的标签计算页签、历史与任务共用。
-TaskLog.vue 每条日志单行显示时间、级别和正文。长行在内容区横向滚动，标题与复制按钮保持原位。CopyButton 按点击时的日志内容复制。新增日志时自动滚动。embedded 模式隐藏独立窗口控件。PDG RunBar 传入本次模拟运行日志。
+TaskLog.vue 每条日志单行显示时间、级别和正文。长行在内容区横向滚动，标题与复制按钮保持原位。CopyButton 按点击时的日志内容复制。新增日志时自动滚动。embedded 模式隐藏独立窗口控件。PDG RunBar 传入本次服务端运行日志。
 ApprovalFlow.vue 审批流程抽屉：申请信息、数据等级与审批规则、纵向节点（已完成、处理中、驳回、撤回、未执行）。
 ApprovalRule.vue 权限申请页、导出页侧栏：按等级和是否明文显示本次审批链与 F1～F4 规则对照。
 Conditions.vue 共享模型、标签和可视化查询的条件组。
 Records.vue 以表格展示申请状态、处理意见和批准后的下载，分页贴底；点击申请名称打开 ApprovalFlow；按审批链逐级通过，状态下显示当前节点，任一级驳回即结束。已通过的权限申请显示到期日并可续期（重新审批，从原到期日顺延）。记录存于 pda.mock.v3。
 
 ## shell/ 应用外壳
+
+Platform.vue 从模块入口恢复统一会话。按模式登录，成功后挂载 App.vue。
 ModuleIcon.vue 为顶栏和抽屉映射模块图标。PDA 和业务模块共用本地图标字体族。PDK 沿用 Font Awesome。
 ModuleSwitch.vue 用 ModuleIcon 展示已启用模块。选中项显示图标和代码。v-tip 在悬停和键盘聚焦时显示模块名。
 Actions.vue 处理跨模块跳转、查询预览、草稿和头像记录弹窗。

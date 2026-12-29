@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。mock.currentUser 提供演示账号。editorSave 在切页前保存编辑内容。SelectPanel 为各模块展开选项。PDG 自行处理工作区命令，跳过按文案触发的演示操作。
-[OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，提供全局搜索、系统健康悬浮卡片和记录入口。
+[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。mock.currentUser 提供统一登录账号和角色。editorSave 在切页前保存编辑内容。SelectPanel 为各模块展开选项。PDG 自行处理工作区命令，跳过按文案触发的演示操作。
+[OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，提供 PDG 环境入口、全局搜索、系统健康悬浮卡片和记录入口。
 [POS]: 浏览器标题由 index.html 固定。切页时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,6 +13,8 @@ import {charts} from './mock/charts'
 import {list} from './store/ledger'
 import {resources} from './mock/resources'
 import {mock} from './mock/mock'
+import {identity,leaveWorkspace} from './identity'
+import {serviceRequest} from './api'
 import Status from './components/shell/Status.vue'
 import SelectPanel from './components/base/SelectPanel.vue'
 import Actions from './components/shell/Actions.vue'
@@ -20,6 +22,17 @@ import ModuleSwitch from './components/shell/ModuleSwitch.vue'
 import ModuleIcon from './components/shell/ModuleIcon.vue'
 import VanishingInput from './components/base/VanishingInput.vue'
 
+const signingOut=ref(false)
+async function logout(){
+ if(signingOut.value||!flushEditors())return
+ signingOut.value=true
+ try{
+  await leaveWorkspace()
+  await serviceRequest(identity.service,'/session',{method:'DELETE'})
+  location.reload()
+ }catch(e){window.alert('退出未完成，'+e.message)}
+ finally{signingOut.value=false}
+}
 const unread=computed(()=>list('messages',resources.messages.seed).filter(r=>r.values[2]==='未读').length)
 const pages=import.meta.glob('./pages/*/*.vue')
 const views=Object.fromEntries(routes.map(({page,group})=>[page,defineAsyncComponent(pages[`./pages/${group.toLowerCase()}/${page}.vue`])]))
@@ -147,6 +160,7 @@ onUnmounted(()=>{
   <header class="topbar h-14 mt-3 bg-canvas/90 backdrop-blur flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-20">
    <button class="lg:hidden w-9 h-9 rounded-lg hover:bg-white" aria-label="导航" @click="drawer=true"><i aria-hidden="true" class="fa-solid fa-bars"></i></button>
    <ModuleSwitch class="hidden lg:flex" :group="group" :modules="modules" :description="description"/>
+   <div v-if="group==='PDG'" id="pdg-site" class="flex items-center shrink-0"></div>
    <VanishingInput ref="search" kbd class="min-w-0 flex-1 lg:flex-none lg:w-[24rem] lg:ml-auto" label="全局搜索" :placeholders="hints" @submit="globalSearch"/>
    <div class="flex items-center gap-1.5">
     <Status/>
@@ -154,6 +168,9 @@ onUnmounted(()=>{
     <button @click="actions.records()" class="ml-1 flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-white" v-tip="'我的记录'" aria-label="我的记录">
      <span class="grid place-items-center w-8 h-8 rounded-full bg-brand-100 text-brand-700 text-sm"><i aria-hidden="true" class="fa-solid fa-user"></i></span>
      <span class="hidden md:block text-sm leading-tight">{{mock.currentUser.name}}<small class="block text-11 text-slate-500">{{mock.currentUser.role}} · {{mock.currentUser.team}}</small></span>
+    </button>
+    <button v-if="identity.mode!=='gateway'" :disabled="signingOut" @click.stop="logout" aria-label="退出登录" v-tip="'退出登录'" class="w-8 h-8 rounded-lg hover:bg-white text-slate-500 hover:text-brand-600">
+     <i aria-hidden="true" class="fa-solid fa-right-from-bracket"></i>
     </button>
    </div>
   </header>

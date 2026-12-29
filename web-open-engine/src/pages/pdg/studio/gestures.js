@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 当前节点投影、视口、选中任务和提交回调。
+ * [INPUT]: 画布只读状态、当前节点投影、视口、选中任务和提交回调。
  * [OUTPUT]: 处理点选、框选、拖动、端口连线和点击连线。
  * [POS]: 每次拖动只产生一次可撤销操作。中途取消不改变工作流。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -71,7 +71,7 @@ export function useGestures(props, view, graph, edit) {
     }
   }
   function node(e, item) {
-    if (e.button !== 0) return
+    if (props.readonly || e.button !== 0) return
     if (mode.value === 'link' && !item.frame) {
       if (source.value) link(source.value, item.key)
       else {
@@ -104,7 +104,12 @@ export function useGestures(props, view, graph, edit) {
     if (kind === 'select') {
       const a = view.world(origin),
         b = world(e)
-      marquee.value = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }
+      marquee.value = {
+        x: Math.min(a.x, b.x),
+        y: Math.min(a.y, b.y),
+        w: Math.abs(a.x - b.x),
+        h: Math.abs(a.y - b.y)
+      }
     }
     if (kind === 'link') {
       const p = portPoint(props.flow, from, 'out'),

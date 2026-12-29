@@ -1,10 +1,12 @@
 /**
- * [INPUT]: 同源 runtime-config.json 和浏览器 HTTP 接口。
- * [OUTPUT]: readJSON 区分连接失败、超时、请求过多和接口响应错误。servicePath 和 serviceRequest 复用运行时前缀。
+ * [INPUT]: 同源 runtime-config.json、当前账号和浏览器 HTTP 接口。
+ * [OUTPUT]: 统一处理会话失效、超时和响应错误。serviceRequest 支持 JSON 和文件响应。
  * [POS]: 服务状态、SQL 编辑和 PDG 项目共用。只缓存成功读取的路由配置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-export async function readJSON(path,options={}){
+import {identity} from './identity.js'
+
+async function request(path,options={}){
  let response
  try {
   response=await fetch(path,{signal:AbortSignal.timeout(5000),...options})
@@ -14,9 +16,15 @@ export async function readJSON(path,options={}){
   throw error
  }
  if(!response.ok){
-  const reason=response.status===403?'当前身份未获执行授权':[400,409,413,422,429].includes(response.status)?(await response.text()).trim():''
+  if(response.status===401 && identity.user)window.dispatchEvent(new Event('pda-unauthorized'))
+  const reason=[400,401,403,409,413,422,423,429,503].includes(response.status)?(await response.text()).trim():''
   throw Object.assign(new Error(reason||'服务暂不可用，请稍后重试'),{status:response.status})
  }
+ return response
+}
+
+export async function readJSON(path,options){
+ const response=await request(path,options)
  try {
   return await response.json()
  } catch(error) {
@@ -31,8 +39,11 @@ export async function servicePath(module,path){
  const {api}=await config
  return api+'/'+module+path
 }
-export async function serviceRequest(module,path,options){
- return readJSON(await servicePath(module,path),options)
+export async function serviceRequest(module,path,options,format='json'){
+ if(identity.user)options={...options,headers:{...options?.headers,'X-PDA-Account':identity.user.id}}
+ const url=await servicePath(module,path)
+ if(format==='blob')return (await request(url,options)).blob()
+ return readJSON(url,options)
 }
 export async function serviceJSON(module,path,body){
  const options=body===undefined?{}:{

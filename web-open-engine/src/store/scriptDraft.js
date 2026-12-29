@@ -1,14 +1,15 @@
 /**
- * [INPUT]: 表单、SQL 来源字段、弹窗和业务标识。editorSave 提供延迟保存和快捷键。
+ * [INPUT]: 登录账号、表单、SQL 来源字段、弹窗和业务标识。editorSave 提供延迟保存和快捷键。
  * [OUTPUT]: useScriptDraft 恢复同一编辑入口的本地草稿。clear 在正式提交或明确放弃后清理草稿。
  * [POS]: PDD 和 PDT 共用。草稿独立于接口与标签列表，不执行校验、发布或状态变更。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {watch} from 'vue'
+import {scoped} from '../identity.js'
 import {useEditorSave} from './editorSave.js'
 
 export function useScriptDraft(form,mode,dialog,identity){
- const key='pda.sqlDraft.v1.'+JSON.stringify(identity)
+ const key=scoped('pda.sqlDraft.v1.'+JSON.stringify(identity))
  const active=()=>form[mode]==='sql'
  const initial=JSON.stringify(form)
  let saved

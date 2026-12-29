@@ -1,10 +1,11 @@
 /**
- * [INPUT]: 项目编号、标签页会话和未提交的工作区。
+ * [INPUT]: 登录账号、环境、工作区标识、标签页会话和未提交的工作区。
  * [OUTPUT]: IndexedDB 保留草稿和本标签页的撤销栈。提交后只移除对应草稿。
  * [POS]: 自动保存只写浏览器。服务端版本由 session.js 控制。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-const key = 'pda.pdg.session'
+import { scoped } from '../../../identity'
+const key = scoped('pda.pdg.session')
 const token = sessionStorage.getItem(key) || newId()
 export function newId() {
   if (crypto.randomUUID) return crypto.randomUUID()
@@ -23,6 +24,7 @@ function db() {
   }))
 }
 export async function restore(id) {
+  id = scoped(id)
   const store = (await db()).transaction('documents').objectStore('documents')
   const read = (k) =>
     new Promise((resolve, reject) => {
@@ -43,12 +45,13 @@ function clearCurrent(store, id) {
       store.delete('draft:' + id)
   }
 }
-export async function persist(id, doc, history, revision, dirty) {
+export async function persist(id, doc, history, revision, dirty, base) {
+  id = scoped(id)
   const tx = (await db()).transaction('documents', 'readwrite')
   const store = tx.objectStore('documents')
   const state = { history, revision, at: Date.now() }
   store.put(state, token + ':' + id)
-  if (dirty) store.put({ doc, revision, token, at: state.at }, 'draft:' + id)
+  if (dirty) store.put({ doc, revision, token, at: state.at, base }, 'draft:' + id)
   else clearCurrent(store, id)
   return new Promise((resolve, reject) => {
     tx.oncomplete = resolve
@@ -56,6 +59,7 @@ export async function persist(id, doc, history, revision, dirty) {
   })
 }
 export async function clearDraft(id, deleted = false) {
+  id = scoped(id)
   const tx = (await db()).transaction('documents', 'readwrite')
   const store = tx.objectStore('documents')
   store.delete(token + ':' + id)

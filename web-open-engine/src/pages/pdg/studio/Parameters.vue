@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 任务、工作流或查询参数。parameters 校验每行。timeParams 提供时间格式和预览。v-choice 列出格式。DatePicker 编辑固定时间。
+[INPUT]: 只读状态、任务、工作流或查询参数。parameters 校验每行。timeParams 提供时间格式和预览。v-choice 列出格式。DatePicker 编辑固定时间。
 [OUTPUT]: 逐行编辑固定值和相对时间。查询页接收参数副本。其他更改写入开发草稿。
 [POS]: 开发和查询的右栏。收展状态交由 Dock 保存。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,7 +11,7 @@ import { modify } from './session'
 import { listOf, isFlow } from './design'
 import { parameterIssues, envOf, types, fieldType } from './parameters'
 import { formats, units, isTemporal, defaultUnit, resolveParameter } from './timeParams'
-const props = defineProps({ target: { type: Object, required: true }, query: Boolean })
+const props = defineProps({ target: { type: Object, required: true }, query: Boolean, readonly: Boolean })
 const emit = defineEmits(['replace'])
 const key = props.query ? 'pda.pdg.queryParamsPinned' : 'pda.pdg.paramsPinned'
 const table = ref()
@@ -76,7 +76,7 @@ async function add() {
       <i v-if="error" class="fa-solid fa-circle-exclamation param-alert" v-tip="error" :aria-label="error"></i>
       <b v-else class="dg-chip !px-1">{{ rows.length }}</b>
     </template>
-    <section class="param-body dg-stack flex-1">
+    <fieldset :disabled="readonly" class="param-body min-w-0 dg-stack flex-1">
       <header class="dg-bar">
         <h2 class="flex items-center gap-1">
           {{ title }} <small>{{ rows.length }}</small>
@@ -206,7 +206,7 @@ async function add() {
           </button>
         </div>
       </div>
-    </section>
+    </fieldset>
   </Dock>
 </template>
 <style scoped>

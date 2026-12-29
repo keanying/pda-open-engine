@@ -1,10 +1,11 @@
 <!--
-[INPUT]: 工作台模块入口和工作区交互。PDG 链接直达数据开发。
+[INPUT]: 当前登录账号、工作台模块入口和工作区交互。PDG 链接直达数据开发。
 [OUTPUT]: 工作台页面：问候页头、模块概览、最近工作与待办。
 [POS]: PDA 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import {mock} from '../../mock/mock'
 import {list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 const tasks=list('tasks',resources.tasks.seed)
@@ -13,7 +14,7 @@ import { ui } from "../../store/workspace.js"
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 space-y-4">
       <PageHeader>
-        <template #title>早上好，林晓</template>
+        <template #title>你好，{{mock.currentUser.name}}</template>
         <template #desc><i aria-hidden="true" class="fa-regular fa-calendar mr-1.5 text-slate-400"></i>6 月 18 日 星期三 · 数据截至 06:00 · 你有 <a href="#/approvals" class="font-medium text-slate-800 hover:text-brand-600">2 项申请审批中</a>、<a href="#/tasks" class="font-medium text-coral-500 hover:underline">1 个任务失败</a>、<a href="#/apply" class="font-medium text-slate-800 hover:text-brand-600">1 项权限 3 日内到期</a></template>
         <div id="quick-actions" class="contents">
           <button class="minor"><i aria-hidden="true" class="fa-solid fa-tags"></i>用标签分析</button>

@@ -1,10 +1,11 @@
 <!--
-[INPUT]: 工作区运维记录、开发文档、服务端实例与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
+[INPUT]: 当前环境的运维授权、工作区运维记录、开发文档、服务端实例与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
 [OUTPUT]: 编辑周期任务，查看实例来源、节点状态和日志。基线监控复用 Baselines。
 [POS]: 只修改运维版本，不替换用户未提交的开发草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import { operator } from './client'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { project, findDoc, notify, describe } from './session'
 import Baselines from './Baselines.vue'
@@ -123,7 +124,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
     <button v-if="instances" class="primary" :disabled="busy" @click="refresh">
       <i class="fa-solid fa-rotate"></i>刷新实例
     </button>
-    <button v-else-if="schedules" class="primary" @click="open('schedule')">
+    <button v-else-if="schedules" :disabled="!operator" class="primary" @click="open('schedule')">
       <i class="fa-solid fa-plus"></i>配置周期任务
     </button>
   </header>
@@ -199,7 +200,12 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
                 <div class="dg-actions">
                   <template v-if="instances">
                     <button class="dg-link" @click="open('detail', r)">详情</button>
-                    <button v-if="r.status === '运行中'" class="dg-link !text-rose-600" @click="stop(r.id)">
+                    <button
+                      v-if="r.status === '运行中'"
+                      :disabled="!operator"
+                      class="dg-link !text-rose-600"
+                      @click="stop(r.id)"
+                    >
                       停止
                     </button>
                     <button class="dg-link" :disabled="!findDoc(r.target)" @click="toDev(r.target)">
@@ -207,19 +213,23 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
                     </button>
                   </template>
                   <template v-else>
-                    <button class="dg-link" @click="open('schedule', r)">设置</button>
+                    <button class="dg-link" :disabled="!operator" @click="open('schedule', r)">设置</button>
                     <button
                       class="dg-link"
                       v-if="schedules"
-                      :disabled="needsReview(r) || !findDoc(r.target) || run?.status === 'running'"
+                      :disabled="!operator || needsReview(r) || !findDoc(r.target) || run?.status === 'running'"
                       @click="start(findDoc(r.target), undefined, r.id)"
                     >
                       {{ mode === 'dlc' ? '运行 DLC' : '立即校验' }}
                     </button>
-                    <button class="dg-link" :disabled="busy || needsReview(r)" @click="toggle(r)">
+                    <button class="dg-link" :disabled="!operator || busy || needsReview(r)" @click="toggle(r)">
                       {{ r.enabled ? '暂停' : '启用' }}
                     </button>
-                    <button class="dg-link !text-rose-600" :disabled="busy" @click="open('delete', r)">
+                    <button
+                      class="dg-link !text-rose-600"
+                      :disabled="!operator || busy"
+                      @click="open('delete', r)"
+                    >
                       删除
                     </button>
                   </template>

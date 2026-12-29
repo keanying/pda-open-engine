@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已提交的运维配置、五段 Cron、时区数据库和服务端时钟。
- * [OUTPUT]: 校验执行模式、时间窗口与并发策略。每分钟只为当前工作区派发命中的周期实例。
+ * [OUTPUT]: 校验执行模式、时间窗口与并发策略。按计划整分钟给运行环境派发周期实例。
  * [POS]: PDG 调度在服务端触发。journal 按调度标识和逻辑分钟去重。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -121,8 +121,9 @@ func (r *runner) scheduleLoop() {
 		case <-r.ctx.Done():
 			timer.Stop()
 			return
-		case t := <-timer.C:
-			if err := r.fire(t); err != nil {
+		case <-timer.C:
+			// 定时器的时间戳存在亚毫秒舍入。用预定分钟，避免把 00 秒误记到上一分钟。
+			if err := r.fire(next); err != nil {
 				log.Printf("PDG 定时派发失败 %v", err)
 			}
 		}

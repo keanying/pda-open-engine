@@ -1,15 +1,15 @@
 <!--
-[INPUT]: Spark 或 Flink 任务，client 的项目级上传下载接口。
+[INPUT]: 任务只读状态、Spark 或 Flink 任务，client 的分环境上传下载接口。
 [OUTPUT]: 配置程序包、主类和启动参数，显示校验结果。
-[POS]: 文件只写入所属项目的存储目录。离开当前任务后不写回过期上传。
+[POS]: 下载仅使用当前环境的任务引用。离开当前任务后不写回过期上传。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, ref, onBeforeUnmount } from 'vue'
-import { modify, project, notify, describe } from './session'
-import { jarURL, uploadJar } from './client'
+import { modify, project, notify, describe, download } from './session'
+import { downloadJar, uploadJar } from './client'
 import { modeLabel, taskLabel, validateJar } from './tasks'
-const props = defineProps({ task: { type: Object, required: true } })
+const props = defineProps({ task: { type: Object, required: true }, readonly: Boolean })
 const jar = computed(() => props.task.jar || {})
 const error = computed(() => validateJar(jar.value))
 const input = ref(),
@@ -28,6 +28,19 @@ function field(key, value) {
     },
     'jar:' + key
   )
+}
+async function saveFile() {
+  if (busy.value) return
+  const file = jar.value.upload
+  busy.value = true
+  try {
+    const blob = await downloadJar(project.value.id, file.id)
+    if (!disposed) download(file.name, blob, 'application/java-archive')
+  } catch (e) {
+    if (!disposed) notify(e.status === 404 ? '当前环境未找到此程序包' : describe(e), true)
+  } finally {
+    busy.value = false
+  }
 }
 async function upload() {
   const file = input.value.files[0]
@@ -51,7 +64,7 @@ async function upload() {
 </script>
 <template>
   <div class="overflow-auto flex-1">
-    <div class="dg-fields max-w-4xl mt-5">
+    <fieldset :disabled="readonly" class="dg-fields min-w-0 max-w-4xl mt-5">
       <header class="dg-bar">
         <h2>{{ taskLabel(task) }}</h2>
         <span class="dg-chip gray">{{ modeLabel(task) }}</span
@@ -69,10 +82,7 @@ async function upload() {
         <button class="minor" :disabled="busy" @click="input.click()">
           <i class="fa-solid fa-cloud-arrow-up"></i>{{ busy ? '上传中…' : '上传 JAR' }}
         </button>
-        <a v-if="jar.upload" class="dg-link" :href="jarURL(project.id, jar.upload.id)" :download="jar.upload.name"
-          >下载 {{ jar.upload.name }} · {{ (jar.upload.size / 1024).toFixed(1) }} KB</a
-        >
-        <span v-else class="hint">单个 JAR 不超过 50 MB，也可以填写已有地址。</span>
+        <span v-if="!jar.upload" class="hint">单个 JAR 不超过 50 MB，也可以填写已有地址。</span>
       </div>
       <label
         >入口类<input
@@ -89,6 +99,10 @@ async function upload() {
         ></textarea>
       </label>
       <p class="hint">模拟运行只检查程序包地址和入口类，不加载或执行程序包。</p>
-    </div>
+    </fieldset>
+    <button v-if="jar.upload" type="button" class="dg-link mt-3" :disabled="busy" @click="saveFile">
+      <i class="fa-solid fa-download"></i>
+      下载 {{ jar.upload.name }} · {{ (jar.upload.size / 1024).toFixed(1) }} KB
+    </button>
   </div>
 </template>

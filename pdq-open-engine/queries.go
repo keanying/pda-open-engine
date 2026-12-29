@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 受控查询请求、开发参数、进程上下文、只读内存库或 DLC。
- * [OUTPUT]: 限制并发与保存期限。每次提交只产生一份终态和一份只读快照。
+ * [OUTPUT]: 记录查询标识与耗时。 限制并发与保存期限。每次提交只产生一份终态和一份只读快照。
  * [POS]: PDQ 查询生命周期。HTTP 轮询结束不影响执行。日志不包含 SQL、云游标或行值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -174,6 +174,7 @@ func (s *queryService) submit(owner, sql string, params ...execution.Parameter) 
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, s.timeout)
 	q := &query{snapshot: snapshot{ID: randomID(), Mode: s.mode, Status: "running", Started: now.UnixMilli()}, owner: owner, start: now, cancel: cancel}
+	log.Printf("PDQ 开始查询=%s 模式=%s", q.ID, q.Mode)
 	q.log("INFO", "已提交，正在检查只读语句")
 	s.jobs[q.ID] = q
 	s.wg.Add(1)
@@ -219,6 +220,9 @@ func (s *queryService) execute(ctx context.Context, q *query, sql string, params
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	q.MS = time.Since(q.start).Milliseconds()
+	defer func() {
+		log.Printf("PDQ 结束查询=%s 状态=%s 行数=%d 耗时=%dms", q.ID, q.Status, q.Total, q.MS)
+	}()
 	q.expires = time.Now().Add(s.ttl)
 	q.cancel = nil
 	switch {

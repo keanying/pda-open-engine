@@ -1,12 +1,12 @@
 <!--
 [INPUT]: 目录或画布的操作、候选目录、TaskChoices 类型与引擎选项、TaskIcon 工作流标识。v-choice 选择工作流、目录和任务属性。
-[OUTPUT]: 新建时填写文件头。任务设置仅修改分层、引擎和运行模式。
+[OUTPUT]: 新建时固定类型与引擎。先领取所有受影响任务和工作流的编辑锁。新建代码时填写文件头。
 [POS]: 工作流引用目录任务，删除任务时同步清理所有引用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, ref, reactive, watch } from 'vue'
-import { doc, uid, update, put, remove, notify, project, reload } from './session'
+import { doc, uid, updateLocked, put, remove, notify, project, reload } from './session'
 import { layers, folderOptions, folderTargets, appendNodes } from './design'
 import { normalizeTask, taskTemplate, taskLabel, defaultMode } from './tasks'
 import TaskIcon from './TaskIcon.vue'
@@ -17,15 +17,13 @@ import Modal from './Modal.vue'
 const props = defineProps({ spec: { type: Object, required: true } })
 const emit = defineEmits(['close', 'open'])
 const { kind, item, list, flowId, point } = props.spec
-const editing = kind === 'edit'
-const targetList = editing || kind === 'delete' ? list : { task: 'tasks', flow: 'flows', folder: 'folders' }[kind]
+const targetList = kind === 'delete' ? list : { task: 'tasks', flow: 'flows', folder: 'folders' }[kind]
 const isTask = targetList === 'tasks'
 const isFolder = targetList === 'folders'
 const titles = {
   task: '新建开发任务',
   flow: '新建工作流',
   folder: '新建文件夹',
-  edit: '任务设置',
   delete: '确认删除',
   attach: '加入工作流',
   add: '添加已有任务',
@@ -77,7 +75,9 @@ function attach(ids) {
   appendNodes(f, ids, point)
   return put('flows', f)
 }
-function drop() {
+async function drop() {
+  const refs = [...doc.value.flows, ...doc.value.tasks].filter((v) => v.dependsOn?.includes(item.id))
+  if (refs.length) throw Error('请先解除「' + refs[0].name + '」的上游依赖')
   if (
     isFolder &&
     (doc.value.folders.some((f) => f.parentId === item.id) ||
@@ -96,13 +96,9 @@ function drop() {
       removeNodes(copy, new Set([item.id]))
       changes.push(put('flows', copy))
     }
-  update(changes)
+  await updateLocked(changes)
 }
-function save() {
-  if (editing) {
-    update([put('tasks', normalizeTask({ ...item, layer: form.layer, engine: form.engine, mode: form.mode }))])
-    return
-  }
+async function save() {
   const name = form.name.trim()
   if (!name) throw Error('请输入名称')
   if (!options.value.some((o) => o.id === form.folderId)) throw Error('请选择有效的上级目录，目录最多 5 层')
@@ -126,19 +122,19 @@ function save() {
     if (form.join) changes.push(attach([id]))
   } else if (!isFolder) Object.assign(next, { nodes: [], edges: [], groups: [], parameters: [] })
   changes.unshift(put(targetList, next))
-  update(changes)
+  await updateLocked(changes)
   if (!isFolder) emit('open', isTask && form.join ? form.flowId : id)
 }
 async function submit() {
   error.value = ''
   busy.value = true
   try {
-    if (kind === 'delete') drop()
+    if (kind === 'delete') await drop()
     else if (kind === 'discard') await reload()
     else if (['attach', 'add'].includes(kind)) {
-      update([attach(kind === 'attach' ? [item.id] : selected.value)])
+      await updateLocked([attach(kind === 'attach' ? [item.id] : selected.value)])
       emit('open', form.flowId)
-    } else save()
+    } else await save()
     notify(kind === 'discard' ? '已恢复服务端版本' : '修改已记入开发草稿')
     emit('close')
   } catch (e) {
@@ -211,11 +207,7 @@ async function submit() {
       <small>已选 {{ selected.length }} 个任务，任务的代码与配置在各工作流间共享。</small>
     </template>
     <template v-else>
-      <div v-if="editing" class="flex items-center gap-2 min-w-0">
-        <TaskIcon :task="form" /><strong class="truncate">{{ item.name }}</strong
-        ><small class="dg-chip shrink-0">{{ taskLabel(form) }}</small>
-      </div>
-      <div v-else class="dg-grid">
+      <div class="dg-grid">
         <label
           ><span
             ><TaskIcon v-if="kind === 'flow'" workflow decorative class="mr-1.5" />{{
@@ -236,7 +228,6 @@ async function submit() {
             >任务标识<input
               v-model.trim="form.table"
               required
-              :readonly="editing"
               placeholder="如 dwd_order_detail_di"
               maxlength="128"
           /></label>
@@ -253,9 +244,10 @@ async function submit() {
             </select></label
           >
         </div>
-        <TaskChoices v-if="!editing" v-model="form.type" />
+        <p class="hint">任务类型、引擎和运行模式创建后固定。如需更换，请删除后重新创建。</p>
+        <TaskChoices v-model="form.type" />
         <TaskChoices v-if="form.type === 'sql'" engine v-model="form.engine" />
-        <template v-if="!editing && doc.flows.length">
+        <template v-if="doc.flows.length">
           <label class="inline"><input type="checkbox" v-model="form.join" />加入工作流</label>
           <label v-if="form.join"
             >选择工作流<select v-choice required v-model="form.flowId">
