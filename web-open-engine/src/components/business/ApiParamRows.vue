@@ -1,5 +1,5 @@
 <!--
-[INPUT]: ApiEditor 的可编辑参数列表、请求方法、可映射字段和上级路径。SQL 来源不传字段。
+[INPUT]: ApiEditor 的可编辑参数列表、请求方法、可映射字段和上级路径。SQL 来源不传字段。v-choice 选择参数类型、映射字段和运算符。
 [OUTPUT]: 编辑同级参数和数组元素类型，递归展示对象与对象数组的子参数。叶子字段可独立映射。
 [POS]: API 请求参数表的业务行。只修改当前表单，保存、校验和示例由上层统一处理。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -42,7 +42,7 @@ function addChild(p){
     </div>
    </td>
    <td data-label="类型">
-    <select class="field font-mono" :value="p.type" :aria-label="'参数类型 '+parent+(i+1)" @change="changeType(p,$event.target.value)">
+    <select v-choice class="field font-mono" :value="p.type" :aria-label="'参数类型 '+parent+(i+1)" @change="changeType(p,$event.target.value)">
      <option v-for="t in PARAM_TYPES" :key="t">{{t}}</option>
      <template v-if="method==='POST'"><option>array</option><option>object</option></template>
      <option v-else-if="!PARAM_TYPES.includes(p.type)" disabled :value="p.type">{{p.type}} · 需 POST</option>
@@ -54,12 +54,12 @@ function addChild(p){
    <td v-if="fields" data-label="映射字段" class="mapping">
     <span v-if="isObjectParam(p)" class="text-xs text-slate-400">在子参数中映射</span>
     <div v-else class="flex items-center gap-1.5">
-     <select v-model="p.field" class="field font-mono" :aria-label="'映射字段 '+parent+(i+1)">
+     <select v-choice v-model="p.field" class="field font-mono" :aria-label="'映射字段 '+parent+(i+1)">
       <option value="">不映射</option>
       <option v-if="p.field&&!fields.includes(p.field)" disabled :value="p.field">{{p.field}}（已失效）</option>
       <option v-for="f in fields" :key="f">{{f}}</option>
      </select>
-     <select v-model="p.op" class="field font-mono !w-[6.5rem] shrink-0" :disabled="!p.field" :aria-label="'运算符 '+parent+(i+1)">
+     <select v-choice v-model="p.op" class="field font-mono !w-[6.5rem] shrink-0" :disabled="!p.field" :aria-label="'运算符 '+parent+(i+1)">
       <template v-if="p.type==='array'"><option value="=">IN</option><option value="!=">NOT IN</option></template>
       <template v-else><option v-for="o in ['=','!=','>','>=','<','<=']" :key="o">{{o}}</option></template>
      </select>
@@ -72,7 +72,7 @@ function addChild(p){
    <td :colspan="fields?6:5">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500" :style="{paddingLeft:Math.min(depth,3)*0.65+'rem'}">
      <label v-if="p.type==='array'" class="flex items-center gap-2">元素类型
-      <select :value="p.itemType||''" class="field font-mono !w-28" :aria-label="path(p,i)+' 元素类型'" @change="p.itemType=$event.target.value;changeType(p,'array')">
+      <select v-choice :value="p.itemType||''" class="field font-mono !w-28" :aria-label="path(p,i)+' 元素类型'" @change="p.itemType=$event.target.value;changeType(p,'array')">
        <option v-if="!p.itemType" value="">不限（旧版）</option>
        <option v-for="t in ITEM_TYPES" :key="t">{{t}}</option>
       </select>

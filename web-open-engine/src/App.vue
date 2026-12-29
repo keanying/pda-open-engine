@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。mock.currentUser 提供演示账号。editorSave 在切页前保存编辑内容。PDG 自行处理工作区命令，跳过按文案触发的演示操作。
-[OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，提供消散式全局搜索和记录入口。
+[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。mock.currentUser 提供演示账号。editorSave 在切页前保存编辑内容。SelectPanel 为各模块展开选项。PDG 自行处理工作区命令，跳过按文案触发的演示操作。
+[OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，提供全局搜索、系统健康悬浮卡片和记录入口。
 [POS]: 浏览器标题由 index.html 固定。切页时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,6 +13,8 @@ import {charts} from './mock/charts'
 import {list} from './store/ledger'
 import {resources} from './mock/resources'
 import {mock} from './mock/mock'
+import Status from './components/shell/Status.vue'
+import SelectPanel from './components/base/SelectPanel.vue'
 import Actions from './components/shell/Actions.vue'
 import ModuleSwitch from './components/shell/ModuleSwitch.vue'
 import ModuleIcon from './components/shell/ModuleIcon.vue'
@@ -147,7 +149,7 @@ onUnmounted(()=>{
    <ModuleSwitch class="hidden lg:flex" :group="group" :modules="modules" :description="description"/>
    <VanishingInput ref="search" kbd class="min-w-0 flex-1 lg:flex-none lg:w-[24rem] lg:ml-auto" label="全局搜索" :placeholders="hints" @submit="globalSearch"/>
    <div class="flex items-center gap-1.5">
-    <button class="hidden xl:grid place-items-center rounded-lg w-9 h-9 text-slate-500 hover:bg-white" v-tip="'服务状态'" aria-label="服务状态" @click="actions.status()"><i aria-hidden="true" class="fa-solid fa-heart-pulse"></i></button>
+    <Status/>
     <a href="#/messages" v-tip="'消息中心'" aria-label="消息中心" class="relative w-9 h-9 rounded-lg grid place-items-center text-slate-500 hover:bg-white"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute top-0.5 right-0.5 bg-coral-500 text-10 leading-4 rounded-full text-white px-1" v-if="unread">{{unread}}</span></a>
     <button @click="actions.records()" class="ml-1 flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-white" v-tip="'我的记录'" aria-label="我的记录">
      <span class="grid place-items-center w-8 h-8 rounded-full bg-brand-100 text-brand-700 text-sm"><i aria-hidden="true" class="fa-solid fa-user"></i></span>
@@ -155,6 +157,7 @@ onUnmounted(()=>{
     </button>
    </div>
   </header>
+  <SelectPanel/>
   <Actions ref="actions" :route="route"/>
   <div class="pt-3" @click="group!=='PDG'&&actions.handle($event)" @submit.prevent>
    <component :is="views[route.page]" :key="route.page" @vue:mounted="renderCharts"/>

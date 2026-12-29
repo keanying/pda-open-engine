@@ -1,9 +1,10 @@
 /**
- * [INPUT]: 本地列表（业务域、数据域、数据源、模型、标签）与演示样例。
+ * [INPUT]: 本地列表（业务域、数据域、数据源、模型、标签）与 pdq-open-engine/sample.json 中的脱敏样例。
  * [OUTPUT]: 业务域→数据域树、模型的下游服务、数据源的表与汇总引用、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和是否明文生成审批链）与节点和消息正文。
  * [POS]: 来源变化：syncTables 比对删表与结构变化，tagIssue / modelIssue 给出暂停计算的标签、受影响下游与通知对象。模型预划分：matchDomain / syncTables（规则配在数据域上，命中为待确认，确认后进目录）。授权期限：addPeriod / expiryState / grant（N 年最长 3 年，通过时起算，续期顺延）。PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import specs from '../../../pdq-open-engine/sample.json' with { type: 'json' }
 import {resources} from './resources.js'
 import {list,commit} from '../store/ledger.js'
 
@@ -170,71 +171,15 @@ export const tagDomain=name=>list('tagDirs',[]).find(t=>t.values[0]===name)?.val
 export const tagsIn=domain=>tags().filter(t=>tagDomain(t.values[0])===domain)
 
 // 字段：字段名、中文名、类型、说明；样例数据按字段顺序
-const specs={
- dwd_order_detail:{fields:[
-  ['order_id','订单编号','VARCHAR(32)','订单唯一编号，主键'],
-  ['store_id','门店编号','VARCHAR(16)','下单门店，关联门店档案 dim_store'],
-  ['member_id','会员编号','VARCHAR(20)','下单会员，非会员为空'],
-  ['pay_time','支付时间','DATETIME','支付成功时间，作为支付类标签的时间口径'],
-  ['pay_amt','实付金额','DECIMAL(18,2)','单笔订单实付金额，单位元，不含退款冲减'],
-  ['pay_status','支付状态','VARCHAR(12)','SUCCESS 支付成功、REFUND 已退款、CLOSED 已关闭'],
-  ['channel','下单渠道','VARCHAR(12)','小程序、门店、外卖平台'],
-  ['goods_cnt','商品件数','INT','订单内商品件数'],
-  ['buyer_mobile','手机号','VARCHAR(11)','下单人联系电话，F3 字段，默认脱敏展示']],
-  rows:[
-  ['O20250617001','SH001','M10086','2025-06-17 09:12','268.00','SUCCESS','小程序','3','138****1024'],
-  ['O20250617002','HZ002','','2025-06-17 09:40','42.50','SUCCESS','门店','1','—'],
-  ['O20250617003','SH001','M10231','2025-06-17 10:05','1,280.00','SUCCESS','外卖平台','6','139****7781'],
-  ['O20250617004','NJ003','M10992','2025-06-17 10:21','88.00','REFUND','小程序','2','137****9024'],
-  ['O20250617005','SZ004','M11003','2025-06-17 11:02','156.80','SUCCESS','门店','4','135****3386'],
-  ['O20250617006','HZ002','M10421','2025-06-17 11:37','0.00','CLOSED','小程序','1','136****0571']]},
- dwd_pay_flow:{fields:[
-  ['flow_id','流水号','VARCHAR(32)','支付流水唯一编号'],
-  ['order_id','订单编号','VARCHAR(32)','关联订单明细'],
-  ['pay_way','支付方式','VARCHAR(12)','微信、支付宝、银行卡、储值卡'],
-  ['pay_amt','支付金额','DECIMAL(18,2)','本笔流水支付金额'],
-  ['pay_time','支付时间','DATETIME','渠道回调成功时间'],
-  ['refund_flag','是否退款','TINYINT','1 已退款，0 未退款'],
-  ['settle_date','结算日期','DATE','与渠道对账的结算日']],
-  rows:[
-  ['P90001','O20250617001','微信','268.00','2025-06-17 09:12','0','2025-06-18'],
-  ['P90002','O20250617002','支付宝','42.50','2025-06-17 09:40','0','2025-06-18'],
-  ['P90003','O20250617003','微信','1,280.00','2025-06-17 10:05','0','2025-06-18'],
-  ['P90004','O20250617004','储值卡','88.00','2025-06-17 10:21','1','2025-06-18']]},
- dim_store:{fields:[
-  ['store_id','门店编号','VARCHAR(16)','门店唯一编号，主键'],
-  ['store_name','门店名称','VARCHAR(64)','门店对外名称'],
-  ['city','城市','VARCHAR(16)','门店所在城市'],
-  ['region','区域','VARCHAR(16)','华东、华南等经营区域'],
-  ['open_date','开业日期','DATE','门店开业日期'],
-  ['status','营业状态','VARCHAR(8)','营业、停业、筹备']],
-  rows:[
-  ['SH001','上海 · 南京西路旗舰店','上海','华东','2019-05-01','营业'],
-  ['HZ002','杭州 · 湖滨银泰店','杭州','华东','2020-09-18','营业'],
-  ['NJ003','南京 · 新街口店','南京','华东','2021-03-06','营业'],
-  ['SZ004','苏州 · 观前街店','苏州','华东','2022-11-11','停业']]},
- dim_member:{fields:[
-  ['member_id','会员编号','VARCHAR(20)','会员唯一编号，主键'],
-  ['reg_date','注册日期','DATE','会员注册日期'],
-  ['level','会员等级','VARCHAR(8)','普通、银卡、金卡、黑金'],
-  ['city','常驻城市','VARCHAR(16)','近 90 日下单最多的城市'],
-  ['gender','性别','VARCHAR(4)','会员自填，可为空'],
-  ['mobile','手机号','VARCHAR(11)','F3 字段，默认脱敏展示'],
-  ['first_pay_date','首单日期','DATE','首次支付成功日期']],
-  rows:[
-  ['M10086','2023-02-14','金卡','上海','女','138****1024','2023-02-14'],
-  ['M10231','2023-08-02','银卡','上海','男','139****7781','2023-08-05'],
-  ['M10992','2024-01-19','普通','南京','—','137****9024','2024-03-01'],
-  ['M11003','2024-06-30','黑金','苏州','女','135****3386','2024-06-30']]}
-}
 const generic=(row)=>{
  const t=row.values[M.table]
  return {fields:[['id','主键','BIGINT','记录主键'],['biz_date','业务日期','DATE','数据所属业务日期'],['name','名称','VARCHAR(64)',`${row.values[0]}名称`],['amount','数值','DECIMAL(18,2)','业务数值，按表注释解释'],['updated_at','更新时间','DATETIME','最近一次同步时间']],
-  rows:[1,2,3].map(i=>[String(i),'2025-06-1'+(6+i%2),`${row.values[0]} ${i}`,(i*123.4).toFixed(2),'2025-06-18 06:0'+i]),generic:!specs[t]}
+  rows:[1,2,3].map(i=>[String(i),'2025-06-1'+(6+i%2),`${row.values[0]} ${i}`,(i*123.4).toFixed(2),'2025-06-18 06:0'+i]),generic:!specs[t]||specs[t].generic}
 }
 export function modelSpec(name){
  const row=modelRow(name); if(!row)return {fields:[],rows:[]}
- const s=specs[row.values[M.table]]||generic(row)
+ const base=Object.hasOwn(specs,row.values[M.table])?specs[row.values[M.table]]:null
+ const s=!base||base.generic?generic(row):base
  const fields=s.fields.map(([field,cn,type,desc])=>({field,cn,type,desc,tag:fieldTag(row.values[0],field)}))
  if(!drifted(row))return {...s,fields}
  // 来源结构变化：新增字段已同步；删除、改类型的字段标出变化

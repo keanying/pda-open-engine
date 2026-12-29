@@ -1,7 +1,7 @@
 <!--
 [INPUT]: store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。
-[OUTPUT]: 在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。用户运行光标所在的语句后显示日志和结果。
-[POS]: PDQ 即席查询入口。mock/sqlrun 模拟只读查询。转为 API 和申请导出只传本次 SQL 正文。
+[OUTPUT]: 在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。运行光标所在的语句。可停止、查看日志和分页结果。
+[POS]: PDQ 即席查询入口。queryRun 跟踪服务端只读查询。转为 API 和申请导出只传本次 SQL 正文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -15,10 +15,9 @@ import {tasks,addTask,saveTask,activeTaskId,rememberTask} from '../../store/quer
 import {useEditorSave} from '../../store/editorSave'
 import {sqlHeader,sqlBody,renameSQLFile,withSQLBody} from '../../store/sqlFile'
 import {statementAt} from '../../components/business/sqlLanguage.js'
-import {runSql} from '../../mock/sqlrun'
+import {cancelQuery,engineName,failure,queryMode} from '../../queryExecution'
+import {followQuery,submitQuery} from './queryRun'
 import {models,tags,tagSpec,specSql,M} from '../../mock/catalog'
-import {commit,list} from '../../store/ledger'
-import {resources} from '../../mock/resources'
 import {ui,go,startFlow} from '../../store/workspace'
 const tree=ref(),editor=ref(),grid=ref()
 const current=ref(activeTaskId())
@@ -85,39 +84,74 @@ function navigateTabs(event){
  event.currentTarget.children[index].focus()
 }
 
-// 本地 SQL 同步执行。按顺序播放本次日志，切换查询时停止播放。
-let timer
+// 切换文档只解除当前视图绑定。执行实例仍能从查询历史查看和取消。
+const queryId=ref(''),canceling=ref(false),engine=ref('正在连接'),mode=ref('')
+let generation=0
+async function connect(){
+ try {
+  mode.value=(await queryMode()).mode
+  engine.value=engineName(mode.value)
+ }catch(e){engine.value=e.message}
+}
+onMounted(connect)
 function resetOutput(){
- clearInterval(timer)
+ generation++
+ queryId.value=''
+ canceling.value=false
  running.value=false
  tab.value='result'
  logs.value=[]
  result.value=null
 }
-onUnmounted(()=>clearInterval(timer))
-function run(){
+onUnmounted(()=>generation++)
+async function stopQuery(){
+ if(!queryId.value||canceling.value)return
+ const id=queryId.value
+ canceling.value=true
+ try{await cancelQuery(id)}
+ catch(e){
+  if(queryId.value===id){
+   canceling.value=false
+   logs.value=[...logs.value,...failure(e).log]
+  }
+ }
+}
+async function run(){
  if(running.value||!task.value||!body.value.trim())return
- // 多条语句时，运行与 AI 修改同一条。保存仍写入整个文件。
+ if(!mode.value)return connect()
  const active=statementAt(body.value,editor.value?.bodyCaret()??0)
  const text=active.multiple?withSQLBody(header.value,active.sql):sql.value
  if(!fileSave.flush())return
  const name=task.value.values[0]
- const r=runSql(text)
- list('history',resources.history.seed)
- commit('history',{id:Date.now(),values:[name,'SQL',r.ms+'ms',String(r.rows.length),r.ok?'成功':'失败'],sql:text,log:r.log,at:new Date().toLocaleString('zh-CN',{hour12:false}).replace(/^\d+\//,'')})
-
+ resetOutput()
+ const seq=generation
+ const attached=()=>generation===seq
  running.value=true
- result.value=null
- logs.value=r.log.slice(0,1)
+ logs.value=[{level:'INFO',time:'',text:'正在提交只读查询'}]
  selectTab('log')
- timer=setInterval(()=>{
-  logs.value=r.log.slice(0,logs.value.length+1)
-  if(logs.value.length<r.log.length)return
-  clearInterval(timer)
-  running.value=false
-  result.value={...r,sql:text}
-  tab.value=r.ok?'result':'log'
- },140)
+ try{
+  const entry=await submitQuery(name,text,mode.value)
+  if(!attached())return
+  engine.value=engineName(entry.mode)
+  queryId.value=entry.queryId
+  logs.value=entry.log
+  const out=await followQuery(entry,attached,v=>{
+   logs.value=v.log
+   if(v.status==='canceling')canceling.value=true
+  })
+  if(!attached())return
+  result.value=out
+  logs.value=out.log
+  tab.value=out.ok?'result':'log'
+ }catch(e){
+  if(!attached())return
+  if(e.status===409)mode.value=''
+  result.value=failure(e)
+  logs.value=[...logs.value,...result.value.log]
+  tab.value='log'
+ }finally{
+  if(attached()){running.value=false;canceling.value=false}
+ }
 }
 // 转为 API：只带 SQL 正文，到 API 目录打开自定义 SQL 来源的新建弹窗
 function toApi(){if(!fileSave.flush())return;ui.sql=body.value;startFlow('new',{source:'自定义 SQL',asset:task.value?.values[0]||''})}
@@ -126,8 +160,8 @@ const ai=ref(false),aiToggle=ref()
 watch(ai,open=>{if(!open)aiToggle.value?.focus()},{flush:'post'})
 watch(task,value=>{if(!value)ai.value=false})
 // 导出：带上当前结果去导出记录页发起申请
-function exportResult(){ui.asset=task.value?.values[0]||'即席查询结果';ui.exportDraft={columns:result.value.columns,rows:result.value.rows.length,sql:sqlBody(result.value.sql)};go('export')}
-const status=computed(()=>running.value?'运行中':result.value?(result.value.ok?'成功':'失败'):'')
+function exportResult(){ui.asset=task.value?.values[0]||'即席查询结果';ui.exportDraft={columns:result.value.columns,rows:result.value.total,sql:sqlBody(result.value.sql)};go('export')}
+const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'):result.value?.status||'')
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-1">
@@ -151,7 +185,8 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
       <button ref="aiToggle" :disabled="!task" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>
       <button class="minor !h-8" :disabled="!task||!body.trim()" v-tip="'把当前 SQL 作为自定义 SQL 来源新建 API'" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
       <button type="button" class="minor !h-8" :disabled="!dirty" v-tip="'立即保存文件（Ctrl + S）'" aria-keyshortcuts="Control+s Meta+s" @click="fileSave.save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
-      <button class="primary !h-8" :disabled="running||!task||!body.trim()" v-tip="'运行光标所在的 SQL（Ctrl + Enter）'" @click="run"><i aria-hidden="true" class="fa-solid text-xs" :class="running?'fa-spinner fa-spin':'fa-play'"></i>运行<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
+      <button v-if="running" type="button" class="primary danger !h-8" :disabled="!queryId||canceling" @click="stopQuery"><i aria-hidden="true" class="fa-solid fa-stop text-xs"></i>{{canceling?'取消中':'停止'}}</button>
+      <button v-else class="primary !h-8" :disabled="!task||!body.trim()" v-tip="'运行光标所在的 SQL（Ctrl + Enter）'" @click="run"><i aria-hidden="true" class="fa-solid text-xs fa-play"></i>{{mode==='dlc'?'运行 DLC':mode?'运行':'重新连接'}}<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
      </div>
     </div>
     <div class="sql-box">
@@ -172,17 +207,18 @@ const status=computed(()=>running.value?'运行中':result.value?(result.value.o
     </template>
     <template #meta>
      <StatusTag v-if="status" :text="status"/>
-     <span v-if="result?.ok" class="hidden md:inline truncate">{{result.rows.length}} 行 · {{result.ms}}ms · {{result.table}}</span>
+     <span v-if="result?.ok" class="hidden md:inline truncate">{{result.truncated?'仅预览 ':''}}{{result.total}} 行 · {{result.ms}}ms · {{result.table}}</span>
+     <span v-else class="hidden lg:inline text-slate-400">{{engine}}</span>
     </template>
     <template #actions>
      <template v-if="tab==='result'&&result?.ok&&result.rows.length">
-      <button class="minor !h-7 !text-xs !px-2 sm:!px-3" type="button" v-tip.top="'复制本页（含字段名）'" aria-label="复制本页" @click.stop="grid?.copyPage()"><i aria-hidden="true" class="fa-regular fa-copy"></i><span class="hidden sm:inline">复制本页</span></button>
+      <button class="minor !h-7 !text-xs !px-2 sm:!px-3" type="button" v-tip.top="'复制本页（含字段名）'" aria-label="复制本页" :disabled="grid?.loading||!!grid?.error" @click.stop="grid?.copyPage()"><i aria-hidden="true" class="fa-regular fa-copy"></i><span class="hidden sm:inline">复制本页</span></button>
       <button class="primary danger !h-7 !text-xs !px-2 sm:!px-3" aria-label="申请导出" @click.stop="exportResult"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span class="hidden sm:inline">申请导出</span></button>
      </template>
     </template>
     <div v-show="tab==='result'" id="query-result" role="tabpanel" aria-labelledby="tab-result" class="h-full overflow-auto" tabindex="0">
      <QueryResults v-if="result?.ok&&result.rows.length" ref="grid" :result="result"/>
-     <EmptyState v-else-if="result&&!result.ok" text="查询失败" :hint="result.error"/>
+     <EmptyState v-else-if="result&&!result.ok" :text="status" :hint="result.error"/>
      <EmptyState v-else-if="result" text="查询成功，没有返回行" hint="调整过滤条件后再运行"/>
      <EmptyState v-else :text="running?'正在执行…':'还没有结果'" :hint="running?'切到「查询日志」查看进度':'点「运行」或按 Ctrl + Enter 执行查询'"/>
     </div>

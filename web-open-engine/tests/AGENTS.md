@@ -5,12 +5,15 @@
 
 - mock.test.js 验证资产、查询、审批、标签计算和各模型的下游依赖。用内存存储隔离用户数据。
 - apiService.test.js 验证 xpftkey 请求头、GET 和 POST 示例、关联与参数树。核对调试、文档和旧规格兼容性。
+- calendar.test.js 检查闰日、月末、分钟和秒精度。核对 PDG 固定时间预览。
+- health.test.js 检查服务清单、异常状态和请求失败提示。验证工作区重试恢复。
 - floating.test.js 模拟视口和浮层尺寸。验证菜单与提示的翻转、边界、箭头对齐和高度恢复。
 - sqlEditor.test.js 验证后端词表驱动的补全和着色。检查 SQL 函数与运算符、SQL 与 JSON 引号原文、光标、注释、TSV 转义和异步复制反馈。
 - editorHeader.test.js 验证文件头的键盘导航、折叠、粘贴、删除和撤销。覆盖无文件头的旧代码。
 - sqlFile.test.js 验证自动带入、手填字段、折叠行号与原文还原、保存、更名、历史另开和正文隔离。
 - queryAssistant.test.js 校验语句定位、连续追问、纠错和生成 SQL 的样例结果。
 - editorSave.test.js 验证连续编辑、快捷键、离开、保存失败、窗口冲突和本地草稿隔离。
-- pdg.test.js 检验改名、移动、同名冲突和五层限制。核对七个 SVG 标识与任务类型。用内嵌样例验证分组和连线。验证模拟进度与日志、时间参数、调度、查询和撤销。另测入口、基线告警、各类脚本文件头和多行选区。
+- queryExecution.test.js 验证执行模式、提交次数、原快照翻页、历史归属、切换、取消与过期。
+- pdg.test.js 检验改名、移动、同名冲突和五层限制。核对工作流和七类任务的 SVG 标识。覆盖空工作流。用内嵌样例验证分组和连线。验证服务端进度与日志、时间参数、调度、查询和撤销。另测入口、基线告警和列表裁剪、各类脚本文件头和多行选区。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

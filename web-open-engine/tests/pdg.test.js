@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 零售样例、任务图标 SVG 和 PDG 的纯函数。
- * [OUTPUT]: 验证目录操作、任务图标、时间参数、运行日志、调度与基线。覆盖文件头、多选、查询及草稿历史。
+ * [OUTPUT]: 验证目录操作、工作流与任务图标、时间参数、服务端实例映射、调度与基线。覆盖文件头、多选、查询及草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -25,6 +25,7 @@ import { portPoint, levelBadges, viewDir } from '../src/pages/pdg/studio/links.j
 import {
   appendNodes,
   catalogRows,
+  entryIcon,
   folderTargets,
   changeEntry,
   moveTargets,
@@ -49,7 +50,7 @@ import {
 import { lookup, dependencies } from '../src/pages/pdg/studio/lineage.js'
 import { remember, replay } from '../src/pages/pdg/studio/history.js'
 import { cron, validCron, targets, scheduleError } from '../src/pages/pdg/studio/schedule.js'
-import { plan, advance, counts, runPercent } from '../src/pages/pdg/studio/plan.js'
+import { instanceRecord, counts, runPercent, baselineRecords } from '../src/pages/pdg/studio/plan.js'
 import {
   normalizeTask,
   validateJar,
@@ -166,7 +167,7 @@ test('移动文件夹排除自身、子树和当前上级，查询目录保留�
     assert.throws(() => changeEntry({ folders }, spec, id), /有效的目标目录/)
 })
 
-test('新建任务和目录使用的图标均来自七个 SVG 符号', () => {
+test('开发目录区分工作流和七类任务图标，空工作流仍显示专属标识', () => {
   const sprite = readFileSync(new URL('../src/pages/pdg/studio/task-icons.svg', import.meta.url), 'utf8')
   const icons = new Set([...sprite.matchAll(/<symbol\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]))
   const engines = {
@@ -184,7 +185,13 @@ test('新建任务和目录使用的图标均来自七个 SVG 符号', () => {
     spark_jar: 'icon-jar-ract',
     flink_jar: 'icon-jar-ract'
   }
-  assert.deepEqual(icons, new Set([...Object.values(engines), ...Object.values(types)]))
+  const workflow = { id: 'icon-gongzuoliu', label: '工作流' }
+  assert.deepEqual(icons, new Set([workflow.id, ...Object.values(engines), ...Object.values(types)]))
+  assert.deepEqual(entryIcon({ nodes: [] }), workflow)
+  assert.deepEqual(entryIcon(doc.flows[0]), workflow)
+  for (const task of doc.tasks) {
+    assert.deepEqual(entryIcon(task), { id: taskIcon(task), label: taskLabel(task) })
+  }
   for (const { id: engine } of SQL_ENGINES) assert.equal(taskIcon({ type: 'sql', engine }), engines[engine])
   for (const [type, id] of Object.entries(types)) assert.equal(taskIcon({ type }), id)
   assert.notEqual(taskLabel({ type: 'flink_jar' }), taskLabel({ type: 'spark_jar' }))
@@ -207,25 +214,17 @@ test('精简样例任务图标可区分，引用的元数据和调度没有悬�
   }
 })
 
-test('空闲进度归零，单任务在执行期间推进，停止和失败均记录日志', () => {
-  assert.equal(runPercent(null, 0), 0)
-  const make = (code) => ({
-    ...plan({ nodes: [{ taskId: 't' }], edges: [] }, [{ id: 't', name: '检查', type: 'sql', code }]),
-    duration: 100
-  })
-  const r = make('SELECT 1')
-  advance(r, 1000)
-  assert.equal(runPercent(r, 1040), 40)
-  advance(r, 1050, true)
-  assert.equal(runPercent(r, 1100), 50)
-  assert.equal(r.status, 'stopped')
-  assert(r.log.some((l) => l.level === 'WARN' && l.text.includes('停止')))
-  const bad = make('')
-  advance(bad, 10)
-  advance(bad, 110)
-  assert.equal(bad.status, 'failed')
-  assert(bad.log.some((l) => l.level === 'ERROR' && l.text.includes('代码为空')))
-  assert.equal(runPercent(bad, 110), 100)
+test('进度只按服务端终态计数，已停止和待核对不计作完成', () => {
+  assert.equal(runPercent(null), 0)
+  const run = { order: ['a', 'b'], nodes: { a: { status: 'success' }, b: { status: 'running' } } }
+  assert.equal(runPercent(run), 50)
+  run.nodes.b.status = 'stopped'
+  assert.equal(runPercent(run), 50)
+  run.nodes.b.status = 'unknown'
+  assert.equal(counts(run).unknown, 1)
+  assert.equal(runPercent(run), 50)
+  run.nodes.b.status = 'failed'
+  assert.equal(runPercent(run), 100)
 })
 
 test('分组折叠聚合连线并保留原始依赖，选中后定位上下游', () => {
@@ -365,20 +364,24 @@ test('离线任务支持周期，实时任务排除，校验 Cron 和时间范�
   assert.match(scheduleError({ ...project.ops.schedules[0], start: '2026-01-02', end: '2026-01-01' }), /失效时间/)
 })
 
-test('模拟运行限制八个节点并发，支持中止和局部运行', () => {
-  const files = Array.from({ length: 12 }, (_, i) => ({ id: 'n' + i, type: 'sql', code: 'SELECT 1' }))
-  const f = { nodes: files.map((t) => ({ taskId: t.id })), edges: [] }
-  const run = { ...plan(f, files), duration: 100 }
-  assert.equal(advance(run, 1000).running, 8)
-  assert.equal(advance(run, 1100).success, 8)
-  assert.equal(advance(run, 1150, true).stopped, 4)
-  assert.equal(run.status, 'stopped')
-  const partial = { ...plan(day(), doc.tasks, new Set(['dwd_paid_order', 'check_amount'])), duration: 10 }
-  assert.equal(advance(partial, 100).running, 1)
-  advance(partial, 110)
-  advance(partial, 120)
-  assert.equal(partial.status, 'success')
-  assert.equal(counts(partial).total, 2)
+test('局部实例保留实际节点次序和服务端日志，运维明细映射状态', () => {
+  const log = [{ time: '13:15:00', text: '运行失败' }]
+  const row = instanceRecord({
+    id: 'run',
+    partial: true,
+    status: 'failed',
+    order: ['b', 'a'],
+    log,
+    nodes: { a: { status: 'skipped' }, b: { status: 'failed', error: '上游未就绪' } }
+  })
+  assert.equal(row.partial, true)
+  assert.equal(row.counts.total, 2)
+  assert.deepEqual(
+    row.details.map((n) => n.status),
+    ['失败', '跳过']
+  )
+  assert.equal(row.details[0].error, '上游未就绪')
+  assert.deepEqual(row.log, log)
 })
 
 test('代码模板统一填写文件名、作者和创建日，脚本更名与格式化保留手填项', () => {
@@ -399,9 +402,7 @@ test('代码模板统一填写文件名、作者和创建日，脚本更名与�
     const renamed = renameSQLFile(edited, '订单核对')
     assert.equal(renamed, edited.replace('嘿嘿', '订单核对'))
     assert.equal(withSQLBody(sqlHeader(renamed), 'new body'), sqlHeader(renamed) + 'new body')
-    const file = { ...task, id: 'a', code: sqlHeader(edited) }
-    const { nodes } = plan({ nodes: [{ taskId: 'a' }], edges: [] }, [file])
-    assert.equal(nodes.a.error, '任务代码为空')
+    assert.equal(sqlBody(sqlHeader(edited)).trim(), '')
   }
   for (const type of ['spark_jar', 'flink_jar']) assert.equal(taskTemplate({ type }, '林晓', created), '')
   const legacy = '#!/bin/sh\n# 日报\necho 1'
@@ -409,22 +410,21 @@ test('代码模板统一填写文件名、作者和创建日，脚本更名与�
   assert.equal(sqlBody(legacy), legacy)
 })
 
-test('仅有 SQL 文件头的任务运行失败，跳过下游，保留独立分支', () => {
+test('画布保留独立分支，显示服务端失败、跳过和待核对节点', () => {
   const f = day()
-  const blank = createSQLFile('空白', '张三', new Date(), '')
-  const bad = doc.tasks.map((t) => (t.id === 'dim_retail_store' ? { ...t, code: blank } : t))
-  const run = { ...plan(f, bad), duration: 1 }
-  advance(run, 0)
-  advance(run, 1)
-  const stat = advance(run, 2)
-  assert.equal(run.status, 'failed')
+  const order = f.nodes.map((n) => n.taskId)
+  const nodes = Object.fromEntries(order.map((id) => [id, { status: 'success' }]))
+  nodes.dim_retail_store.status = 'failed'
+  nodes.dwd_paid_order.status = nodes.check_amount.status = 'skipped'
+  const run = { nodes, order }
+  const stat = counts(run)
   assert.equal(stat.failed, 1)
   assert.equal(stat.skipped, 2)
   assert.equal(stat.success, 2)
-  const result = statusMap(projection(f, tasks).items, run)
-  assert.equal(result.get('task:dim_retail_store').status, 'failed')
-  f.edges.push(['check_amount', 'ready'])
-  assert.throws(() => plan(f, bad), /循环/)
+  const items = projection(f, tasks).items
+  assert.equal(statusMap(items, run).get('task:dim_retail_store').status, 'failed')
+  nodes.dim_retail_store.status = 'unknown'
+  assert.equal(statusMap(items, run).get('task:dim_retail_store').status, 'unknown')
 })
 
 test('参数名校验、日期表达式跨年替换，未知变量保持原文', () => {
@@ -463,17 +463,10 @@ test('日期和时间支持固定格式、跨年偏移和月末取值，相对�
   assert.match(paramError([{ ...p, value: 'T+99999999999' }]), /有效/)
 })
 
-test('模拟运行使用同一基准时刻，日志只列出解析的相对时间', () => {
-  const now = new Date(2028, 0, 1, 23, 59, 59)
-  const p = { name: 'day', type: 'date', relative: true, value: 'T-1', unit: 'day', format: 'yyyyMMdd' }
-  const rows = [p, { name: 'secret', type: 'string', value: '仅输入' }]
-  const f = { nodes: [{ taskId: 't' }], edges: [], parameters: rows }
-  const t = { id: 't', name: '订单', code: 'SELECT 1', type: 'sql', parameters: rows }
-  const run = { ...plan(f, [t], undefined, now), duration: 5 }
-  advance(run, now.getTime() + 2400)
-  assert.equal(run.log.filter((l) => l.text.includes('day=20271231')).length, 2)
-  assert(!run.log.some((l) => l.text.includes('仅输入')))
-  assert.throws(() => plan({ ...f, parameters: [{ ...p, value: 'T+N' }] }, [t]), /偏移/)
+test('包含实时节点的工作流不会出现在离线调度候选中', () => {
+  const f = day()
+  f.nodes.push({ taskId: 'dws_pos_realtime' })
+  assert(!targets({ ...doc, flows: [f] }).some((t) => t.id === f.id))
 })
 
 test('模板区分流批模式，JAR 地址和入口类分别校验', () => {
@@ -582,4 +575,35 @@ test('拆分多行选区保留首尾边界与空行，不误选行尾的下一�
   assert.deepEqual(select(2, 11), ['foo', '', 'bar'])
   assert.deepEqual(select(9, 2), ['foo', '', 'ba'])
   assert.deepEqual(select(0, 0), [''])
+})
+
+test('跨区浏览统一按服务时区判断日界，旧批次和草稿不能代替当前实例', () => {
+  const b = { name: '门店', target: 'day', enabled: true, time: '08:00', lead: 15, events: ['warning', 'late'] }
+  const now = Date.parse('2026-12-29T00:10:00Z')
+  const stamp = Date.parse('2026-12-28T23:58:00Z')
+  const rec = { target: 'day', finished: stamp, status: '成功' }
+  assert.equal(evaluateBaseline(b, [rec], now, 'Asia/Shanghai').status, '已就绪')
+  assert.equal(evaluateBaseline(b, [rec], now, 'UTC').status, '等待就绪')
+  const alert = evaluateBaseline(b, [{ ...rec, draft: true }], now, 'Asia/Shanghai')
+  assert.equal(alert.status, '已超时')
+  assert.notEqual(alert.key, evaluateBaseline(b, [], now, 'Asia/Shanghai', 'dlc').key)
+})
+
+test('PDG 当天的基线在运维列表裁剪后仍有结果，新完整实例按结束时间覆盖', () => {
+  const rule = { time: '08:00', target: 'day', enabled: true, events: ['failed', 'late'] }
+  const now = Date.UTC(2026, 11, 28, 2)
+  const archived = { id: 'old', target: 'day', end: now - 3 * 3600000, status: 'success' }
+  const failed = { id: 'recent', target: 'day', end: now - 60000, status: 'failed', mode: 'preview' }
+  const status = (runs) =>
+    evaluateBaseline(rule, baselineRecords(runs, [archived], 'preview'), now, 'Asia/Shanghai').status
+  assert.equal(
+    status([
+      { ...failed, draft: true },
+      { ...failed, partial: true },
+      { ...failed, mode: 'dlc' },
+      { ...failed, status: 'skipped' }
+    ]),
+    '已就绪'
+  )
+  assert.equal(status([failed]), '运行失败')
 })

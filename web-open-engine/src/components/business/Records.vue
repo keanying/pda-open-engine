@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 工作区申请、审核结果与导出字段快照。
+[INPUT]: 工作区申请、审核结果与导出字段快照。v-choice 选择记录状态。
 [OUTPUT]: 以 Semi 风格表格筛选申请、确认审批、下载已批准的样例，分页贴底；点击申请名称打开审批流程抽屉查看各节点；已通过的权限申请显示到期日，可续期（重新审批，通过后从原到期日顺延）；按审批链逐级通过（状态下显示当前节点），任一级驳回即结束。
 [POS]: 审批中心、权限审核、权限回收与导出页共享同一状态。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -80,7 +80,7 @@ function file(r){
  <div class="flex gap-2 flex-wrap items-center mb-3">
   <h2 v-if="wide" class="font-semibold text-base text-slate-900 mr-auto">申请记录 <small class="text-xs text-slate-400 font-normal">{{rows.length}}</small></h2>
   <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input type="search" v-model="term" aria-label="搜索记录" placeholder="搜索名称、用途或类型"></label>
-  <select class="control" aria-label="记录状态" v-model="status"><option value="">全部状态</option><option v-for="s in ['审批中','已通过','已驳回','已撤回','已撤销','已过期','已发布','草稿','成功']" :key="s">{{s}}</option></select>
+  <select v-choice class="control" aria-label="记录状态" v-model="status"><option value="">全部状态</option><option v-for="s in ['审批中','已通过','已驳回','已撤回','已撤销','已过期','已发布','草稿','成功']" :key="s">{{s}}</option></select>
  </div>
  <div class="overflow-x-auto">
   <table class="semi-table">

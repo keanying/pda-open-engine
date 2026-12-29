@@ -1,88 +1,169 @@
 /**
- * [INPUT]: session 当前工作区与 plan 的拓扑执行计划。
- * [OUTPUT]: 维护模拟运行。保存运行范围、实例摘要和异常任务，刷新运维记录。
- * [POS]: 开发、基线和运维按同一运维版本保存记录。
+ * [INPUT]: session 的工作区与开发版本。client 请求运行与运维接口。plan 适配服务端实例与基线摘要。
+ * [OUTPUT]: 提交、跟踪、停止和恢复实例。运维配置独立保存，服务端历史与旧记录只在视图合并。
+ * [POS]: ProjectFrame 挂载期间订阅状态。离开页面停止轮询，服务端继续执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { computed, shallowReactive, ref } from 'vue'
-import { doc, project, notify, uid, describe } from './session'
-import { savePart, loadProject } from './client'
-import { advance, plan, counts, labels } from './plan'
-import { isFlow } from './design'
-const runs = shallowReactive(new Map())
-export const run = computed(() => runs.get(project.value?.id))
+import { computed, ref, shallowRef, watch } from 'vue'
+import { doc, project, notify, state, describe } from './session'
+import { savePart, loadProject, loadRuns, startRun, getRun, cancelRun } from './client'
+import { instanceRecord, baselineRecords } from './plan'
+
+const history = shallowRef([])
+const earlier = shallowRef([])
+export const run = shallowRef()
 export const clock = ref(Date.now())
+export const busyRun = ref(false)
+export const mode = ref('')
+export const scheduler = ref(false)
+export const timezone = ref('')
+let clockOffset = 0
+export const serverTime = () => Date.now() + clockOffset
+export const executionLabel = computed(() =>
+  mode.value === 'dlc' ? 'DLC' : mode.value === 'preview' ? '本地校验' : '正在连接'
+)
+export const records = computed(() =>
+  [
+    ...history.value.map(instanceRecord),
+    ...(mode.value === 'preview' ? project.value?.ops.instances || [] : [])
+  ].slice(0, 60)
+)
+export const baselineRuns = computed(() => baselineRecords(history.value, earlier.value, mode.value))
+
+let sequence = 0
+let wake
 export function clearRun() {
-  if (run.value?.status !== 'running') runs.delete(project.value.id)
+  if (run.value?.status !== 'running') run.value = undefined
 }
-export function stop() {
-  if (run.value?.status === 'running') run.value.stop()
+
+function updateOne(v) {
+  if (project.value?.id !== v.project) return
+  clock.value = serverTime()
+  const found = history.value.some((row) => row.id === v.id)
+  history.value = found ? history.value.map((row) => (row.id === v.id ? v : row)) : [v, ...history.value]
+  if (!run.value || run.value.id === v.id || run.value.status !== 'running') run.value = v
+}
+
+async function refreshRuns(id) {
+  const turn = ++sequence
+  const res = await loadRuns(id)
+  if (turn !== sequence || project.value?.id !== id) return
+  history.value = res.runs
+  earlier.value = res.earlier || []
+  mode.value = res.mode
+  scheduler.value = res.scheduler
+  timezone.value = res.timezone
+  clockOffset = res.now - Date.now()
+  clock.value = serverTime()
+  const live = res.runs.find((v) => v.status === 'running')
+  const latest = res.runs.find((v) => v.id === run.value?.id)
+  run.value = live || latest
+}
+
+export function useRuns() {
+  watch(
+    () => project.value?.id,
+    (id, previous, cleanup) => {
+      if (!id) return
+      if (id !== previous && run.value?.project !== id) {
+        timezone.value = ''
+        run.value = undefined
+        history.value = []
+        earlier.value = []
+        mode.value = ''
+      }
+      let timer,
+        closed = false,
+        lastError = false,
+        generation = 0,
+        full = 0
+      async function tick() {
+        clearTimeout(timer)
+        const step = ++generation
+        try {
+          if (!lastError && run.value?.status === 'running' && Date.now() - full < 12000) {
+            const key = run.value.id
+            const turn = ++sequence
+            const v = await getRun(id, key)
+            if (turn === sequence && run.value?.id === key) updateOne(v)
+          } else {
+            await refreshRuns(id)
+            full = Date.now()
+          }
+          lastError = false
+        } catch (e) {
+          if (!lastError && !closed) notify('运行状态读取失败，' + describe(e), true)
+          lastError = true
+        }
+        if (!closed && generation === step) {
+          const active = run.value?.status === 'running'
+          timer = setTimeout(tick, lastError ? 5000 : active ? (mode.value === 'dlc' ? 1200 : 300) : 15000)
+        }
+      }
+      wake = tick
+      tick()
+      cleanup(() => {
+        closed = true
+        sequence++
+        clearTimeout(timer)
+        if (wake === tick) wake = undefined
+      })
+    },
+    { immediate: true }
+  )
+}
+
+export async function stop(id = run.value?.id) {
+  if (!id) return
+  try {
+    const v = await cancelRun(project.value.id, id)
+    sequence++
+    updateOne(v)
+    wake?.()
+  } catch (e) {
+    notify(describe(e), true)
+  }
 }
 export async function refreshOps() {
   const fresh = await loadProject()
   if (fresh.id !== project.value.id) throw Error('工作区已更换，请刷新页面')
   if (fresh.opsRevision >= project.value.opsRevision)
     project.value = { ...project.value, ops: fresh.ops, opsRevision: fresh.opsRevision }
+  await refreshRuns(fresh.id)
 }
 export async function updateOps(data, p = project.value) {
   const res = await savePart(p.id, 'ops', p.opsRevision, data)
   if (project.value?.id === p.id) project.value = { ...project.value, ops: data, opsRevision: res.opsRevision }
 }
-async function logRun(r) {
-  const p = project.value?.id === r.project ? project.value : await loadProject()
-  if (p.id !== r.project) throw Error('工作区已切换')
-  const record = {
-    partial: r.partial,
-    id: r.id,
-    name: r.name,
-    target: r.target,
-    started: r.start,
-    finished: r.end,
-    status: labels[r.status],
-    counts: counts(r),
-    details: Object.values(r.nodes).map((n) => ({
-      name: n.name,
-      status: labels[n.status],
-      start: n.start,
-      end: n.end,
-      error: n.error || ''
-    }))
-  }
-  const instances = [record, ...p.ops.instances].slice(0, 60)
-  await updateOps({ ...p.ops, instances }, p)
-}
-export function start(target, selection) {
+
+export async function start(target, selection, scheduleId) {
+  if (busyRun.value) return
+  busyRun.value = true
   try {
-    if (run.value?.status === 'running') throw Error('已有运行中的实例')
     if (!target) throw Error('运行对象已被移除')
-    const flow = isFlow(target) ? target : { nodes: [{ taskId: target.id }], edges: [] }
-    const data = plan(flow, doc.value.tasks, selection)
-    const r = {
-      ...data,
-      id: uid(),
+    if (!mode.value) throw Error('请等待执行服务连接完成')
+    if (run.value?.status === 'running') throw Error('已有运行中的实例')
+    if (state.conflict) throw Error('开发版本有冲突，请重新加载后运行')
+    if (state.dirty && (mode.value === 'dlc' || scheduleId)) throw Error('请先提交开发内容再运行')
+    const p = project.value
+    const data = {
+      mode: mode.value,
       target: target.id,
-      partial: data.order.length !== flow.nodes.length,
-      project: project.value.id,
-      name: target.name,
-      status: 'running',
-      start: Date.now(),
-      duration: data.order.length > 80 ? 240 : 780
+      revision: p.revision,
+      scheduleId,
+      selection: selection ? [...selection] : undefined
     }
-    let timer
-    const tick = (cancel) => {
-      const now = Date.now()
-      advance(r, now, cancel)
-      clock.value = now
-      runs.set(r.project, { ...r })
-      if (r.end) {
-        clearInterval(timer)
-        logRun(r).catch((e) => notify('实例记录保存失败，' + describe(e), true))
-      }
-    }
-    r.stop = () => tick(true)
-    timer = setInterval(() => tick(false), 120)
-    tick(false)
+    if (state.dirty) data.draft = doc.value
+    const { id } = await startRun(p.id, data)
+    const v = await getRun(p.id, id)
+    if (project.value?.id !== p.id) return
+    sequence++
+    run.value = v
+    updateOne(v)
+    wake?.()
   } catch (e) {
-    notify(e.message, true)
+    notify(describe(e), true)
+  } finally {
+    busyRun.value = false
   }
 }

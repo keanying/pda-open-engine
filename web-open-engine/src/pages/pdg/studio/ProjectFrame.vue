@@ -1,13 +1,15 @@
 <!--
 [INPUT]: useProject 恢复唯一工作区。工作区由页面插槽提供。
-[OUTPUT]: 给开发、查询、基线与运维提供加载与重试。
+[OUTPUT]: 给开发、查询、基线与运维提供加载与重试。挂载时恢复运行状态。
 [POS]: 使用主应用布局和 v-fill，草稿恢复完成后才挂载编辑组件。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import Notice from './Notice.vue'
 import { useProject, project } from './session'
+import { useRuns } from './run'
 const { error, ready, load } = useProject()
+useRuns()
 </script>
 <template>
   <main id="main" class="pdg px-4 sm:px-6 pt-1">

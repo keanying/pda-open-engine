@@ -1,5 +1,5 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。路由、共享工作区和本地 Mock 接口。
+[INPUT]: CodeBlock 渲染代码。路由、共享工作区和本地 Mock 接口。v-choice 选择API 请求方法。
 [OUTPUT]: 查询预览、草稿编辑和头像打开的记录弹窗。
 [POS]: 标签等跨模块入口按操作名跳转。演示审批仅改变本地记录。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -9,7 +9,6 @@ import CodeBlock from '../business/CodeBlock.vue'
 import {ref,watch,computed} from 'vue'
 import {ui,go,startFlow} from '../../store/workspace'
 import Records from '../business/Records.vue'
-import Status from './Status.vue'
 import {approvalChain,assetLevel,maxLevel,fieldLevel,plainAllowed,hasPlain,PLAIN_PERIODS,MAX_YEARS,grant} from '../../mock/catalog'
 import {preview} from '../../mock/queries'
 import {commit,list} from '../../store/ledger'
@@ -160,7 +159,7 @@ function handle(event){
  if(['通过','驳回','撤回','调整范围后通过','下载'].includes(label))return records()
  if(label==='对比')document.getElementById('diff')?.scrollIntoView({block:'center'})
 }
-defineExpose({records,query,handle,status:()=>open('服务状态')})
+defineExpose({records,query,handle})
 </script>
 
 <template>
@@ -169,14 +168,12 @@ defineExpose({records,query,handle,status:()=>open('服务状态')})
  </div>
  <dialog ref="dialog" class="rounded-3xl p-6 w-[570px] max-w-[94vw] text-slate-800 shadow-xl" @click.self="close">
   <div class="flex justify-between items-center mb-4"><h2 class="font-semibold text-lg">{{mode}}</h2><button class="minor" @click="close">关闭</button></div>
-  <Status v-if="mode==='服务状态'"/>
-  <template v-else>
   <p class="mb-4 text-xs text-slate-500">本地演示 · 不发送真实请求，不授予真实权限。</p>
   <Records v-if="mode==='我的记录'" @resume="resume" @edit="edit"/>
   <form v-else-if="mode.startsWith('编辑')" @submit.prevent="save">
    <label>名称<input required v-model="form.name" class="field"></label>
    <template v-if="form.kind==='API'">
-    <label>请求方法<select v-model="form.method" class="field"><option>POST</option><option>GET</option></select></label>
+    <label>请求方法<select v-choice v-model="form.method" class="field"><option>POST</option><option>GET</option></select></label>
     <label>接口路径<input required pattern="/.*" v-model="form.path" class="field"></label>
    </template>
    <label>说明或查询定义<textarea v-model="form.detail" rows="4" class="field"></textarea></label>
@@ -191,7 +188,6 @@ defineExpose({records,query,handle,status:()=>open('服务状态')})
   </div>
   <CodeBlock v-else class="sql-block !text-xs" language="json" :text="JSON.stringify({code:200,data:[{storeId:'SH001',amount:38620}]},null,2)"/>
   <p v-if="notice" role="status" class="mt-2 text-brand-600">{{notice}}</p>
-  </template>
  </dialog>
  <div v-if="notice" role="status" class="fixed bottom-6 left-1/2 -translate-x-1/2 px-5 py-3 bg-slate-900 text-white rounded-2xl z-50">{{notice}}</div>
 </template>

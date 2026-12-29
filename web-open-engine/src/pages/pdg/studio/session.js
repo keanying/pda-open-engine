@@ -1,10 +1,11 @@
 /**
- * [INPUT]: client 的服务端快照、cache 的浏览器草稿与 history 的增量记录。
+ * [INPUT]: client 的服务端快照、cache 的浏览器草稿与 history 的增量记录。顶栏和工作区共用 workspaceError。
  * [OUTPUT]: 开发、查询、基线和运维共享单一工作区。显式提交使用独立版本号。
  * [POS]: 页面仅持有界面状态，切页不销毁任务和模拟运行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { computed, reactive, shallowRef, onMounted, onBeforeUnmount, ref, toRaw } from 'vue'
+import { computed, reactive, shallowRef, onMounted, onBeforeUnmount, toRaw } from 'vue'
+import { workspaceError } from '../../../store/health'
 import { loadProject, savePart, getMetadata } from './client'
 import { restore, persist, clearDraft, newId } from './cache'
 import { remember, replay } from './history'
@@ -132,7 +133,7 @@ async function ensure() {
   }))
 }
 export function useProject() {
-  const error = ref('')
+  const error = workspaceError
   const ready = computed(() => !!project.value && !!doc.value)
   async function load() {
     error.value = ''

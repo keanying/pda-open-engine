@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 服务配置提供存储目录。优先使用本地案例，默认嵌入零售演示与只读元数据。
- * [OUTPUT]: 注册工作区、运维、查询、元数据和程序包接口。兼容旧版存储。
- * [POS]: PDA 主服务与独立 PDG 进程共用，不执行上传的代码。
+ * [OUTPUT]: 注册工作区、运行、运维、查询、元数据和程序包接口。兼容旧版存储。
+ * [POS]: PDA 主服务与独立 PDG 进程共用。显式启用 DLC 时才发送已提交的 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package pdg
@@ -30,6 +30,7 @@ import (
 var example []byte
 
 type store struct {
+	runner               *runner
 	mu                   sync.Mutex
 	dir                  string
 	initial              project
@@ -38,7 +39,7 @@ type store struct {
 
 func Service() server.Service {
 	s := &store{}
-	return server.Service{ID: "pdg", Name: "数据开发", OpenStorage: s.open, Register: s.register}
+	return server.Service{ID: "pdg", Name: "数据开发", OpenStorage: s.open, Register: s.register, Start: s.start, Wait: s.wait}
 }
 
 func (s *store) open(dir string) error {
@@ -84,6 +85,10 @@ func (s *store) open(dir string) error {
 }
 
 func (s *store) register(mux *http.ServeMux, _ *common.Clients) {
+	if s.runner != nil {
+		mux = s.runner.cloud.Routes(mux)
+		s.runner.register(mux)
+	}
 	mux.HandleFunc("GET /metadata", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "private, no-cache")
@@ -190,6 +195,15 @@ func (s *store) save(rows []project) error {
 	return os.Rename(f.Name(), filepath.Join(s.dir, "projects.json"))
 }
 
+func activeWorkspace(rows []project) project {
+	for _, row := range rows {
+		if row.HasMetadata {
+			return row
+		}
+	}
+	return workspaceRows(rows)[0]
+}
+
 func (s *store) projects(w http.ResponseWriter, r *http.Request) {
 	var in request
 	if r.Method != "GET" {
@@ -225,13 +239,7 @@ func (s *store) projects(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.Pattern, r.Method+" /workspace") {
 		rows = workspaceRows(rows)
 		// 优先使用导入的工作区。旧目录的其他条目原样保留。
-		current := rows[0].ID
-		for _, row := range rows {
-			if row.HasMetadata {
-				current = row.ID
-				break
-			}
-		}
+		current := activeWorkspace(rows).ID
 		if key != "" && key != current {
 			http.Error(w, "工作区已更换，请刷新页面", 409)
 			return
@@ -325,6 +333,12 @@ func (s *store) projects(w http.ResponseWriter, r *http.Request) {
 			if err := validateOperations(in.Data, p.Workspace); err != nil {
 				http.Error(w, err.Error(), 422)
 				return
+			}
+			if s.runner != nil {
+				if err := s.runner.checkMode(*p, in.Data); err != nil {
+					http.Error(w, err.Error(), 422)
+					return
+				}
 			}
 			p.Ops = in.Data
 		case "queries":

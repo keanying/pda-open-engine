@@ -2,7 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 ## 根目录：构建与嵌入
-package.json 通过 packageManager 指定 pnpm 10.28.0。`pnpm run build` 按锁文件同步依赖，再执行 Vite 构建。优先使用本地缓存。仅允许 esbuild 运行依赖构建脚本。PDG 和 PDQ 共用 CodeMirror 和多选快捷键。PDG 通过独立线程格式化脚本。PDQ 用后端词表补全并调用 SQL 格式化接口。
+package.json 通过 packageManager 指定 pnpm 10.28.0。`pnpm run build` 按锁文件同步依赖，再执行 Vite 构建。优先使用本地缓存。仅允许 esbuild 运行依赖构建脚本。PDG 和 PDQ 共用 CodeMirror 和多选快捷键。PDG 通过独立线程格式化脚本。PDQ 用后端词表补全并调用 SQL 格式化接口。两模块共用服务端只读查询和快照分页。
 pnpm-lock.yaml 锁定前端依赖。安装时用 `pnpm install --frozen-lockfile`。变更依赖时同步提交此文件。
 vite.config.js 从根配置生成代理和运行时配置。生产构建将字体许可写入 licenses/JetBrainsMono.txt。
 tailwind.config.js 定义扫描范围、圆角、颜色和字号。界面与代码首选 JetBrains Mono，中文使用系统字体。
@@ -13,7 +13,7 @@ embed.go 将 pnpm 构建的静态资源交给 Go 主入口。
 
 ## 目录
 src/ 前端源码，按入口、本地字体、样式、路由、状态、演示数据、组件和页面分类。
-tests/ 使用 Node 内置测试框架。执行 `pnpm test` 运行全部用例。覆盖本地数据、审批、API、查询和脚本文件头、多选、SQL 编辑、AI小数追问与纠错、自动保存与草稿恢复、结果复制、浮层定位和 PDG 工作流。用例见 tests/AGENTS.md。
+tests/ 使用 Node 内置测试框架。执行 `pnpm test` 运行全部用例。覆盖本地数据、审批、API、查询和脚本文件头、多选、SQL 编辑、AI小数追问与纠错、自动保存与草稿恢复、结果复制、浮层定位、查询取消、快照分页、PDG 工作流和基线。用例见 tests/AGENTS.md。
 public/ 保存构建产物。
 
 ## 数据资产用语
@@ -35,6 +35,8 @@ public/ 保存构建产物。
 - 图标操作写明 aria-label，用 `v-tip` 提示用途。结果表优先用 `v-tip.top`。同一按钮只保留一套提示。
 - 普通复制按钮用 CopyButton。表格多种复制范围用 useCopyFeedback。提示只说明操作，不包含数据值或密钥。
 - 可点击固定的说明用 InfoTip。下拉菜单用 Dropdown，右键菜单用 ContextMenu。浮层位置由 floating.js 按视口计算。
+- 单选控件用 `<select v-choice>`。保留 option、optgroup 和原生表单校验。八项起内置搜索。短列表可用 data-searchable 开启搜索。
+- 日期、时间与日期时间用 DatePicker。显式声明 label。用 seconds 保留秒。表单与服务交换本地时间字符串。
 - 其余带交互的浮层沿用 popup-panel 外观。模态弹窗用 `dialog.semi-modal`。避免在页面中单独定义阴影和动效。
 - 检查鼠标悬停、Tab 聚焦、Esc 关闭、滚动和边缘翻转。开启减少动态效果时关闭浮层动效。
 

@@ -1,7 +1,7 @@
 <!--
-[INPUT]: 查询结果、v-tip 操作提示和 resultCopy 剪贴板工具。
-[OUTPUT]: 用图标复制字段名、本页列值、单元格或整行。悬停和键盘聚焦显示范围。
-[POS]: 即席查询和历史详情共用。父级通过 copyPage 复制含表头的当前页。
+[INPUT]: 服务端按页快照或本地样例、v-tip 操作提示和 resultCopy 剪贴板工具。
+[OUTPUT]: 按需读取当前页。仅允许复制已加载的本页。悬停和键盘聚焦显示范围。
+[POS]: 数据开发查询、即席查询和历史详情共用。父级通过 copyPage 复制含表头的当前页。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -11,7 +11,28 @@ import {toTSV,useCopyFeedback} from './resultCopy.js'
 const props=defineProps({result:{type:Object,required:true}})
 const page=ref(1),size=ref(10),table=ref()
 const offset=computed(()=>(page.value-1)*size.value)
-const rows=computed(()=>props.result.rows.slice(offset.value,offset.value+size.value))
+const total=computed(()=>props.result.total??props.result.rows.length)
+const loading=ref(false),error=ref(''),attempt=ref(0),fetched=ref([])
+const rows=computed(()=>props.result.loadPage?fetched.value:props.result.rows.slice(offset.value,offset.value+size.value))
+watch([()=>props.result,offset,size,attempt],async([result,start,count],_,cleanup)=>{
+ if(!result.loadPage){loading.value=false;error.value='';fetched.value=[];return}
+ let current=true
+ cleanup(()=>current=false)
+ error.value=''
+ fetched.value=[]
+ if(!start&&count<=10){
+  fetched.value=result.rows.slice(0,count)
+  loading.value=false
+  return
+ }
+ loading.value=true
+ try{
+  const data=await result.loadPage(start,count)
+  if(current)fetched.value=data.rows
+ }catch(e){
+  if(current)error.value=e.status===404?'结果已失效，请重新运行':e.message
+ }finally{if(current)loading.value=false}
+},{immediate:true})
 const numeric=computed(()=>props.result.columns.map((_,j)=>rows.value.every(row=>/^-?[\d,]+(\.\d+)?$/.test(row[j])||!row[j])))
 watch(()=>props.result,()=>page.value=1)
 const {copy,notice,failed,reset}=useCopyFeedback()
@@ -21,9 +42,10 @@ watch([page,size,()=>props.result],()=>{
 },{flush:'post'})
 
 function copyPage(){
+ if(loading.value||error.value||!rows.value.length)return
  return copy(toTSV([props.result.columns,...rows.value]),'本页 '+rows.value.length+' 行（含字段名）')
 }
-defineExpose({copyPage})
+defineExpose({copyPage,loading,error})
 </script>
 <template>
  <table ref="table" class="semi-table result-table text-sm" @click.stop>
@@ -41,6 +63,7 @@ defineExpose({copyPage})
    </tr>
   </thead>
   <tbody>
+   <tr v-if="loading||error"><td :colspan="result.columns.length+2" class="text-slate-500"><span role="status">{{error||'正在读取结果…'}}</span> <button v-if="error" type="button" class="op" @click="attempt++">重试</button></td></tr>
    <tr v-for="(row,i) in rows" :key="offset+i">
     <td class="text-slate-400 tabular-nums">{{offset+i+1}}</td>
     <td v-for="(value,j) in row" :key="j" class="whitespace-nowrap">
@@ -57,7 +80,7 @@ defineExpose({copyPage})
    </tr>
   </tbody>
  </table>
- <Pager v-if="result.rows.length>5" class="result-pages" v-model:page="page" v-model:size="size" :total="result.rows.length" unit="行"/>
+ <Pager v-if="total>5" class="result-pages" v-model:page="page" v-model:size="size" :total="total" unit="行"/>
  <Teleport to="body">
   <div v-if="notice" role="status" class="copy-notice" :class="{'is-error':failed}">
    <i aria-hidden="true" class="fa-solid" :class="failed?'fa-circle-exclamation':'fa-circle-check'"></i>{{failed?'复制失败，请检查浏览器剪贴板权限':notice}}

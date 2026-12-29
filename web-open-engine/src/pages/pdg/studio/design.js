@@ -1,10 +1,11 @@
 /**
- * [INPUT]: 工作流、任务集合、graph.js 分组几何与 sqlFile 文件头更新。
- * [OUTPUT]: 分别生成改名或移动后的条目。按层级筛选目录，计算分组、布局及任务引用。
+ * [INPUT]: 工作流、tasks.js 的任务类型与图标、graph.js 分组几何与 sqlFile 文件头更新。
+ * [OUTPUT]: 区分工作流和任务的图标。分别生成改名或移动后的条目。按层级筛选目录，计算分组、布局及任务引用。
  * [POS]: 不依赖界面。调用者只向这些函数传入可修改的草稿副本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { renameSQLFile } from '../../../store/sqlFile.js'
+import { taskIcon, taskLabel } from './tasks.js'
 import {
   autoLayered,
   fixParents,
@@ -21,6 +22,11 @@ export const layers = ['ODS', 'DIM', 'DWD', 'DWS', 'ADS']
 export const isFlow = (doc) => Array.isArray(doc?.nodes)
 export const listOf = (doc) => (isFlow(doc) ? 'flows' : 'tasks')
 export const MAX_FOLDER_DEPTH = 5
+export const WORKFLOW_ICON = { id: 'icon-gongzuoliu', label: '工作流' }
+
+export function entryIcon(entry) {
+  return isFlow(entry) ? WORKFLOW_ICON : { id: taskIcon(entry), label: taskLabel(entry) }
+}
 
 // 开发目录的存储根只表示最外层，不占用可创建的五层。查询目录仍显示原有根节点。
 export function folderOptions(folders) {

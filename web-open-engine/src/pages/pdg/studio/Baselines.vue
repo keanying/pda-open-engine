@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 运维基线、运行实例和本地时钟。
+[INPUT]: 运维基线、同模式完整提交实例、服务时区和时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
 [OUTPUT]: 查询基线，查看并确认当前告警，启停、编辑和删除配置。
 [POS]: 数据基线与运维监控共用。告警确认按日期、触发条件与失败实例隔离。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,16 +7,17 @@
 <script setup>
 import { computed, ref, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue'
 import { project, findDoc, describe, notify } from './session'
-import { updateOps, refreshOps } from './run'
+import { updateOps, refreshOps, baselineRuns, executionLabel, timezone, serverTime, mode } from './run'
 import { toDev } from './tabs'
 import { evaluateBaseline, events } from './baseline'
 import BaselineDialog from './BaselineDialog.vue'
+import TaskIcon from './TaskIcon.vue'
 import Modal from './Modal.vue'
 defineProps({ embedded: Boolean })
-const now = ref(Date.now())
+const now = ref(serverTime())
 let timer
 onMounted(() => {
-  timer = setInterval(() => (now.value = Date.now()), 15000)
+  timer = setInterval(() => (now.value = serverTime()), 15000)
 })
 onBeforeUnmount(() => clearInterval(timer))
 const busy = ref(false)
@@ -28,15 +29,17 @@ const filter = ref('')
 const page = ref(1)
 const size = ref(10)
 watch(
-  () => project.value.ops.instances,
-  () => (now.value = Date.now())
+  () => baselineRuns.value,
+  () => (now.value = serverTime())
 )
 const list = computed(() => project.value.ops.baselines)
 const rows = computed(() =>
   list.value.map((b) => ({
     b,
     target: findDoc(b.target),
-    ...evaluateBaseline(b, project.value.ops.instances, now.value)
+    ...(timezone.value
+      ? evaluateBaseline(b, baselineRuns.value, now.value, timezone.value, mode.value)
+      : { status: '待连接', tone: 'gray' })
   }))
 )
 const alarm = (r) => r.key && !r.acknowledged
@@ -75,7 +78,7 @@ async function apply(action, row, key) {
       await updateOps({ ...project.value.ops, baselines })
       modal.value = ''
     }
-    now.value = Date.now()
+    now.value = serverTime()
     notify(
       { refresh: '基线已刷新', ack: '当前告警已确认', delete: '基线已删除', toggle: '基线状态已更新' }[action]
     )
@@ -89,7 +92,7 @@ async function apply(action, row, key) {
 function saved(changed) {
   modal.value = ''
   if (changed) query.value = filter.value = ''
-  now.value = Date.now()
+  now.value = serverTime()
 }
 </script>
 <template>
@@ -111,12 +114,14 @@ function saved(changed) {
   </header>
   <section class="dg-stack flex-1 overflow-hidden !p-0" :class="{ panel: !embedded }">
     <div class="dg-bar px-4 py-3">
-      <span class="hint">按本地时间和今日完整模拟实例判断，页面内告警。</span>
+      <span class="hint"
+        >{{ executionLabel }} · {{ timezone || '正在获取时区' }} · 仅统计今天按已提交版本完整运行的实例。</span
+      >
       <label class="dg-search ml-auto"
         ><i class="fa-solid fa-magnifying-glass"></i>
         <input type="search" v-model="query" aria-label="搜索基线" placeholder="基线、保障对象或负责人" />
       </label>
-      <select class="dg-input" v-model="filter" aria-label="基线状态">
+      <select v-choice class="dg-input" v-model="filter" aria-label="基线状态">
         <option value="">全部状态</option>
         <option value="alerts">待确认告警</option>
         <option value="enabled">已启用</option>
@@ -145,7 +150,8 @@ function saved(changed) {
               <b>{{ r.b.name }}</b>
             </td>
             <td>
-              <button class="dg-link" v-if="r.target" @click="toDev(r.b.target)">{{ r.target.name }}</button
+              <button class="dg-link" v-if="r.target" @click="toDev(r.b.target)">
+                <TaskIcon :task="r.target" class="mr-1.5" />{{ r.target.name }}</button
               ><span v-else>待设置</span>
             </td>
             <td>{{ r.b.time }}</td>

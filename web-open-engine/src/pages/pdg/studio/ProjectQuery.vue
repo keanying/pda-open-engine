@@ -1,7 +1,7 @@
 <!--
-[INPUT]: 数据查询文件和参数、数仓字段、PDQ 只读样例查询及共用结果表格。
-[OUTPUT]: 查询编辑、运行或停止、结果复制和历史重开。
-[POS]: 只读计算留在浏览器。查询文档与历史使用独立的查询版本。
+[INPUT]: 数据查询文件和参数、PDQ 只读服务、导入的数仓字段及共用结果表格。
+[OUTPUT]: 按明确的数据来源运行或停止查询。结果分页，历史只存代码、参数和执行摘要。
+[POS]: 服务端执行与本机字段模拟分开。查询文档与历史使用独立的查询版本。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -13,6 +13,8 @@ import { paramError } from './parameters'
 import { useQueries } from './queryFiles'
 import { models, modelSpec, M } from '../../../mock/catalog'
 import { runSql } from '../../../mock/sqlrun'
+import { cancelQuery, engineName, failure, queryMode, readQuery, requestQuery } from '../../../queryExecution'
+import TaskLog from '../../../components/business/TaskLog.vue'
 import { toTSV } from '../../../components/business/resultCopy'
 import QueryResults from '../../../components/business/QueryResults.vue'
 import CopyButton from '../../../components/business/CopyButton.vue'
@@ -59,7 +61,23 @@ const tables = computed(() => [
 ])
 const warehouse = computed(() => (project.value.hasMetadata ? metadata.value?.tables || {} : {}))
 const schema = computed(() => Object.fromEntries(tables.value.map((t) => [t.name, t.columns.map((c) => c.name)])))
-let timer
+const options = ref(),
+  source = ref('service'),
+  stopping = ref(false),
+  queryId = ref(''),
+  progress = ref([])
+const simulated = computed(() => source.value === 'synthetic' && project.value.hasMetadata)
+const sourceName = computed(() =>
+  options.value ? engineName(options.value.mode) + ' · ' + options.value.engine : '查询服务未连接'
+)
+let closed = false
+async function connect() {
+  try {
+    options.value = await queryMode()
+  } catch (e) {
+    notify(e.message, true)
+  }
+}
 function details(which) {
   panel.value = which
   collapsed.value = false
@@ -72,35 +90,80 @@ function bigView() {
   collapsed.value = false
   expanded.value = !expanded.value
 }
-function execute() {
+async function execute() {
   if (!active.value || running.value) return
+  if (!simulated.value && !options.value) return connect()
   const snapshot = active.value
-  const error = paramError(snapshot.parameters)
-  if (error) return notify(error, true)
+  const problem = paramError(snapshot.parameters)
+  if (problem) return notify(problem, true)
   const code = editor.value?.selection().trim() || snapshot.code
-  const sql = injectParams(code, snapshot.parameters)
-  running.value = id.value
+  const at = Date.now()
+  const sourceLabel = simulated.value ? '数仓字段模拟' : sourceName.value
+  running.value = snapshot.id
+  progress.value = []
+  stopping.value = false
+  queryId.value = ''
   details('结果')
-  const now = Date.now()
-  timer = setTimeout(() => {
-    const out = runSql(sql, { resolveTable: (name) => sampleModel(warehouse.value[name]) })
-    outputs.value = { ...outputs.value, [snapshot.id]: out }
-    remember({
-      ...snapshot,
-      code,
-      at: now,
-      status: out.ok ? '成功' : '失败',
-      rows: out.rows.length,
-      ms: out.ms,
-      error: out.error
-    })
+  let out
+  try {
+    if (simulated.value) {
+      const sql = injectParams(code, snapshot.parameters)
+      out = runSql(sql, { resolveTable: (name) => sampleModel(warehouse.value[name]) })
+    } else {
+      const job = await requestQuery(code, options.value.mode, snapshot.parameters)
+      queryId.value = job.id
+      if (closed) {
+        await cancelQuery(job.id)
+        return
+      }
+      progress.value = job.log
+      out = await readQuery(
+        job.id,
+        () => !closed,
+        (v) => {
+          progress.value = v.log
+        }
+      )
+    }
+  } catch (e) {
+    if (e.status === 409) options.value = undefined
+    out = failure(e)
+  } finally {
     running.value = ''
-  }, 520)
+    queryId.value = ''
+    stopping.value = false
+  }
+  if (closed || !out) return
+  const result = {
+    ...out,
+    total: out.total ?? out.rows.length,
+    ms: out.ms ?? Date.now() - at,
+    source: sourceLabel
+  }
+  outputs.value = { ...outputs.value, [snapshot.id]: result }
+  remember({
+    ...snapshot,
+    code,
+    at,
+    source: sourceLabel,
+    status: result.status || (result.ok ? '成功' : '失败'),
+    rows: result.total,
+    ms: result.ms,
+    error: result.error
+  })
 }
-function stop() {
-  clearTimeout(timer)
-  running.value = ''
-  notify('已停止本次查询')
+async function stop() {
+  const key = queryId.value
+  if (!key || stopping.value) return
+  stopping.value = true
+  try {
+    await cancelQuery(key)
+  } catch (e) {
+    if (!closed && key === queryId.value) {
+      stopping.value = false
+      notify(e.message, true)
+    }
+  }
 }
 function reopen(r) {
   restoreRun(r)
@@ -125,11 +188,13 @@ watch(id, () => {
   nextTick(() => strip.value?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
 })
 onMounted(() => {
+  connect()
   getMeta().catch((e) => notify(describe(e), true))
   window.addEventListener('keydown', keydown, true)
 })
 onBeforeUnmount(() => {
-  clearTimeout(timer)
+  closed = true
+  if (queryId.value && !stopping.value) cancelQuery(queryId.value).catch(() => {})
   window.removeEventListener('keydown', keydown, true)
 })
 </script>
@@ -137,9 +202,20 @@ onBeforeUnmount(() => {
   <header class="dg-bar">
     <a class="dg-link" href="#/development"><i class="fa-solid fa-angle-left"></i> 数据开发</a>
     <h2>数据查询</h2>
-    <span class="dg-chip warn" v-tip="'只读 SELECT。PDA 使用样例行，数仓表按字段定义生成模拟行，未连接数据库。'"
-      >模拟数据</span
+    <select
+      v-if="project.hasMetadata"
+      v-choice
+      class="dg-input"
+      aria-label="查询数据来源"
+      v-model="source"
+      :disabled="!!running"
     >
+      <option value="service">{{ sourceName }}</option>
+      <option value="synthetic">数仓字段模拟</option>
+    </select>
+    <span v-else class="dg-chip" v-tip="'查询参数时区 · ' + (options?.timezone || '等待连接')">{{
+      sourceName
+    }}</span>
     <button class="minor" @click="nav.create()"><i class="fa-solid fa-plus"></i>新建查询</button>
     <div class="dg-actions ml-auto">
       <span class="hint" :class="{ '!text-rose-600': conflict }">{{ status }}</span>
@@ -148,7 +224,9 @@ onBeforeUnmount(() => {
       <button class="minor" :disabled="busy || conflict" v-tip="'保存查询和历史 Ctrl+S'" @click="save">
         <i class="fa-regular fa-floppy-disk"></i>保存
       </button>
-      <button v-if="running" class="primary danger" @click="stop"><i class="fa-solid fa-stop"></i>停止查询</button>
+      <button v-if="running" class="primary danger" :disabled="!queryId || stopping" @click="stop">
+        <i class="fa-solid fa-stop"></i>{{ stopping ? '取消中' : '停止查询' }}
+      </button>
       <button
         v-else
         class="primary"
@@ -156,7 +234,8 @@ onBeforeUnmount(() => {
         v-tip="'运行所选或完整 SQL · Ctrl+Enter'"
         @click="execute"
       >
-        <i class="fa-solid fa-play"></i>运行查询
+        <i class="fa-solid fa-play"></i
+        >{{ simulated ? '模拟查询' : !options ? '重新连接' : options.mode === 'dlc' ? '运行 DLC' : '运行查询' }}
       </button>
     </div>
   </header>
@@ -195,12 +274,14 @@ onBeforeUnmount(() => {
             @change="change({ code: $event })"
           >
             <select
+              v-choice
               class="dg-input engine"
-              aria-label="SQL 引擎"
+              aria-label="编辑器 SQL 方言"
+              v-tip="'仅切换编辑器方言，实际执行引擎见页首'"
               :value="active.engine"
               @change="change({ engine: $event.target.value })"
             >
-              <option v-for="e in SQL_ENGINES" :value="e.id" :key="e.id">{{ e.label }} SQL</option>
+              <option v-for="e in SQL_ENGINES" :value="e.id" :key="e.id">方言 · {{ e.label }} SQL</option>
             </select>
           </CodeEditor>
         </div>
@@ -209,20 +290,37 @@ onBeforeUnmount(() => {
       <section class="panel dg-stack results !p-0 overflow-hidden" :class="{ collapsed, expanded }">
         <header class="dg-bar px-3">
           <div class="dg-tabs">
-            <button v-for="v in ['结果', '历史']" :key="v" :class="{ on: panel === v }" @click="details(v)">
+            <button
+              v-for="v in ['结果', '日志', '历史']"
+              :key="v"
+              :class="{ on: panel === v }"
+              @click="details(v)"
+            >
               查询{{ v }} <small>{{ v === '历史' ? files.history.length : '' }}</small>
             </button>
           </div>
           <span v-if="running && running === id" class="hint">运行中…</span>
           <template v-else-if="result && panel === '结果'">
-            <span class="dg-chip" :class="result.ok ? 'good' : 'bad'">{{ result.ok ? '成功' : '失败' }}</span>
-            <span class="hint">{{ result.rows.length }} 行 · {{ result.ms }}ms</span>
+            <span class="dg-chip" :class="result.ok ? 'good' : 'bad'">{{
+              result.status || (result.ok ? '成功' : '失败')
+            }}</span>
+            <span class="hint"
+              >{{ result.truncated ? '仅预览 ' : '' }}{{ result.total }} 行 · {{ result.ms }}ms ·
+              {{ result.source }}</span
+            >
           </template>
           <div class="dg-actions ml-auto">
-            <template v-if="result?.ok && !collapsed && panel === '结果'">
+            <template v-if="running !== id && result?.ok && !collapsed && panel === '结果'">
               <CopyButton class="minor" :text="() => toTSV([result.columns])" hint="复制列名" label="复制列名" />
-              <button class="minor" @click="resultTable?.copyPage()">复制本页</button>
+              <button
+                class="minor"
+                :disabled="resultTable?.loading || !!resultTable?.error"
+                @click="resultTable?.copyPage()"
+              >
+                复制本页
+              </button>
               <CopyButton
+                v-if="!result.loadPage"
                 class="minor"
                 :text="() => toTSV([result.columns, ...result.rows])"
                 hint="复制本次模拟结果"
@@ -242,6 +340,7 @@ onBeforeUnmount(() => {
             <thead>
               <tr>
                 <th>查询名称</th>
+                <th>数据来源</th>
                 <th>执行时间</th>
                 <th>状态</th>
                 <th>行数</th>
@@ -251,6 +350,7 @@ onBeforeUnmount(() => {
             <tbody>
               <tr v-for="h in files.history" :key="h.at">
                 <td>{{ h.name }}</td>
+                <td>{{ h.source || '旧版样例' }}</td>
                 <td>{{ new Date(h.at).toLocaleString('zh-CN') }}</td>
                 <td v-tip="h.error">{{ h.status }}</td>
                 <td>{{ h.rows }}</td>
@@ -260,14 +360,26 @@ onBeforeUnmount(() => {
           </table>
           <EmptyState v-if="!files.history.length" text="暂无查询记录" />
         </div>
+        <div v-else-if="!collapsed && panel === '日志'" class="dg-table-wrap">
+          <TaskLog
+            v-if="running === id || result?.log?.length"
+            :name="active?.name"
+            :lines="running === id ? progress : result.log"
+            embedded
+            class="h-full !min-h-0"
+          />
+          <EmptyState v-else text="暂无执行日志" />
+        </div>
         <div v-else-if="!collapsed" class="dg-table-wrap">
-          <p v-if="running && running === id" class="hint p-4">正在计算只读样例结果…</p>
+          <p v-if="running && running === id" class="hint p-4">
+            {{ stopping ? '正在取消查询…' : '正在执行只读查询…' }}
+          </p>
           <QueryResults v-else-if="result?.ok" :result="result" ref="resultTable" />
           <p v-else-if="result" role="alert" class="p-4 text-rose-600">{{ result.error }}</p>
           <EmptyState
             v-else
             text="还没有结果"
-            hint="按 Ctrl + Enter 查询样例数据。支持单表 SELECT、筛选、分组、排序和 LIMIT。"
+            :hint="simulated ? '根据数仓字段生成样例行' : '按 Ctrl + Enter 运行选区或一条只读 SQL'"
           />
         </div>
       </section>

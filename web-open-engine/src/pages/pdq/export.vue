@@ -1,5 +1,5 @@
 <!--
-[INPUT]: Records 提供共享审批数据和数据导出设计和工作区交互。
+[INPUT]: Records 提供共享审批数据和数据导出设计和工作区交互。v-choice 选择手机号输出方式。
 [OUTPUT]: 导出记录：默认是导出申请记录表（点申请名称看审批流程，获批后下载）；「新建导出申请」展开申请表，从即席查询「申请导出」过来时自动展开并以查询结果的列为输出字段；脱敏字段可选输出明文（须已有明文查看权限，审批链加超级管理员）；侧栏按等级显示导出审批链。
 [POS]: PDQ 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -41,7 +41,7 @@ const form=ref(!!draft.value)
               <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="门店">门店<span class="ml-auto text-10 font-semibold px-1.5 rounded bg-emerald-100 text-emerald-700">F1</span></label>
               <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="支付日期">支付日期<span class="ml-auto text-10 font-semibold px-1.5 rounded bg-emerald-100 text-emerald-700">F1</span></label>
               <label class="flex items-center gap-3 p-3 rounded-2xl bg-brand-50"><input type="checkbox" v-model="ui.fields" value="支付人数">支付人数<span class="ml-auto text-10 font-semibold px-1.5 rounded bg-sky-100 text-sky-700">F2</span></label>
-              <label class="flex items-center gap-3 p-3 rounded-2xl bg-violet-50"><input type="checkbox" v-model="ui.fields" value="店长手机号">店长手机号<span class="ml-auto flex items-center gap-2 text-10 text-violet-700">F3 · <select class="rounded border border-violet-200 bg-white px-1 py-0.5 text-10" aria-label="店长手机号输出方式" :value="ui.exportPlain.includes('店长手机号')?'明文':'脱敏'" @click.stop @change="setPlain('店长手机号',$event.target.value==='明文')"><option>脱敏</option><option>明文</option></select></span></label>
+              <label class="flex items-center gap-3 p-3 rounded-2xl bg-violet-50"><input type="checkbox" v-model="ui.fields" value="店长手机号">店长手机号<span class="ml-auto flex items-center gap-2 text-10 text-violet-700">F3 · <select v-choice class="rounded border border-violet-200 bg-white px-1 py-0.5 text-10" aria-label="店长手机号输出方式" :value="ui.exportPlain.includes('店长手机号')?'明文':'脱敏'" @click.stop @change="setPlain('店长手机号',$event.target.value==='明文')"><option>脱敏</option><option>明文</option></select></span></label>
             </div>
           </div>
           <div v-if="plainOn.length" id="plain-export" class="rounded-lg border p-3 text-xs" :class="missing.length?'border-rose-200 bg-rose-50 text-rose-700':'border-amber-200 bg-amber-50/60 text-amber-800'">

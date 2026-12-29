@@ -1,5 +1,5 @@
 <!--
-[INPUT]: TaskIcon 标识任务引擎。工作流、任务字典、几何投影、视口和模拟运行状态。
+[INPUT]: TaskIcon 标识空工作流和任务引擎。工作流、任务字典、几何投影、视口和服务端运行状态。
 [OUTPUT]: 编辑分组和依赖。通过独立菜单触发工作流或任务的改名与移动。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -505,7 +505,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
       <div v-if="marquee" class="marquee" :style="box(marquee)"></div>
     </div>
     <div v-if="!flow.nodes.length" class="drop-start" @pointerdown.stop>
-      <i class="fa-solid fa-diagram-project"></i>
+      <TaskIcon :task="flow" decorative />
       <h2>添加第一个任务</h2>
       <p class="hint">新建节点或从开发目录添加已有任务，再拖动端口连接上下游。</p>
       <button class="primary" @click="action('task')">新建节点</button>

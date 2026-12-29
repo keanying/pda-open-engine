@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 任务、字段定位、lineage 数据与运维调度。
-[OUTPUT]: 浏览表 DDL、字段上下游、质量断言及调度关系。支持跳转任务。
+[OUTPUT]: 浏览表 DDL、字段上下游和质量断言。按图标区分调度依赖中的工作流和任务。
 [POS]: 只读数仓说明与当前工作流依赖共用任务标签页。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,6 +8,7 @@
 import { computed, ref, watch, defineAsyncComponent } from 'vue'
 import { doc, metadata, project, taskByTable, taskMap, notify } from './session'
 import { lookup, dependencies, columnTone } from './lineage'
+import TaskIcon from './TaskIcon.vue'
 import { writeClipboard } from '../../../components/business/resultCopy'
 const CodeEditor = defineAsyncComponent(() => import('./CodeEditor.vue'))
 const props = defineProps({ task: Object, part: String, column: String })
@@ -92,7 +93,8 @@ async function copy(s) {
       </div>
       <article v-for="d in deps" :key="d.flow.id" class="meta-card">
         <button class="dg-link" @click="go(d.flow.id)">
-          {{ d.flow.name }} <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          <TaskIcon :task="d.flow" class="mr-1.5" />{{ d.flow.name }}
+          <i class="fa-solid fa-arrow-up-right-from-square"></i>
         </button>
         <div class="dg-grid mt-3">
           <div v-for="[key, label] in groups" :key="key">
@@ -105,7 +107,9 @@ async function copy(s) {
                 @click="go(id)"
                 v-tip="taskMap.get(id)?.table"
               >
-                {{ taskMap.get(id)?.name || id }}
+                <TaskIcon v-if="taskMap.has(id)" :task="taskMap.get(id)" class="mr-1.5" />{{
+                  taskMap.get(id)?.name || id
+                }}
               </button>
               <span v-if="!d[key].length" class="hint">无</span>
             </div>

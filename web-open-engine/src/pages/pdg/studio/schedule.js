@@ -1,13 +1,18 @@
 /**
  * [INPUT]: 工作流、任务模式或周期表单。
  * [OUTPUT]: 列出可调度的对象，生成并校验五段 Cron。
- * [POS]: 只生成配置，运行实例由模拟运行器创建。
+ * [POS]: 仅选择离线任务或全离线工作流。服务端按配置生成实例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export const cycles = { hourly: '每小时', daily: '每天', weekly: '每周', monthly: '每月', cron: '自定义 Cron' }
 export const zones = ['Asia/Shanghai', 'Asia/Hong_Kong', 'UTC', 'America/New_York', 'Europe/London']
-export const streaming = (t) => t?.mode === 'streaming'
-export const targets = (doc) => [...doc.flows, ...doc.tasks.filter((t) => !streaming(t))]
+export const streaming = (t, tasks = []) =>
+  t?.mode === 'streaming' ||
+  !!t?.nodes?.some((n) => tasks.some((task) => task.id === n.taskId && task.mode === 'streaming'))
+export const targets = (doc) => [
+  ...doc.flows.filter((f) => !streaming(f, doc.tasks)),
+  ...doc.tasks.filter((t) => !streaming(t))
+]
 const ranges = [
   [0, 59],
   [0, 23],

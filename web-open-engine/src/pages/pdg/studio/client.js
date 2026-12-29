@@ -1,6 +1,6 @@
 /**
  * [INPUT]: api.js 的运行时前缀和同源请求。
- * [OUTPUT]: 提供工作区读写、分区版本检查和程序包上传下载。
+ * [OUTPUT]: 提供工作区读写、分区版本、运行实例和程序包上传下载。
  * [POS]: PDG 只从此处访问 Go 服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -25,3 +25,9 @@ export function uploadJar(id, file) {
     signal: AbortSignal.timeout(120000)
   })
 }
+
+const runs = (id) => base(id) + '/runs'
+export const loadRuns = (id) => send(runs(id))
+export const startRun = (id, data) => send(runs(id), 'POST', data)
+export const getRun = (id, key) => send(runs(id) + '/' + encodeURIComponent(key))
+export const cancelRun = (id, key) => send(runs(id) + '/' + encodeURIComponent(key) + '/cancel', 'POST', {})

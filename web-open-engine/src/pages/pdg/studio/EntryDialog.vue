@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 目录或画布的操作、候选目录、TaskChoices 类型与引擎选项。
+[INPUT]: 目录或画布的操作、候选目录、TaskChoices 类型与引擎选项、TaskIcon 工作流标识。v-choice 选择工作流、目录和任务属性。
 [OUTPUT]: 新建时填写文件头。任务设置仅修改分层、引擎和运行模式。
 [POS]: 工作流引用目录任务，删除任务时同步清理所有引用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -167,7 +167,7 @@ async function submit() {
     </p>
     <p v-else-if="kind === 'discard'">将用最近提交的版本替换本地开发草稿并清空撤销记录。需要保留时请先导出。</p>
     <label v-else-if="kind === 'attach'"
-      >工作流<select v-model="form.flowId" required>
+      >工作流<select v-choice v-model="form.flowId" required>
         <option value="">请选择</option>
         <option
           v-for="f in doc.flows"
@@ -217,16 +217,15 @@ async function submit() {
       </div>
       <div v-else class="dg-grid">
         <label
-          >{{ isTask ? '任务' : isFolder ? '文件夹' : '工作流' }}名称<input
-            v-model.trim="form.name"
-            required
-            maxlength="100"
-            autofocus
-            placeholder="输入名称"
+          ><span
+            ><TaskIcon v-if="kind === 'flow'" workflow decorative class="mr-1.5" />{{
+              isTask ? '任务' : isFolder ? '文件夹' : '工作流'
+            }}名称</span
+          ><input v-model.trim="form.name" required maxlength="100" autofocus placeholder="输入名称"
         /></label>
         <label
           >{{ isFolder ? '上级目录' : '保存目录'
-          }}<select v-model="form.folderId" :aria-label="isFolder ? '上级目录' : '保存目录'" required>
+          }}<select v-choice v-model="form.folderId" :aria-label="isFolder ? '上级目录' : '保存目录'" required>
             <option v-for="f in options" :key="f.id" :value="f.id">{{ f.label }}</option>
           </select></label
         >
@@ -242,13 +241,13 @@ async function submit() {
               maxlength="128"
           /></label>
           <label
-            >数据分层<select v-model="form.layer">
+            >数据分层<select v-choice v-model="form.layer">
               <option value="">不指定</option>
               <option v-for="l in layers" :key="l">{{ l }}</option>
             </select></label
           >
           <label v-if="form.type === 'flink_jar' || (form.type === 'sql' && form.engine === 'flink')"
-            >运行模式<select v-model="form.mode">
+            >运行模式<select v-choice v-model="form.mode">
               <option value="streaming">实时</option>
               <option value="batch">离线</option>
             </select></label
@@ -259,7 +258,7 @@ async function submit() {
         <template v-if="!editing && doc.flows.length">
           <label class="inline"><input type="checkbox" v-model="form.join" />加入工作流</label>
           <label v-if="form.join"
-            >选择工作流<select required v-model="form.flowId">
+            >选择工作流<select v-choice required v-model="form.flowId">
               <option value="">请选择</option>
               <option v-for="f in doc.flows" :key="f.id" :value="f.id">{{ f.name }}</option>
             </select></label

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 列定义、样例数据、业务动作与本地列表接口。positionPopup 定位行操作菜单。
+[INPUT]: 列定义、样例数据、业务动作与本地列表接口。positionPopup 定位行操作菜单。v-choice 选择列表筛选和表单枚举。
 [OUTPUT]: Semi 风格列表：检索、筛选、排序、状态标签、头像、空状态、贴底分页、操作收纳和记录弹窗；名称点击、新增和行操作可由父组件接管，可覆盖下拉选项、展示值，工具栏插槽可加按钮，可高亮当前打开的行。
 [POS]: 按资源标识共享列表，日志只读。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -148,7 +148,7 @@ defineExpose({show})
   <h2 class="font-semibold text-base text-slate-900 mr-auto">{{title}} <small class="text-xs text-slate-400 font-normal">{{scoped.length}}</small></h2>
   <button v-if="source==='messages'" class="minor" @click.stop="readAll">全部标为已读</button>
   <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" :aria-label="'查询'+title" placeholder="输入关键词查询"></label>
-  <select v-if="index>=0" v-model="filter" class="control" :aria-label="columns[index]"><option value="">全部{{columns[index]}}</option><option v-for="o in options" :key="o">{{o}}</option></select>
+  <select v-choice v-if="index>=0" v-model="filter" class="control" :aria-label="columns[index]"><option value="">全部{{columns[index]}}</option><option v-for="o in options" :key="o">{{o}}</option></select>
   <button class="minor" @click.stop="reset">重置</button>
   <slot name="toolbar"/>
   <button v-if="!readonly&&creatable" class="primary" @click.stop="onCreate?onCreate():show('新增')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>{{createText||'新增'+title}}</button>
@@ -181,7 +181,7 @@ defineExpose({show})
    <h2 class="text-lg font-semibold mb-4">{{mode}} · {{title}}</h2>
    <div v-if="editing" class="grid gap-x-4 sm:grid-cols-2">
     <label v-for="(c,i) in columns" :key="i" class="text-sm">{{c}}{{i===0?' *':''}}
-     <select v-if="variants(c)" v-model="draft.values[i]" class="field" required><option value="" disabled>请选择</option><option v-for="o in variants(c)" :key="o">{{o}}</option></select>
+     <select v-choice v-if="variants(c)" v-model="draft.values[i]" class="field" required><option value="" disabled>请选择</option><option v-for="o in variants(c)" :key="o">{{o}}</option></select>
      <input v-else class="field" v-model="draft.values[i]" :required="!i" maxlength="160">
     </label>
     <label class="col-span-full" v-if="source==='plans'">查询定义<textarea class="field" v-model="draft.sql" rows="5"></textarea></label>
