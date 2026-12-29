@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage"
-	"github.com/keanying/pda-open-engine/backend/common-open-engine/storage/testdb"
 	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/domain"
 	"github.com/keanying/pda-open-engine/backend/pdg-open-engine/repository"
+	"github.com/keanying/pda-open-engine/backend/test/testdb"
 )
 
 func TestMySQLJournal(t *testing.T) {

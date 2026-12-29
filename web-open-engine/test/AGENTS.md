@@ -1,4 +1,4 @@
-# tests/
+# test/
 > L2 | Parent: ../AGENTS.md
 
 使用 Node 内置测试框架。执行 `pnpm test` 运行全部用例。

@@ -12,7 +12,7 @@
     "dev": "vite",
     "build": "pnpm install --frozen-lockfile --prefer-offline && vite build",
     "preview": "vite preview",
-    "test": "node --test \"tests/**/*.test.js\""
+    "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",
