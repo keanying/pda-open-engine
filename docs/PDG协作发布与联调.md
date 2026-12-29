@@ -211,9 +211,9 @@ Get-Content -Encoding UTF8 -LiteralPath $path -Tail 1000 |
 
 ```powershell
 go test -count=1 ./...
-go vet ./...
+go vet -overlay backend/test/overlay.json ./...
 pnpm --dir web-open-engine test
-go test -count=1 -run Oceanus ./backend/common-open-engine/execution ./backend/pdg-open-engine/api
+go test -overlay backend/test/overlay.json -count=1 -run Oceanus ./backend/common-open-engine/execution ./backend/pdg-open-engine/api
 ```
 
 测试使用临时目录和隔离响应。实云验收仍需在专用测试环境核对权限、资源、输出、停止与费用。

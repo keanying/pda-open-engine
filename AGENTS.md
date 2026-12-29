@@ -10,6 +10,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 ## 目录
 
 - backend/ 存放 Go 服务。业务模块通过 common.Service 声明接口。公共 server 负责进程启动。
+  - test/ 集中放置 Go 用例和测试辅助包。用例按 `_cases/模块/包/` 分目录，新增文件须登记 `overlay.json`。保留 `go test ./...` 入口。
   - common-open-engine/ 分为 auth、data、execution、logging、server 和 storage。storage 在监听前按版本执行 MySQL DDL。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
   - pda-open-engine-app/ 组合五个服务，编译时嵌入 Vue 构建产物。
   - pdd-open-engine/ 数据服务。
@@ -19,6 +20,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
   - pdg-open-engine/ api 接收请求。domain 校验工作区和依赖。repository 保存元数据。release 对比相邻环境并冻结上线单。scheduler 运行计划与实例。
 - shared/samples/ 保存两份脱敏 JSON。Go 只读嵌入，前端直接引用。此处不放业务逻辑。
 - web-open-engine/ 构建 41 个 Vue 页面（源码在 src/，页面按模块分目录），提供统一登录、跨环境上线审批、只读查询和独立代理。
+  test/ 集中放置前端测试。执行 `pnpm --dir web-open-engine test`。
   路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
   PDG 数据开发、数据查询与 PDQ 即席查询共用 CodeMirror 编辑快捷键。
   PDG 新建 SQL、Python 和 Shell 与 PDQ 新建 SQL 共用文件头。

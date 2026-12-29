@@ -1,6 +1,7 @@
 # backend/
 > L2 | Parent: ../AGENTS.md
 
+test/ 集中放置 Go 测试、包路径映射和临时库辅助包。
 common-open-engine/ 公共服务契约、数据连接、MySQL 迁移、身份、日志、执行器和 HTTP 宿主。
 pda-open-engine-app/ 挂载五个模块和前端产物。
 pdd-open-engine/ 数据服务。

@@ -9,11 +9,5 @@ releases.go 注册对比接口。预检、提交、审批与发布时检查版�
 streams.go 校验和控制 Oceanus 作业。保存云端回执并隔离未决操作。
 jars.go 校验上传与下载范围，核对发布时的 JAR 摘要。
 run_api.go 关联请求号与实例标识。校验手动运行请求。通过调度器查询与停止实例。
-collaboration_test.go 验证一次迁移、多实例和抢锁互斥。
-compare_test.go 核对权限、环境、旧版本拒绝与打包差异的一致性。
-releases_test.go 覆盖审批、跨环境依赖检查、快照和程序包。
-service_test.go 验证分区提交、重启、基线与旧工作区兼容。
-streams_test.go 验证作业互斥、重启与只读权限。
-runs_test.go 通过 HTTP 验证草稿运行、停止与版本边界。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

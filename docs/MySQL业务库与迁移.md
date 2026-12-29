@@ -90,5 +90,5 @@ Redis 缓存相邻环境的对象差异摘要，保留五分钟。键包含库�
 常规 `go test ./...` 没有指定测试库时跳过 MySQL 集成项。单独准备两个可丢弃的空库，名称以 `pda_test_` 开头，分别赋给 `PDA_TEST_MYSQL_DATABASE` 和 `PDA_TEST_PDG_DATABASE`。测试账号固定为 `tester`。在测试进程设置 `PDA_TEST_MYSQL_ADDR` 为 `127.0.0.1:端口`，用 `PDA_TEST_MYSQL_PASSWORD` 注入测试密码。测试会写入数据和模拟失败版本，不可指向应用库。
 
 ```powershell
-go test -count=1 -v -run TestMySQL ./backend/common-open-engine/storage ./backend/pdg-open-engine/scheduler
+go test -overlay backend/test/overlay.json -count=1 -v -run TestMySQL ./backend/common-open-engine/storage ./backend/pdg-open-engine/scheduler
 ```
