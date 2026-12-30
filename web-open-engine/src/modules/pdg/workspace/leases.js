@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 编辑租约、上线锁快照、提交回执、当前环境、窗口标识与工作区同步回调。calendar.js 提供本地日期与时间。
- * [OUTPUT]: 上线锁覆盖旧令牌，禁止手动接管。向工作区报告锁快照中的版本。进入空闲文件自动申请锁。提交时批量补锁。抢锁须确认持有人和时间。
+ * [OUTPUT]: 上线锁覆盖旧令牌，禁止手动接管。lockTip 返回简短提示，lockReason 说明操作受阻原因。向工作区报告锁快照中的版本。进入空闲文件自动申请锁。提交时批量补锁。抢锁须确认持有人和时间。
  * [POS]: 令牌仅驻留本窗口。主动释放后须重新进入文件。轮询和普通校验不领取锁。目录和页签共用锁提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -29,12 +29,17 @@ export function showLock(id) {
 }
 export function lockTip(id) {
   const row = leases.get(id)
+  if (row?.releaseId) return (row.name || row.owner) + ' 上线锁定中'
+  if (row) return (row.name || row.owner) + ' 锁定于 ' + since(row.since)
+  return lockIssue.value || (developer.value ? '当前无人占锁' : '只读')
+}
+export function lockReason(id) {
+  const row = leases.get(id)
   if (row?.releaseId) {
     const status = { pending: '待审批', approved: '待发布' }[row.releaseStatus]
     return `上线锁定中 · ${status || '处理中'} · 单号 ${row.releaseId.slice(0, 10)} · ${row.name || row.owner} 提交于 ${since(row.since)}。上线成功、审批驳回或提交人撤回后解锁。`
   }
-  if (row) return (row.name || row.owner) + ' 锁定于 ' + since(row.since)
-  return lockIssue.value || (developer.value ? '当前无人占锁' : '只读')
+  return lockTip(id)
 }
 export const leaseTokens = () => Object.fromEntries(tokens)
 export function since(value) {
@@ -173,7 +178,7 @@ export function disconnectLocks() {
 }
 function missingLock(id, name) {
   const label = name ? '「' + name + '」' : ''
-  if (releaseLocked(id)) return Object.assign(Error(label + lockTip(id)), { status: 423 })
+  if (releaseLocked(id)) return Object.assign(Error(label + lockReason(id)), { status: 423 })
   if (leases.has(id)) return Object.assign(Error(label + lockTip(id) + '，请点击锁图标确认抢锁'), { status: 423 })
   if (released.has(id)) return Error(label + '已主动释放编辑锁，请先打开该文件再提交')
   return Error(label + '尚未持锁，请先打开文件或按草稿提示占锁')

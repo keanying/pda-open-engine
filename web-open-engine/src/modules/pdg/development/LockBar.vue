@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 任务或工作流、开发权限、窗口编辑锁、上线锁与工作区同步入口。
-[OUTPUT]: 上线锁只展示单号、提交人和时间，禁止抢锁。本窗口持普通锁时隐藏图标。其他窗口显示闭合锁。悬停或聚焦可查看持锁人和锁定时间。
+[OUTPUT]: 上线锁提示仅显示提交人和「上线锁定中」。拦截抢锁时说明原因。本窗口持普通锁时隐藏图标。其他窗口显示闭合锁。普通锁提示持锁人和锁定时间。
 [POS]: 目录和页签共用抢锁确认入口。区分抢锁和提交的影响。待删除草稿没有页签，另允许从提示栏领取空闲锁。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,7 +8,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import { developer } from '../../../store/pdgEnvironment.js'
 import { state, notify, refreshBase } from '../workspace/session'
-import { claiming, leases, startEditing, showLock, lockTip, since } from '../workspace/leases'
+import { claiming, leases, startEditing, showLock, lockTip, lockReason, since } from '../workspace/leases'
 import Modal from '../../../components/base/FormDialog.vue'
 
 const props = defineProps({ target: { type: Object, required: true }, recovery: Boolean })
@@ -58,7 +58,7 @@ async function run() {
   </template>
   <Modal v-if="previous" title="确认抢锁" danger ok="抢锁" class="whitespace-normal" :busy="busy" :disabled="changed || state.submitting"
     :error="error" @submit="run" @close="previous = null">
-    <p v-if="row?.releaseId" role="alert">{{ lockTip(id) }}</p>
+    <p v-if="row?.releaseId" role="alert">{{ lockReason(id) }}</p>
     <p v-else-if="changed" role="alert">「{{ target.name }}」的编辑锁已变化，请关闭后重新确认。{{ lockTip(id) }}</p>
     <p v-else>「{{ target.name }}」由{{ previous.name || previous.owner }}于 {{ since(previous.since) }} 加锁。抢锁后，对方只能查看。你提交修改后，其他窗口将同步云端版本，丢弃该文件未提交的修改。</p>
   </Modal>
