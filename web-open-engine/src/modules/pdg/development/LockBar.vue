@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 任务或工作流、开发权限、窗口编辑锁与工作区同步入口。
-[OUTPUT]: 空闲文件显示占锁入口。悬停或聚焦显示持锁人和时间。接管前确认原持有人，成功后打开文件。
-[POS]: 目录和页签共用编辑锁。当前页签可释放锁。无编辑权限只显示提示。
+[OUTPUT]: 锁图标悬停或聚焦时只显示持锁人和锁定时间。接管前确认原持有人，成功后打开文件。
+[POS]: 目录和页签共用锁图标。开发者的空闲目录项不显示锁。当前页签可释放锁或重试。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -19,12 +19,7 @@ const mine = computed(() => owns(id.value))
 const busy = ref(false), error = ref(''), previous = shallowRef()
 const pending = computed(() => busy.value || claiming(id.value))
 const action = computed(() => mine.value ? '释放编辑锁' : '占锁')
-const tip = computed(() => {
-  if (pending.value) return '正在同步编辑锁'
-  const text = lockTip(id.value)
-  if (!developer.value || row.value && !mine.value) return text
-  return text + (mine.value ? ' · 点击释放' : ' · 点击占锁')
-})
+const tip = computed(() => pending.value ? '正在同步编辑锁' : lockTip(id.value))
 const changed = computed(() => previous.value && !busy.value &&
   (row.value?.owner !== previous.value.owner || row.value?.since !== previous.value.since))
 
@@ -58,12 +53,11 @@ async function run() {
 }
 </script>
 <template>
-  <template v-if="!compact || !mine">
+  <template v-if="!compact || !developer || (row && !mine)">
     <button v-if="developer" type="button" class="op-icon file-lock"
-      :class="{ claim: !compact && !mine && !pending, idle: compact && !row && !pending }" :disabled="pending || state.submitting"
+      :disabled="pending || state.submitting"
       :aria-label="compact ? action + ' ' + target.name : action" v-tip="tip" @click.stop="click">
       <i class="fa-solid" :class="pending ? 'fa-spinner fa-spin' : mine ? 'fa-lock-open' : 'fa-lock'" aria-hidden="true"></i>
-      <span v-if="!compact && !mine && !pending">占锁</span>
     </button>
     <span v-else class="file-lock op-icon" role="img" tabindex="0" :aria-label="tip" v-tip="tip">
       <i class="fa-solid fa-lock" aria-hidden="true"></i>
@@ -77,19 +71,5 @@ async function run() {
 </template>
 <style scoped>
 .file-lock { font-size: .8rem; flex: none; color: #7886a2; }
-.file-lock.idle { opacity: 0; }
-:is(.tree-row, .file-tab):is(:hover, :focus-within) .file-lock.idle,
-.file-lock.idle:focus-visible { opacity: 1; }
 button.file-lock:hover { color: var(--dg-accent); }
-.file-lock.claim {
-  display: inline-flex;
-  align-items: center;
-  gap: .3rem;
-  width: auto;
-  padding: 0 .5rem;
-  color: var(--dg-accent);
-  background: #e9eaff;
-  white-space: nowrap;
-}
-.file-lock.claim:hover { background: #dfe1ff; }
 </style>

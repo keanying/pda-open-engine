@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。目录或画布的操作、候选目录、PDS 新建任务配置、TaskIcon 工作流标识。v-choice 选择工作流、目录和任务属性。
-[OUTPUT]: 可直接新建并加入子工作流。新建前复核开关。Flink 固定实时。新文件由创建者持锁。修改已有工作流须先占锁。新建代码时填写文件头。
+[OUTPUT]: 可直接新建并加入子工作流。新建前复核开关。Flink 固定实时。新文件由创建者持锁。加入已有工作流时校验目标锁。新建代码时填写文件头。
 [POS]: 为画布选择任务或子工作流。删除任务时清理引用。被引用的工作流须先从父画布移除。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -230,7 +230,7 @@ async function submit() {
       >工作流<select v-choice v-model="form.flowId" required>
         <option value="">{{ destinations.length ? '请选择' : '没有可加入的工作流' }}</option>
         <option v-for="f in destinations" :value="f.id" :key="f.id" :disabled="!owns(f.id)">
-          {{ f.name }} · {{ paths.get(f.folderId) }}{{ owns(f.id) ? '' : '（请先占锁）' }}
+          {{ f.name }} · {{ paths.get(f.folderId) }}{{ owns(f.id) ? '' : '（请先打开编辑）' }}
         </option>
       </select></label
     >
@@ -269,7 +269,7 @@ async function submit() {
         </table>
         <EmptyState v-if="!match.length" :text="asFlow ? '没有可添加的工作流' : '没有可添加的任务'" />
       </div>
-      <small v-if="asFlow">已选 {{ selected.length }} 个工作流。双击节点打开原工作流，编辑前请先占锁。</small>
+      <small v-if="asFlow">已选 {{ selected.length }} 个工作流。双击节点打开原工作流。</small>
       <small v-else>已选 {{ selected.length }} 个任务，任务的代码与配置在各工作流间共享。</small>
     </template>
     <template v-else>
@@ -327,7 +327,7 @@ async function submit() {
             >选择工作流<select v-choice required v-model="form.flowId">
               <option value="">请选择</option>
               <option v-for="f in doc.flows" :key="f.id" :value="f.id" :disabled="!owns(f.id)">
-                {{ f.name }}{{ owns(f.id) ? '' : '（请先占锁）' }}
+                {{ f.name }}{{ owns(f.id) ? '' : '（请先打开编辑）' }}
               </option>
             </select></label
           >

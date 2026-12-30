@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 服务端编辑锁快照、当前环境、窗口标识与工作区同步回调。
- * [OUTPUT]: 目录和页签共用持锁人、加锁时间和占锁状态。显式占锁并同步版本后开放编辑。
- * [POS]: 令牌仅驻留本窗口。查看、校验和轮询均不领取编辑锁。
+ * [INPUT]: 服务端编辑锁快照、当前环境、窗口标识与工作区同步回调。calendar.js 提供本地日期与时间。
+ * [OUTPUT]: 进入空闲文件自动申请锁。接管须显式确认持有人和时间。同步版本后开放编辑。
+ * [POS]: 令牌仅驻留本窗口。轮询和校验不领取锁。目录和页签共用持锁人和锁定时间。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { reactive, ref } from 'vue'
 import { developer, site } from '../../../store/pdgEnvironment.js'
 import { lockRequest } from '../../../api/pdg.js'
+import { nowParts } from '../../../components/base/calendar.js'
 import { newId } from './cache.js'
 
 const client = newId()
@@ -20,20 +21,14 @@ export const owns = (id) => developer.value && !claiming(id) && !!leases.get(id)
 export const canReference = (id) => developer.value && !claiming(id) && (!leases.has(id) || owns(id))
 export function lockTip(id) {
   const row = leases.get(id)
-  if (row) return '编辑锁 · ' + (row.name || row.owner) + ' 于 ' + since(row.since) + ' 加锁'
+  if (row) return (row.name || row.owner) + ' 锁定于 ' + since(row.since)
   return lockIssue.value || (developer.value ? '当前无人占锁' : '只读')
 }
 export const leaseTokens = () => Object.fromEntries(tokens)
-const clock = new Intl.DateTimeFormat('zh-CN', {
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hour12: false
-})
-export const since = (value) => (value ? clock.format(value) : '')
+export function since(value) {
+  const { day, time } = nowParts(new Date(value))
+  return day + ' ' + time
+}
 let space,
   timer,
   generation = 0,
@@ -162,7 +157,8 @@ export function requireLocks(ids, nameOf = () => '') {
     if (owns(id)) continue
     if (claiming(id)) throw Error('正在占锁，请稍后重试')
     const name = nameOf(id)
-    throw Error((name ? '「' + name + '」' : '') + lockTip(id) + '，请先点击「占锁」')
+    const hint = leases.has(id) ? lockTip(id) + '，请点击锁图标确认接管' : '尚未持锁，请先打开文件或点击锁图标'
+    throw Error((name ? '「' + name + '」' : '') + hint)
   }
 }
 export function release(ids, all = false) {
@@ -176,9 +172,10 @@ export function release(ids, all = false) {
 export async function pollLocks() {
   return serial(() => sync())
 }
-// 只有用户主动占锁或确认创建新文件时，才向服务端申请令牌。
+// 自动进入只允许领取空闲锁。接管须携带确认时的快照，由服务端再次核对。
 export async function startEditing(id, refresh, { explicit = false, previous } = {}) {
-  if (!explicit || !id || !space || !developer.value || owns(id) || claiming(id)) return false
+  if (!id || !space || !developer.value || owns(id) || claiming(id)) return false
+  if (!explicit && (previous || leases.has(id))) return false
   if (previous ? previous.id !== id : leases.has(id)) throw Error('请确认当前文件的编辑锁')
   const current = generation
   const expected = previous && { owner: previous.owner, since: previous.since }
@@ -191,6 +188,8 @@ export async function startEditing(id, refresh, { explicit = false, previous } =
     return current === generation && !!leases.get(id)?.mine
   } catch (e) {
     if (current !== generation) return false
+    // 同时进入时，另一窗口先取得锁。sync 已更新持锁人，当前窗口保持只读。
+    if (!explicit && e.status === 423 && !leases.get(id)?.mine) return false
     // 同步失败时即使网络中断，也不允许本地继续用新令牌编辑或续约。
     if (leases.get(id)?.mine) {
       await release([id]).catch(() => {
