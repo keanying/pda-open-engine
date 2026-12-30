@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 平台角色、对象锁、开发工作区、节点自检、当前页签、画布选区与执行模式。
 [OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新时保留草稿。按钮和快捷键共用选区。记住子工作流的来路。每个页签共用目录的编辑锁入口。只读文件禁止修改。提交按草稿核验编辑锁。支持批量关闭页签、改名、移动和目录定位。
-[POS]: 数据开发视图。进入空闲文件时申请锁。提交保留已打开文件的锁。右键释放前由 session 保存本地草稿。
+[POS]: 数据开发视图。进入空闲文件时申请锁。允许提交含空闲文件的草稿。右键主动释放后须重新进入。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -26,7 +26,7 @@ import {
 } from '../workspace/session'
 import { isFlow, manualRunScope } from './design'
 import { site, activeFile, developer, operator } from '../../../store/pdgEnvironment.js'
-import { owns, claiming, leases, pollLocks, startEditing, release, leaseTokens, remoteVersion, lockIssue } from '../workspace/leases'
+import { owns, claiming, leases, canSaveDraft, pollLocks, startEditing, release, leaseTokens, remoteVersion, lockIssue } from '../workspace/leases'
 import LockBar from './LockBar.vue'
 import StreamDialog from '../tasks/StreamDialog.vue'
 import InspectionDialog from './InspectionDialog.vue'
@@ -66,7 +66,7 @@ const canChange = computed(() => canWrite.value && (!target.value || !readOnly.v
 // 保存独立目录或其他已持锁的修改，不要求占用当前正在查看的文件。
 const canSave = computed(() => {
   if (!canWrite.value || !state.dirty || state.conflict || claiming(hiddenLockTarget.value?.id)) return false
-  return canChange.value || changedIds().every((id) => owns(id) || !findDoc(id))
+  return canChange.value || changedIds().every((id) => canSaveDraft(id) || !findDoc(id))
 })
 const streamOpen = ref(false)
 const realTime = computed(() => target.value?.engine === 'flink' || target.value?.type === 'flink_jar')
@@ -85,7 +85,7 @@ async function releaseTab(id) {
   releasing.value = true
   try {
     await flush()
-    if (owns(id) && !state.submitting && findDoc(id)) await release([id])
+    if (owns(id) && !state.submitting && findDoc(id)) await release([id], { manual: true })
   } catch (e) {
     notify(describe(e), true)
   } finally {

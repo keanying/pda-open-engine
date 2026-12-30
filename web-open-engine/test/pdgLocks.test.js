@@ -42,7 +42,7 @@ async function connect(t, initial) {
     return Response.json({ locks, revision: 2, now: Date.now() })
   }
   t.after(async () => {
-    await api.release([], true)
+    await api.release([], { all: true })
     api.disconnectLocks()
     globalThis.fetch = fetch
     if (storage) globalThis.sessionStorage = storage
@@ -90,7 +90,7 @@ test('本窗口在空闲、同步、持锁和释放后不显示锁，被接管�
   await api.pollLocks()
   assert.equal(api.showLock(id), true)
   assert.match(api.lockTip(id), /^林晓 锁定于 /)
-  assert.throws(() => api.requireLocks([id]), /点击锁图标确认接管/)
+  assert.throws(() => api.requireLocks([id]), /点击锁图标确认抢锁/)
 })
 
 test('同账号另一窗口仍显示锁，确认接管后隐藏', async (t) => {

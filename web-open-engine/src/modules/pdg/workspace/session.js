@@ -1,6 +1,6 @@
 /**
- * [INPUT]: api/pdg 的环境快照、leases 的独占令牌、cache 的个人草稿与 history 的增量记录。兼容旧服务的节点报错。顶栏和工作区共用 workspaceError。
- * [OUTPUT]: 开发、查询、基线和运维共享工作区。创建只领取新文件的锁。修改、撤销与提交只核验已有锁。提交时合并不同对象的独立修改。
+ * [INPUT]: api/pdg 的环境快照、leases 的编辑锁、cache 的个人草稿、history 的增量记录和 submit 的提交结果。
+ * [OUTPUT]: 开发、查询、基线和运维共享工作区。修改与撤销核验已有锁。提交完成后保留请求期间的新修改。
  * [POS]: 重进受控环境重新读取上线版本。协调开发草稿与冲突。导出 JSON 草稿，下载程序包时保留二进制原文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,8 @@ import { computed, reactive, ref, shallowRef, onMounted, onBeforeUnmount, toRaw 
 import { workspaceError } from '../../../store/health'
 import { site, applySite, developer } from '../../../store/pdgEnvironment.js'
 import { loadProject, savePart, getMetadata, loadEnvironments } from '../../../api/pdg'
-import { startEditing, requireLocks, leaseTokens, connectLocks, disconnectLocks, release, remoteVersion } from './leases'
+import { startEditing, requireLocks, connectLocks, disconnectLocks, release } from './leases'
+import { submitDraft } from './submit.js'
 import { edits, rebase } from './rebase'
 import { restore, persist, clearDraft, newId } from './cache'
 import { remember, replay } from './history'
@@ -208,7 +209,7 @@ export function useProject() {
     }
   }
   const save = () => flush().catch(() => notify(state.localError, true))
-  const leave = (e) => e.detail.push(flush().then(() => release([], true)))
+  const leave = (e) => e.detail.push(flush().then(() => release([], { all: true })))
   const hide = () => {
     save()
     disconnectLocks()
@@ -275,26 +276,9 @@ export async function commit() {
   const p = project.value,
     docAtStart = doc.value
   try {
-    checkLocks(edits(baseDocument, docAtStart))
-    let current = docAtStart,
-      rev = p.revision,
-      merged = false
-    if (remoteVersion.value > p.revision) {
-      const fresh = await loadProject()
-      current = rebase(baseDocument, current, fresh.workspace)
-      rev = fresh.revision
-      merged = true
-    }
-    let result
-    try {
-      result = await savePart(p.id, 'workspace', rev, current, leaseTokens())
-    } catch (e) {
-      if (e.status !== 409 || merged) throw e
-      const fresh = await loadProject()
-      current = rebase(baseDocument, docAtStart, fresh.workspace)
-      result = await savePart(p.id, 'workspace', fresh.revision, current, leaseTokens())
-      merged = true
-    }
+    const { result, current, merged } = await submitDraft(p, baseDocument, docAtStart, (file) => {
+      hiddenLockTarget.value = file
+    })
     if (project.value?.id !== p.id) return
     project.value = { ...project.value, revision: result.revision, updatedAt: result.updatedAt }
     baseRevision = result.revision
