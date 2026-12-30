@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 打包选择、逐行差异、按文件同步、撤销记录与平台账号。
- * [OUTPUT]: 验证逐项勾选、全选和按搜索结果全选、关联上游、沿用、差异标识、云端更新和个人草稿隔离。
+ * [OUTPUT]: 验证跳过上线锁、逐项勾选、全选和按搜索结果全选、关联上游、沿用、差异标识、云端更新和个人草稿隔离。
  * [POS]: 通过工作台使用的纯函数回归协作和上线边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -196,6 +196,8 @@ test('新建上线单预选新增与变更任务，搜索全选保留其他选�
   const tasks = taskChoices(summary)
   assert.deepEqual(tasks, ['one', 'two'])
   assert.deepEqual(taskChoices(), [])
+  assert.deepEqual(taskChoices(summary, (id) => id === 'one'), ['two'])
+  assert.deepEqual(taskChoices(summary, () => true), [])
   const shown = [base.tasks[1], base.tasks[2]]
   assert.deepEqual(selectVisible(tasks, shown, true), ['one', 'two', 'sales'])
   assert.deepEqual(selectVisible(tasks, shown, false), ['one'])

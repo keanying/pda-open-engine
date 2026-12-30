@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog、冻结快照、旧单补验结果和操作人资格。
-[OUTPUT]: 审批与发布使用两步确认。说明阻断原因。操作冲突时重新读取审批链路。
+[OUTPUT]: 审批与发布使用两步确认。说明上线锁生效范围、驳回自动解锁和阻断原因。操作冲突时重新读取审批链路。
 [POS]: 只向上线单接口写操作意见，不改变开发环境或修改任务。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -95,6 +95,13 @@ async function confirm() {
     </div>
     <p v-if="error && !action" role="alert" class="text-rose-600">{{ error }}</p>
     <ApprovalChain :ticket="ticket" />
+    <p v-if="ticket.developmentLocked" class="text-amber-700 text-xs" role="status">
+      <i class="fa-solid fa-lock mr-1" aria-hidden="true"></i>上线锁定中 ·
+      {{ stageName[ticket.source] }}环境的主流程和任务将在发布成功、审批驳回或提交人撤回后解锁。
+    </p>
+    <p v-else-if="ticket.status === 'rejected'" class="hint" role="status">
+      本单已驳回，上线锁已自动解除。可根据审批意见修改后重新提交。
+    </p>
     <RunVerification v-if="decision.proof" :check="decision.proof" :rechecked="decision.rechecked" />
     <ReleaseDiff :target="target" :manifest="detail.manifest" />
     <p v-if="ticket.status === 'approved'" class="hint">发布只替换清单所列对象，保留目标调度。</p>

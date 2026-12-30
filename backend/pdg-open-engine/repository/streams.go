@@ -1,6 +1,6 @@
 /**
- * [INPUT]: storage.Tx 提供业务库事务。目标环境、任务、工作区版本和 Oceanus 回执。
- * [OUTPUT]: 在元数据事务中读取历史版本、写入作业回执与操作审计。
+ * [INPUT]: Reader 读取提交版本。storage.Tx 提供业务库事务。目标环境、任务、工作区版本和 Oceanus 回执。
+ * [OUTPUT]: 读取历史版本供上线与作业复核。在事务中写入作业回执与操作审计。
  * [POS]: 只保存平台已核验的作业操作。外部请求由接口层在事务外发送。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -56,9 +56,9 @@ func WriteStream(tx *storage.Tx, stage, k, user string, v StreamRecord) error {
 	return err
 }
 
-func VersionBody(tx *storage.Tx, stage, space string, revision int) ([]byte, error) {
+func VersionBody(db Reader, stage, space string, revision int) ([]byte, error) {
 	var raw []byte
-	err := tx.QueryRow(tx.SQL(
+	err := db.QueryRow(db.SQL(
 		"SELECT workspace_body FROM pda.src_opr_pdg_version_f WHERE stage_code=? AND workspace_id=? AND revision_no=?",
 		"SELECT body FROM main.versions WHERE stage=? AND space=? AND revision=?",
 	), stage, space, revision).Scan(&raw)

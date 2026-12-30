@@ -1,12 +1,14 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。元数据事务、工作区、目标环境和 domain.Lease。
- * [OUTPUT]: 读取租约，执行过期清理、抢占、续期和释放。
+ * [OUTPUT]: 读取普通租约和优先级更高的上线锁。过期清理与手动操作只写普通租约。
  * [POS]: 接受外层事务，确保一批锁和审计记录同时生效。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package repository
 
 import (
+	"maps"
+
 	"pda-open-engine/backend/common-open-engine/storage"
 	"pda-open-engine/backend/pdg-open-engine/domain"
 )
@@ -29,7 +31,15 @@ func ReadLeases(db Reader, space, stage string, now int64) (map[string]domain.Le
 		}
 		out[v.ID] = v
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	frozen, err := ReleaseLocks(db, space, stage)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(out, frozen)
+	return out, nil
 }
 
 func ExpireLeases(tx *storage.Tx, now int64) error {

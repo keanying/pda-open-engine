@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDS 上线单的操作环境、单据状态、冻结或补验凭据和测试账号。
- * [OUTPUT]: 核对审批入口、阻断提示、发布分权、候选人、链路终态和列表筛选。
+ * [OUTPUT]: 核对审批入口、阻断提示、发布分权、候选人、驳回自动解锁、链路终态和列表筛选。
  * [POS]: 与后端 Ticket.Transition 的校验保持一致。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -138,4 +138,19 @@ test('按处理人或账号搜索当前单据，提交、审批和发布依次�
   const rejected = approvalSteps({ ...row, status: 'rejected', events: [submit, { ...approve, action: 'reject', comment: '缺少说明' }] })
   assert.equal(rejected[1].comment, '缺少说明')
   assert.equal(rejected[2].label, '已终止')
+})
+
+test('驳回时审批链路终止，保留意见且不再显示撤回操作', () => {
+  const row = {
+    ...ticket, status: 'rejected', developmentLocked: false,
+    events: [{ action: 'submit', user: 'author' }, { action: 'reject', user: 'review', comment: '补充说明' }]
+  }
+  const decision = releaseDecision(row, { manifest: {} }, actor('author'), 'pre')
+  assert(!decision.withdraw && !decision.review && !decision.publish)
+  assert.equal(decision.reason, '')
+  assert.equal(handlerNames(row), '—')
+  const steps = approvalSteps(row)
+  assert.deepEqual(steps.map((step) => step.label), ['已提交', '已驳回', '已终止'])
+  assert.equal(steps[1].comment, '补充说明')
+  assert(!steps.some((step) => step.state === 'current'))
 })

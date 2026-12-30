@@ -7,7 +7,7 @@ nested.go 连接工作流入口和出口。定位跨层冲突的来源。保留�
 run_scope.go 按运行目标筛选任务、工作流和上游。识别空节点，跳过其参数并连接有效前驱。
 validation.go 校验目录、节点、任务、参数、调度、基线与查询。指出失效和重复引用的位置。
 schedule.go 解析 Cron、时区和有效窗口。
-lease.go 识别当前占锁人，禁止通过 JSON 传递内部会话与标签页标识。
+lease.go 区分编辑租约和无令牌的上线锁。识别当前占锁人，禁止通过 JSON 传递内部会话与标签页标识。
 task_policy.go 校验新建类型和 SQL 引擎。新增 Flink 固定实时。提交与试跑均锁定原任务属性。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

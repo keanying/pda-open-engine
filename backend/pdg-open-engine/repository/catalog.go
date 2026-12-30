@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。domain 工作区、环境顺序、旧 projects.json 和初始数据源目录。
- * [OUTPUT]: 读写工作区分区、对象索引、开发版本和审计记录。离线库同时初始化全局任务配置。
+ * [OUTPUT]: 读取接口支持单行版本查询。读写工作区分区、对象索引、开发版本和审计记录。离线库同时初始化全局任务配置。
  * [POS]: 主入口与独立 PDG 共用业务库。首次启动在一个事务内导入本机旧数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -245,6 +245,7 @@ func (s *Catalog) ensureStages(tx *storage.Tx) error {
 type Reader interface {
 	SQL(string, string) string
 	Query(string, ...any) (*sql.Rows, error)
+	QueryRow(string, ...any) *sql.Row
 }
 
 func ReadCatalog(db Reader, stage string) ([]domain.Project, error) {

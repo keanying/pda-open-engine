@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实的编辑锁状态和环境权限，用模拟 HTTP 快照控制两个窗口的锁变化。
- * [OUTPUT]: 验证目录与页签的锁可见性、自动领锁、持锁复用、精确时间、并发只读、接管确认和异常回退。
+ * [OUTPUT]: 验证目录与页签的锁可见性、自动领锁、持锁复用、精确时间、并发只读、接管确认、上线锁切换和异常回退。
  * [POS]: 只替换网络和会话存储。后端事务互斥由 collaboration_test.go 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,6 +15,7 @@ const other = (id) => ({
 const noop = () => {}
 
 async function connect(t, initial) {
+  const user = identity.user, { stage, editor } = site
   identity.user = { id: 'wang', roles: ['developer'] }
   Object.assign(site, { stage: 'dev', editor: 'dev' })
   const storage = globalThis.sessionStorage, fetch = globalThis.fetch
@@ -44,6 +45,8 @@ async function connect(t, initial) {
   t.after(async () => {
     await api.release([], { all: true })
     api.disconnectLocks()
+    identity.user = user
+    Object.assign(site, { stage, editor })
     globalThis.fetch = fetch
     if (storage) globalThis.sessionStorage = storage
     else delete globalThis.sessionStorage
@@ -247,4 +250,47 @@ test('只读环境与无开发权限账号均不申请编辑锁', async (t) => {
   assert.equal(await api.startEditing(id, noop), false)
   assert.equal(await api.startEditing(id, noop, { explicit: true }), false)
   assert.deepEqual(server.actions, [])
+})
+
+test('本窗口提单后，立即废止自己的编辑令牌，整条流程只读且不发送占锁、抢锁或解锁请求', async (t) => {
+  const { api, server } = await connect(t, null)
+  await api.startEditing('daily', noop)
+  const receipt = {
+    id: '1234567890abcdef', source: 'dev', status: 'pending', applicant: 'wang', name: '王振宇',
+    created: server.row.since, editScope: { workspace: 'shop', ids: ['daily', 'ready'] }
+  }
+  await api.applyReleaseLock({ ...receipt, source: 'pre' })
+  await api.applyReleaseLock({ ...receipt, editScope: { workspace: 'other', ids: ['daily'] } })
+  assert(api.owns('daily'))
+  await api.applyReleaseLock(receipt)
+  assert.deepEqual(api.leaseTokens(), {})
+  for (const id of receipt.editScope.ids) {
+    assert(api.showLock(id) && api.releaseLocked(id))
+    assert(!api.owns(id) && !api.canReference(id) && !api.canSaveDraft(id))
+    assert.match(api.lockTip(id), /上线锁定中.*待审批.*1234567890.*王振宇/)
+    assert.throws(() => api.requireLocks([id]), /上线锁定中/)
+    assert.equal(await api.startEditing(id, noop), false)
+    await assert.rejects(api.startEditing(id, noop, { explicit: true, previous: api.leases.get(id) }), { status: 423 })
+  }
+  await api.release(receipt.editScope.ids, { manual: true })
+  assert(api.canSaveDraft('standalone'))
+  assert.deepEqual(server.actions.map((a) => a.action), ['acquire'])
+})
+
+test('轮询识别同一提交人和时间的上线锁，待发布不能编辑，解锁后重新取得编辑锁', async (t) => {
+  const { api, server } = await connect(t, null)
+  await api.startEditing('daily', noop)
+  server.row = { ...server.row, releaseId: 'abc', releaseStatus: 'approved', expires: 0 }
+  await api.pollLocks()
+  assert.deepEqual(api.leaseTokens(), {})
+  assert.match(api.lockTip('daily'), /待发布/)
+  assert.match(api.lockTip('daily'), /上线成功、审批驳回或提交人撤回后解锁/)
+  await assert.rejects(api.withDraftLocks(['daily', 'standalone'], () => '日报', assert.fail), /上线锁定中/)
+  assert.equal(server.actions.length, 1)
+  server.row = null
+  await api.pollLocks()
+  assert(!api.owns('daily') && !api.showLock('daily'))
+  assert(await api.startEditing('daily', noop))
+  assert(api.owns('daily'))
+  assert.deepEqual(server.actions.map((a) => a.action), ['acquire', 'acquire'])
 })

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 服务端编辑锁快照、当前环境、窗口标识与工作区同步回调。calendar.js 提供本地日期与时间。
- * [OUTPUT]: 向工作区报告锁快照中的版本。进入空闲文件自动申请锁。提交时批量补锁。抢锁须确认持有人和时间。
+ * [INPUT]: 编辑租约、上线锁快照、提交回执、当前环境、窗口标识与工作区同步回调。calendar.js 提供本地日期与时间。
+ * [OUTPUT]: 上线锁覆盖旧令牌，禁止手动接管。向工作区报告锁快照中的版本。进入空闲文件自动申请锁。提交时批量补锁。抢锁须确认持有人和时间。
  * [POS]: 令牌仅驻留本窗口。主动释放后须重新进入文件。轮询和普通校验不领取锁。目录和页签共用锁提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,7 +18,8 @@ export const leases = reactive(new Map())
 export const lockIssue = ref('')
 export const remoteVersion = ref(0)
 export const claiming = (id) => preparing.has(id)
-export const owns = (id) => developer.value && !claiming(id) && !!leases.get(id)?.mine
+export const releaseLocked = (id) => !!leases.get(id)?.releaseId
+export const owns = (id) => developer.value && !claiming(id) && !releaseLocked(id) && !!leases.get(id)?.mine
 export const canReference = (id) => developer.value && !claiming(id) && (!leases.has(id) || owns(id))
 export const canSaveDraft = (id) => canReference(id) && !released.has(id)
 export function showLock(id) {
@@ -28,6 +29,10 @@ export function showLock(id) {
 }
 export function lockTip(id) {
   const row = leases.get(id)
+  if (row?.releaseId) {
+    const status = { pending: '待审批', approved: '待发布' }[row.releaseStatus]
+    return `上线锁定中 · ${status || '处理中'} · 单号 ${row.releaseId.slice(0, 10)} · ${row.name || row.owner} 提交于 ${since(row.since)}。上线成功、审批驳回或提交人撤回后解锁。`
+  }
   if (row) return (row.name || row.owner) + ' 锁定于 ' + since(row.since)
   return lockIssue.value || (developer.value ? '当前无人占锁' : '只读')
 }
@@ -60,7 +65,9 @@ function accept(result, action, ids) {
     const id = row.id,
       prior = leases.get(id)
     valid.add(id)
-    if (row.token) {
+    if (row.releaseId) {
+      drop(id)
+    } else if (row.token) {
       released.delete(id)
       tokens.set(id, row.token)
     } else if (
@@ -166,6 +173,7 @@ export function disconnectLocks() {
 }
 function missingLock(id, name) {
   const label = name ? '「' + name + '」' : ''
+  if (releaseLocked(id)) return Object.assign(Error(label + lockTip(id)), { status: 423 })
   if (leases.has(id)) return Object.assign(Error(label + lockTip(id) + '，请点击锁图标确认抢锁'), { status: 423 })
   if (released.has(id)) return Error(label + '已主动释放编辑锁，请先打开该文件再提交')
   return Error(label + '尚未持锁，请先打开文件或按草稿提示占锁')
@@ -189,6 +197,20 @@ export function release(ids, { all = false, manual = false } = {}) {
     for (const id of list) {
       drop(id)
       if (manual) released.add(id)
+    }
+  })
+}
+// 与在途轮询串行应用提交回执。即使版本号未变或下次刷新失败，也立即关闭本窗口的编辑权。
+export function applyReleaseLock(ticket) {
+  const current = generation
+  return serial(() => {
+    if (!space || current !== generation || ticket.source !== site.stage || ticket.editScope?.workspace !== space) return
+    for (const id of ticket.editScope.ids) {
+      drop(id)
+      leases.set(id, {
+        id, owner: ticket.applicant, name: ticket.name, since: ticket.created,
+        releaseId: ticket.id, releaseStatus: ticket.status, mine: false
+      })
     }
   })
 }
@@ -251,6 +273,7 @@ export async function withDraftLocks(ids, nameOf, write) {
 export async function startEditing(id, refresh, { explicit = false, previous } = {}) {
   if (!id || !space || !developer.value || owns(id) || claiming(id)) return false
   if (!explicit && (previous || leases.has(id))) return false
+  if (releaseLocked(id)) throw missingLock(id)
   if (previous ? previous.id !== id : leases.has(id)) throw Error('请确认当前文件的编辑锁')
   const current = generation
   const expected = previous && { owner: previous.owner, since: previous.since }

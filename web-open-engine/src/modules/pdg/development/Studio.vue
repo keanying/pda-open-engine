@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 平台角色、对象锁、开发工作区、节点自检、当前页签、画布选区与执行模式。
-[OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新接受云端更新，保留其他文件草稿。按钮和快捷键共用选区。记住子工作流的来路。每个页签共用目录的编辑锁入口。只读文件禁止修改。提交按草稿核验编辑锁。支持批量关闭页签、改名、移动和目录定位。
+[OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新接受云端更新，保留其他文件草稿。按钮和快捷键共用选区。记住子工作流的来路。页签与目录共用编辑锁与上线锁。只读文件禁止修改。提交按草稿核验编辑锁并提示被锁文件。支持批量关闭页签、改名、移动和目录定位。
 [POS]: 数据开发视图。进入空闲文件时申请锁。允许提交含空闲文件的草稿。右键主动释放后须重新进入。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -26,7 +26,7 @@ import {
 } from '../workspace/session'
 import { isFlow, manualRunScope } from './design'
 import { site, activeFile, developer, operator } from '../../../store/pdgEnvironment.js'
-import { owns, claiming, leases, canSaveDraft, pollLocks, startEditing, release, leaseTokens, remoteVersion, lockIssue } from '../workspace/leases'
+import { owns, claiming, leases, releaseLocked, canSaveDraft, pollLocks, startEditing, release, leaseTokens, remoteVersion, lockIssue } from '../workspace/leases'
 import LockBar from './LockBar.vue'
 import StreamDialog from '../tasks/StreamDialog.vue'
 import InspectionDialog from './InspectionDialog.vue'
@@ -64,9 +64,12 @@ const readOnly = computed(() => !owns(active.value))
 const canWrite = computed(() => developer.value && !state.submitting)
 const canChange = computed(() => canWrite.value && (!target.value || !readOnly.value))
 // 保存独立目录或其他已持锁的修改，不要求占用当前正在查看的文件。
+const hasReleaseLocks = computed(() => [...leases.values()].some((row) => row.releaseId))
+const draftIds = computed(changedIds)
+const lockedDraft = computed(() => state.dirty && hasReleaseLocks.value && draftIds.value.find(releaseLocked))
 const canSave = computed(() => {
-  if (!canWrite.value || !state.dirty || state.conflict || claiming(hiddenLockTarget.value?.id)) return false
-  return canChange.value || changedIds().every((id) => canSaveDraft(id) || !findDoc(id))
+  if (!canWrite.value || !state.dirty || state.conflict || claiming(hiddenLockTarget.value?.id) || lockedDraft.value) return false
+  return canChange.value || draftIds.value.every((id) => canSaveDraft(id) || !findDoc(id))
 })
 const streamOpen = ref(false)
 const realTime = computed(() => target.value?.engine === 'flink' || target.value?.type === 'flink_jar')
@@ -190,7 +193,9 @@ const saveText = computed(() =>
     ? '正在提交'
     : state.conflict
       ? '版本有冲突'
-      : state.localError || (state.pending ? '保存草稿中…' : state.dirty ? '草稿已保存' : '已提交')
+      : lockedDraft.value
+        ? '「' + (findDoc(lockedDraft.value)?.name || lockedDraft.value) + '」上线锁定中，暂不能提交这份草稿'
+        : state.localError || (state.pending ? '保存草稿中…' : state.dirty ? '草稿已保存' : '已提交')
 )
 const currentSchedule = computed(() => project.value.ops.schedules.find((s) => s.target === active.value))
 function saveEntry(next) {
@@ -349,7 +354,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
         </div>
       </header>
       <div v-if="hiddenLockTarget && developer && !owns(hiddenLockTarget.id)" class="draft-lock" role="group" aria-label="恢复草稿编辑锁">
-        <span class="truncate" v-tip="hiddenLockTarget.name">「{{ hiddenLockTarget.name }}」已从目录移除，继续操作前请先占锁</span>
+        <span class="truncate" v-tip="hiddenLockTarget.name">「{{ hiddenLockTarget.name }}」{{ releaseLocked(hiddenLockTarget.id) ? '上线锁定中，暂不能提交删除' : '已从目录移除，继续操作前请先占锁' }}</span>
         <LockBar recovery :key="hiddenLockTarget.id" :target="hiddenLockTarget" @open="hiddenLockTarget = null" />
         <button type="button" class="op-icon ml-auto" aria-label="关闭占锁提示"
           :disabled="claiming(hiddenLockTarget.id)" @click="hiddenLockTarget = null">

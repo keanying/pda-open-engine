@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。当前工作区、已启用的下一环境和已提交的版本。
-[OUTPUT]: 按首轮差异预选任务。发起环境对比、依赖预检和打包申请。
+[OUTPUT]: 按首轮差异预选未锁任务。预览期间发现其他上线单锁定同一对象时禁止提交。提交后同步上线锁。发起环境对比、依赖预检和打包申请。
 [POS]: PDG 只负责发起申请。上线单与审批入口归 PDS。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,6 +11,7 @@ import { compareEnvironments, releasePreview, submitRelease } from '../../../api
 import { state, project, doc, notify, refreshBase } from '../workspace/session'
 import Modal from '../../../components/base/FormDialog.vue'
 import ReleasePicker from './ReleasePicker.vue'
+import { applyReleaseLock, pollLocks, releaseLocked } from '../workspace/leases'
 import { taskChoices } from './packaging.js'
 import ReleaseDiff from '../../../components/release/ReleaseDiff.vue'
 import RunVerification from '../../../components/release/RunVerification.vue'
@@ -29,7 +30,7 @@ const form = ref({
   source: site.stage,
   target: nextStage.value,
   revision: project.value.revision,
-  flows: doc.value.flows.some((f) => f.id === id) ? [id] : [],
+  flows: !releaseLocked(id) && doc.value.flows.some((f) => f.id === id) ? [id] : [],
   tasks: [],
   exclude: [],
   reason: ''
@@ -40,9 +41,10 @@ const manifest = computed(() => (step.value === 'preview' ? preview.value : summ
 const draft = computed(() => state.dirty || state.conflict || state.submitting)
 const title = { pick: '新建上线单', compare: '环境对比', preview: '确认上线变更' }
 const ok = { pick: '检查依赖与变更', compare: '返回选择', preview: '提交审批' }
+const selectionLocked = computed(() => form.value.flows.some(releaseLocked) || form.value.tasks.some(releaseLocked))
 const invalid = computed(() => {
   if (step.value === 'compare') return false
-  if (draft.value || !summary.value) return true
+  if (draft.value || !summary.value || selectionLocked.value) return true
   if (step.value === 'preview') return !preview.value.changed || !form.value.reason.trim()
   return (!form.value.flows.length && !form.value.tasks.length) || !!picking.value?.missing.length
 })
@@ -54,6 +56,7 @@ async function work(fn) {
     await fn()
   } catch (e) {
     error.value = e.message
+    if (e.status === 423) await pollLocks().catch(() => {})
   } finally {
     busy.value = false
   }
@@ -66,13 +69,14 @@ function refresh() {
   return work(async () => {
     const last = summary.value
     summary.value = undefined
-    if (!draft.value) await refreshBase()
+    if (!draft.value) await Promise.all([refreshBase(), pollLocks()])
     const data = form.value
     data.revision = project.value.revision
-    data.flows = data.flows.filter((id) => doc.value.flows.some((row) => row.id === id))
+    data.flows = data.flows.filter((id) => !releaseLocked(id) && doc.value.flows.some((row) => row.id === id))
+    data.tasks = data.tasks.filter((id) => !releaseLocked(id))
     const snapshot = await compareEnvironments(versions())
     if (!last || last.revision !== snapshot.revision || last.targetRevision !== snapshot.targetRevision) {
-      data.tasks = taskChoices(snapshot)
+      data.tasks = taskChoices(snapshot, releaseLocked)
       data.exclude = []
     }
     data.targetRevision = snapshot.targetRevision
@@ -109,9 +113,10 @@ function confirm() {
     })
   return work(async () => {
     const ticket = await submitRelease(form.value)
+    await applyReleaseLock(ticket)
     const names = ticket.handlers?.map((u) => u.name).join('、')
     const pending = names ? `等待${names}在${target}审批` : '暂无可审批人，请联系平台管理员'
-    notify(`已提交 · ${pending}。在 PDS「上线单」查看进度`)
+    notify(`提交成功，已上线锁定 · ${pending}。在 PDS「上线单」查看进度`)
     emit('close')
   })
 }
@@ -155,6 +160,9 @@ onMounted(refresh)
       </template>
     </div>
     <p v-if="error" class="text-rose-600" role="alert">{{ error }}</p>
+    <p v-else-if="step !== 'compare' && selectionLocked" class="text-amber-700" role="alert">
+      所选内容已被其他上线单锁定。{{ step === 'preview' ? '请重新选择后再提交。' : '请刷新对比或取消勾选已锁定项。' }}
+    </p>
     <p v-if="draft" class="text-amber-700" role="alert">
       环境对比只包含已提交版本。请先提交开发草稿，再打包上线。
     </p>
@@ -179,6 +187,7 @@ onMounted(refresh)
     <template v-else-if="step === 'preview'">
       <RunVerification v-if="preview.verification" :check="preview.verification" />
       <ReleaseDiff :target="target" :manifest="preview" />
+      <p v-if="preview.changed" class="hint"><i class="fa-solid fa-lock mr-1 text-amber-700" aria-hidden="true"></i>提交后，所属主流程、子工作流和任务将只读，发布成功、审批驳回或撤回后解锁。</p>
       <label v-if="preview.changed"
         >变更说明<textarea
           v-model="form.reason"

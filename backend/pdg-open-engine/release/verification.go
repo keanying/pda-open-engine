@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 已提交的源工作区、上线范围和 domain 的运行图展开规则。
+ * [INPUT]: scope.go 的画布关系、上线范围和 domain 的运行图展开规则。
  * [OUTPUT]: RequiredRuns 返回需要整体通过的根工作流和独立任务。Verification 记录源版本的运行依据。
  * [POS]: 成员单独打包仍需验证所属主流程。上游随整体执行验证，空节点只保留结构。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,6 @@
 package release
 
 import (
-	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -38,34 +37,18 @@ type RunTarget struct {
 }
 
 func RequiredRuns(source domain.Project, in Selection) ([]RunTarget, error) {
-	var doc struct {
-		Tasks []domain.Task
-		Flows []domain.Graph
-	}
-	if err := json.Unmarshal(source.Workspace, &doc); err != nil {
-		return nil, errors.New("无法读取来源环境的工作区")
-	}
-	parents := map[string][]string{}
-	children := map[string][]string{}
-	for _, f := range doc.Flows {
-		children[f.ID] = slices.Clone(f.DependsOn)
-		for _, node := range f.Nodes {
-			id := node.ID()
-			parents[id] = append(parents[id], f.ID)
-			children[f.ID] = append(children[f.ID], id)
-		}
-	}
-	for _, t := range doc.Tasks {
-		children[t.ID] = t.DependsOn
+	doc, err := readGraph(source)
+	if err != nil {
+		return nil, err
 	}
 
 	// 只向上追溯画布包含关系。普通依赖不能把无关下游引入本次上线。
 	network := domain.NewNetwork(doc.Tasks, doc.Flows)
-	seen, roots := map[string]bool{}, map[string]bool{}
+	roots := map[string]bool{}
 	queue := slices.Clone(in.Tasks)
 	for _, id := range in.Flows {
 		// 单独发布空子流程的结构时，不要求先跑未选中的父流程。
-		if len(parents[id]) > 0 {
+		if len(doc.parents[id]) > 0 {
 			plan, err := network.Expand(id)
 			if err != nil {
 				return nil, err
@@ -77,33 +60,18 @@ func RequiredRuns(source domain.Project, in Selection) ([]RunTarget, error) {
 		}
 		queue = append(queue, id)
 	}
-	for i := 0; i < len(queue); i++ {
-		id := queue[i]
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		if len(parents[id]) == 0 {
+	for id := range reachable(queue, doc.parents) {
+		if len(doc.parents[id]) == 0 {
 			roots[id] = true
 		}
-		queue = append(queue, parents[id]...)
 	}
 	// 勾选的上游已在另一根流程的完整运行中覆盖，无需再次单跑。
 	queue = queue[:0]
 	for id := range roots {
-		queue = append(queue, id)
+		queue = append(queue, doc.children[id]...)
 	}
-	clear(seen)
-	for i := 0; i < len(queue); i++ {
-		id := queue[i]
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		for _, child := range children[id] {
-			delete(roots, child)
-			queue = append(queue, child)
-		}
+	for id := range reachable(queue, doc.children) {
+		delete(roots, id)
 	}
 	if len(roots) == 0 {
 		return nil, errors.New("未找到可核验的根工作流或独立任务")

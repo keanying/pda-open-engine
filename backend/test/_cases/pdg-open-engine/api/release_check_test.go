@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离的开发、预发工作区，完整运行、选区和草稿实例。
- * [OUTPUT]: 检查空流程、主流程覆盖、旧单补验、冻结发布和审批候选人。
+ * [OUTPUT]: 检查空流程、主流程覆盖、旧单补验、旧单锁定与冻结发布和审批候选人。
  * [POS]: 沿用真实 HTTP 路由与本地运行服务，不使用外部数据源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -253,6 +253,11 @@ func TestReleaseLegacyReview(t *testing.T) {
 		}
 	}
 
+	// 模拟升级前源工作区已经产生新版本，在途单仍指向原版本。
+	token := lock(t, author, "ready", "acquire", "legacy-review", "", 200).Token
+	call(t, author, "PUT", writePath, request{Revision: src.Revision, Locks: map[string]string{"ready": token},
+		Data: rewrite(t, src.Workspace, "ready", "code", "echo newer")}, 200, nil)
+	lock(t, author, "ready", "release", "legacy-review", token, 200)
 	late := insert(frozen, run.Start-1)
 	blocked(late, "尚无完整运行")
 	call(t, reviewer, "POST", late+"/reject", note, 200, nil)
@@ -271,9 +276,7 @@ func TestReleaseLegacyReview(t *testing.T) {
 
 	path := insert(frozen, run.End)
 	concurrent := insert(frozen, run.End)
-	token := lock(t, author, "ready", "acquire", "legacy-review", "", 200).Token
-	call(t, author, "PUT", writePath, request{Revision: src.Revision, Locks: map[string]string{"ready": token},
-		Data: rewrite(t, src.Workspace, "ready", "code", "echo newer")}, 200, nil)
+	lock(t, author, "ready", "acquire", "legacy-review", "", 423)
 	var got detail
 	call(t, reviewer, "GET", path, nil, 200, &got)
 	if got.CheckUnavailable || got.Blocked != "" || got.Recheck == nil || len(got.Recheck.Runs) != 1 ||

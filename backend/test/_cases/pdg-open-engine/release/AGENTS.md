@@ -2,6 +2,6 @@
 > L2 | Parent: ../AGENTS.md
 
 compare_test.go 验证目标独有项、摘要字段和明细范围。
-ticket_test.go 核对角色分离、操作环境和失败后单据状态。
+ticket_test.go 核对角色分离、操作环境、失败后单据状态和上线锁生命周期。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
