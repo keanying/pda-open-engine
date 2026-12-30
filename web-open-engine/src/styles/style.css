@@ -87,25 +87,18 @@ dialog:modal{position:fixed;inset:0;margin:auto!important;border-radius:12px;box
 @media(max-width:1023px){
  main#main{padding-inline:12px}
  main .grid[class*="grid-cols-["]{grid-template-columns:minmax(0,1fr)}
- main #module-entries{grid-template-columns:repeat(2,minmax(0,1fr))}
  main .grid>*{min-width:0}
  main .grid[class*="grid-cols-["]>*{grid-column:auto}
  #toc{display:flex;flex-wrap:wrap;align-items:center}
  #doc{padding:1rem}
 }
 @media(max-width:640px){
- #module-entries .items-baseline{flex-wrap:wrap;row-gap:.125rem}
- #module-entries .panel{padding:.75rem}
  #main :is(h1,h2){overflow-wrap:anywhere}
  #main section>div.flex:not(.flex-col){flex-wrap:wrap}
  #main .grid-cols-3,#main .grid-cols-4{grid-template-columns:repeat(2,minmax(0,1fr))}
  #main .flex>*{min-width:0}
  .topbar{padding-inline:.75rem;gap:.5rem}
  .topbar kbd{display:none}
-}
-@media(max-width:400px){
- #module-entries .fa-arrow-right{display:none}
- #module-entries>*>div:first-child{gap:.375rem;font-size:14px}
 }
 
 /* Semi 风格输入、表格、标签、分页 */

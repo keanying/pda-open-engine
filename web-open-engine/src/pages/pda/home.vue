@@ -1,7 +1,7 @@
 <!--
-[INPUT]: 登录账号、PDS 本人申请、已读事件、有效资产和个人草稿。PDG 链接直达数据开发。
-[OUTPUT]: 工作台页面：问候页头、模块概览、最近工作与待办。闲置资产指向平台运营。
-[POS]: PDA 路由内容，导航和顶部搜索由 App 提供。
+[INPUT]: 登录账号、PDS 本人申请、已读事件、有效资产和个人草稿。
+[OUTPUT]: 展示问候与申请提醒。完整工作台在页头下方直接展示最近工作与待办。
+[POS]: PDA 工作台按账号展示业务内容。模块切换由 App 的顶栏与导航抽屉提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -11,7 +11,7 @@ import {resources} from '../../mock/resources'
 const tasks=list('tasks',resources.tasks.seed)
 import { ui, startFlow } from "../../store/workspace.js"
 import {computed,onMounted} from 'vue'
-import { canModule, can, mayApply } from '../../store/identity.js'
+import { canModule, mayApply } from '../../store/identity.js'
 import { pending, requests, failure, notices, unread, markRead, refreshInbox as load, eventTime } from '../../store/inbox.js'
 import { matchesTab } from '../../modules/pda/ownership.js'
 import { tasks as queries, rememberTask } from '../../store/queries.js'
@@ -42,8 +42,6 @@ const today=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',we
 const failed=computed(()=>tasks.filter(t=>t.values[3]==='失败').length)
 onMounted(load)
 const assets = computed(() => mock.search('', '全部', '', ui.records))
-const published = type => assets.value.filter(x=>x.type===type && x.values?.[type==='API'?4:6]==='已发布').length
-const models = computed(()=>canModule('PDQ') && can('query') ? assets.value.filter(x=>x.type==='模型').length : 0)
 const favorites = computed(() => assets.value.filter(x=>matchesTab(x,'已收藏',mock.currentUser.name)))
 const recent = computed(() => {
  const files = canModule('PDQ') ? queries().filter(r=>r.values[3]).map(r=>({
@@ -87,38 +85,6 @@ function hint(record){
         </div>
       </PageHeader>
       <template v-if="full">
-      <section id="module-entries" class="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
-        <a href="#/tags" class="panel group hover:ring-brand-200 transition">
-          <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-brand-500 text-white grid place-items-center font-mono font-bold text-10">PDT</span><span class="font-semibold text-slate-900">标签中心</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">{{published('标签')}}</span><span class="text-xs text-slate-500">已发布标签</span></div>
-          <div class="mt-1 text-xs text-slate-500 truncate">标签定义 · 口径与血缘</div>
-        </a>
-        <a href="#/query" class="panel group hover:ring-brand-200 transition">
-          <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-aqua-400 text-white grid place-items-center font-mono font-bold text-10">PDQ</span><span class="font-semibold text-slate-900">即席分析</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">{{models}}</span><span class="text-xs text-slate-500">可查询模型</span></div>
-          <div class="mt-1 text-xs text-slate-500 truncate">即席查询 · 历史与导出</div>
-        </a>
-        <a href="#/endpoints" class="panel group hover:ring-brand-200 transition">
-          <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-[#5A8DF0] text-white grid place-items-center font-mono font-bold text-10">PDD</span><span class="font-semibold text-slate-900">数据服务</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">{{published('API')}}</span><span class="text-xs text-slate-500">已发布 API</span></div>
-          <div class="mt-1 text-xs text-slate-500 truncate">API 目录 · 订阅与调试</div>
-        </a>
-        <a :href="mine" class="panel group hover:ring-brand-200 transition">
-          <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-coral-500 text-white grid place-items-center font-mono font-bold text-10">PDS</span><span class="font-semibold text-slate-900">安全中心</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">{{todos.length}}</span><span class="text-xs text-slate-500">我的待办</span></div>
-          <div class="mt-1 text-xs text-slate-500 truncate">待修改 {{rejected.length}} · 审批中 {{pending.length}} · 即将到期 {{expiring.length}}</div>
-        </a>
-        <a href="#/development" class="panel group hover:ring-brand-200 transition">
-          <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-violet-500 text-white grid place-items-center font-mono font-bold text-10">PDG</span><span class="font-semibold text-slate-900">数据开发</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-3 text-base font-semibold text-slate-900">进入数据开发</div>
-          <div class="mt-1 text-xs text-slate-500">工作流 · 数据基线 · 数据运维</div>
-        </a>
-        <div class="rounded-card border border-dashed border-slate-300 p-4 text-slate-400">
-          <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-slate-200 text-slate-500 grid place-items-center font-mono font-bold text-10">PDK</span><span class="font-semibold text-slate-500">知识服务</span></div>
-          <div class="mt-3 text-xs leading-5">业务术语、知识库、分析案例</div>
-          <div class="mt-1 text-xs">首版预留，后续启用</div>
-        </div>
-      </section>
       <section id="row-work" class="grid grid-cols-1 xl:grid-cols-3 gap-4">
         <div id="recent-work" class="xl:col-span-2 bg-white rounded-card shadow-sm shadow-slate-900/[0.04]">
           <div class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
