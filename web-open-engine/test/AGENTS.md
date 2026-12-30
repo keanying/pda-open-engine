@@ -4,6 +4,7 @@
 使用 Node 内置测试框架。执行 `pnpm test` 运行全部用例。
 
 - mock.test.js 验证资产、查询、审批、标签计算和各模型的下游依赖。用内存存储隔离用户数据。
+- pdaHome.test.js 渲染基础和完整工作台。验证首页无模块卡片，最近工作和待办紧接页头。
 - apiService.test.js 验证 xpftkey 请求头、GET 和 POST 示例、关联与参数树。核对调试、文档和旧规格兼容性。
 - calendar.test.js 检查闰日、月末、分钟和秒精度。核对 PDG 固定时间预览。
 - health.test.js 检查服务清单、异常状态和请求失败提示。验证工作区重试恢复。
