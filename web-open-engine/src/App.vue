@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。mock.currentUser 提供统一登录账号和角色。editorSave 在切页前保存编辑内容。SelectPanel 为各模块展开选项。PDG 自行处理工作区命令，跳过按文案触发的演示操作。canPage 在挂载前判断访问权限。受限页显示管理员姓名。
+[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。inbox 提供本人申请和未读数。mock.currentUser 提供统一登录账号和角色。editorSave 在切页前保存编辑内容。SelectPanel 为各模块展开选项。PDG 自行处理工作区命令，跳过按文案触发的演示操作。canPage 在挂载前判断访问权限。受限页显示管理员姓名。PDS 侧栏按本人功能展示。
 [OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，提供 PDG 环境入口、全局搜索、系统健康悬浮卡片和记录入口。
 [POS]: 浏览器标题由 index.html 固定。切页时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,10 +10,9 @@ import {routes,aliases,menus} from './router/routes'
 import {ui,go} from './store/workspace'
 import {flushEditors} from './store/editorSave'
 import {charts} from './mock/charts'
-import {list} from './store/ledger'
-import {resources} from './mock/resources'
+import { pending, unread, refreshInbox } from './store/inbox'
 import {mock} from './mock/mock'
-import {identity,leaveWorkspace,canPage,canModule} from './store/identity'
+import {identity,leaveWorkspace,canPage,canModule,securityMenu} from './store/identity'
 import {serviceRequest} from './api/http'
 import Status from './components/shell/Status.vue'
 import SelectPanel from './components/base/SelectPanel.vue'
@@ -33,7 +32,6 @@ async function logout(){
  }catch(e){window.alert('退出未完成，'+e.message)}
  finally{signingOut.value=false}
 }
-const unread=computed(()=>list('messages',resources.messages.seed).filter(r=>r.values[2]==='未读').length)
 const pages=import.meta.glob('./pages/*/*.vue')
 const views=Object.fromEntries(routes.map(({page,group})=>[page,defineAsyncComponent(pages[`./pages/${group.toLowerCase()}/${page}.vue`])]))
 // 旧页面标识按 aliases 跳到新页面（如 PDQ 的旧查询页 → 即席查询），并改写地址栏
@@ -46,15 +44,19 @@ watch(collapsed,v=>localStorage.setItem('pda.sidebar',v?'mini':'full'))
 const isModule=m=>m.badge&&!m.icon
 const modules=[{badge:'PDA',label:'数据平台引擎',page:'home'},...menus.PDA.filter(isModule)]
 const allowed=computed(()=>canPage(route.value))
-const nav=computed(()=>group.value==='PDA'?menus.PDA.filter(m=>!isModule(m)&&m.section!=='业务模块'):menus[group.value])
+const nav=computed(()=>{
+ if(group.value==='PDS')return securityMenu(menus.PDS)
+ if(group.value==='PDA')return menus.PDA.filter(m=>!isModule(m)&&m.section!=='业务模块'&&(canModule('PDA')||m.page==='home'))
+  .map(m=>m.page==='approvals'?{...m,badge:pending.value.length}:m.page==='messages'?{...m,badge:unread.value}:m)
+ return menus[group.value]
+})
 const contacts=identity.accessContacts.filter(name=>name!=='平台管理员' && name!=='管理员').join('、')
 const administrator=contacts?'平台管理员（'+contacts+'）':'平台管理员'
 const active=computed(()=>route.value.page==='projectQuery'?'development':route.value.page)
 const moduleName=computed(()=>menus.PDA.find(m=>m.badge===group.value)?.label||'数据平台引擎')
-const pending=computed(()=>ui.records.filter(r=>r.kind.endsWith('申请')&&r.status==='审批中').length)
 const hints=['搜索模型、字段、标签、API','试试：支付金额合计','试试：订单明细模型','试试：buyer_mobile','试试：门店支付金额日汇总接口']
 function openRecords(){
- if(!canModule('PDA') || !allowed.value)location.hash='/approvals'
+ if(!canModule('PDA') || !allowed.value)location.hash='/review'
  else actions.value?.records()
 }
 function globalSearch(keyword){
@@ -99,13 +101,19 @@ function hotkey(e){
 }
 const desktop=matchMedia('(min-width:1024px)')
 function closeNav(){drawer.value=false;picker.value=false}
+function updateInbox(){
+ if(canModule('PDA'))refreshInbox()
+}
 onMounted(()=>{
+ updateInbox()
+ window.addEventListener('focus',updateInbox)
  window.addEventListener('hashchange',change)
  window.addEventListener('keydown',hotkey)
  desktop.addEventListener('change',closeNav)
 })
 onUnmounted(()=>{
  clearPlots()
+ window.removeEventListener('focus',updateInbox)
  window.removeEventListener('hashchange',change)
  window.removeEventListener('keydown',hotkey)
  desktop.removeEventListener('change',closeNav)
@@ -152,7 +160,7 @@ onUnmounted(()=>{
       <small v-if="(!m.page||m.disabled)&&!mini" class="ml-auto text-slate-400">{{m.disabled||'首版预留'}}</small>
       <template v-else-if="m.icon&&m.badge">
        <span v-if="mini" class="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full bg-coral-500"></span>
-       <small v-else class="ml-auto min-w-[1.25rem] px-1.5 rounded-full text-center text-11 leading-5" :class="active===m.page?'bg-brand-100 text-brand-700':'bg-slate-100 text-slate-500'">{{m.page==='review'?pending:m.badge}}</small>
+       <small v-else class="ml-auto min-w-[1.25rem] px-1.5 rounded-full text-center text-11 leading-5" :class="active===m.page?'bg-brand-100 text-brand-700':'bg-slate-100 text-slate-500'">{{m.badge}}</small>
       </template>
      </a>
     </template>
@@ -168,10 +176,11 @@ onUnmounted(()=>{
    <button class="lg:hidden w-9 h-9 rounded-lg hover:bg-white" aria-label="导航" @click="drawer=true"><i aria-hidden="true" class="fa-solid fa-bars"></i></button>
    <ModuleSwitch class="hidden lg:flex" :group="group" :modules="modules" :description="description"/>
    <div v-if="group==='PDG' && allowed" id="pdg-site" class="flex items-center shrink-0"></div>
-   <VanishingInput ref="search" kbd class="min-w-0 flex-1 lg:flex-none lg:w-[24rem] lg:ml-auto" label="全局搜索" :placeholders="hints" @submit="globalSearch"/>
+   <VanishingInput v-if="canModule('PDA')" ref="search" kbd class="min-w-0 flex-1 lg:flex-none lg:w-[24rem] lg:ml-auto" label="全局搜索" :placeholders="hints" @submit="globalSearch"/>
+   <div v-else class="flex-1"></div>
    <div class="flex items-center gap-1.5">
     <Status/>
-    <a href="#/messages" v-tip="'消息中心'" aria-label="消息中心" class="relative w-9 h-9 rounded-lg grid place-items-center text-slate-500 hover:bg-white"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute top-0.5 right-0.5 bg-coral-500 text-10 leading-4 rounded-full text-white px-1" v-if="unread">{{unread}}</span></a>
+    <a v-if="canModule('PDA')" href="#/messages" v-tip="'消息中心'" aria-label="消息中心" class="relative w-9 h-9 rounded-lg grid place-items-center text-slate-500 hover:bg-white"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute top-0.5 right-0.5 bg-coral-500 text-10 leading-4 rounded-full text-white px-1" v-if="unread">{{unread}}</span></a>
     <button @click="openRecords" class="ml-1 flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-white" v-tip="canModule('PDA')&&allowed?'我的记录':''" :aria-label="canModule('PDA')&&allowed?'我的记录':'登录账号'">
      <span class="grid place-items-center w-8 h-8 rounded-full bg-brand-100 text-brand-700 text-sm"><i aria-hidden="true" class="fa-solid fa-user"></i></span>
      <span class="hidden md:block text-sm leading-tight">{{mock.currentUser.name}}<small class="block text-11 text-slate-500">{{mock.currentUser.role}} · {{mock.currentUser.team}}</small></span>
@@ -188,7 +197,7 @@ onUnmounted(()=>{
   </div>
   <main v-else id="main" class="flex flex-1 min-w-0 px-4 sm:px-6 py-3">
    <EmptyState denied class="panel w-full" text="没有权限"
-    :hint="'请联系'+administrator+'开通「'+(group==='PDA'?route.title:moduleName)+'」访问权限。'"/>
+    :hint="'请联系'+administrator+'开通「'+(['PDA','PDS'].includes(group)?route.title:moduleName)+'」访问权限。'"/>
   </main>
  </div>
 </div>

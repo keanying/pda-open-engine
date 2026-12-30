@@ -1,17 +1,32 @@
 /**
- * [INPUT]: 平台角色、登录账号目录以及 PDG 操作代码。
- * [OUTPUT]: 按名称、账号和角色过滤成员。集中列出角色职责和审计动作。
+ * [INPUT]: 共享角色矩阵、登录账号目录以及 PDG 操作代码。
+ * [OUTPUT]: 按名称、账号和角色过滤成员。列出角色职责和审计动作。按账号和申请计算安全告警。
  * [POS]: 用于 PDS 列表展示。请求的读写权限由服务端复核。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { roleLabels } from '../../store/identity.js'
+import { roleLabels, featureLabels, profiles, can, identity } from '../../store/identity.js'
 
-export const permissions = {
-  developer: { scope: '开发环境', rights: '编辑任务和工作流、提交版本、运行、配置调度、发起上线' },
-  reviewer: { scope: '上线目标环境', rights: '审批或驳回其他人提交的上线单' },
-  publisher: { scope: '受控环境', rights: '发布其他人提交和审批的上线单、运行已上线版本、配置调度' },
-  viewer: { scope: '数据开发', rights: '只读查看工作区、运行记录和上线单' },
-  admin: { scope: '平台全局', rights: '新增账号、配置模块与数据权限、查看全部开发审计、配置新建任务类型和 SQL 引擎' }
+export const permissions = Object.fromEntries(Object.entries(profiles).map(([key, spec]) => [key, {
+  scope: ['工作台', ...spec.modules].join(' · '),
+  rights: spec.features.map(feature => featureLabels[feature]).join('、') || '查看本人申请'
+}]))
+export const privileged = role => ['admin','superadmin','ops'].includes(role)
+export const assignable = (actor = identity.user) => Object.keys(profiles).filter(role =>
+  can('elevate',actor) || can('grant',actor) && !privileged(role))
+export const mayManage = (row, actor = identity.user) => can('grant',actor) &&
+  (can('elevate',actor) || actor.id !== row.id && !row.roles.some(privileged))
+
+export function applyRole(draft, role) {
+  const spec = profiles[role]
+  draft.roles = [role]
+  draft.modules = [...spec.modules]
+  draft.features = [...spec.features]
+  if (!spec.modules.includes('PDQ')) {
+    Object.assign(draft.data, { export: false, dlc: false })
+  }
+  if (role === 'ordinary') {
+    Object.assign(draft.data, { allModels:false, models:[], fields:{}, rows:{}, allTags:false, tags:[] })
+  }
 }
 
 export function filterAccounts(accounts, keyword, role) {
@@ -28,4 +43,28 @@ export const auditActions = {
   submit: '提交上线单', approve: '审批通过', reject: '审批驳回', withdraw: '撤回上线单', deploy: '发布上线单',
   'oceanus.start': '启动实时作业', 'oceanus.resume': '恢复实时作业', 'oceanus.pause': '暂停实时作业',
   'oceanus.stop': '停止实时作业', 'oceanus.status': '查询作业状态'
+}
+
+// 从当前权限和未结束的申请计算待核查项，避免把过期记录当作实时告警。
+export function securityAlerts(accounts, requests, now = Date.now()) {
+  const result = []
+  for (const row of requests) {
+    const pending = row.state === 'pending'
+    const expiredSoon = row.state === 'approved' && row.until > now && row.until - now <= 86400000
+    const missing = pending && !row.handlers?.length
+    if (!missing && !(pending && now - row.created >= 86400000) && !expiredSoon) continue
+    result.push({
+      key:row.id, owner:row.owner, name:row.name, request:row,
+      category:missing ? '无审批人' : pending ? '待审超时' : '即将到期',
+      detail:missing ? '缺少申请人以外的审批人' : pending ? '已等待至少 24 小时' : '将在 24 小时内到期'
+    })
+  }
+  for (const user of accounts) {
+    const data = user.data || {}
+    const scopes = [data.allModels && '全部模型', data.allTags && '全部标签', data.dlc && 'DLC 查询'].filter(Boolean)
+    if (scopes.length) result.push({
+      key:'account:'+user.id, owner:user.id, name:user.name, category:'宽范围授权', detail:scopes.join('、')
+    })
+  }
+  return result
 }

@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 上线单、登录人和当前操作环境。
+ * [INPUT]: 上线单、登录人的上线审批及发布权限和当前操作环境。
  * [OUTPUT]: 按事件生成审批链路，计算当前处理人、可用动作与搜索结果。
  * [POS]: PDS 列表与详情共享展示规则。审批权限由服务端复核。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { can } from '../../store/identity.js'
+
 export const labels = {
   pending: '待审批',
   approved: '待发布',
@@ -19,11 +21,11 @@ export function available(ticket, user, stage) {
   const target = stage === ticket.target && !own
   return {
     withdraw: own && stage === ticket.source && ['approved', 'pending'].includes(ticket.status),
-    review: target && ticket.status === 'pending' && user.roles.includes('reviewer'),
+    review: target && ticket.status === 'pending' && can('approveRelease',user),
     publish:
       target &&
       ticket.status === 'approved' &&
-      user.roles.includes('publisher') &&
+      can('publish',user) &&
       !!ticket.events?.length &&
       ticket.events.at(-1).user !== user.id
   }

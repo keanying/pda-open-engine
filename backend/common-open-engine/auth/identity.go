@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
- * [OUTPUT]: 验证统一会话和模块权限。登录后提供授权联系人姓名。挂载管理员账号接口。RoleMembers 仅返回指定角色的账号标识和姓名。
+ * [OUTPUT]: 验证统一会话、角色功能与临时授权。登录后提供授权联系人姓名。挂载账号和申请接口。RoleMembers 仅返回指定角色的账号标识和姓名。
  * [POS]: 独立服务与主入口使用同一个会话库。环境切换不签发新身份。访问日志只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,6 +26,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ncruces/go-sqlite3/driver"
@@ -39,14 +40,18 @@ import (
 )
 
 type Account struct {
-	ID       string      `json:"id"`
-	Name     string      `json:"name"`
-	Roles    []string    `json:"roles"`
-	HashEnv  string      `yaml:"hash_env" json:"-"`
-	Modules  []string    `yaml:"-" json:"modules"`
-	Data     *DataAccess `yaml:"-" json:"data"`
-	Revision int64       `yaml:"-" json:"revision"`
-	Managed  bool        `yaml:"-" json:"managed"`
+	ID              string      `json:"id"`
+	Name            string      `json:"name"`
+	Roles           []string    `json:"roles"`
+	HashEnv         string      `yaml:"hash_env" json:"-"`
+	Features        []string    `yaml:"-" json:"features"`
+	OperationStages []string    `yaml:"-" json:"operationStages,omitempty"`
+	Scope           string      `yaml:"-" json:"scope,omitempty"`
+	Expires         int64       `yaml:"-" json:"accessExpires,omitempty"`
+	Modules         []string    `yaml:"-" json:"modules"`
+	Data            *DataAccess `yaml:"-" json:"data"`
+	Revision        int64       `yaml:"-" json:"revision"`
+	Managed         bool        `yaml:"-" json:"managed"`
 }
 
 type Config struct {
@@ -56,6 +61,7 @@ type Config struct {
 	Secure        bool   `yaml:"secure_cookie"`
 	GatewayEnv    string `yaml:"gateway_key_env"`
 	Users         []Account
+	Stages        []string `yaml:"-" json:"-"`
 }
 
 type Principal struct {
@@ -63,7 +69,18 @@ type Principal struct {
 	Session string `json:"-"`
 }
 
-func (u Principal) Can(role string) bool { return slices.Contains(u.Roles, role) }
+func (u Principal) Can(feature string) bool {
+	if feature == "developer" {
+		feature = "develop"
+	}
+	if feature == "reviewer" {
+		feature = "approveRelease"
+	}
+	if feature == "publisher" {
+		feature = "publish"
+	}
+	return u.HasFeature(feature)
+}
 
 type principalKey struct{}
 type directoryKey struct{}
@@ -78,7 +95,7 @@ func RoleMembers(r *http.Request, role string) []Member {
 	users, _ := r.Context().Value(directoryKey{}).([]Account)
 	var members []Member
 	for _, u := range users {
-		if u.HasModule("PDS") && slices.Contains(u.Roles, role) {
+		if (Principal{Account: u}).Can(role) {
 			members = append(members, Member{ID: u.ID, Name: u.Name})
 		}
 	}
@@ -95,14 +112,14 @@ func WithPrincipal(r *http.Request, u Principal) *http.Request {
 }
 
 type Identity struct {
-	db       *storage.Database
-	config   Config
-	users    map[string]Account
-	contacts []string
-	hashes   map[string][]byte
-	gateway  string
-	mu       sync.Mutex
-	failures map[string][]time.Time
+	db              *storage.Database
+	config          Config
+	users           map[string]Account
+	hashes          map[string][]byte
+	gateway         string
+	mu              sync.Mutex
+	failures        map[string][]time.Time
+	nextFileCleanup atomic.Int64
 }
 
 const cookieName = "pda_session"
@@ -137,15 +154,10 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 		if !accountID.MatchString(u.ID) || strings.TrimSpace(u.Name) == "" || s.users[u.ID].ID != "" || len(u.Roles) == 0 {
 			return nil, errors.New("统一登录的账号、姓名或角色无效")
 		}
-		for _, role := range u.Roles {
-			if !slices.Contains([]string{"developer", "reviewer", "publisher", "viewer", "admin"}, role) {
-				return nil, fmt.Errorf("未知的平台角色 %q", role)
-			}
+		if _, _, ok := profile(u.Roles); !ok {
+			return nil, fmt.Errorf("未知的平台角色组合 %v", u.Roles)
 		}
 		s.users[u.ID] = configured(u)
-		if name := strings.TrimSpace(u.Name); slices.Contains(u.Roles, "admin") && !slices.Contains(s.contacts, name) {
-			s.contacts = append(s.contacts, name)
-		}
 		if c.Mode == "platform" {
 			hash := []byte(c.Env.Get(u.HashEnv))
 			if cost, err := bcrypt.Cost(hash); err != nil || cost < 10 || cost > 16 {
@@ -207,7 +219,7 @@ func (s *Identity) identify(r *http.Request) (Principal, error) {
 		if subtle.ConstantTimeCompare([]byte(s.gateway), []byte(r.Header.Get("X-PDA-SSO-Key"))) != 1 {
 			return Principal{}, nil
 		}
-		u, err := s.lookup(r.Context(), r.Header.Get("X-PDA-User"))
+		u, err := s.liveAccount(r.Context(), r.Header.Get("X-PDA-User"))
 		return Principal{u, "sso:" + u.ID}, err
 	}
 	key := sessionKey(r)
@@ -225,7 +237,7 @@ func (s *Identity) identify(r *http.Request) (Principal, error) {
 	if err != nil {
 		return Principal{}, err
 	}
-	u, err := s.lookup(r.Context(), uid)
+	u, err := s.liveAccount(r.Context(), uid)
 	return Principal{u, key}, err
 }
 
@@ -279,7 +291,9 @@ func (s *Identity) session(w http.ResponseWriter, r *http.Request, who Principal
 	if r.Method == "GET" {
 		if who.ID != "" {
 			result["user"] = who
-			result["accessContacts"] = s.contacts
+			if !s.accessContacts(w, r, result) {
+				return
+			}
 		}
 		common.WriteJSON(w, result)
 		return
@@ -300,7 +314,7 @@ func (s *Identity) session(w http.ResponseWriter, r *http.Request, who Principal
 			return
 		}
 		var err error
-		user, err = s.lookup(r.Context(), form.ID)
+		user, err = s.liveAccount(r.Context(), form.ID)
 		if err != nil {
 			accountError(w, r, err)
 			return
@@ -321,7 +335,9 @@ func (s *Identity) session(w http.ResponseWriter, r *http.Request, who Principal
 		sum := sha256.Sum256([]byte(cookie.Value))
 		digest = hex.EncodeToString(sum[:])
 		result["user"] = user
-		result["accessContacts"] = s.contacts
+		if !s.accessContacts(w, r, result) {
+			return
+		}
 	}
 	tx, err := s.db.Begin(r.Context(), true)
 	if err == nil {
@@ -390,6 +406,20 @@ func (s *Identity) Wrap(api string, next http.Handler) http.Handler {
 			return
 		}
 		w.Header().Set("X-PDA-Revision", strconv.FormatInt(u.Revision, 10))
+		w.Header().Set("X-PDA-Scope", u.Scope)
+		if knownModule && (rest == "session/requests" || strings.HasPrefix(rest, "session/requests/")) {
+			r.Pattern = api + "/session/requests"
+			s.requests(w, r, u.Account, rest)
+			return
+		}
+		if module == "pdq" && r.Method == "POST" && strings.HasSuffix(rest, "/exports") {
+			*r = *r.WithContext(context.WithValue(r.Context(), approvalKey{}, s))
+		}
+		if knownModule && rest == "session/access-audit" {
+			r.Pattern = api + "/session/access-audit"
+			s.accessAudit(w, r, u.Account)
+			return
+		}
 		if knownModule && (rest == "session/accounts" || strings.HasPrefix(rest, "session/accounts/")) {
 			r.Pattern = api + "/session/accounts"
 			s.accounts(w, r, u, rest)

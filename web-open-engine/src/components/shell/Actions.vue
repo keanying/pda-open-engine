@@ -1,5 +1,5 @@
 <!--
-[INPUT]: canExport 在提交前复核导出资格。CodeBlock 渲染代码。路由、共享工作区和当前账号的本地授权记录。v-choice 选择API 请求方法。
+[INPUT]: 本人申请跳转 PDS。CodeBlock 渲染代码。路由、共享工作区和当前账号的本地草稿。v-choice 选择API 请求方法。
 [OUTPUT]: 查询预览、草稿编辑和头像打开的记录弹窗。
 [POS]: 标签等跨模块入口按操作名跳转。演示审批仅改变本地记录。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,7 +10,6 @@ import CodeBlock from '../editor/CodeBlock.vue'
 import {ref,watch,computed} from 'vue'
 import {ui,go,startFlow} from '../../store/workspace'
 import Records from '../approval/Records.vue'
-import {approvalChain,assetLevel,maxLevel,fieldLevel,plainAllowed,hasPlain,PLAIN_PERIODS,MAX_YEARS,grant} from '../../mock/catalog'
 import {preview} from '../../mock/queries'
 import {commit,list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
@@ -52,34 +51,6 @@ function save(){
  ui.save({...form.value,status:'草稿',time:new Date().toLocaleString()})
  records()
 }
-function apply(){
- const permission=page.value==='apply'
- if(!permission&&!canExport())return tip('请联系平台管理员授权导出')
- const reason=permission?ui.reason:ui.exportReason
- const fields=ui.asset==='平台运营报表'?['指标','数值','环比']:ui.fields
- if(!permission&&!fields.length)return tip('请至少选择一个字段')
- if(permission&&!ui.scope.trim())return tip('请填写数据范围')
- if(!reason.trim())return tip('请填写使用用途')
- if(permission && !ui.operations.length)return tip('请选择申请操作')
- if(permission && ui.period==='N 年' && (!Number.isInteger(ui.years)||ui.years<1||ui.years>MAX_YEARS))return tip('授权年数须为 1～'+MAX_YEARS+' 年')
- const plainAsk=permission&&ui.operations.includes('明文')
- const plainFields=permission?(plainAsk?[...ui.plainFields]:[]):(ui.asset==='平台运营报表'?[]:ui.exportPlain.filter(f=>fields.includes(f)))
- if(plainAsk&&!plainFields.length)return tip('请选择要申请明文的字段')
- if(plainFields.some(f=>!plainAllowed(fieldLevel(f))))return tip('F4 字段不可申请明文')
- if(plainAsk&&!PLAIN_PERIODS.includes(ui.period))return tip('明文授权期限只能选 7 日或 30 日')
- if(!permission&&plainFields.length)ui.records=mock.list()
- const missing=permission?[]:plainFields.filter(f=>!hasPlain(ui.records,f))
- if(missing.length)return tip('明文导出须先获得「'+missing.join('、')+'」的明文查看权限')
- const period=ui.period==='N 年'?ui.years+' 年':ui.period
- // 按资产等级生成审批链：F1 访问免审批直接生效，其余从第一级开始
- const kind=permission?'权限申请':'导出申请',level=maxLevel(assetLevel(ui.asset||(permission?'支付金额合计':'门店支付人数趋势')),...plainFields.map(fieldLevel))
- const auto=!approvalChain(kind,level,plainFields.length>0).length
- ui.save({kind,level,...(permission?{applicant:ui.applicant,operations:[...ui.operations],scope:ui.scope}:{}),plain:plainFields,step:0,period:permission?period:undefined,...(auto?grant({kind,period},[],new Date()):{}),page:page.value,status:auto?'已通过':'审批中',reason,report:!permission&&ui.asset==='平台运营报表'?ui.report:null,fields:permission?null:[...fields],format:ui.format,
- name:ui.asset|| (permission?'支付金额合计':'门店支付人数趋势'),
- detail:(permission?[ui.applicant,ui.operations.join('、')+(plainFields.length?'（明文：'+plainFields.join('、')+'）':''),ui.scope,period].join(' · '):[ui.format,fields.join('、')+(plainFields.length?'（明文：'+plainFields.join('、')+'）':'')].join(' · '))+' · '+reason})
- if(permission)ui.reason='';else ui.exportReason=''
- records()
-}
 async function query(){
  const sql=page.value==='sql'?ui.sql:''
  if(page.value==='sql'&&!sql.trim())return tip('请填写 SQL')
@@ -95,8 +66,6 @@ async function query(){
 }
 function resume(row){
  ui.asset=row.name
- if(row.page==='apply')ui.reason=row.reason||row.detail
- if(row.page==='export'){ui.exportReason=row.reason||row.detail;if(row.report)ui.report=row.report;else if(row.fields)ui.fields=[...row.fields];ui.format=row.format||'CSV'}
  if(row.page==='sql')ui.sql=row.detail
  jump(row.page)
 }
@@ -113,8 +82,6 @@ function handle(event){
  const el=event.target.closest('button')
  if(!el||el.disabled)return
  const label=el.textContent.trim().replace(/\s+/g,' ')
- const recent=el.closest('[id^=recent-]')?.id
- if(/^recent-\d/.test(recent))return go(['','analysis','api','tags','sql','models'][recent.slice(-1)])
  if(el.closest('#filters')){
   if(/^F[1-4]$/.test(label)){ui.level=ui.level===label?'':label;return}
   if(label==='重置'){ui.type='全部';ui.keyword='';ui.level='';ui.domains=[];ui.owner='';ui.access='全部';return}
@@ -124,8 +91,6 @@ function handle(event){
  if(label==='试算'||label==='计算')return query()
  if(label==='查看 SQL'||label==='查看生成 SQL')ui.sql=ui.statement
  if(label==='查询')return go('modelQuery')
- if(label==='申请明文'){ui.operations=['明文'];ui.plainFields=[];return go('apply')}
- if(label==='导出报表'){ui.asset='平台运营报表';ui.report=[...document.querySelectorAll('#kpis>div')].map(el=>el.innerText.split('\n'));return go('export')}
  if(['重试','取消'].includes(label)&&page.value==='home'){
   const key=el.closest('tr')?.id
   const tasks=list('tasks',resources.tasks.seed)
@@ -135,21 +100,11 @@ function handle(event){
   commit('tasks',{id:row.id,values:[...row.values.slice(0,3),state]})
   return go('tasks')
  }
- if(['通知下游负责人','批量通知负责人'].includes(label)){
-  const messages=list('messages',resources.messages.seed)
-  commit('messages',{id:Date.now(),values:[label+' · '+(ui.asset||props.route.title),'提醒','未读']})
-  return tip('已在本地消息中心生成提醒')
- }
  if(label==='搜索')return ui.search()
- if(label==='提交申请'||label==='提交审批')return apply()
 
  if(/^运行(查询| |$)/.test(label))return query()
  if(label==='发送测试请求'||label==='发送'||label==='生成示例')return open('模拟响应')
  if(label==='保存方案'||label==='保存为方案')return edit('查询方案')
- if(label==='保存草稿'&&['apply','export'].includes(page.value)){
-  ui.save({kind:'申请',status:'草稿',page:page.value,name:ui.asset||props.route.title,detail:page.value==='apply'?ui.reason:ui.exportReason})
-  return records()
- }
  if(label==='保存草稿'||label==='保存')return edit(props.route.group==='PDD'?'API':props.route.title)
  if(label==='格式化'){ui.sql=ui.sql.replace(/\s+(FROM|WHERE|JOIN|GROUP BY|ORDER BY)\b/gi,'\n$1');return}
  if(['创建 API','新建 API','转为 API 草稿','转为 API'].includes(label))return createApi()
@@ -166,13 +121,13 @@ defineExpose({records,query,handle})
 </script>
 
 <template>
- <div v-if="ui.asset && ['analysis','apply','modelQuery','export'].includes(page)" class="mx-6 mb-2 p-3 rounded-xl bg-brand-50 text-brand-700 text-sm">
+ <div v-if="ui.asset && ['analysis','modelQuery'].includes(page)" class="mx-6 mb-2 p-3 rounded-xl bg-brand-50 text-brand-700 text-sm">
   来源资产 · {{ui.asset}} <button class="ml-3" @click="ui.asset=''">清除</button>
  </div>
  <dialog ref="dialog" class="rounded-3xl p-6 w-[570px] max-w-[94vw] text-slate-800 shadow-xl" @click.self="close">
   <div class="flex justify-between items-center mb-4"><h2 class="font-semibold text-lg">{{mode}}</h2><button class="minor" @click="close">关闭</button></div>
   <p class="mb-4 text-xs text-slate-500">本地演示 · 不发送真实请求，不授予真实权限。</p>
-  <Records v-if="mode==='我的记录'" @resume="resume" @edit="edit"/>
+  <Records v-if="mode==='我的记录'" @resume="resume" @edit="edit" @requests="jump('approvals')"/>
   <form v-else-if="mode.startsWith('编辑')" @submit.prevent="save">
    <label>名称<input required v-model="form.name" class="field"></label>
    <template v-if="form.kind==='API'">

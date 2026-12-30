@@ -1,5 +1,5 @@
 <!--
-[INPUT]: CopyButton 复制 API ID。ledger 提供 API 列表。apiService 提供规格、订阅、全局 Key 和调用说明。
+[INPUT]: PDA 可指定接口路径作为初始检索词。CopyButton 复制 API ID。ledger 提供 API 列表。apiService 提供规格、订阅、全局 Key 和调用说明。
 [OUTPUT]: 订阅管理：页头显示全局 API Key 状态（一个 Key 对全部 API 生效，可打开 ApiKeyDialog）；页签「已上线 API | 我的订阅」，按 API ID 或名称检索；
          每行显示 API ID（可复制）、名称、方法与路径、数据来源、分页、订阅状态；可订阅 / 取消订阅、调试（ApiDebug）、查看详情（ApiDetail）。只有已上线 API 能订阅。
 [POS]: PDD 运行与治理 · 订阅管理。
@@ -13,12 +13,14 @@ import ApiDetail from "../../modules/pdd/ApiDetail.vue"
 import ApiKeyDialog from "../../modules/pdd/ApiKeyDialog.vue"
 import VanishingInput from "../../components/base/VanishingInput.vue"
 import {list} from "../../store/ledger"
+import {ui} from '../../store/workspace.js'
 import {resources} from "../../mock/resources"
 import {apiSpecOf,subscribed,subscribe,apiKey,API_KEY_HINT} from "../../mock/apiService"
 const rows=list('endpoints',resources.endpoints.seed)
 const tick=ref(0)
 const online=computed(()=>(tick.value,rows.filter(r=>r.values[4]==='已发布').map(r=>({row:r,spec:apiSpecOf(r),sub:subscribed(apiSpecOf(r).id)}))))
-const tab=ref('all'),kw=ref('')
+const tab=ref('all'),kw=ref(ui.subscriptionTarget)
+ui.subscriptionTarget=''
 const shown=computed(()=>online.value.filter(x=>(tab.value==='all'||x.sub)&&(!kw.value.trim()||(x.spec.id+x.row.values[0]+x.row.values[1]).toLowerCase().includes(kw.value.trim().toLowerCase()))))
 const SRC={tag:'数据标签',model:'数据模型',sql:'自定义 SQL'}
 function toggle(x){subscribe(x.spec.id,!x.sub);tick.value++}

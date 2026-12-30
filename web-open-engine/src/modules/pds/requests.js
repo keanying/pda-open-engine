@@ -1,0 +1,66 @@
+/**
+ * [INPUT]: PDS 申请单、模型与标签目录、PDQ 批准下载的查询预览。
+ * [OUTPUT]: 按单据生成范围与可读名称。清理申请输入，生成 CSV 或电子表格。
+ * [POS]: 本人申请、运维审批、授权回收与导出记录共享展示逻辑。服务端决定操作资格。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import { tables, labels } from './access.js'
+import { stageName } from '../../store/pdgEnvironment.js'
+
+export const kinds = { model:'模型查询', tag:'标签查看', ops:'临时运维', export:'查询导出' }
+export const states = { pending:'审批中', approved:'已通过', rejected:'已驳回', withdrawn:'已撤回', revoked:'已回收', expired:'已到期', invalid:'授权已变更' }
+export const actions = { submit:'提交申请', approve:'通过', reject:'驳回', revoke:'回收', withdraw:'撤回', download:'下载' }
+export const dateTime = n => new Date(n).toLocaleString('zh-CN',{hour12:false})
+export const assetName = row => {
+  if (row.kind === 'ops') return (stageName[row.asset] || row.asset) + '环境'
+  if (row.kind === 'export') return row.format + ' · ' + row.total + ' 行'
+  const items = row.kind === 'model' ? tables : labels
+  return items.find(([,code])=>code === row.asset)?.[0] || row.asset
+}
+export function requestScope(row) {
+  if (row.kind === 'ops') return '运行、停止已提交任务，管理调度和基线。不含代码编辑和上线发布。'
+  if (row.kind === 'tag') return '查看此标签，底层模型需单独授权。'
+  const fields = row.fields?.join('、') || '—'
+  if (row.kind === 'export') return fields
+  return fields + ' · ' + (row.row ? row.row.field + ' 仅限 ' + row.row.values.join('、') : '全部行')
+}
+export function filterRequests(list, term, state, kind) {
+  const keyword = term.trim().toLowerCase()
+  return list.filter(r => (!state || r.state === state) && (!kind || r.kind === kind) &&
+    [r.id, r.name, r.owner, r.reason, r.asset, kinds[r.kind], assetName(r), r.handlers?.join(' ')]
+      .join(' ').toLowerCase().includes(keyword))
+}
+export function requestInput(form) {
+  const {kind,asset,days} = form
+  const reason = form.reason.trim()
+  if (!asset || !reason) throw new Error('请选择申请对象并填写用途')
+  const input = {kind,asset,days,reason}
+  if (kind === 'model') {
+    if (!form.fields.length) throw new Error('请至少选择一个字段')
+    input.fields = [...form.fields]
+    if (form.limit) {
+      const values = [...new Set(form.values.split('\n').map(v=>v.trim()).filter(Boolean))]
+      if (!form.field || !values.length || values.length > 100) throw new Error('请指定行过滤字段和 1 至 100 个允许值')
+      input.row = {field:form.field,values}
+    }
+  }
+  return input
+}
+
+// 保留原始数值。文本以公式符号开头时，阻止表格软件把它解释成公式。
+const cell = v => v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)
+function csv(v) {
+  const s = cell(v)
+  const prefix = typeof v === 'string' && (/^\s*[=+@-]/.test(s) || /^[\t\r\n]/.test(s)) ? "'" : ''
+  return '"' + prefix + s.replaceAll('"','""') + '"'
+}
+const escapeXML = v => cell(v).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+export function exportFile(row, table) {
+  const data = [table.columns, ...table.rows]
+  const name = '查询结果-' + row.id.slice(0,10)
+  if (row.format === 'Excel') {
+    const xml = data.map(r => '<Row>' + r.map(v => '<Cell><Data ss:Type="String">' + escapeXML(v) + '</Data></Cell>').join('') + '</Row>').join('')
+    return [name + '.xml', '<?xml version="1.0" encoding="UTF-8"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="查询结果"><Table>'+xml+'</Table></Worksheet></Workbook>', 'application/xml']
+  }
+  return [name + '.csv', '\ufeff' + data.map(r=>r.map(csv).join(',')).join('\r\n'), 'text/csv']
+}

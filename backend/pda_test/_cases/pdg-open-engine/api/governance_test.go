@@ -29,13 +29,13 @@ func TestTaskPolicyAccessAndPersistence(t *testing.T) {
 	t.Run("保存与冲突", func(t *testing.T) {
 		_, h := sharedService(t, dir)
 		_, second := sharedService(t, dir)
-		admin := signed(h, "dev", "admin", "admin")
+		admin := signed(h, "dev", "admin", "superadmin")
 		var first repository.PolicyVersion
 		call(t, h, "GET", policyPath, nil, 200, &first)
 		if first.Revision != 0 || first.Changes(initial) != "" || len(first.TaskTypes) != 5 || len(first.SQLEngines) != 7 {
 			t.Fatalf("默认值 %v", first)
 		}
-		for _, role := range []string{"developer", "reviewer", "publisher", "viewer"} {
+		for _, role := range []string{"developer", "reviewer", "publisher", "viewer", "ops", "admin"} {
 			call(t, signed(h, "dev", "other", role), "PUT", policyPath, config, 403, nil)
 		}
 		call(t, signed(h, "dev", "", "admin"), "GET", policyPath, nil, 401, nil)
@@ -57,7 +57,7 @@ func TestTaskPolicyAccessAndPersistence(t *testing.T) {
 		if written.Revision != 1 || written.UpdatedBy != "admin" || written.UpdatedAt == 0 {
 			t.Fatal(written)
 		}
-		call(t, signed(second, "prod", "other", "admin"), "PUT", policyPath, config, 409, nil)
+		call(t, signed(second, "prod", "other", "superadmin"), "PUT", policyPath, config, 409, nil)
 		call(t, admin, "PUT", policyPath, updatePolicy(1, []string{"python", "sql"}, []string{"flink"}), 200, &written)
 		if written.Revision != 1 {
 			t.Fatal("相同集合重复保存产生新版本")
@@ -69,7 +69,7 @@ func TestTaskPolicyAccessAndPersistence(t *testing.T) {
 	if after.Revision != 1 || after.UpdatedBy != "" || len(after.SQLEngines) != 1 || after.SQLEngines[0] != "flink" {
 		t.Fatal("跨环境重启读取失败", after)
 	}
-	admin := signed(h, "dev", "admin", "admin")
+	admin := signed(h, "dev", "admin", "superadmin")
 	var log repository.AuditPage
 	call(t, admin, "GET", "/audit?action=taskPolicy.update", nil, 200, &log)
 	if len(log.Entries) != 1 || log.Entries[0].Stage != "global" || log.Entries[0].Actor != "admin" || !strings.Contains(log.Entries[0].Detail, "停用引擎 spark") {
@@ -85,7 +85,7 @@ func TestTaskPolicyAccessAndPersistence(t *testing.T) {
 
 func TestTaskPolicyAuditRollbackAndVisibility(t *testing.T) {
 	s, h := sharedService(t, t.TempDir())
-	admin := signed(h, "dev", "admin", "admin")
+	admin := signed(h, "dev", "admin", "superadmin")
 	if _, err := s.DB.Exec("CREATE TRIGGER reject_audit BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT,'blocked'); END"); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestTaskPolicyAuditRollbackAndVisibility(t *testing.T) {
 
 func TestTaskPolicyCreationAndExistingWork(t *testing.T) {
 	s, h := sharedService(t, t.TempDir())
-	admin := signed(h, "dev", "admin", "admin")
+	admin := signed(h, "dev", "admin", "superadmin")
 	call(t, admin, "PUT", policyPath, updatePolicy(0, []string{"sql", "flink_jar"}, []string{"flink"}), 200, nil)
 	var p domain.Project
 	call(t, h, "GET", "/workspace", nil, 200, &p)

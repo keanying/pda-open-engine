@@ -3,7 +3,7 @@
 
 ## 入口
 main.js 加载 JetBrains Mono、全局样式和图标，注册统一页头、提示图标、侧面板布局、底部结果窗口、DatePicker 等基础组件和 v-fill、v-tip、v-choice 指令，挂载统一登录入口。
-App.vue 在路由挂载前核对授权。点击受限入口后显示 Semi 无权限插画与授权联系人。按路由从 pages/<模块>/ 加载页面。主侧栏的首页链接与 index.html 的标签页图标共用圆角图标 favicon.svg。主侧栏与目录共用圆角收展样式。SelectPanel 为全站展开选项。Status 在顶栏显示服务检查结果。顶栏显示登录账号、退出和 PDG 环境入口。用 ModuleSwitch 切换模块。PDG 查询沿用开发菜单高亮。PDG 自行处理命令，跳过全局演示点击逻辑。顶栏和抽屉共用 ModuleIcon。抽屉把模块代码放在说明前。用 VanishingInput 发起全局搜索。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。图表跟随容器调整尺寸。切页前调用 flushEditors。写入失败时保留编辑器。切页后释放图表和观察器。
+App.vue 在路由挂载前核对授权。按功能生成 PDS 侧栏。用本人申请与未读消息统计角标。点击受限入口后显示 Semi 无权限插画与授权联系人。按路由从 pages/<模块>/ 加载页面。主侧栏的首页链接与 index.html 的标签页图标共用圆角图标 favicon.svg。主侧栏与目录共用圆角收展样式。SelectPanel 为全站展开选项。Status 在顶栏显示服务检查结果。顶栏显示登录账号、退出和 PDG 环境入口。用 ModuleSwitch 切换模块。PDG 查询沿用开发菜单高亮。PDG 自行处理命令，跳过全局演示点击逻辑。顶栏和抽屉共用 ModuleIcon。抽屉把模块代码放在说明前。用 VanishingInput 发起全局搜索。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。图表跟随容器调整尺寸。切页前调用 flushEditors。写入失败时保留编辑器。切页后释放图表和观察器。
 
 ## 子目录
 api/ 封装同源传输、工作区和查询执行请求。

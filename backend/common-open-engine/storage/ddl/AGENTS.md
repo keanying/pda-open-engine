@@ -9,5 +9,6 @@
 0005_task_policy.sql 新增全局新建任务配置版本与账号审计索引。
 0006_run_check.sql 保存裁剪后的最近完整运行摘要，供打包核验。
 0007_account_access.sql 分登录方式持久化平台账号与授权版本。
+0008_permission_requests.sql 按登录方式保存权限单。独立索引限制同范围并发申请。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

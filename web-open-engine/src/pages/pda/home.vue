@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 登录账号、本地申请记录、授权时限和工作区任务。PDG 链接直达数据开发。
-[OUTPUT]: 工作台页面：问候页头、模块概览、最近工作与待办。
+[INPUT]: 登录账号、PDS 本人申请、已读事件、有效资产和个人草稿。PDG 链接直达数据开发。
+[OUTPUT]: 工作台页面：问候页头、模块概览、最近工作与待办。闲置资产指向平台运营。
 [POS]: PDA 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,24 +9,64 @@ import {mock} from '../../mock/mock'
 import {list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 const tasks=list('tasks',resources.tasks.seed)
-import { ui } from "../../store/workspace.js"
-import {computed,ref} from 'vue'
-import ApprovalFlow from '../../components/approval/ApprovalFlow.vue'
-import {inApprovalScope,expiryState,recordStatus,approvalNodes,assetAccess} from '../../mock/catalog'
-const flow=ref(null)
+import { ui, startFlow } from "../../store/workspace.js"
+import {computed,onMounted} from 'vue'
+import { canModule, can, mayApply } from '../../store/identity.js'
+import { pending, requests, failure, notices, unread, markRead, refreshInbox as load, eventTime } from '../../store/inbox.js'
+import { matchesTab } from '../../modules/pda/ownership.js'
+import { tasks as queries, rememberTask } from '../../store/queries.js'
+import { kinds, dateTime, states, assetName } from '../../modules/pds/requests.js'
+import { go } from '../../store/workspace.js'
+const full = canModule('PDA')
+const mine = full ? '#/approvals' : '#/review'
+function viewFavorite(item) {
+ if(item.type==='API'){
+  if(item.values[4]!=='已发布')return go('endpoints')
+  ui.subscriptionTarget=item.code
+  return go('subscriptions')
+ }
+ ui.keyword=item.code
+ ui.type=item.type
+ ui.level=ui.owner=''
+ ui.domains=[]
+ ui.access='全部'
+ go('catalog')
+}
+function inspect(row) {
+ if(row.state!=='pending') markRead([row])
+ ui.requestFocus = row.id
+ ui.requestBox = 'mine'
+ go(mine.slice(2))
+}
 const today=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})
 const failed=computed(()=>tasks.filter(t=>t.values[3]==='失败').length)
-const requests=computed(()=>ui.records.filter(r=>inApprovalScope(r,'approvals')))
-const pending=computed(()=>requests.value.filter(r=>r.status==='审批中'))
-const rejected=computed(()=>requests.value.filter(r=>r.status==='已驳回'))
-const expiring=computed(()=>requests.value.filter(r=>
- r.kind==='权限申请'&&recordStatus(r)==='已通过'&&expiryState(r)?.state==='soon'&&
- !requests.value.some(item=>item.renewOf===r.id&&['审批中','已通过'].includes(item.status))))
+onMounted(load)
+const assets = computed(() => mock.search('', '全部', '', ui.records))
+const published = type => assets.value.filter(x=>x.type===type && x.values?.[type==='API'?4:6]==='已发布').length
+const models = computed(()=>canModule('PDQ') && can('query') ? assets.value.filter(x=>x.type==='模型').length : 0)
+const favorites = computed(() => assets.value.filter(x=>matchesTab(x,'已收藏',mock.currentUser.name)))
+const recent = computed(() => {
+ const files = canModule('PDQ') ? queries().filter(r=>r.values[3]).map(r=>({
+    id:r.id, name:r.values[0], summary:r.values[1], time:r.values[3], kind:'查询'
+ })) : []
+ const drafts = assets.value.filter(x=>x.type==='API' && x.values[4]==='草稿' && x.owner===mock.currentUser.name)
+   .map(x=>({id:x.code,name:x.name,summary:x.description,kind:'API 草稿'}))
+ return [...files.sort((a,b)=>b.time.localeCompare(a.time)),...drafts].filter(x=>ui.recent==='全部'||x.kind===ui.recent).slice(0,5)
+})
+function resume(item) {
+ if (item.kind==='API 草稿') return startFlow('edit',{name:item.name})
+ ui.asset=ui.sql=''
+ rememberTask(item.id)
+ go('query')
+}
+const rejected=computed(()=>requests.value.filter(r=>r.state==='rejected'))
+const expiring=computed(()=>requests.value.filter(r=>r.state==='approved' && r.until &&
+  r.until-Date.now()<=86400000*(r.days<=7 ? 1 : 7)))
 const todos=computed(()=>[...expiring.value,...rejected.value,...pending.value])
 function hint(record){
- if(record.status==='已通过')return expiryState(record).date+' 到期'
- if(record.status==='已驳回')return record.comment||'请修改后重新申请'
- return approvalNodes(record).find(node=>node.state==='current')?.note||record.detail
+ if(record.state==='approved')return dateTime(record.until)+' 到期'
+ if(record.state==='rejected')return record.trail.at(-1)?.comment || '已驳回'
+ return record.handlers.length ? '待 '+record.handlers.join('、')+' 处理' : '请联系超级管理员分配审批人'
 }
 </script>
 <template>
@@ -35,34 +75,35 @@ function hint(record){
         <template #title>你好，{{mock.currentUser.name}}</template>
         <template #desc>
           <i aria-hidden="true" class="fa-regular fa-calendar mr-1.5 text-slate-400"></i>{{today}} ·
-          <a href="#/approvals" class="font-medium text-slate-800 hover:text-brand-600">{{pending.length}} 项申请审批中</a>、
-          <a href="#/tasks" class="font-medium text-coral-500 hover:underline">{{failed}} 个任务失败</a>、
-          <a href="#/revoke" class="font-medium text-slate-800 hover:text-brand-600">{{expiring.length}} 项权限即将到期</a>
+          <a :href="mine" class="font-medium text-slate-800 hover:text-brand-600">{{pending.length}} 项申请审批中</a>、
+          <template v-if="full"><a href="#/tasks" class="font-medium text-coral-500 hover:underline">{{failed}} 个任务失败</a>、</template>
+          <a :href="mine" class="font-medium text-slate-800 hover:text-brand-600">{{expiring.length}} 项权限即将到期</a>
         </template>
-        <div id="quick-actions" class="contents">
+        <div v-if="full" id="quick-actions" class="contents">
           <button class="minor"><i aria-hidden="true" class="fa-solid fa-tags"></i>用标签分析</button>
           <button class="minor"><i aria-hidden="true" class="fa-solid fa-terminal"></i>新建 SQL 查询</button>
-          <button class="minor"><i aria-hidden="true" class="fa-solid fa-key"></i>申请权限</button>
+          <button v-if="mayApply()" class="minor"><i aria-hidden="true" class="fa-solid fa-key"></i>申请权限</button>
           <button class="primary"><i aria-hidden="true" class="fa-solid fa-plus"></i>创建 API</button>
         </div>
       </PageHeader>
+      <template v-if="full">
       <section id="module-entries" class="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
         <a href="#/tags" class="panel group hover:ring-brand-200 transition">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-brand-500 text-white grid place-items-center font-mono font-bold text-10">PDT</span><span class="font-semibold text-slate-900">标签中心</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">1,284</span><span class="text-xs text-slate-500">已发布标签</span></div>
-          <div class="mt-1 text-xs text-slate-500 truncate">本周 <span class="text-emerald-600 font-medium">+23</span> · 审核中 8</div>
+          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">{{published('标签')}}</span><span class="text-xs text-slate-500">已发布标签</span></div>
+          <div class="mt-1 text-xs text-slate-500 truncate">标签定义 · 口径与血缘</div>
         </a>
         <a href="#/query" class="panel group hover:ring-brand-200 transition">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-aqua-400 text-white grid place-items-center font-mono font-bold text-10">PDQ</span><span class="font-semibold text-slate-900">即席分析</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">326</span><span class="text-xs text-slate-500">可查询模型</span></div>
-          <div class="mt-1 text-xs text-slate-500 truncate">物理表 214 · SQL 71 · 关联 41 · 运行中 2</div>
+          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">{{models}}</span><span class="text-xs text-slate-500">可查询模型</span></div>
+          <div class="mt-1 text-xs text-slate-500 truncate">即席查询 · 历史与导出</div>
         </a>
         <a href="#/endpoints" class="panel group hover:ring-brand-200 transition">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-[#5A8DF0] text-white grid place-items-center font-mono font-bold text-10">PDD</span><span class="font-semibold text-slate-900">数据服务</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
-          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">158</span><span class="text-xs text-slate-500">已发布 API</span></div>
-          <div class="mt-1 text-xs text-slate-500 truncate">今日调用 <span class="text-slate-700 font-medium">2.41M</span> · 成功率 99.86%</div>
+          <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">{{published('API')}}</span><span class="text-xs text-slate-500">已发布 API</span></div>
+          <div class="mt-1 text-xs text-slate-500 truncate">API 目录 · 订阅与调试</div>
         </a>
-        <a href="#/review" class="panel group hover:ring-brand-200 transition">
+        <a :href="mine" class="panel group hover:ring-brand-200 transition">
           <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-lg bg-coral-500 text-white grid place-items-center font-mono font-bold text-10">PDS</span><span class="font-semibold text-slate-900">安全中心</span><i aria-hidden="true" class="fa-solid fa-arrow-right ml-auto text-xs text-slate-300 group-hover:text-brand-500"></i></div>
           <div class="mt-3 flex items-baseline gap-2"><span class="text-2xl font-semibold text-slate-900 tracking-tight">{{todos.length}}</span><span class="text-xs text-slate-500">我的待办</span></div>
           <div class="mt-1 text-xs text-slate-500 truncate">待修改 {{rejected.length}} · 审批中 {{pending.length}} · 即将到期 {{expiring.length}}</div>
@@ -83,7 +124,7 @@ function hint(record){
           <div class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
             <div class="min-w-0">
               <h2 class="font-semibold text-slate-900">继续最近工作</h2>
-              <p class="text-xs text-slate-500 mt-0.5">从中断处继续，审批通过后自动回到原方案</p>
+              <p class="text-xs text-slate-500 mt-0.5">从上次使用的查询或 API 草稿继续</p>
             </div>
             <div class="flex shrink-0 whitespace-nowrap text-xs bg-canvas rounded-full p-1" id="recent-tabs">
               <button class="px-3 py-1.5 rounded-full" @click.stop="ui.recent='全部'" :class="ui.recent==='全部'?'bg-white shadow-sm text-slate-800':'text-slate-500'">全部</button>
@@ -92,91 +133,37 @@ function hint(record){
             </div>
           </div>
           <ul class="divide-y divide-slate-100">
-            <li id="recent-1" class="px-5 py-4 flex items-center gap-4 hover:bg-slate-50" v-show="ui.recent==='全部'||ui.recent==='查询'">
-              <span class="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-magnifying-glass-chart"></i></span>
+            <li v-for="r in recent" :key="r.kind+r.id" class="px-5 py-4 flex items-center gap-4 hover:bg-slate-50">
+              <span class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 grid place-items-center">
+                <i class="fa-solid" :class="r.kind==='查询'?'fa-terminal':'fa-plug'"></i>
+              </span>
               <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-medium text-slate-800 truncate">门店支付金额 · 近 30 日</span>
-                  <span class="text-10 font-mono px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">PDQ · 标签模式</span>
-                  <StatusTag :text="assetAccess({name:'支付金额合计',level:'F2'},ui.records)"/>
-                </div>
-                <div class="text-xs text-slate-500 mt-1 truncate">支付金额合计 v3 · 维度：门店 · 支付日期 2025-05-19 ~ 06-17 · 已保留条件</div>
+                <div class="font-medium truncate">{{r.name}} <span class="pill">{{ r.kind }}</span></div>
+                <div class="text-xs text-slate-500 truncate mt-1">{{ r.summary }}</div>
               </div>
-              <div class="hidden sm:block text-xs text-slate-400 shrink-0">10 分钟前</div>
-              <button class="minor shrink-0">继续</button>
+              <small class="text-slate-500">{{r.time}}</small>
+              <button class="minor shrink-0" @click.stop="resume(r)">继续</button>
             </li>
-            <li id="recent-2" class="px-5 py-4 flex items-center gap-4 hover:bg-slate-50" v-show="ui.recent==='全部'||ui.recent==='API 草稿'">
-              <span class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-code"></i></span>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-medium text-slate-800 truncate">门店销售汇总接口</span>
-                  <span class="text-10 font-mono px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">PDD · 草稿</span>
-                  <span class="text-10 font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">POST /sales/store-summary</span>
-                </div>
-                <div class="text-xs text-slate-500 mt-1 truncate">来源：PDQ 查询方案「门店支付金额」 · 参数 storeIds[] → 门店编号，dateRange → 支付时间</div>
-              </div>
-              <div class="hidden sm:block text-xs text-slate-400 shrink-0">1 小时前</div>
-              <button class="minor shrink-0">继续</button>
-            </li>
-            <li id="recent-3" class="px-5 py-4 flex items-center gap-4 hover:bg-slate-50" v-show="ui.recent==='全部'||ui.recent==='查询'">
-              <span class="w-11 h-11 rounded-2xl bg-violet-50 text-violet-600 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-divide"></i></span>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-medium text-slate-800 truncate">客单价</span>
-                  <span class="text-10 font-mono px-1.5 py-0.5 rounded bg-violet-50 text-violet-700">PDT · 组合标签</span>
-                  <span class="text-10 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">审核中</span>
-                </div>
-                <div class="text-xs text-slate-500 mt-1 truncate font-mono">支付金额合计 ÷ 支付人数 · 除零返回 NULL</div>
-              </div>
-              <div class="hidden sm:block text-xs text-slate-400 shrink-0">昨天 17:42</div>
-              <button class="minor shrink-0">查看</button>
-            </li>
-            <li id="recent-4" class="px-5 py-4 flex items-center gap-4 hover:bg-slate-50" v-show="ui.recent==='全部'||ui.recent==='查询'">
-              <span class="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-terminal"></i></span>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-medium text-slate-800 truncate">首付后 30 日复购人数校验</span>
-                  <span class="text-10 font-mono px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">PDQ · SQL 模式</span>
-                  <span class="text-10 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">成功 · 1.8s</span>
-                </div>
-                <div class="text-xs text-slate-500 mt-1 truncate font-mono">SELECT store_id, COUNT(DISTINCT user_id) FROM dwd_order_detail …</div>
-              </div>
-              <div class="hidden sm:block text-xs text-slate-400 shrink-0">昨天 15:10</div>
-              <button class="minor shrink-0">继续</button>
-            </li>
-            <li id="recent-5" class="px-5 py-4 flex items-center gap-4 hover:bg-slate-50" v-show="ui.recent==='全部'||ui.recent==='查询'">
-              <span class="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-diagram-project"></i></span>
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="font-medium text-slate-800 truncate">门店库存 · 待划分数据域</span>
-                  <span class="text-10 font-mono px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">PDT · 模型</span>
-                  <span class="text-10 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">草稿</span>
-                </div>
-                <div class="text-xs text-slate-500 mt-1 truncate">门店分析库新采集的 ods_store_stock，尚未划分业务域 / 数据域</div>
-              </div>
-              <div class="hidden sm:block text-xs text-slate-400 shrink-0">06-16</div>
-              <button class="minor shrink-0">继续</button>
-            </li>
+            <li v-if="!recent.length" class="p-5 text-sm text-slate-500">暂无最近工作</li>
           </ul>
         </div>
         <div id="todos" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04] flex flex-col">
           <div class="flex items-center justify-between px-5 pt-5 pb-3">
             <h2 class="font-semibold text-slate-900">待办与提醒</h2>
-            <a href="#/approvals" class="text-xs text-brand-600 hover:underline">审批中心 <i aria-hidden="true" class="fa-solid fa-arrow-right text-10"></i></a>
+            <a :href="mine" class="text-xs text-brand-600 hover:underline">审批中心 <i aria-hidden="true" class="fa-solid fa-arrow-right text-10"></i></a>
           </div>
           <div class="px-5 space-y-3 pb-5">
             <div v-for="r in todos.slice(0,4)" :key="r.id" class="p-4 rounded-2xl border border-slate-200">
               <div class="flex items-center justify-between text-xs text-slate-500">
-                {{r.kind}} · {{r.level}}<StatusTag :text="r.status==='已通过'?'即将到期':r.status"/>
+                {{kinds[r.kind]}}<StatusTag :text="r.state==='approved'?'即将到期':states[r.state]"/>
               </div>
-              <button class="op mt-1.5 text-sm font-medium break-all" @click.stop="flow=r">{{r.name}}</button>
+              <button class="op mt-1.5 text-sm font-medium break-all" @click.stop="inspect(r)">{{assetName(r)}}</button>
               <div class="mt-1 text-xs text-slate-500 break-words">{{hint(r)}}</div>
-              <a v-if="r.status==='已通过'" href="#/revoke" class="op mt-1.5">查看授权与续期</a>
-              <a v-else-if="r.status==='已驳回'" href="#/approvals" class="op mt-1.5">查看意见与重新申请</a>
             </div>
-            <p v-if="!todos.length" class="text-sm py-4 text-slate-500">暂无待办与到期提醒</p>
+            <p v-if="failure" role="alert" class="text-rose-600">{{ failure }} <button class="op" @click.stop="load">重试</button></p>
+            <p v-else-if="!todos.length" class="text-sm py-4 text-slate-500">暂无待办与到期提醒</p>
           </div>
-          <ApprovalFlow v-if="flow" :record="flow" @close="flow=null"/>
+
         </div>
       </section>
       <section id="row-tasks" class="grid grid-cols-1 xl:grid-cols-3 gap-4">
@@ -217,40 +204,16 @@ function hint(record){
         <div id="messages" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04]">
           <div class="flex items-center justify-between px-5 pt-5 pb-3">
             <h2 class="font-semibold text-slate-900">消息中心</h2>
-            <span class="text-xs text-slate-500">5 条未读</span>
+            <span class="text-xs text-slate-500">{{unread}} 条未读</span>
           </div>
           <ul class="px-2 pb-3">
-            <li id="msg-1" class="flex gap-3 px-3 py-3 rounded-xl hover:bg-slate-50">
-              <span class="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-check text-xs"></i></span>
-              <div class="min-w-0 flex-1">
-                <div class="text-sm text-slate-800"><span class="font-medium">导出审批已通过</span> · 华东门店日销售</div>
-                <div class="text-11 text-slate-400 mt-0.5">审批结果 · 08:29</div>
-              </div>
-              <span class="w-2 h-2 rounded-full bg-brand-500 mt-1.5 shrink-0"></span>
+            <li v-for="(r,i) in notices.slice(0,4)" :key="r.id" :id="'msg-'+(i+1)">
+              <button class="flex w-full flex-col text-left gap-1 p-3 rounded-xl hover:bg-slate-50" @click.stop="inspect(r)">
+                <span class="text-sm text-slate-800">{{kinds[r.kind]}} · {{assetName(r)}}</span>
+                <span class="text-11 text-slate-500">{{states[r.state]}} · {{dateTime(eventTime(r))}}</span>
+              </button>
             </li>
-            <li id="msg-2" class="flex gap-3 px-3 py-3 rounded-xl hover:bg-slate-50">
-              <span class="w-8 h-8 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-code-branch text-xs"></i></span>
-              <div class="min-w-0 flex-1">
-                <div class="text-sm text-slate-800"><span class="font-medium">资产变更</span> · 订单明细模型 v5 新增字段 coupon_amt</div>
-                <div class="text-11 text-slate-400 mt-0.5">影响 3 个标签、2 个 API · 07:55</div>
-              </div>
-              <span class="w-2 h-2 rounded-full bg-brand-500 mt-1.5 shrink-0"></span>
-            </li>
-            <li id="msg-3" class="flex gap-3 px-3 py-3 rounded-xl hover:bg-slate-50">
-              <span class="w-8 h-8 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-solid fa-triangle-exclamation text-xs"></i></span>
-              <div class="min-w-0 flex-1">
-                <div class="text-sm text-slate-800"><span class="font-medium">异常通知</span> · 门店销售 API 响应耗时 P95 升至 860ms</div>
-                <div class="text-11 text-slate-400 mt-0.5">PDD 调用监控 · 07:20</div>
-              </div>
-              <span class="w-2 h-2 rounded-full bg-brand-500 mt-1.5 shrink-0"></span>
-            </li>
-            <li id="msg-4" class="flex gap-3 px-3 py-3 rounded-xl hover:bg-slate-50">
-              <span class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center shrink-0"><i aria-hidden="true" class="fa-regular fa-clock text-xs"></i></span>
-              <div class="min-w-0 flex-1">
-                <div class="text-sm text-slate-600"><span class="font-medium">权限到期</span> · 会员手机号脱敏查询 3 日后到期</div>
-                <div class="text-11 text-slate-400 mt-0.5">昨天 18:00</div>
-              </div>
-            </li>
+            <li v-if="!notices.length" class="text-slate-500 p-3 text-sm">暂无申请消息</li>
           </ul>
         </div>
       </section>
@@ -259,7 +222,7 @@ function hint(record){
           <div class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
             <div>
               <h2 class="font-semibold text-slate-900">我的收藏资产</h2>
-              <p class="text-xs text-slate-500 mt-0.5">销售业务域 › 订单数据域</p>
+              <p class="text-xs text-slate-500 mt-0.5">{{ favorites.length }} 项收藏</p>
             </div>
             <div class="flex items-center gap-3 text-11 text-slate-500">
               <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-emerald-500"></span>F1 公共</span>
@@ -280,41 +243,14 @@ function hint(record){
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
-                <tr id="fav-1">
-                  <td class="px-5 py-3"><div class="flex items-center gap-2"><i aria-hidden="true" class="fa-solid fa-tag text-violet-500 text-xs"></i><span class="font-medium text-slate-800">支付金额合计</span></div><div class="text-11 text-slate-400 font-mono mt-0.5 whitespace-nowrap">TAG_PAY_AMT_SUM · 统计标签 · v3</div></td>
-                  <td class="px-3 py-3"><span class="text-11 font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">F2</span></td>
-                  <td class="px-3 py-3 text-xs text-slate-600">支付成功订单的实付金额合计</td>
-                  <td class="px-3 py-3"><span class="text-11 px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">审批中</span></td>
-                  <td class="px-5 py-3 text-right whitespace-nowrap"><button class="text-xs text-brand-600 hover:underline">用标签分析</button><span class="mx-1.5 text-slate-200">|</span><button class="text-xs text-brand-600 hover:underline">创建 API</button></td>
+                <tr v-for="item in favorites.slice(0,5)" :key="item.type+item.code">
+                  <td class="px-5 py-3">{{ item.name }}<small class="block text-slate-500">{{ item.code }}</small></td>
+                  <td class="px-3 py-3">{{ item.level }}</td>
+                  <td class="px-3 py-3">{{ item.description }}</td>
+                  <td class="px-3 py-3">{{ item.type==='API'?item.values[4]:item.access }}</td>
+                  <td class="px-5 py-3 text-right"><button class="op" @click.stop="viewFavorite(item)">查看</button></td>
                 </tr>
-                <tr id="fav-2">
-                  <td class="px-5 py-3"><div class="flex items-center gap-2"><i aria-hidden="true" class="fa-solid fa-table-cells text-indigo-500 text-xs"></i><span class="font-medium text-slate-800">订单明细模型</span></div><div class="text-11 text-slate-400 font-mono mt-0.5 whitespace-nowrap">dwd_order_detail · 物理表模型 · v5</div></td>
-                  <td class="px-3 py-3"><span class="text-11 font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">F2</span></td>
-                  <td class="px-3 py-3 text-xs text-slate-600">每行表示一笔订单，按 T+1 更新</td>
-                  <td class="px-3 py-3"><span class="text-11 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 whitespace-nowrap">已获权 · 至 08-30</span></td>
-                  <td class="px-5 py-3 text-right whitespace-nowrap"><button class="text-xs text-brand-600 hover:underline">查询</button><span class="mx-1.5 text-slate-200">|</span><button class="text-xs text-brand-600 hover:underline">血缘</button></td>
-                </tr>
-                <tr id="fav-3">
-                  <td class="px-5 py-3"><div class="flex items-center gap-2"><i aria-hidden="true" class="fa-solid fa-font text-slate-500 text-xs"></i><span class="font-medium text-slate-800">会员手机号</span></div><div class="text-11 text-slate-400 font-mono mt-0.5 whitespace-nowrap">member.mobile · 字段</div></td>
-                  <td class="px-3 py-3"><span class="text-11 font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">F3</span></td>
-                  <td class="px-3 py-3 text-xs text-slate-600 font-mono">138****6672 <span class="font-sans text-slate-400">· 部分遮盖</span></td>
-                  <td class="px-3 py-3"><span class="text-11 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700"><i aria-hidden="true" class="fa-solid fa-eye-slash mr-1"></i>仅脱敏</span></td>
-                  <td class="px-5 py-3 text-right whitespace-nowrap"><button class="text-xs text-brand-600 hover:underline">申请明文</button></td>
-                </tr>
-                <tr id="fav-4">
-                  <td class="px-5 py-3"><div class="flex items-center gap-2"><i aria-hidden="true" class="fa-solid fa-tag text-violet-500 text-xs"></i><span class="font-medium text-slate-800">门店数</span></div><div class="text-11 text-slate-400 font-mono mt-0.5 whitespace-nowrap">TAG_STORE_CNT · 统计标签 · v1</div></td>
-                  <td class="px-3 py-3"><span class="text-11 font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">F1</span></td>
-                  <td class="px-3 py-3 text-xs text-slate-600">营业状态为正常的门店去重计数</td>
-                  <td class="px-3 py-3"><span class="text-11 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">公共可查看</span></td>
-                  <td class="px-5 py-3 text-right whitespace-nowrap"><button class="text-xs text-brand-600 hover:underline">用标签分析</button></td>
-                </tr>
-                <tr id="fav-5">
-                  <td class="px-5 py-3"><div class="flex items-center gap-2"><i aria-hidden="true" class="fa-solid fa-tag text-violet-500 text-xs"></i><span class="font-medium text-slate-800">会员信用分段</span></div><div class="text-11 text-slate-400 font-mono mt-0.5 whitespace-nowrap">TAG_CREDIT_LVL · 规则标签 · v2</div></td>
-                  <td class="px-3 py-3"><span class="text-11 font-semibold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">F4</span></td>
-                  <td class="px-3 py-3 text-xs text-slate-400">定义可见 · 结果需授权</td>
-                  <td class="px-3 py-3"><span class="text-11 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500"><i aria-hidden="true" class="fa-solid fa-lock mr-1"></i>未获权</span></td>
-                  <td class="px-5 py-3 text-right whitespace-nowrap"><button class="text-xs text-rose-600 font-medium hover:underline">申请权限</button></td>
-                </tr>
+                <tr v-if="!favorites.length"><td colspan="5" class="p-5 text-center text-slate-500">暂无收藏资产</td></tr>
               </tbody>
             </table>
           </div>
@@ -322,7 +258,7 @@ function hint(record){
         <div id="operations" class="panel">
           <div class="flex items-center justify-between">
             <h2 class="font-semibold text-slate-900">平台运营 · 近 7 日</h2>
-            <a href="#/tasks" class="text-xs text-brand-600 hover:underline">详情</a>
+            <a href="#/overview" class="text-xs text-brand-600 hover:underline">详情</a>
           </div>
           <div class="grid grid-cols-2 gap-3 mt-4">
             <div class="rounded-xl bg-slate-50 p-3">
@@ -352,11 +288,12 @@ function hint(record){
           <div class="mt-5 p-3 rounded-xl border border-dashed border-slate-300 flex items-center gap-3">
             <i aria-hidden="true" class="fa-solid fa-box-archive text-slate-400"></i>
             <div class="text-xs text-slate-600 flex-1">闲置资产 <span class="font-semibold text-slate-800">37</span> 个 · 30 日无查询或调用</div>
-            <a href="#/review" class="text-xs text-brand-600 hover:underline shrink-0">处理</a>
+            <a href="#/overview" class="text-xs text-brand-600 hover:underline shrink-0">查看闲置资产</a>
           </div>
         </div>
       </section>
-      <footer id="footer" class="pt-2 pb-4 text-11 text-slate-400 flex flex-wrap gap-x-4 gap-y-1 justify-between">
+      </template>
+      <footer v-if="full" id="footer" class="pt-2 pb-4 text-11 text-slate-400 flex flex-wrap gap-x-4 gap-y-1 justify-between">
         <span>所有等级的数据导出均须审批 · 批准导出不自动解除字段脱敏</span>
         <span>PDA 数据平台引擎 · 规划稿 V1.0</span>
       </footer>

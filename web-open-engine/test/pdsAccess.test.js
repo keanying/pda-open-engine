@@ -20,7 +20,7 @@ Object.defineProperty(globalThis, 'localStorage', { value: {
   getItem: key => store.get(key) ?? null,
   setItem: (key, value) => store.set(key, value)
 } })
-const user = { id: 'u01', name: '一号', roles: ['viewer', 'reviewer'] }
+const user = { id: 'u01', name: '一号', roles: ['analyst'] }
 Object.assign(identity, { mode: 'platform', user })
 const { mock } = await import('../src/mock/mock.js')
 const { favorite, matchesTab } = await import('../src/modules/pda/ownership.js')
@@ -35,8 +35,8 @@ const exp = { ...item, kind: '导出申请', plain: source.plain, status: '已�
 test('PDS 角色覆盖登录目录，按账号、角色和姓名组合筛选', () => {
   assert.deepEqual(Object.keys(permissions).sort(), Object.keys(roleLabels).sort())
   const accounts = [user,{ id: 'u02',name: '二号',roles: ['admin'] }]
-  assert.deepEqual(filterAccounts(accounts, ' U01 ', 'reviewer'), [user])
-  assert.deepEqual(filterAccounts(accounts, '审批人', ''), [user])
+  assert.deepEqual(filterAccounts(accounts, ' U01 ', 'analyst'), [user])
+  assert.deepEqual(filterAccounts(accounts, '分析师', ''), [user])
   assert.deepEqual(filterAccounts(accounts, '一号', 'admin'), [])
 })
 
@@ -114,9 +114,11 @@ test('资产授权匹配申请的操作，查询、导出、明文和 API 调用
   assert.equal(assetAccess(item, [{ ...old, detail: '用户 · 导出 · 查询 · 7 日' }], now), '需申请')
   assert.equal(assetAccess(api, [{ ...old, detail: '用户 · 导出、API 调用 · 7 日' }], now), '可直接使用')
 })
-test('新增账号可进入首页和 PDQ，PDT、PDG、PDD、PDS 与其他 PDA 页面逐项授权', () => {
-  const account = { modules: ['PDQ'], data: { export: false } }
-  assert.deepEqual(routes.filter(r => canPage(r, account)).map(r => r.page).sort(), ['export','history','home','query'])
+test('新账号只有工作台与本人申请，业务模块和导出能力需单独开通', () => {
+  const account = { roles:['ordinary'], modules: [], features:[], data: { export: false } }
+  assert.deepEqual(routes.filter(r => canPage(r, account)).map(r => r.page).sort(), ['home','review'])
+  Object.assign(account, {roles:['analyst'],modules:['PDQ'],features:['query']})
+  assert.deepEqual(routes.filter(r => canPage(r, account)).map(r => r.page).sort(), ['apply','export','history','home','query','review'])
   assert.equal(canModule('PDT', account), false)
   account.modules.push('PDT')
   assert.ok(routes.filter(r => r.group === 'PDT').every(r => canPage(r, account)))
@@ -132,7 +134,7 @@ test('新增账号可进入首页和 PDQ，PDT、PDG、PDD、PDS 与其他 PDA �
 
 test('逐个授权时隔离草稿。取消模型会移除字段、行限制，空字段和空行条件不扩大权限', () => {
   const account = {
-    revision: 3, roles: ['viewer'], modules: ['PDQ'], data: {
+    revision: 3, roles: ['analyst'], modules: ['PDQ'], data: {
       models: ['dim_store'], fields: { dim_store: ['store_id'] },
       rows: { dim_store: { field: 'store_id', values: ['SH001'] } }, tags: null
     }
@@ -150,7 +152,7 @@ test('逐个授权时隔离草稿。取消模型会移除字段、行限制，�
   assert.equal(next.revision, 3)
   assert.deepEqual(next.data.rows.dim_store.values, ['SH001','SZ004','1,280.00'])
   assert.deepEqual(account.data.rows.dim_store.values, ['SH001'])
-  assert.match(accessSummary(next,'modules'), /首页 · PDQ · PDT/)
+  assert.match(accessSummary(next,'modules'), /工作台 · PDQ · PDT/)
   form.data.models = []
   assert.deepEqual(toPolicy(form).data.rows, {})
   assert.deepEqual(toPolicy(form).data.fields, {})

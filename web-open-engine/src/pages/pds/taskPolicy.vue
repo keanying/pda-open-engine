@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 平台角色、PDG 任务目录和全局新建任务配置接口。
+[INPUT]: 超级管理员全局配置权限、平台角色、PDG 任务目录和全局新建任务配置接口。
 [OUTPUT]: 展示已启用选项。管理员核对差异后按原版本保存，冲突时重新加载。
 [POS]: PDS 配置入口。仅影响新任务，不修改开发工作区和云端运行参数。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,7 +13,7 @@ import PolicyOptions from '../../modules/pds/PolicyOptions.vue'
 import FormDialog from '../../components/base/FormDialog.vue'
 import { timeOf } from '../../modules/pds/tickets.js'
 
-const admin = can('admin')
+const admin = can('system')
 const saved = ref(null), draft = ref(null)
 const busy = ref(false), confirm = ref(false), stale = ref(false)
 const error = ref(''), message = ref('')
@@ -84,7 +84,7 @@ onMounted(load)
       <div class="flex items-center gap-x-4 gap-y-1 flex-wrap text-sm text-slate-600" role="status">
         <span class="pill">{{ saved.revision ? '全局配置 v' + saved.revision : '全局默认配置' }}</span>
         <span v-if="saved.updatedAt">最近更新 {{ timeOf(saved.updatedAt) }} {{ saved.updatedBy }}</span>
-        <span v-if="!admin"><i class="fa-solid fa-lock mr-1"></i>只读，联系平台管理员修改</span>
+        <span v-if="!admin"><i class="fa-solid fa-lock mr-1"></i>只读，联系超级管理员修改</span>
         <span v-else-if="changes.length && !stale" class="text-amber-700">有 {{ changes.length }} 项更改待保存</span>
         <span v-else-if="message" class="text-emerald-700">{{ message }}</span>
       </div>

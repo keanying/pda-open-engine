@@ -1,15 +1,18 @@
 <!--
-[INPUT]: Records 提供共享审批数据和权限回收设计和工作区交互。
-[OUTPUT]: 权限回收页面。
-[POS]: PDS 路由内容，导航和顶部搜索由 App 提供。
+[INPUT]: 服务端授权记录和可执行操作。
+[OUTPUT]: 查询、回收已批准的限时授权。账号固定授权回到账号目录调整。
+[POS]: PDS 权限回收只提交当前账号获准处理的单据。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import Records from '../../components/approval/Records.vue'
+import RequestTable from '../../modules/pds/RequestTable.vue'
+import { can } from '../../store/identity.js'
 </script>
 <template>
-<main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
-<PageHeader title="权限回收"><a href="#/apply" class="minor">发起权限申请</a><a href="#/export" class="minor">申请导出</a></PageHeader>
-<Records scope="revoke" class="panel"/>
-</main>
+  <main id="main" class="px-4 sm:px-6 pb-8 space-y-4" @click.stop>
+    <PageHeader title="权限回收" desc="回收后立即停止访问。查看或调整固定授权请前往账号目录。">
+      <a v-if="can('grant')" href="#/users" class="minor">账号目录</a>
+    </PageHeader>
+    <RequestTable box="grants" />
+  </main>
 </template>

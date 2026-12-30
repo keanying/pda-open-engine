@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 同源统一会话、授权联系人与登录模式。浏览器凭据由 HTTP Cookie 承载。
 [OUTPUT]: 主入口和独立模块复用平台身份，提供本机账号选择、平台密码登录与网关身份提示。
-[POS]: 首次登录后再加载 App。授权变更时重新加载。过期时卸载旧账号页面，重新加载时保留原路由。
+[POS]: 首次登录后再加载 App。授权或临时范围变更时重新加载。过期时卸载旧账号页面，重新加载时保留原路由。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -51,6 +51,7 @@ async function authenticate(login = false) {
       identity.accessContacts = response.accessContacts || []
       identity.mode = response.mode
       allowed.value = true
+      scheduleExpiry()
     }
   } catch (e) {
     issue.value = e.message
@@ -71,14 +72,22 @@ async function expire() {
   mode.value = 'expired'
 }
 const refresh = () => location.reload()
-let checking = false
+let checking = false, expiryTimer
+function scheduleExpiry() {
+  clearTimeout(expiryTimer)
+  const until = identity.user?.accessExpires
+  if (!until) return
+  const remaining = until - Date.now()
+  expiryTimer = setTimeout(remaining > 86400000 ? scheduleExpiry : checkAccess, Math.min(86400000, Math.max(1000, remaining + 200)))
+}
 async function checkAccess() {
-  if (checking || expired || !allowed.value || identity.user.roles.includes('admin')) return
+  if (checking || expired || !allowed.value) return
   checking = true
   try {
     const { user } = await serviceRequest(identity.service, '/session', { cache: 'no-store' })
     if (!user || user.id !== identity.user.id) return expire()
-    if (user.revision !== identity.user.revision) await reloadAccess()
+    if (user.revision !== identity.user.revision || user.scope !== identity.user.scope) await reloadAccess()
+    else scheduleExpiry()
   } catch {
     // 短暂离线不丢弃草稿。下个业务请求仍由服务端校验。
   } finally {
@@ -102,6 +111,7 @@ onMounted(() => {
   authenticate()
 })
 onBeforeUnmount(() => {
+  clearTimeout(expiryTimer)
   window.removeEventListener('pda-unauthorized', expire)
   window.removeEventListener('focus', checkAccess)
   window.removeEventListener('hashchange', checkAccess)

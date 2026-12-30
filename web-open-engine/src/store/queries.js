@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号、ledger 提供列表、最新存储快照和单条写入。mock.currentUser 和 sqlFile 提供文件头。
- * [OUTPUT]: 新增账号从 SELECT 1 开始。维护三级文件夹、查询文件和选中项。另一窗口改过同一文件时另存副本。
+ * [OUTPUT]: 无业务数据的账号从 SELECT 1 开始。维护三级文件夹、查询文件和选中项。另一窗口改过同一文件时另存副本。
  * [POS]: 查询文件全文存在 queryTasks。仅选中项使用 sessionStorage，避免不同窗口互相切换文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@ import {list,readList,writeList,commit} from './ledger.js'
 import {mock} from '../mock/mock.js'
 import {createSQLFile,renameSQLFile} from './sqlFile.js'
 export const MAX_QUERY_DEPTH=3
-const minimal=!!identity.user?.managed
+const minimal=!!identity.user && (identity.user.managed || (!identity.user.data?.allModels && !identity.user.data?.models?.length))
 const dirSeed=minimal?[['临时查询']]:[['销售分析'],['销售分析/门店'],['销售分析/门店/日报'],['会员分析'],['临时查询']]
 const taskSeed=minimal?[['我的查询','临时查询',createSQLFile('我的查询',mock.currentUser.name,new Date(),'SELECT 1'),'']]:[
  ['门店实付金额排行','销售分析/门店',"-- 各门店支付成功的实付金额，降序\nSELECT store_id, SUM(pay_amt) AS pay_amt_sum\nFROM dwd_order_detail\nWHERE pay_status = 'SUCCESS'\nGROUP BY store_id\nORDER BY pay_amt_sum DESC",'06-17 10:20'],

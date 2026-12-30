@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 页面实际字体、设计稿的演示序列和绘图回调。
- * [OUTPUT]: charts 按路由提供图表数据和布局。
+ * [OUTPUT]: 按路由绘制业务图表，PDS 告警由服务端数据生成。
  * [POS]: 由工作区按需加载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -98,17 +98,6 @@ monitoring(plot){
       { type: 'scatter', mode: 'lines', x: h, y: p95, line: { color: '#EF4F7E', width: 3, shape: 'spline' }, fill: 'tonexty', fillcolor: 'rgba(239,79,126,0.06)', name: 'P95', hovertemplate: '%{x} P95 %{y}ms<extra></extra>' },
       { type: 'scatter', mode: 'lines', x: h, y: h.map(function () { return 500; }), line: { color: '#94A3B8', width: 1, dash: 'dash' }, hoverinfo: 'skip', name: '阈值' }
     ], { margin: { t: 10, r: 10, b: 30, l: 44 }, paper_bgcolor: '#fff', plot_bgcolor: '#fff', font: font, showlegend: false, xaxis: { type: 'category', nticks: 8, showgrid: false, linecolor: '#E2E8F0' }, yaxis: { gridcolor: '#F1F5F9', zeroline: false, ticksuffix: 'ms' } }, cfg);
-
-},
-alerts(plot){
-
-    var d = ['06-12', '06-13', '06-14', '06-15', '06-16', '06-17', '06-18'];
-    var base = { type: 'bar', x: d };
-    plot('chart-alerts', [
-      Object.assign({}, base, { name: '异常访问', y: [2, 1, 3, 1, 2, 2, 1], marker: { color: '#5D5FEF' } }),
-      Object.assign({}, base, { name: '大批量导出', y: [1, 0, 1, 2, 0, 1, 1], marker: { color: '#EF4F7E' } }),
-      Object.assign({}, base, { name: '高频调用', y: [3, 2, 1, 2, 4, 1, 2], marker: { color: '#5BD3E0' } })
-    ], { barmode: 'stack', bargap: 0.5, margin: { t: 10, r: 10, b: 30, l: 30 }, paper_bgcolor: '#fff', plot_bgcolor: '#fff', font: chartFont(), showlegend: false, xaxis: { type: 'category', showgrid: false, linecolor: '#E2E8F0' }, yaxis: { gridcolor: '#F1F5F9', zeroline: false, dtick: 2 } }, { responsive: true, displayModeBar: false, displaylogo: false });
 
 }
 }

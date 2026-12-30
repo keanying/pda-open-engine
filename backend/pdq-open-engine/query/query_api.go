@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDQ 路由、统一登录会话、授权版本或可信网关身份和本地查询标识、模式与可选开发参数。
- * [OUTPUT]: POST /queries、按标识查状态、取消和分页。跨会话、过期与未知标识统一返回 404。
+ * [OUTPUT]: POST /queries、按标识查状态、取消、分页和选择列提交导出申请。跨会话、过期与未知标识统一返回 404。
  * [POS]: zerolog 用 query_id 关联请求与异步执行。状态与行数据分开输出。执行配置只公开模式、预览上限和缓存时间。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -35,11 +35,20 @@ func (s *Service) Register(parent *http.ServeMux) {
 	mux.HandleFunc("GET /queries/{id}", s.serve)
 	mux.HandleFunc("GET /queries/{id}/rows", s.serve)
 	mux.HandleFunc("POST /queries/{id}/cancel", s.serve)
+	mux.HandleFunc("POST /queries/{id}/exports", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		v, table, ok := s.get(r.PathValue("id"), s.owner(w, r, false), false)
+		if !ok || table == nil || v.Status != "success" {
+			http.Error(w, "查询结果已失效，请重新执行查询", 409)
+			return
+		}
+		auth.QueueExport(w, r, v.ID, table.Columns, table.Rows)
+	})
 }
 
 func (s *Service) owner(w http.ResponseWriter, r *http.Request, create bool) string {
 	if u := auth.Current(r); u.ID != "" {
-		return u.ID + ":" + u.Session + ":" + strconv.FormatInt(u.Revision, 10)
+		return u.ID + ":" + u.Session + ":" + strconv.FormatInt(u.Revision, 10) + ":" + u.Scope
 	}
 	if s.cloud != nil {
 		return r.Header.Get("X-PDA-User")

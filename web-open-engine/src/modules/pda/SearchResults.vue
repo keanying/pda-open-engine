@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 关键词、类型、等级、登录账号的收藏和实时授权状态。
-[OUTPUT]: 资产表格：点击行打开详情（模型看字段与数据阅览，字段定位到所在模型，标签看口径与血缘，API 看请求与返回），行内主操作、按类型申请查询或 API 调用权限和收藏，按表格宽度隐藏次要列，分页贴底。
+[OUTPUT]: 资产表格：点击行打开详情（模型看字段与数据阅览，字段定位到所在模型，标签看口径与血缘，API 看请求与返回），行内主操作、按类型跳转查询、订阅或申请权限，支持收藏，按表格宽度隐藏次要列，分页贴底。
 [POS]: 数据资产、我的资产共用（types 限定类型、groups 限定数据域范围），传递查询上下文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,10 +9,10 @@ import {computed,ref,watch} from 'vue'
 import ModelDetail from '../pdt/ModelDetail.vue'
 import TagDetail from '../pdt/TagDetail.vue'
 import ApiDetail from '../pdd/ApiDetail.vue'
-import {fieldModel,assetOperation} from '../../mock/catalog'
+import {fieldModel} from '../../mock/catalog'
 import {mock} from '../../mock/mock'
 import {resources} from '../../mock/resources'
-import {ui,go,startFlow} from '../../store/workspace'
+import {ui,go} from '../../store/workspace'
 // types 限定资产类型（数据资产页只看模型和标签）
 const props=defineProps({groups:Array,tab:String,domain:String,kind:String,query:String,types:Array})
 const emit=defineEmits(['reset'])
@@ -30,13 +30,16 @@ const results=computed(()=>props.tab
 watch(results,()=>page.value=1)
 const visible=computed(()=>results.value.slice((page.value-1)*size.value,page.value*size.value))
 function open(item,target){
- if(item.type==='API'){ui.endpoint=item.values;ui.path=item.code;ui.method=item.values[2]}
- if(target==='apply'){
-  ui.applicant='用户'
-  ui.operations=[assetOperation(item)]
-  ui.plainFields=[]
+ if(item.type==='API'){
+  ui.endpoint=item.values
+  ui.path=item.code
+  ui.method=item.values[2]
+  if(target==='subscriptions')ui.subscriptionTarget=item.code
+  return go(target)
  }
- ui.asset=item.name
+ ui.asset=item.type==='字段' ? fieldModel(item.code) : item.name
+ ui.sql=''
+ if(target==='apply')ui.accessIntent={kind:item.type==='标签'?'tag':'model',asset:item.code}
  go(target)
 }
 const primary=item=>item.type==='API'?['接口文档','documentation']:item.type==='标签'?['用标签分析','analysis']:['模型查询','modelQuery']
@@ -77,10 +80,12 @@ function show(item){
     <td class="c-attr max-w-[14rem]"><span class="block truncate text-xs text-slate-500" :title="extras(item).map(([k,v])=>k+'：'+v).join('　')">{{extras(item).map(([,v])=>v).join(' · ')||'—'}}</span></td>
     <td class="c-owner"><UserCell :name="item.owner"/></td>
     <td class="c-domain whitespace-nowrap text-slate-600">{{item.domain}}</td>
-    <td class="c-access"><StatusTag :text="item.access"/></td>
+    <td class="c-access"><StatusTag :text="item.type==='API'?item.values[4]:item.access"/></td>
     <td class="c-ops text-right whitespace-nowrap"><div class="inline-flex items-center gap-3">
-     <button class="op" @click.stop="open(item,primary(item)[1])">{{primary(item)[0]}}</button>
-     <button v-if="item.access!=='可直接使用'" class="op" @click.stop="open(item,'apply')">申请权限</button>
+     <button v-if="item.type==='API' && item.values[4]!=='已发布'" class="op" @click.stop="show(item)">查看详情</button>
+     <button v-else class="op" @click.stop="open(item,primary(item)[1])">{{primary(item)[0]}}</button>
+     <button v-if="item.type==='API' && item.values[4]==='已发布'" class="op" @click.stop="open(item,'subscriptions')">订阅管理</button>
+     <button v-else-if="item.type!=='API' && item.access!=='可直接使用'" class="op" @click.stop="open(item,'apply')">申请权限</button>
      <button class="op-icon" :class="favorites.includes(item.name)?'!text-amber-500':''" :aria-label="favorites.includes(item.name)?'取消收藏':'收藏'" :title="favorites.includes(item.name)?'取消收藏':'收藏'" @click.stop="favorite(item)"><i aria-hidden="true" :class="favorites.includes(item.name)?'fa-solid fa-star':'fa-regular fa-star'"></i></button>
     </div></td>
    </tr>

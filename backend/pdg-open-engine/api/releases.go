@@ -1,5 +1,5 @@
 /**
- * [INPUT]: storage.Tx 提供业务库事务。release 的审批规则与 repository 单据事务。平台身份、相邻环境、开发版本、元数据事务和打包清单。日志使用 zerolog。
+ * [INPUT]: storage.Tx 提供业务库事务。release 的审批规则与 repository 单据事务。打包、审批、发布三项授权，相邻环境、开发版本、元数据事务和打包清单。日志使用 zerolog。
  * [OUTPUT]: 注册环境对比。预检和提交核验来源版本的整体运行。审批和发布核对冻结凭据。返回当前处理人和各步操作记录。
  * [POS]: 只在目标环境发布已通过的快照。目标版本变化或本地程序包缺失时阻止上线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -50,14 +50,20 @@ func (s *Workspace) listTickets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	roster := people(r)
-	views := make([]ticketView, len(list))
-	for i, t := range list {
-		views[i] = roster.view(t)
+	views := make([]ticketView, 0, len(list))
+	for _, t := range list {
+		if visibleTicket(actor(r), t) {
+			views = append(views, roster.view(t))
+		}
 	}
 	common.WriteJSON(w, views)
 }
+func visibleTicket(u auth.Principal, t release.Ticket) bool {
+	return u.Can("approveRelease") || u.Can("publish") || u.Can("pack") && u.ID == t.Applicant
+}
+
 func releaseActor(u auth.Principal) release.Actor {
-	return release.Actor{ID: u.ID, Name: u.Name, Reviewer: u.Can("reviewer"), Publisher: u.Can("publisher")}
+	return release.Actor{ID: u.ID, Name: u.Name, Reviewer: u.Can("approveRelease"), Publisher: u.Can("publish")}
 }
 func (s *Workspace) ticket(w http.ResponseWriter, r *http.Request, tx *storage.Tx) (release.Ticket, release.Bundle, bool) {
 	t, b, err := repository.ReadTicket(tx, r.PathValue("ticket"))
@@ -67,6 +73,10 @@ func (s *Workspace) ticket(w http.ResponseWriter, r *http.Request, tx *storage.T
 		} else {
 			http.Error(w, "上线单读取失败", 500)
 		}
+		return t, b, false
+	}
+	if !visibleTicket(actor(r), t) {
+		http.Error(w, "无权查看此上线单", 403)
 		return t, b, false
 	}
 	stage := s.stage(r)
@@ -96,7 +106,7 @@ func (s *Workspace) submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := actor(r)
-	if !u.Can("developer") || in.Source != s.stage(r) || !s.adjacent(in.Source, in.Target) {
+	if !u.Can("pack") || in.Source != s.stage(r) || !s.adjacent(in.Source, in.Target) {
 		http.Error(w, "请在源环境向下一启用环境提交上线单", 403)
 		return
 	}

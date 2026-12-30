@@ -1,16 +1,17 @@
 /**
- * [INPUT]: ledger 的 API 和订阅、catalog 的模型与标签、sqlrun 的只读查询和 apiParams 的请求参数树。
+ * [INPUT]: 当前账号、ledger 的 API 和订阅、catalog 的模型与标签、sqlrun 的只读查询和 apiParams 的请求参数树。
  * [OUTPUT]: API 规格与模拟调用：
  *   apiSpecOf 读取模型、标签或 SQL 来源，兼容旧的单键关联。每个 LEFT JOIN 的 conditions 全部命中才算匹配；
  *   addSqlParams 和 fillSql 共用嵌套路径，支持对象子字段和 IN 列表；
  *   默认请求参数 apiId / page / pageSize。POST 参数可嵌套，调试按字段路径校验和过滤，示例按相同结构生成。
- *   saveApi 新建或更新。apiKey 和 createApiKey 读写全局 Key。subscribed 和 subscribe 维护订阅。
+ *   saveApi 新建或更新。apiKey、createApiKey 和 revokeApiKey 隔离账号的本地调试 Key。subscribed 和 subscribe 维护订阅。
  *   API_KEY_HEADER 统一模拟请求、curl 和 OpenAPI 的请求头名。API_KEY_HINT 供弹窗和订阅页使用。
  *   callApi 校验请求头、订阅与参数并返回标准输出。curlOf 生成 GET 和 POST 示例。
  * [POS]: PDD 新建 API 弹窗、API 详情、调试弹窗共用；只在浏览器里模拟。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {list,commit} from '../store/ledger.js'
+import {identity} from '../store/identity.js'
 import {resources} from './resources.js'
 import {modelSpec,tags,tagValues} from './catalog.js'
 import {copyParams,newParam,paramFilter,paramRows,sampleParams,validateArgs} from './apiParams.js'
@@ -102,10 +103,16 @@ export const newApiId=()=>'API'+String(Date.now()).slice(-6)
 // ---------- 全局 API Key 与订阅 ----------
 export const API_KEY_HEADER='xpftkey'
 export const API_KEY_HINT=`一个 API Key 对全部 API 生效。调用时放在请求头 ${API_KEY_HEADER}，再在参数里带上 API ID。`
-const KEY='pda.apiKey'
-export const apiKey=()=>localStorage.getItem(KEY)||''
-export function createApiKey(){const k='pk_'+Array.from({length:32},()=>'abcdef0123456789'[Math.floor(Math.random()*16)]).join('');localStorage.setItem(KEY,k);return k}
-const subs=()=>list('apiSubs',[['API000001'],['API000003']])
+const keyName=()=>identity.user ? 'pda.user.'+identity.mode+':'+identity.user.id+':pda.apiKey' : 'pda.apiKey'
+export const apiKey=()=>localStorage.getItem(keyName())||''
+export function createApiKey(){
+ const bytes=crypto.getRandomValues(new Uint8Array(16))
+ const value='pk_'+Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('')
+ localStorage.setItem(keyName(),value)
+ return value
+}
+export function revokeApiKey(){localStorage.removeItem(keyName())}
+const subs=()=>list('apiSubs',identity.user ? [] : [['API000001'],['API000003']])
 export const subscribed=id=>subs().some(s=>s.values[0]===id)
 export function subscribe(id,on=true){const s=subs().find(x=>x.values[0]===id);if(on&&!s)commit('apiSubs',{id:Date.now(),values:[id]});if(!on&&s)commit('apiSubs',s,true)}
 export const findApi=apiId=>rows().find(r=>apiSpecOf(r).id===apiId)

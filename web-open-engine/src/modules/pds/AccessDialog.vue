@@ -1,13 +1,14 @@
 <!--
 [INPUT]: 账号当前授权、初始页签和管理员编辑资格。
-[OUTPUT]: 编辑模块、业务角色、模型、字段、行、标签及查询能力。按版本保存。
-[POS]: 组织管理和五个权限入口共用同一份草稿。取消不影响已生效的权限。
+[OUTPUT]: 按角色上限编辑模块、功能、模型、字段、行、标签及查询能力。按版本保存。
+[POS]: 组织管理和各权限入口共用同一份草稿。取消不影响已生效的权限。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import FormDialog from '../../components/base/FormDialog.vue'
-import { roleLabels } from '../../store/identity.js'
+import { applyRole, assignable } from './governance.js'
+import { roleLabels, featureLabels, profiles, identity } from '../../store/identity.js'
 import { saveAccess } from '../../api/pds.js'
 import { editPolicy, toPolicy, sections, products, tables, labels, fieldsOf } from './access.js'
 
@@ -15,6 +16,20 @@ const props = defineProps({ account: Object, section: String, editable: Boolean 
 const emit = defineEmits(['close', 'saved', 'refresh'])
 const draft = reactive(editPolicy(props.account))
 const data = draft.data
+const role = computed(() => draft.roles[0])
+const profile = computed(() => profiles[role.value])
+const fixed = computed(() => role.value === 'superadmin')
+const canChange = props.editable && props.account.managed && props.account.id !== identity.user.id
+const roles = canChange ? assignable() : props.account.roles
+function choose(next) {
+  if (role.value !== next) {
+    applyRole(draft, next)
+    error.value = ''
+  }
+}
+watch(() => draft.modules.includes('PDQ'), enabled => {
+  if (!enabled) { data.export=false; data.dlc=false }
+})
 const page = ref(props.section)
 const error = ref(''), busy = ref(false), conflict = ref(false)
 const available = computed(() => tables.filter(([, key]) => data.allModels || data.models.includes(key)))
@@ -56,30 +71,48 @@ async function submit() {
         class="scope-tab" @click="page = key">{{ title }}</button>
     </nav>
     <div class="scope-body">
-      <fieldset v-if="page === 'modules'" :disabled="!editable || busy">
-        <legend>模块访问</legend>
-        <p>首页始终开放。PDA 包含数据资产、消息和任务中心等其他平台页面。</p>
-        <div class="options">
-          <label v-for="(label, key) of products" :key="key" class="inline choice">
-            <input v-model="draft.modules" type="checkbox" :value="key" />
-            <b>{{ key }}</b>{{ label }}
-          </label>
+      <fieldset v-if="page === 'modules' || page === 'features'" :disabled="!editable || busy">
+        <legend>平台角色</legend>
+        <div class="flex flex-wrap items-center gap-3">
+          <select v-choice aria-label="平台角色" :value="role" :disabled="!canChange" class="min-w-36" @change="choose($event.target.value)">
+            <option v-for="key of roles" :key="key" :value="key">{{ roleLabels[key] }}</option>
+          </select>
+          <button v-if="editable && !fixed" type="button" class="op" @click="applyRole(draft,role)">恢复角色默认权限</button>
         </div>
-        <h3>业务角色</h3>
-        <p>{{ account.managed ? '选择可执行的操作。开发需要 PDG，审批与发布需要 PDS。' : '预置账号的角色由统一身份配置维护。' }}</p>
-        <div class="flex flex-wrap gap-4">
-          <label v-for="key of account.managed ? ['viewer','developer','reviewer','publisher'] : account.roles"
-            :key="key" class="inline">
-            <input v-model="draft.roles" type="checkbox" :disabled="!account.managed" :value="key" />{{ roleLabels[key] }}
-          </label>
-        </div>
-        <h3>查询能力</h3>
-        <div class="flex flex-wrap gap-5">
-          <label class="inline"><input v-model="data.export" type="checkbox" />允许申请导出</label>
-          <label class="inline"><input v-model="data.dlc" type="checkbox" />允许查询 DLC</label>
-        </div>
-        <p>DLC 按云端执行身份授权。本地模型、字段和行范围仅对本地查询生效。</p>
+        <p v-if="!account.managed">预置账号的角色由统一身份配置维护。</p>
+        <p v-else-if="canChange">切换角色将恢复该角色的模块和功能。改为普通会清空业务数据权限。</p>
+        <template v-if="page === 'modules'">
+          <h3>模块访问</h3>
+          <p>工作台始终开放。PDA 包含其他平台页面。PDS 入口按功能授权。</p>
+          <div class="options">
+            <label v-for="(label, key) of products" :key="key" class="inline choice">
+              <input v-model="draft.modules" type="checkbox" :value="key" :disabled="fixed || !profile.modules.includes(key)" />
+              <b>{{ key }}</b>{{ label }}
+            </label>
+          </div>
+        </template>
+        <template v-else>
+          <h3>允许执行的操作</h3>
+          <p>仅可收回或恢复当前角色范围内的功能。业务操作还需要对应的模块权限。</p>
+          <div v-if="profile.features.length" class="options">
+            <label v-for="key of profile.features" :key="key" class="inline choice">
+              <input v-model="draft.features" type="checkbox" :value="key" :disabled="fixed" />{{ featureLabels[key] }}
+            </label>
+          </div>
+          <p v-else>普通角色只可访问工作台和查看本人申请。</p>
+        </template>
+        <template v-if="draft.modules.includes('PDQ')">
+          <h3>查询能力</h3>
+          <div class="flex flex-wrap gap-5">
+            <label class="inline"><input v-model="data.export" type="checkbox" />允许申请导出</label>
+            <label class="inline"><input v-model="data.dlc" type="checkbox" />允许查询 DLC</label>
+          </div>
+          <p>DLC 数据范围由云端执行身份控制。本地模型、字段和行限制不会传到云端。</p>
+        </template>
       </fieldset>
+      <EmptyState v-else-if="role === 'ordinary'" text="普通角色没有业务数据权限" hint="先选择可访问业务模块的角色。">
+        <button v-if="canChange" class="minor" type="button" @click="page='modules'">选择角色</button>
+      </EmptyState>
       <fieldset v-else-if="page === 'models'" :disabled="!editable || busy">
         <legend>本地查询模型</legend>
         <p>未授权模型时可执行 SELECT 1。取消模型授权并保存会清除该模型的字段和行设置。</p>
@@ -145,7 +178,7 @@ async function submit() {
     </div>
     <template #footer>
       <button v-if="conflict" type="button" class="minor mr-auto" @click="emit('refresh')">刷新账号列表</button>
-      <small v-else-if="editable" class="text-slate-500 mr-auto">保存后，下次访问按新权限校验。</small>
+      <small v-else-if="editable" class="text-slate-500 mr-auto">权限变更后，原临时授权、待审申请和查询结果将失效。</small>
     </template>
   </FormDialog>
 </template>

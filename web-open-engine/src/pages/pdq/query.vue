@@ -1,7 +1,7 @@
 <!--
 [INPUT]: store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。
 [OUTPUT]: 在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。运行光标所在的语句。可停止、查看日志和分页结果。
-[POS]: PDQ 即席查询入口。queryRun 跟踪服务端只读查询。按授权展示转为 API 与申请导出。只传本次 SQL 正文。
+[POS]: PDQ 即席查询入口。queryRun 跟踪服务端只读查询。按授权展示转为 API 与申请导出。转为 API 只传 SQL 正文。导出只传快照编号和列信息。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -17,8 +17,8 @@ import {sqlHeader,sqlBody,renameSQLFile,withSQLBody} from '../../store/sqlFile'
 import {statementAt} from '../../components/editor/sqlLanguage.js'
 import {cancelQuery,engineName,failure,queryMode} from '../../api/queryExecution'
 import {followQuery,submitQuery} from '../../modules/pdq/queryRun'
-import {models,tags,tagSpec,specSql,M} from '../../mock/catalog'
-import {canModule,canExport} from '../../store/identity'
+import {models,tags,tagSpec,specSql,modelSQL} from '../../mock/catalog'
+import {can,mayApply,canModule,canExport} from '../../store/identity'
 import {ui,go,startFlow} from '../../store/workspace'
 const tree=ref(),editor=ref(),grid=ref()
 const current=ref(activeTaskId())
@@ -63,8 +63,8 @@ onMounted(()=>{
  if(name&&!pre){
   const m=models().find(r=>r.values[0]===name)
   const t=tags().find(r=>r.values[0]===name)
-  if(m)pre=`SELECT *\nFROM ${m.values[M.table]}\nLIMIT 100`
-  else if(t)pre=`-- 标签「${name}」的定义\n`+specSql(tagSpec(name),t.values[3])
+  if(m)pre=modelSQL(name)
+  else if(t&&tagSpec(name))pre=`-- 标签「${name}」的定义\n`+specSql(tagSpec(name),t.values[3])
  }
  if(pre){const r=addTask('临时查询',name+' · 查询',pre);selectTask(r.id)}
  ui.asset='';ui.sql=''
@@ -89,6 +89,7 @@ function navigateTabs(event){
 const queryId=ref(''),canceling=ref(false),engine=ref('正在连接'),mode=ref('')
 let generation=0
 async function connect(){
+ if(!can('query')){engine.value='未获查询执行权限';return}
  try {
   mode.value=(await queryMode()).mode
   engine.value=engineName(mode.value)
@@ -118,6 +119,7 @@ async function stopQuery(){
  }
 }
 async function run(){
+ if(!can('query'))return
  if(running.value||!task.value||!body.value.trim())return
  if(!mode.value)return connect()
  const active=statementAt(body.value,editor.value?.bodyCaret()??0)
@@ -161,7 +163,12 @@ const ai=ref(false),aiToggle=ref()
 watch(ai,open=>{if(!open)aiToggle.value?.focus()},{flush:'post'})
 watch(task,value=>{if(!value)ai.value=false})
 // 导出：带上当前结果去导出记录页发起申请
-function exportResult(){ui.asset=task.value?.values[0]||'即席查询结果';ui.exportDraft={columns:result.value.columns,rows:result.value.total,sql:sqlBody(result.value.sql)};go('export')}
+function exportResult(){
+ if(!canExport()||!result.value?.total)return
+ const {columns,total,truncated}=result.value
+ ui.exportDraft={id:queryId.value,columns,rows:total,truncated,name:task.value?.values[0]||'即席查询结果'}
+ go('export')
+}
 const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'):result.value?.status||'')
 </script>
 <template>
@@ -182,11 +189,13 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
       {{confirmRevert?'确认放弃未保存内容':'恢复上次保存'}}
      </button>
      <div class="query-tools ml-auto flex flex-wrap items-center justify-end gap-2">
+      <a v-if="mayApply() && !models().length" href="#/apply" class="minor !h-8">申请数据权限</a>
       <button type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'单选格式化所选 SQL，多选或无选区时格式化全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
       <button ref="aiToggle" :disabled="!task" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>
       <button v-if="canModule('PDD')" class="minor !h-8" :disabled="!task||!body.trim()" v-tip="'把当前 SQL 作为自定义 SQL 来源新建 API'" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
       <button type="button" class="minor !h-8" :disabled="!dirty" v-tip="'立即保存文件（Ctrl + S）'" aria-keyshortcuts="Control+s Meta+s" @click="fileSave.save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
       <button v-if="running" type="button" class="primary danger !h-8" :disabled="!queryId||canceling" @click="stopQuery"><i aria-hidden="true" class="fa-solid fa-stop text-xs"></i>{{canceling?'取消中':'停止'}}</button>
+      <button v-else-if="!can('query')" class="minor !h-8" disabled>未获查询执行权限</button>
       <button v-else class="primary !h-8" :disabled="!task||!body.trim()" v-tip="'运行光标所在的 SQL（Ctrl + Enter）'" @click="run"><i aria-hidden="true" class="fa-solid text-xs fa-play"></i>{{mode==='dlc'?'运行 DLC':mode?'运行':'重新连接'}}<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
      </div>
     </div>
@@ -214,7 +223,7 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
     <template #actions>
      <template v-if="tab==='result'&&result?.ok&&result.rows.length">
       <button class="minor !h-7 !text-xs !px-2 sm:!px-3" type="button" v-tip.top="'复制本页（含字段名）'" aria-label="复制本页" :disabled="grid?.loading||!!grid?.error" @click.stop="grid?.copyPage()"><i aria-hidden="true" class="fa-regular fa-copy"></i><span class="hidden sm:inline">复制本页</span></button>
-      <button v-if="canExport()" class="primary danger !h-7 !text-xs !px-2 sm:!px-3" aria-label="申请导出" @click.stop="exportResult"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span class="hidden sm:inline">申请导出</span></button>
+      <button v-if="canExport() && result?.total" class="primary danger !h-7 !text-xs !px-2 sm:!px-3" aria-label="申请导出" @click.stop="exportResult"><i aria-hidden="true" class="fa-solid fa-file-export"></i><span class="hidden sm:inline">申请导出</span></button>
      </template>
     </template>
     <div v-show="tab==='result'" id="query-result" role="tabpanel" aria-labelledby="tab-result" class="h-full overflow-auto" tabindex="0">

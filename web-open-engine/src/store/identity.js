@@ -1,19 +1,64 @@
 /**
- * [INPUT]: 平台登录返回的账号、管理员姓名、角色和授权快照。浏览器只保留展示信息。
+ * [INPUT]: 平台登录返回的账号、管理员姓名、角色、有效授权和共享角色目录。浏览器只保留展示信息。
  * [OUTPUT]: 记录会话入口。判断页面访问、模型字段、标签和导出操作范围、个人草稿命名空间与离开前保存入口。
  * [POS]: 登录完成后再加载业务页面。正式账号与本机演示数据分开。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export const identity = { mode: '', user: null, service: 'pdg', accessContacts: [] }
-export const roleLabels = { developer: '开发', reviewer: '审批人', publisher: '发布人', viewer: '只读', admin: '平台管理员' }
-export const can = (role) => !!identity.user?.roles.includes(role)
-export const rolesOf = (user) => user.roles.map((r) => roleLabels[r] || r).join(' / ')
+import matrix from '../../../shared/permissions.json' with { type: 'json' }
 
-// 首页固定开放。PDA 其余页面与每个独立模块分别授权。
+export const profiles = matrix.roles
+export const featureLabels = matrix.features
+export const roleLabels = Object.fromEntries(Object.entries(profiles).map(([key, spec]) => [key, spec.name]))
+export const rolesOf = (user) => user.roles.map((r) => roleLabels[r] || r).join(' / ')
+export const can = (feature, user = identity.user) => {
+  if (user?.features) return user.features.includes(feature)
+  return !!user?.roles?.some(role => profiles[role]?.features.includes(feature) ||
+    (role === 'reviewer' && feature === 'approveRelease') ||
+    (role === 'publisher' && ['publish', 'operate'].includes(feature)))
+}
+
 export const canModule = (code, user = identity.user) => !!user?.modules?.includes(code)
-export const canPage = (route, user = identity.user) =>
-  route.page === 'home' || canModule(route.group, user)
-export const canExport = (user = identity.user) => canModule('PDQ', user) && !!user.data?.export
+export const mayApply = (user = identity.user) =>
+  !!user?.roles?.length && !user.roles.includes('ops') &&
+  (['PDA','PDT','PDQ'].some(m => canModule(m,user)) ||
+   canModule('PDG',user) && can('requestOps',user) && !can('operate',user))
+export const mayRelease = (user = identity.user) => can('approveRelease',user) || can('publish',user)
+export const reviewLabel = (user = identity.user) => can('review',user) ? '权限审核' : can('approveOps',user) ? '运维审批' : '我的申请'
+
+// 运维仅进入运维审批。其余账号保留本人记录入口。
+export function canPage(route, user = identity.user) {
+  if (route.page === 'home') return true
+  if (!user) return false
+  if (route.group !== 'PDS') return canModule(route.group, user)
+  switch (route.page) {
+    case 'review': return user.roles?.includes('ops') ? can('approveOps',user) : !!user.roles?.length
+    case 'apply': return mayApply(user)
+    case 'releases': return mayRelease(user) || can('pack',user) && canModule('PDG',user)
+    case 'audit': return can('audit',user)
+    case 'revoke': return can('review',user)
+    case 'taskPolicy': case 'credentials': case 'alerts': return can('system',user)
+    case 'auth': case 'users': case 'roles': case 'moduleAccess': case 'modelAccess':
+    case 'fieldAccess': case 'rowAccess': case 'tagAccess': case 'levels': case 'masking':
+      return can('grant',user)
+    default: return false
+  }
+}
+
+export function securityMenu(items, user = identity.user) {
+  const rows = []
+  let section
+  for (const item of items) {
+    if (item.section) { section = item; continue }
+    if (!canPage({group:'PDS',page:item.page},user)) continue
+    if (section) { rows.push(section); section = null }
+    if (item.page === 'review') rows.push({ ...item, label: reviewLabel(user) })
+    else if (item.page === 'releases' && !mayRelease(user)) rows.push({ ...item, label: '我的上线申请' })
+    else rows.push(item)
+  }
+  return rows
+}
+export const canExport = (user = identity.user) => canModule('PDQ', user) && !!user.data?.export && (!user.features || can('query',user))
 export const canModel = (name, data = identity.user?.data) =>
   !identity.user || !!(data?.allModels || data?.models?.includes(name))
 export const canField = (name, field, data = identity.user?.data) =>
