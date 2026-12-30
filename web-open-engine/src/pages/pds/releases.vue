@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 后端启用的环境、独立审批与发布权限、本人或该环境的上线单。
-[OUTPUT]: 提供独立的操作环境、当前处理人搜索、状态筛选、分页与详情入口。
+[OUTPUT]: 提供独立的操作环境、驳回自动解锁说明、当前处理人搜索、状态筛选、分页与详情入口。
 [POS]: PDS 加载单据时不打开 PDG 工作区，也不领取编辑锁。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -67,7 +67,7 @@ onMounted(() => fetchPage())
 </script>
 <template>
   <main id="main" @click.stop class="px-4 sm:px-6 pb-8 space-y-4">
-    <PageHeader :title="mayRelease() ? '上线单' : '我的上线申请'" :desc="mayRelease() ? '提交人在源环境撤回申请，审批人和发布人在目标环境操作。' : '仅列出本人提交的上线单。选择源环境可撤回待批或待发布的申请。'">
+    <PageHeader :title="mayRelease() ? '上线单' : '我的上线申请'" :desc="mayRelease() ? '提交人在源环境撤回申请，审批人和发布人在目标环境操作。' : '仅列出本人提交的上线单。待审批或待发布时可在源环境撤回，驳回后自动解锁。'">
       <select
         v-if="stages.length"
         v-choice

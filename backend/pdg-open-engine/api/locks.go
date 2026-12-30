@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。repository 的事务和租约读写。平台编辑权限、环境运维授权、编辑器窗口标识、对象令牌和工作区快照。
- * [OUTPUT]: 领取、续期、释放与抢占编辑锁。提交时复核令牌，阻止任务与工作流互换标识。检查运行与调度所涉及的子工作流、任务和上游。
+ * [OUTPUT]: 上线锁拒绝领锁、续期、释放和抢占。普通租约按令牌流转。提交时复核令牌，阻止任务与工作流互换标识。检查运行与调度所涉及的子工作流、任务和上游。
  * [POS]: 开发端写入的统一入口。查看不领取锁。抢占保留旧窗口草稿但废止旧令牌。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -70,7 +70,12 @@ type leaseRequest struct {
 	Expected       *domain.Lease
 }
 
+func releaseLocked(v domain.Lease) error {
+	return fmt.Errorf("上线锁定中（单号 %.10s），上线成功、审批驳回或提交人撤回后才能编辑", v.ReleaseID)
+}
+
 func (s *Workspace) locks(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	stage := s.stage(r)
 	if stage != s.Stages[0] {
 		http.Error(w, "上线环境只读", 403)
@@ -120,6 +125,10 @@ func (s *Workspace) locks(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			prior, exists := locks[k]
+			if prior.ReleaseID != "" {
+				http.Error(w, releaseLocked(prior).Error(), http.StatusLocked)
+				return
+			}
 			held := prior.HeldBy(user.ID, user.Session, in.Tokens[k]) && prior.Client == in.Client
 			if in.Action == "take" && (!exists || in.Expected == nil || in.Expected.Owner != prior.Owner || in.Expected.Since != prior.Since) {
 				http.Error(w, "占锁人已变化，请重新确认", 409)
@@ -206,6 +215,9 @@ func guardChanges(tx *storage.Tx, p domain.Project, in request, u auth.Principal
 		if !require || domain.SameJSON(before[k], raw) {
 			continue
 		}
+		if v := locks[k]; v.ReleaseID != "" {
+			return releaseLocked(v)
+		}
 		// 从其他环境上线的本地 JAR 可继续使用。新地址只能指向本工作区的上传目录。
 		if next := localJar(raw); next != "" && next != localJar(before[k]) && !strings.HasPrefix(next, "project://"+p.ID+"/") {
 			return errors.New("请上传本工作区的 JAR 程序包")
@@ -281,6 +293,9 @@ func (s *Workspace) checkTargets(db repository.Reader, r *http.Request, space st
 			return nil
 		}
 		seen[k] = true
+		if v := locks[k]; v.ReleaseID != "" {
+			return releaseLocked(v)
+		}
 		if v, ok := locks[k]; ok && (v.Session != user.Session || v.Owner != user.ID) {
 			return fmt.Errorf("%s 正在编辑，当前只读", v.Name)
 		}

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。release 的审批规则与 repository 单据事务。打包、审批、发布三项授权，相邻环境、开发版本、元数据事务和打包清单。日志使用 zerolog。
- * [OUTPUT]: 注册环境对比。预检和提交核验来源版本的整体运行。审批和发布核对冻结凭据。返回当前处理人和各步操作记录。
- * [POS]: 只在目标环境发布已通过的快照。目标版本变化或本地程序包缺失时阻止上线。
+ * [OUTPUT]: 提交时冻结主流程范围并收回旧租约。详情只读补验旧单。审批在写事务复核，发布仅采用已冻结的凭据。
+ * [POS]: 只在目标环境发布已通过的快照。发布成功、驳回或撤回后解除上线锁。目标版本变化或本地程序包缺失时阻止上线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package api
@@ -53,7 +53,11 @@ func (s *Workspace) listTickets(w http.ResponseWriter, r *http.Request) {
 	views := make([]ticketView, 0, len(list))
 	for _, t := range list {
 		if visibleTicket(actor(r), t) {
-			views = append(views, roster.view(t))
+			// 列表只展示流程状态，运行编号和任务明细留在详情。
+			t.ReviewVerification = nil
+			view := roster.view(t)
+			view.EditScope = nil
+			views = append(views, view)
 		}
 	}
 	common.WriteJSON(w, views)
@@ -87,7 +91,16 @@ func (s *Workspace) ticket(w http.ResponseWriter, r *http.Request, tx *storage.T
 	return t, b, true
 }
 
+type releaseDetail struct {
+	Ticket           ticketView            `json:"ticket"`
+	Manifest         release.Manifest      `json:"manifest"`
+	Recheck          *release.Verification `json:"recheck,omitempty"`
+	Blocked          string                `json:"blocked,omitempty"`
+	CheckUnavailable bool                  `json:"checkUnavailable,omitempty"`
+}
+
 func (s *Workspace) getTicket(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	tx, err := s.Transaction(r.Context(), false)
 	if err != nil {
 		http.Error(w, "上线单存储忙", 503)
@@ -95,9 +108,26 @@ func (s *Workspace) getTicket(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 	t, b, ok := s.ticket(w, r, tx)
-	if ok {
-		common.WriteJSON(w, map[string]any{"ticket": people(r).view(t), "manifest": b.Manifest})
+	if !ok {
+		return
 	}
+	detail := releaseDetail{Ticket: people(r).view(t), Manifest: b.Manifest}
+	if t.Status == "pending" || t.Status == "approved" {
+		var dst domain.Project
+		if t.Status == "pending" && b.Manifest.Verification == nil {
+			dst, err = repository.Head(tx, t.Target)
+		} else {
+			dst.Summary, err = s.ActiveSummary(tx, t.Target)
+		}
+		if err == nil {
+			detail.Recheck, detail.Blocked, err = s.reviewProof(r.Context(), tx, t, b, dst)
+		}
+		if err != nil {
+			log.Ctx(r.Context()).Error().Err(err).Str("ticket_id", t.ID).Msg("读取上线单核验依据失败")
+			detail.CheckUnavailable = true
+		}
+	}
+	common.WriteJSON(w, detail)
 }
 
 func (s *Workspace) submit(w http.ResponseWriter, r *http.Request) {
@@ -155,19 +185,37 @@ func (s *Workspace) submit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "与目标环境无差异，无需上线", 422)
 		return
 	}
+	scope, err := release.FreezeScope(src, in)
+	if err != nil {
+		http.Error(w, err.Error(), 422)
+		return
+	}
 	locks, err := repository.ReadLeases(tx, src.ID, in.Source, time.Now().UnixMilli())
 	if err != nil {
 		http.Error(w, "读取编辑锁失败", 503)
 		return
 	}
-	for _, c := range b.Manifest.Items {
-		v, locked := locks[c.ID]
-		if locked && c.Status != "retained" && (v.Owner != u.ID || v.Session != u.Session) {
-			http.Error(w, v.Name+" 正在编辑「"+c.Name+"」，请确认提交版本后再上线", 423)
+	// 与写单共用事务。原持锁人也不能在上线期间或结束后复用旧令牌。
+	for _, id := range scope.IDs {
+		v, locked := locks[id]
+		if !locked {
+			continue
+		}
+		if v.ReleaseID != "" {
+			http.Error(w, releaseLocked(v).Error(), http.StatusLocked)
+			return
+		}
+		if v.Owner != u.ID || v.Session != u.Session {
+			name := domain.Describe(domain.Assets(src.Workspace)[id]).Name
+			http.Error(w, v.Name+" 正在编辑「"+name+"」，请确认提交版本后再上线", http.StatusLocked)
+			return
+		}
+		if err := repository.ReleaseLease(tx, src.ID, in.Source, id); err != nil {
+			http.Error(w, "上线锁定失败，未提交上线单", 503)
 			return
 		}
 	}
-	t := release.Ticket{Selection: in, ID: domain.NewID(), Applicant: u.ID, Name: u.Name, Created: time.Now().UnixMilli(), Status: "pending", Changed: b.Manifest.Changed}
+	t := release.Ticket{Selection: in, EditScope: scope, ID: domain.NewID(), Applicant: u.ID, Name: u.Name, Created: time.Now().UnixMilli(), Status: "pending", Changed: b.Manifest.Changed}
 	t.Note("submit", in.Source, in.Reason, releaseActor(u))
 
 	finishTicket(w, r, tx, t, repository.InsertTicket(tx, t, b))
@@ -215,6 +263,7 @@ func (s *Workspace) review(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "已调整环境顺序，请撤回后重新提交", 409)
 		return
 	}
+	before := t
 	if err := t.Transition(action, stage, releaseActor(u)); err != nil {
 		if errors.Is(err, release.ErrAction) {
 			http.NotFound(w, r)
@@ -228,19 +277,23 @@ func (s *Workspace) review(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if action == "deploy" || action == "approve" {
-		check := b.Manifest.Verification
-		if check == nil || len(check.Runs) == 0 || check.Revision != t.Revision || check.Source != t.Source || check.Mode != s.runner.Mode {
-			http.Error(w, "上线单缺少当前模式的整体运行凭据，请撤回后重新预检", 409)
-			return
-		}
 		dst, err := repository.Head(tx, t.Target)
 		if err != nil {
 			http.Error(w, "目标环境读取失败", 503)
 			return
 		}
-		if t.TargetRevision == nil || dst.Revision != *t.TargetRevision || dst.Revision != b.Manifest.TargetRevision {
-			http.Error(w, "目标版本已变更，请撤回后重新预检", 409)
+		proof, issue, err := s.reviewProof(r.Context(), tx, before, b, dst)
+		if err != nil {
+			log.Ctx(r.Context()).Error().Err(err).Str("ticket_id", t.ID).Msg("上线单核验失败")
+			http.Error(w, "暂时无法核验上线单，请稍后重试", 503)
 			return
+		}
+		if issue != "" {
+			http.Error(w, issue+"。请提交人撤回后重新预检并提交。", 409)
+			return
+		}
+		if action == "approve" && proof != nil {
+			t.ReviewVerification = proof
 		}
 		counts, err := domain.Validate(b.Workspace)
 		if err == nil {
@@ -254,6 +307,18 @@ func (s *Workspace) review(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if action == "deploy" {
+			// 三环境下，预发本身也可能有发往生产的在途单。
+			frozen, err := repository.ReleaseLocks(tx, dst.ID, t.Target)
+			if err != nil {
+				http.Error(w, "无法核对目标环境的上线锁", 503)
+				return
+			}
+			for _, item := range b.Manifest.Items {
+				if v := frozen[item.ID]; v.ReleaseID != "" && (item.Status == "added" || item.Status == "modified") {
+					http.Error(w, "目标环境的「"+item.Name+"」"+releaseLocked(v).Error(), http.StatusLocked)
+					return
+				}
+			}
 			dst.Workspace = b.Workspace
 			dst.Revision++
 			dst.TaskCount, dst.FlowCount = counts[0], counts[1]

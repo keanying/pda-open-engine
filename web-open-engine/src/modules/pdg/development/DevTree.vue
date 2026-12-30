@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前环境和编辑锁、session 的开发目录和选中页签。TaskIcon 区分工作流与代码任务。
+[INPUT]: 工作区上线锁、当前环境和编辑锁、session 的开发目录和选中页签。TaskIcon 区分工作流与代码任务。
 [OUTPUT]: 在最外层创建目录或文件。文件名打开编辑页。与页签共用闭合锁，隐藏本窗口持有的锁。重命名、移动和删除文件须先持锁。目录不设锁。
 [POS]: 数据开发的左侧导航。拖入画布时只传任务或工作流标识。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, shallowRef } from 'vue'
 import { developer } from '../../../store/pdgEnvironment.js'
-import { owns, canReference } from '../workspace/leases'
+import { owns, canReference, releaseLocked } from '../workspace/leases'
 import LockBar from './LockBar.vue'
 import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
@@ -26,6 +26,7 @@ const expanded = ref(new Set(doc.value.flows.map((f) => f.folderId)))
 const rows = computed(() => catalogRows(doc.value, expanded.value, term.value))
 const targetFolder = computed(() => row.value?.item?.id || 'root')
 const atLimit = computed(() => row.value?.type === 'folders' && row.value.level + 1 >= MAX_FOLDER_DEPTH)
+const editHint = computed(() => releaseLocked(row.value?.item.id) ? '上线锁定中' : '请先打开编辑')
 const editable = computed(() => developer.value && (row.value?.type === 'folders' || owns(row.value?.item.id)))
 function reveal(folderId) {
   let folder = doc.value.folders.find((f) => f.id === folderId)
@@ -176,9 +177,9 @@ function edit(kind) {
         >
       </template>
       <template v-if="row">
-        <DropdownItem :disabled="!editable" hint="请先打开编辑" @click="edit('rename')">重命名</DropdownItem>
-        <DropdownItem :disabled="!editable" hint="请先打开编辑" @click="edit('move')">移动</DropdownItem>
-        <DropdownItem :disabled="!editable" hint="请先打开编辑" @click="edit('delete')">删除</DropdownItem>
+        <DropdownItem :disabled="!editable" :hint="editHint" @click="edit('rename')">重命名</DropdownItem>
+        <DropdownItem :disabled="!editable" :hint="editHint" @click="edit('move')">移动</DropdownItem>
+        <DropdownItem :disabled="!editable" :hint="editHint" @click="edit('delete')">删除</DropdownItem>
       </template>
     </ContextMenu>
   </Dock>

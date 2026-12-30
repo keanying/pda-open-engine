@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 工作区、打包选择与服务端的相邻环境差异。
+[INPUT]: 工作区、上线锁、打包选择与服务端的相邻环境差异。
 [OUTPUT]: 搜索工作流和任务，逐项对比。逐项勾选、全选搜索结果、恢复变更项和定位缺失依赖。
 [POS]: 区分手选、子工作流与上游关联。服务端按预检版本再次校验依赖。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,6 +7,7 @@
 <script setup>
 import { computed } from 'vue'
 import { doc } from '../workspace/session'
+import { lockTip, releaseLocked } from '../workspace/leases'
 import { memberSummary } from '../workflow/references'
 import { selectionScope, selectVisible, taskChoices } from './packaging.js'
 import { matches } from '../../../components/release/difference.js'
@@ -23,7 +24,8 @@ const status = computed(
 const included = computed(() => selectionScope(doc.value, form.value, props.summary))
 const flows = computed(() => doc.value.flows.filter((t) => matches(t, search.value)))
 const tasks = computed(() => doc.value.tasks.filter((t) => matches(t, search.value)))
-const checked = computed(() => tasks.value.filter((t) => included.value.selected.has(t.id)).length)
+const selectable = computed(() => tasks.value.filter((t) => !releaseLocked(t.id)))
+const checked = computed(() => selectable.value.filter((t) => included.value.selected.has(t.id)).length)
 const keeping = computed(() => included.value.keeping)
 const missing = computed(() => included.value.missing)
 const absent = computed(() => new Set(missing.value))
@@ -48,9 +50,10 @@ defineExpose({ keeping, missing })
             checked
             :aria-label="f.name"
           />
-          <input v-else type="checkbox" v-model="form.flows" :value="f.id" :aria-label="f.name" />
+          <input v-else type="checkbox" :disabled="releaseLocked(f.id) && !form.flows.includes(f.id)" v-model="form.flows" :value="f.id" :aria-label="f.name" />
           <TaskIcon :task="f" /><span class="truncate" v-tip="f.name">{{ f.name }}</span>
-          <small class="truncate" v-tip="memberSummary(f)">{{ memberSummary(f) }}</small>
+          <small v-if="releaseLocked(f.id)" class="text-amber-700" v-tip="lockTip(f.id)">上线锁定中</small>
+          <small v-else class="truncate" v-tip="memberSummary(f)">{{ memberSummary(f) }}</small>
         </label>
         <button
           type="button"
@@ -71,18 +74,18 @@ defineExpose({ keeping, missing })
           <input
             type="checkbox"
             :aria-label="search.trim() ? '全选搜索结果中的任务' : '全选任务'"
-            :disabled="!tasks.length"
-            :checked="tasks.length > 0 && checked === tasks.length"
-            :indeterminate="checked > 0 && checked < tasks.length"
-            @change="toggle(tasks, $event.target.checked)"
+            :disabled="!selectable.length"
+            :checked="selectable.length > 0 && checked === selectable.length"
+            :indeterminate="checked > 0 && checked < selectable.length"
+            @change="toggle(selectable, $event.target.checked)"
           />
-          {{ search.trim() ? `全选结果（${tasks.length}）` : '全选' }}
+          {{ search.trim() ? `全选结果（${selectable.length}）` : '全选' }}
         </label>
         <button
           type="button"
           class="dg-link"
-          @click="form.tasks = taskChoices(summary)"
-          v-tip="'恢复全部新增和变更任务，清除其他勾选'"
+          @click="form.tasks = taskChoices(summary, releaseLocked)"
+          v-tip="'勾选未锁定的新增和变更任务，清除其他勾选'"
         >
           仅选变更
         </button>
@@ -98,6 +101,7 @@ defineExpose({ keeping, missing })
         <label class="inline">
           <input
             type="checkbox"
+            :disabled="releaseLocked(t.id) && !included.selected.has(t.id)"
             :checked="included.selected.has(t.id)"
             @change="toggle([t], $event.target.checked)"
             :aria-label="t.name"
@@ -105,7 +109,8 @@ defineExpose({ keeping, missing })
           <TaskIcon :task="t" /><span class="truncate" v-tip="t.name + ' · 任务标识 ' + t.id">{{ t.name }}</span>
           <small class="truncate table-name" v-tip="t.table">{{ t.table }}</small>
         </label>
-        <small v-if="included.linked.has(t.id)" :class="{ missing: absent.has(t.id) }">
+        <small v-if="releaseLocked(t.id)" class="text-amber-700" v-tip="lockTip(t.id)">上线锁定中</small>
+        <small v-else-if="included.linked.has(t.id)" :class="{ missing: absent.has(t.id) }">
           {{ absent.has(t.id) ? '需一起上线' : included.selected.has(t.id) ? '关联任务' : '沿用目标版本' }}
         </small>
         <button
@@ -127,7 +132,7 @@ defineExpose({ keeping, missing })
       定位缺失任务
     </button>
   </p>
-  <p v-else class="hint">默认勾选新增和变更的任务，请核对后提交。未勾选的关联任务沿用目标版本，空工作流保留结构。</p>
+  <p v-else class="hint">默认勾选未锁定的新增和变更任务，请核对后提交。未勾选的关联任务沿用目标版本，空工作流保留结构。</p>
 </template>
 <style scoped>
 .pick {

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: repository 的提交快照和作业回执。当前环境的已提交 Flink 任务、服务端云作业绑定和独占锁。日志使用 zerolog。
+ * [INPUT]: repository 的提交快照和作业回执。当前环境的已提交 Flink 任务、服务端云作业绑定、编辑锁和上线锁。日志使用 zerolog。
  * [OUTPUT]: 提供离线校验、启动、查态、停止、暂停和恢复，保存配置版本与回执。
  * [POS]: 先在元数据库中占用操作，再释放事务调用云端。中断后必须先核对状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -118,6 +118,10 @@ func (s *Workspace) stream(w http.ResponseWriter, r *http.Request) {
 		locks, err := repository.ReadLeases(tx, p.ID, stage, time.Now().UnixMilli())
 		if err != nil {
 			http.Error(w, "无法读取锁", 503)
+			return
+		}
+		if v := locks[k]; v.ReleaseID != "" {
+			http.Error(w, releaseLocked(v).Error(), http.StatusLocked)
 			return
 		}
 		if held, ok := locks[k]; ok && (held.Owner != actor(r).ID || held.Session != actor(r).Session) {

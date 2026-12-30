@@ -1,13 +1,13 @@
 /**
- * [INPUT]: PDS 上线单的操作环境、单据状态和测试账号。
- * [OUTPUT]: 核对提交、审批和发布分权、候选人、链路终态和列表筛选。
+ * [INPUT]: PDS 上线单的操作环境、单据状态、冻结或补验凭据和测试账号。
+ * [OUTPUT]: 核对审批入口、阻断提示、发布分权、候选人、驳回自动解锁、链路终态和列表筛选。
  * [POS]: 与后端 Ticket.Transition 的校验保持一致。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { available, filterTickets, handlerNames, approvalSteps } from '../src/modules/pds/tickets.js'
+import { available, releaseDecision, filterTickets, handlerNames, approvalSteps } from '../src/modules/pds/tickets.js'
 
 const actor = (id) => ({ id, roles: ['developer', 'reviewer', 'publisher'] })
 const ticket = {
@@ -21,6 +21,65 @@ const ticket = {
   events: [{ user: 'author' }]
 }
 const none = { withdraw: false, review: false, publish: false }
+const proof = { source: 'pre', revision: 4, mode: 'preview', runs: [{ target: 'daily', count: 2, runId: 'run01' }] }
+
+test('新单与原包补验成功的旧单都显示审批通过，空工作流保留结构也能审批', () => {
+  const empty = { ...proof, runs: [{ target: 'empty', count: 0, empty: 1 }] }
+  for (const detail of [
+    { manifest: { verification: proof } },
+    { manifest: {}, recheck: proof },
+    { manifest: {}, recheck: empty }
+  ]) {
+    const d = releaseDecision(ticket, detail, actor('reviewer'), 'prod')
+    assert.equal(d.primary, 'approve')
+    assert.equal(d.label, '审批通过')
+    assert.equal(d.reason, '')
+    assert.equal(d.proof, detail.manifest.verification || detail.recheck)
+    assert.equal(d.rechecked, !!detail.recheck)
+  }
+})
+
+test('未匹配的旧单保留通过入口，说明具体原因、谁撤回及操作环境', () => {
+  for (const detail of [
+    { manifest: {} },
+    { manifest: {}, recheck: { ...proof, runs: [] } },
+    { manifest: {}, blocked: '原包与提交版本的内容不一致' },
+    { manifest: { verification: proof }, blocked: '目标版本已变更' }
+  ]) {
+    const reviewer = releaseDecision(ticket, detail, actor('reviewer'), 'prod')
+    assert.equal(reviewer.label, '审批通过')
+    assert.equal(reviewer.primary, 'approve')
+    assert(reviewer.reason.includes(detail.blocked || '缺少提交前的整体运行依据'))
+    assert.match(reviewer.reason, /林晓在预发环境撤回，重新预检并提交/)
+    assert(reviewer.review)
+    const author = releaseDecision(ticket, detail, actor('author'), 'pre')
+    assert(author.withdraw)
+    assert.equal(author.primary, '')
+    assert.equal(releaseDecision(ticket, detail, actor('reviewer'), 'pre').primary, '')
+  }
+  const busy = releaseDecision(ticket, { manifest: {}, checkUnavailable: true }, actor('reviewer'), 'prod')
+  assert.match(busy.reason, /稍后重新打开/)
+  assert.doesNotMatch(busy.reason, /撤回/)
+})
+
+test('发布只采用确认审批时冻结的补验依据，终态不使用详情中的临时结果', () => {
+  const detail = { manifest: {}, recheck: proof }
+  const approved = { ...ticket, status: 'approved', events: [...ticket.events, { user: 'reviewer' }] }
+  const publisher = actor('publisher')
+  assert(releaseDecision(approved, detail, publisher, 'prod').reason)
+  const saved = { ...approved, reviewVerification: proof }
+  const publish = releaseDecision(saved, detail, publisher, 'prod')
+  assert.equal(publish.primary, 'deploy')
+  assert.equal(publish.label, '发布到生产')
+  assert.equal(publish.reason, '')
+  assert.equal(releaseDecision(saved, detail, actor('reviewer'), 'prod').primary, '')
+  for (const status of ['withdrawn', 'rejected']) {
+    const closed = releaseDecision({ ...ticket, status }, { ...detail, blocked: '旧单' }, publisher, 'prod')
+    assert.equal(closed.proof, null)
+    assert.equal(closed.reason, '')
+    assert.equal(closed.label, '关闭')
+  }
+})
 
 test('上线单只能由本人在源环境撤回，由其他审批人在目标环境审批', () => {
   assert.deepEqual(available(ticket, actor('author'), 'pre'), { ...none, withdraw: true })
@@ -79,4 +138,19 @@ test('按处理人或账号搜索当前单据，提交、审批和发布依次�
   const rejected = approvalSteps({ ...row, status: 'rejected', events: [submit, { ...approve, action: 'reject', comment: '缺少说明' }] })
   assert.equal(rejected[1].comment, '缺少说明')
   assert.equal(rejected[2].label, '已终止')
+})
+
+test('驳回时审批链路终止，保留意见且不再显示撤回操作', () => {
+  const row = {
+    ...ticket, status: 'rejected', developmentLocked: false,
+    events: [{ action: 'submit', user: 'author' }, { action: 'reject', user: 'review', comment: '补充说明' }]
+  }
+  const decision = releaseDecision(row, { manifest: {} }, actor('author'), 'pre')
+  assert(!decision.withdraw && !decision.review && !decision.publish)
+  assert.equal(decision.reason, '')
+  assert.equal(handlerNames(row), '—')
+  const steps = approvalSteps(row)
+  assert.deepEqual(steps.map((step) => step.label), ['已提交', '已驳回', '已终止'])
+  assert.equal(steps[1].comment, '补充说明')
+  assert(!steps.some((step) => step.state === 'current'))
 })

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离的多环境工作区与角色分离的审批请求。
- * [OUTPUT]: 核对源环境整体运行、冻结版本、程序包、本人可见范围、审批权限、并发与依赖约束。
+ * [OUTPUT]: 核对源环境整体运行、上线锁、冻结版本、程序包、本人可见范围、审批权限、并发与依赖约束。
  * [POS]: 用真实 SQLite 事务检查发布后目标版本与历史事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -74,11 +74,11 @@ func TestReleasePath(t *testing.T) {
 	in.Exclude = nil
 	in.Tasks = []string{"dws_pos_realtime"}
 	call(t, prod, "POST", "/releases", in, 403, nil)
-	var order, other release.Ticket
+	var order release.Ticket
 	call(t, dev, "POST", "/releases", in, 422, nil)
 	runForRelease(t, s, dev, src, "dws_pos_realtime")
 	call(t, dev, "POST", "/releases", in, 200, &order)
-	call(t, dev, "POST", "/releases", in, 200, &other)
+	call(t, dev, "POST", "/releases", in, 423, nil)
 	if order.Status != "pending" || order.Changed != 9 {
 		t.Fatalf("%+v", order)
 	}
@@ -104,24 +104,24 @@ func TestReleasePath(t *testing.T) {
 	call(t, review, "POST", path+"/approve", note, 200, nil)
 	call(t, review, "POST", path+"/deploy", note, 403, nil)
 	call(t, prod, "POST", path+"/deploy", note, 403, nil)
-	token := lock(t, dev, "ready", "acquire", "first-tab", "", 200).Token
-	call(t, dev, "PUT", writePath, request{Revision: src.Revision, Data: rewrite(t, src.Workspace, "ready", "code", "echo not-reviewed"), Locks: map[string]string{"ready": token}}, 200, nil)
-	// 重启后发布仍只使用审核过的版本。
+	lock(t, dev, "ready", "acquire", "first-tab", "", 423)
+	// 重启不解除上线锁，发布仍只使用审核过的版本。
 	_, newServer := sharedService(t, dir, "pre", "prod")
+	lock(t, signed(newServer, "pre", "林", "developer"), "flow_day", "acquire", "after-restart", "", 423)
 	call(t, signed(newServer, "prod", "陈", "publisher"), "POST", path+"/deploy", note, 200, &order)
 	if order.Status != "deployed" || len(order.Events) != 3 || order.Events[2].Stage != "prod" {
 		t.Fatal("缺少审批事件")
 	}
 	call(t, publish, "POST", path+"/deploy", note, 409, nil)
-	call(t, review, "POST", "/releases/"+other.ID+"/approve", note, 409, nil)
-	call(t, dev, "POST", "/releases/"+other.ID+"/withdraw", note, 200, nil)
+	token := lock(t, dev, "ready", "acquire", "first-tab", "", 200).Token
+	call(t, dev, "PUT", writePath, request{Revision: src.Revision, Data: rewrite(t, src.Workspace, "ready", "code", "echo not-reviewed"), Locks: map[string]string{"ready": token}}, 200, nil)
 	call(t, prod, "GET", "/workspace", nil, 200, &dst)
 	if dst.Revision != 1 || !domain.SameJSON(domain.Assets(src.Workspace)["ready"], domain.Assets(dst.Workspace)["ready"]) {
 		t.Fatal("发布使用了新改动")
 	}
 	var list []release.Ticket
 	call(t, prod, "GET", "/releases", nil, 200, &list)
-	if len(list) != 2 {
+	if len(list) != 1 {
 		t.Fatal("上线单数量异常")
 	}
 	call(t, dev, "GET", "/workspace", nil, 200, &src)
@@ -139,11 +139,19 @@ func TestReleasePath(t *testing.T) {
 	call(t, dev, "POST", "/releases", in, 200, &order)
 	reject := "/releases/" + order.ID + "/reject"
 	call(t, review, "POST", reject, map[string]string{}, 422, nil)
-	call(t, review, "POST", reject, note, 200, &order)
-	if order.Status != "rejected" {
-		t.Fatal("未驳回")
+	lock(t, dev, "flow_day", "acquire", "first-tab", "", 423)
+	var rejected ticketView
+	call(t, review, "POST", reject, note, 200, &rejected)
+	if rejected.Status != "rejected" || rejected.DevelopmentLocked || len(rejected.Events) != 2 || rejected.Events[1].Comment != note["comment"] {
+		t.Fatal("驳回时应保留审批意见并立即解除本单的上线锁", rejected)
+	}
+	if got := releaseSnapshot(t, dev); len(got) != 0 {
+		t.Fatal("驳回后仍残留锁", got)
 	}
 	call(t, publish, "POST", "/releases/"+order.ID+"/deploy", note, 409, nil)
+	call(t, dev, "POST", "/releases/"+order.ID+"/withdraw", note, 409, nil)
+	call(t, dev, "PUT", writePath, request{Revision: src.Revision, Data: rewrite(t, src.Workspace, "ready", "code", "echo stale"), Locks: map[string]string{"ready": token}}, 423, nil)
+	lock(t, dev, "flow_day", "acquire", "first-tab", "", 200)
 }
 
 func TestEnvironmentSequence(t *testing.T) {
@@ -251,6 +259,7 @@ func TestJarReleaseBetweenEnvironments(t *testing.T) {
 		t.Fatal(err)
 	}
 	call(t, pre, "POST", base+"/deploy", note, 422, nil)
+	lock(t, dev, "jar", "acquire", "first-tab", "", 423)
 	if err := os.WriteFile(file, jar.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: domain 提供工作区校验和索引。源版本、目标版本、工作流及任务选择。
- * [OUTPUT]: 递归收集成员、上游和目录。保留空工作流结构。生成合并结果和带运行凭据的变更清单。
+ * [OUTPUT]: 递归收集成员、上游和目录。生成合并结果与变更清单。补验旧单时比对原包。
  * [POS]: 预览和提交共用打包逻辑。任务被排除时复用目标已有版本，禁止悬空引用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -47,6 +47,17 @@ type Manifest struct {
 type Bundle struct {
 	Manifest  Manifest        `json:"manifest"`
 	Workspace json.RawMessage `json:"workspace"`
+}
+
+// 比较整份合并结果及逐项差异。只忽略 JSON 对象的键顺序和排版。
+func (b Bundle) SameContent(other Bundle) bool {
+	m, n := b.Manifest, other.Manifest
+	return m.Revision == n.Revision && m.TargetRevision == n.TargetRevision && m.Changed == n.Changed &&
+		slices.EqualFunc(m.Items, n.Items, func(a, b Item) bool {
+			return a.ID == b.ID && a.Kind == b.Kind && a.Name == b.Name && a.Table == b.Table &&
+				a.Status == b.Status && a.JarDigest == b.JarDigest &&
+				domain.SameJSON(a.Before, b.Before) && domain.SameJSON(a.After, b.After)
+		}) && domain.SameJSON(b.Workspace, other.Workspace)
 }
 
 func (b *Bundle) add(kind string, row json.RawMessage, previous json.RawMessage, keep bool) {

@@ -17,6 +17,7 @@
     "backend/pdg-open-engine/api/governance_test.go": "backend/test/_cases/pdg-open-engine/api/governance_test.go",
     "backend/pdg-open-engine/api/nested_test.go": "backend/test/_cases/pdg-open-engine/api/nested_test.go",
     "backend/pdg-open-engine/api/release_check_test.go": "backend/test/_cases/pdg-open-engine/api/release_check_test.go",
+    "backend/pdg-open-engine/api/release_locks_test.go": "backend/test/_cases/pdg-open-engine/api/release_locks_test.go",
     "backend/pdg-open-engine/api/releases_test.go": "backend/test/_cases/pdg-open-engine/api/releases_test.go",
     "backend/pdg-open-engine/api/runs_test.go": "backend/test/_cases/pdg-open-engine/api/runs_test.go",
     "backend/pdg-open-engine/api/service_test.go": "backend/test/_cases/pdg-open-engine/api/service_test.go",

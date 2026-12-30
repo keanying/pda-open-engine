@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 上线范围、单据状态、源与目标环境和服务端授权的操作人。
- * [OUTPUT]: Ticket.Transition 校验操作资格与状态变更。Note 追加操作记录。
+ * [INPUT]: 来源工作区的锁定范围、单据状态、源与目标环境和服务端授权的操作人。
+ * [OUTPUT]: Ticket.Transition 校验资格和状态。LocksDevelopment 决定上线锁的起止。旧单在审批通过时另存补验凭据。
  * [POS]: 领域规则不写数据库。接口层把授权失败和状态冲突映射为独立响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,13 +22,15 @@ type Event struct {
 
 type Ticket struct {
 	Selection
-	ID        string  `json:"id"`
-	Applicant string  `json:"applicant"`
-	Name      string  `json:"name"`
-	Created   int64   `json:"created"`
-	Status    string  `json:"status"`
-	Changed   int     `json:"changed"`
-	Events    []Event `json:"events"`
+	ID                 string        `json:"id"`
+	Applicant          string        `json:"applicant"`
+	Name               string        `json:"name"`
+	Created            int64         `json:"created"`
+	Status             string        `json:"status"`
+	Changed            int           `json:"changed"`
+	Events             []Event       `json:"events"`
+	EditScope          *EditScope    `json:"editScope,omitempty"`
+	ReviewVerification *Verification `json:"reviewVerification,omitempty"`
 }
 
 type Actor struct {
@@ -46,6 +48,11 @@ func (t *Ticket) Note(action, stage, comment string, who Actor) {
 	t.Events = append(t.Events, Event{Action: action, Stage: stage, User: who.ID, Name: who.Name, Time: time.Now().UnixMilli(), Comment: comment})
 }
 
+// 只有待审批和待发布的单据占用上线锁。审批驳回即结束，不需要再撤回。
+func (t Ticket) LocksDevelopment() bool {
+	return t.Status == "pending" || t.Status == "approved"
+}
+
 // Transition 只更新事务内存中的副本。环境版本、程序包和依赖通过校验后再持久化。
 func (t *Ticket) Transition(action, stage string, who Actor) error {
 	switch action {
@@ -53,7 +60,7 @@ func (t *Ticket) Transition(action, stage string, who Actor) error {
 		if stage != t.Source || who.ID != t.Applicant {
 			return Denied("仅提交人能在源环境撤回")
 		}
-		if t.Status != "pending" && t.Status != "approved" {
+		if !t.LocksDevelopment() {
 			return errors.New("该单已结束")
 		}
 		t.Status = "withdrawn"

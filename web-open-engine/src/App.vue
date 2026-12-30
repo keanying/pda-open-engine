@@ -1,7 +1,7 @@
 <!--
-[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。inbox 提供本人申请和未读数。mock.currentUser 提供统一登录账号和角色。editorSave 在切页前保存编辑内容。SelectPanel 为各模块展开选项。PDG 自行处理工作区命令，跳过按文案触发的演示操作。canPage 在挂载前判断访问权限。受限页显示管理员姓名。PDS 侧栏按本人功能展示。
+[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。inbox 提供本人申请和未读数。mock.currentUser 提供统一登录账号和角色。editorSave 在切页前保存编辑内容。SelectPanel 为各模块展开选项。PDG 自行处理工作区命令，跳过按文案触发的演示操作。canPage 在挂载前判断访问权限。PDS 侧栏按本人功能展示。
 [OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，提供 PDG 环境入口、全局搜索、系统健康悬浮卡片和记录入口。
-[POS]: 浏览器标题由 index.html 固定。切页时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
+[POS]: 受限页由 EmptyState 撑满主内容区，居中显示插画与管理员提示。浏览器标题由 index.html 固定。切页时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -196,7 +196,7 @@ onUnmounted(()=>{
    <component :is="views[route.page]" :key="route.page" @vue:mounted="renderCharts"/>
   </div>
   <main v-else id="main" class="flex flex-1 min-w-0 px-4 sm:px-6 py-3">
-   <EmptyState denied class="panel w-full" text="没有权限"
+   <EmptyState denied class="panel w-full grow" text="没有权限"
     :hint="'请联系'+administrator+'开通「'+(['PDA','PDS'].includes(group)?route.title:moduleName)+'」访问权限。'"/>
   </main>
  </div>
