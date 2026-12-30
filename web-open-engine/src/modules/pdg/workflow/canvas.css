@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 视口单位 --pixel、节点状态和依赖投影。
- * [OUTPUT]: 区分节点类型、选区与运行状态。分组标题限制在连线间隙。按缩放显示名称、类型和进度。
+ * [OUTPUT]: 区分节点类型、选区与运行状态。展开分组标题使用不透明底色，右上角独立显示收起图标。按缩放显示名称、类型和进度。
  * [POS]: 坐标以工作流像素为准。工具栏沿用 PDA 按钮和表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -188,9 +188,10 @@
   color: #414f7c;
   height: 32px;
   white-space: nowrap;
-  background: #e9edff;
+  background: #fff;
+  border: 1px solid #d8dffb;
   border-radius: 8px;
-  padding: 0 5px 0 2px;
+  padding: 0 8px;
   width: max-content;
   font-weight: 600;
   font-size: min(18px, calc(12 * var(--pixel)));
@@ -206,11 +207,25 @@
   height: min(30px, calc(24 * var(--pixel)));
   border: 1px solid #d8dffb;
   border-radius: 7px;
-  font-size: min(15px, calc(10 * var(--pixel)));
+  font-size: min(18px, calc(14 * var(--pixel)));
   color: #5458d9;
   background: #fff;
   cursor: pointer;
   transition: background 150ms, color 150ms;
+}
+.dg-world .group-toggle svg {
+  width: 1em;
+  height: 1em;
+  pointer-events: none;
+}
+.dg-world .frame-toggle {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  z-index: 2;
+  pointer-events: auto;
+  transform: scaleX(var(--inverse));
+  transform-origin: right center;
 }
 /* 缩小画布时扩大按钮的点击范围，保留与连线之间的空隙。 */
 .dg-canvas.small .group-toggle::after {
@@ -219,9 +234,12 @@
   inset: -5px;
 }
 .dg-world .group-toggle:is(:hover, :focus-visible) {
-  color: white;
-  background: #585bed;
+  background: #eef0ff;
   border-color: #585bed;
+}
+.dg-world .group-toggle:focus-visible {
+  outline: calc(2 * var(--pixel)) solid #585bed;
+  outline-offset: calc(2 * var(--pixel));
 }
 .dg-world .node-name .group-toggle {
   margin-left: auto;

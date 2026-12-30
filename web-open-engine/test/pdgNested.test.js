@@ -1,11 +1,12 @@
 /**
- * [INPUT]: PDG 工作流、手势、任务依赖、调度与发布函数。
- * [OUTPUT]: 验证多层引用、点选、拖动及平移时保留选区、分组标题避线、运行标识、刷新、重复检查和打包边界。
+ * [INPUT]: PDG 工作流、分组图标、手势、任务依赖、调度与发布函数。
+ * [OUTPUT]: 验证多层引用、点选、拖动及平移时保留选区、分组标题避线和收起按钮留白、原始收展图标、运行标识、刷新、重复检查和打包边界。
  * [POS]: 以离线分层工作流验证同一引用在各页面的含义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { effectScope } from 'vue'
 import { useGestures } from '../src/modules/pdg/workflow/gestures.js'
 import { headerSlot } from '../src/modules/pdg/workflow/links.js'
@@ -213,6 +214,39 @@ test('分组标题避开曲线和折线。单列分组按两侧空位避开相�
   assert(between.left > 50 && between.left + between.width < 180)
   const blocked = headerSlot(frame, [{ points: [[0, 17], [228, 17]] }])
   assert(blocked.left > frame.w && Number.isFinite(blocked.width))
+})
+
+test('展开分组的标题避开右上角收起按钮，窄框和密集连线不占用按钮留白', () => {
+  for (const w of [192, 228, 320, 480]) {
+    const frame = { x: 70, y: 50, w, h: 200, name: '清洗与汇总长分组名称' }
+    const rightInset = 42
+    const button = { left: frame.w - rightInset, right: frame.w }
+    const wires = [
+      [],
+      [{ points: [[frame.x + w / 2, 20], [frame.x + w / 2, 100]], radius: 8 }],
+      [{ cubic: true, points: [[frame.x + w / 2, 20], [frame.x + w / 2, 50], [frame.x + w / 2, 80], [frame.x + w / 2, 100]] }],
+      [{ points: [[frame.x, 65], [frame.x + w, 65]] }]
+    ]
+    for (const paths of wires) {
+      const slot = headerSlot(frame, paths, [], rightInset)
+      assert(Number.isFinite(slot.left) && slot.width >= 64)
+      assert(slot.left + slot.width <= button.left || slot.left >= button.right,
+        `标题占用收起按钮区域：${JSON.stringify({ w, paths, slot })}`)
+    }
+  }
+})
+
+test('分组收展使用附件的两枚 SVG 图标，不依赖字体或执行附件脚本', () => {
+  const sprite = readFileSync(new URL('../src/modules/pdg/workflow/group-icons.svg', import.meta.url), 'utf8')
+  const symbols = [...sprite.matchAll(/<symbol\b[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/symbol>/g)]
+  assert.deepEqual(symbols.map((s) => s[1]), ['icon-zhankai', 'icon-a-jianqudingceng36'])
+  assert.deepEqual(symbols.map((s) => [...s[2].matchAll(/<path\b/g)].length), [2, 1])
+  assert.equal([...sprite.matchAll(/viewBox="0 0 1024 1024"/g)].length, 2)
+  assert.doesNotMatch(sprite, /<script|onload=|<foreignObject|https?:\/\/(?!www\.w3\.org)/i)
+  const canvas = readFileSync(new URL('../src/modules/pdg/workflow/FlowCanvas.vue', import.meta.url), 'utf8')
+  assert.match(canvas, /group-icons\.svg\?no-inline/)
+  for (const [, id] of symbols) assert(canvas.includes("'#" + id + "'"))
+  assert.doesNotMatch(canvas, /fa-chevron-(?:down|right)/)
 })
 
 test('允许不同总流程复用同一子流程，拒绝自嵌套、上游成环和重复执行', () => {
