@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实的编辑锁状态和环境权限，用模拟 HTTP 快照控制两个窗口的锁变化。
- * [OUTPUT]: 验证目录与页签的锁可见性、自动领锁、持锁复用、精确时间、并发只读、接管确认、上线锁短提示、操作受阻原因和异常回退。
+ * [OUTPUT]: 验证目录与页签的任务锁可见性、自动领锁、持锁复用、精确时间、并发只读、接管确认、上线锁短提示、操作受阻原因和异常回退。
  * [POS]: 只替换网络和会话存储。后端事务互斥由 collaboration_test.go 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -55,7 +55,7 @@ async function connect(t, initial) {
   return { api, server }
 }
 
-test('进入空闲任务和工作流自动领锁，完成同步前禁止编辑与重复领取', async (t) => {
+test('进入不同空闲任务自动领锁，完成同步前禁止编辑与重复领取', async (t) => {
   const { api, server } = await connect(t, null)
   const files = ['daily', 'ready']
   assert.throws(() => api.requireLocks(files, () => '门店日报'), /门店日报.*锁/)

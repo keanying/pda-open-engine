@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 两个服务实例、独立账号、嵌套画布及上线单生命周期。
- * [OUTPUT]: 核对锁定范围、旧令牌失效、并发提交与并发发布、回滚、驳回自动解锁、重叠旧单和相邻环境之间的隔离。
+ * [OUTPUT]: 核对共享工作流的上线锁、旧令牌失效、并发提交与并发发布、回滚、驳回自动解锁、重叠旧单和相邻环境之间的隔离。
  * [POS]: 隔离 SQLite 库。通过工作区、编辑锁和审批接口验证各入口的一致性。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -108,6 +108,10 @@ func TestReleaseLocksEntireFlowAndWithdraw(t *testing.T) {
 	}
 	stale := request{Revision: p.Revision, Data: rewrite(t, p.Workspace, "ready", "code", "echo old"), Locks: map[string]string{"ready": held.Token}}
 	call(t, dev, "PUT", writePath, stale, 423, nil)
+	// 日常协作不再要求流程令牌，但仍不能绕过已提交的上线单。
+	frozen := request{Revision: p.Revision, Data: rewrite(t, p.Workspace, "flow_day", "name", "不可改名")}
+	call(t, dev, "PUT", writePath, frozen, 423, nil)
+	call(t, peer, "PUT", writePath, frozen, 423, nil)
 	call(t, dev, "POST", "/workspace/"+p.ID+"/runs", scheduler.Request{Revision: p.Revision, Target: "flow_day"}, 423, nil)
 	// 独立任务仍可编辑。工作区版本递增不能让原单提前解锁。
 	outside := lock(t, peer, "dws_pos_realtime", "acquire", "peer-window", "", 200)

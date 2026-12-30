@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。元数据事务、工作区、目标环境和 domain.Lease。
- * [OUTPUT]: 读取普通租约和优先级更高的上线锁。过期清理与手动操作只写普通租约。
+ * [OUTPUT]: 按对象索引排除工作流的旧租约。合并任务租约和优先级更高的上线锁。过期清理与手动操作只写普通租约。
  * [POS]: 接受外层事务，确保一批锁和审计记录同时生效。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,16 +8,48 @@ package repository
 
 import (
 	"maps"
+	"strings"
 
 	"pda-open-engine/backend/common-open-engine/storage"
 	"pda-open-engine/backend/pdg-open-engine/domain"
 )
 
+// WorkflowIDs 在发放租约前查询已提交的工作流。新任务须在首次提交前领锁。
+func WorkflowIDs(db Reader, space, stage string, ids []string) (map[string]bool, error) {
+	toSkip := make(map[string]bool)
+	if len(ids) == 0 {
+		return toSkip, nil
+	}
+	args := []any{space, stage}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	set := "(?" + strings.Repeat(",?", len(ids)-1) + ")"
+	rows, err := db.Query(db.SQL(
+		"SELECT object_id FROM pda.src_opr_pdg_object_f WHERE workspace_id=? AND stage_code=? AND object_type='flow' AND object_id IN "+set,
+		"SELECT id FROM main.objects WHERE space=? AND stage=? AND kind='flow' AND id IN "+set,
+	), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		toSkip[id] = true
+	}
+	return toSkip, rows.Err()
+}
+
 func ReadLeases(db Reader, space, stage string, now int64) (map[string]domain.Lease, error) {
 	rows, err := db.Query(db.SQL(
 		`SELECT asset_id,owner_id,owner_name,session_id,client_id,lease_token,acquired_time,expire_time
- FROM pda.src_opr_pdg_lease_f WHERE workspace_id=? AND stage_code=? AND expire_time>?`,
-		"SELECT asset,owner,name,session,client,token,since,expires FROM main.leases WHERE space=? AND stage=? AND expires>?",
+ FROM pda.src_opr_pdg_lease_f l WHERE workspace_id=? AND stage_code=? AND expire_time>?
+ AND NOT EXISTS (SELECT 1 FROM pda.src_opr_pdg_object_f f WHERE f.stage_code=l.stage_code AND f.workspace_id=l.workspace_id AND f.object_type='flow' AND f.object_id=l.asset_id)`,
+		`SELECT asset,owner,name,session,client,token,since,expires FROM main.leases l WHERE space=? AND stage=? AND expires>?
+ AND NOT EXISTS (SELECT 1 FROM main.objects f WHERE f.stage=l.stage AND f.space=l.space AND f.kind='flow' AND f.id=l.asset)`,
 	), space, stage, now)
 	if err != nil {
 		return nil, err

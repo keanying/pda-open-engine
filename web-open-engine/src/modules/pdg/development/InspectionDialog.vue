@@ -1,6 +1,6 @@
 <!--
-[INPUT]: Studio 提供当前页签的只读状态、自检结果与草稿快照。leases 提供编辑锁和远端版本。
-[OUTPUT]: 定位工作流或空内容。仅勾选已持锁的工作流。用户确认后一次写入可撤销的草稿修复。
+[INPUT]: Studio 提供当前页签的只读状态、自检结果与草稿快照。leases 提供上线锁和远端版本。
+[OUTPUT]: 定位工作流或空内容。允许修复未上线锁定的共享工作流。用户确认后一次写入可撤销的草稿修复。
 [POS]: 仅在开发环境且锁和版本均有效时写入。提交和运行仍由用户发起。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,7 @@ import { computed, ref } from 'vue'
 import Modal from '../../../components/base/FormDialog.vue'
 import { developer } from '../../../store/pdgEnvironment.js'
 import { doc, state, project, notify, update, put, refreshBase } from '../workspace/session'
-import { owns, remoteVersion } from '../workspace/leases'
+import { canEditFlow, remoteVersion } from '../workspace/leases'
 import { checkReferences } from '../workflow/references'
 
 const props = defineProps({ readonly: Boolean, report: { type: Object, required: true } })
@@ -17,8 +17,8 @@ const emit = defineEmits(['open', 'close'])
 const busy = ref(false)
 const error = ref('')
 const candidates = props.report.issues.filter((issue) => issue.fixed)
-const checked = ref(candidates.map(({ flow }) => flow.id).filter(owns))
-const editable = computed(() => !props.readonly && developer.value && candidates.some(({ flow }) => owns(flow.id)))
+const checked = ref(candidates.map(({ flow }) => flow.id).filter(canEditFlow))
+const editable = computed(() => !props.readonly && developer.value && candidates.some(({ flow }) => canEditFlow(flow.id)))
 const stale = computed(() => props.report.snapshot !== doc.value || state.conflict || state.submitting)
 function locate(id) {
   emit('close')
@@ -36,7 +36,7 @@ async function repair() {
     )
     const next = { ...doc.value, flows: doc.value.flows.map((f) => fixes.get(f.id) || f) }
     for (const flow of fixes.values()) checkReferences(next, flow)
-    if (![...fixes.keys()].every(owns)) throw Error('编辑锁已变化，请重新占锁后自检')
+    if (![...fixes.keys()].every(canEditFlow)) throw Error('工作流已上线锁定，请重新自检')
     if (remoteVersion.value > project.value.revision) await refreshBase()
     if (!editable.value || stale.value) return
     update([...fixes.values()].map((flow) => put('flows', flow)))
@@ -69,9 +69,9 @@ async function repair() {
     <section v-for="{ flow, notes, fixed } in report.issues" :key="flow.id" class="finding">
       <div class="flex items-center gap-2">
         <label class="inline">
-          <input v-if="editable && fixed" v-model="checked" :value="flow.id" :disabled="busy || !owns(flow.id)" type="checkbox" />
+          <input v-if="editable && fixed" v-model="checked" :value="flow.id" :disabled="busy || !canEditFlow(flow.id)" type="checkbox" />
           <b class="truncate">{{ flow.name }}</b>
-          <span v-if="fixed && developer && !owns(flow.id)" class="hint">修复前请先占锁</span>
+          <span v-if="fixed && developer && !canEditFlow(flow.id)" class="hint">上线锁定中</span>
         </label>
         <button type="button" class="dg-link ml-auto shrink-0" :disabled="busy" @click="locate(flow.id)">打开工作流</button>
       </div>

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。inbox 提供本人申请和未读数。mock.currentUser 提供统一登录账号和角色。editorSave 在切页前保存编辑内容。SelectPanel 为各模块展开选项。PDG 自行处理工作区命令，跳过按文案触发的演示操作。canPage 在挂载前判断访问权限。PDS 侧栏按本人功能展示。
+[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。inbox 提供本人申请和未读数。mock.currentUser 提供统一登录账号和角色。editorSave 在切页前保存编辑内容。SelectPanel 为各模块展开选项。PDG 自行处理工作区命令，跳过按文案触发的演示操作。canPage 在挂载前判断访问权限。PDS 侧栏按本人功能展示。开发的个人上线旧链接转到我的申请。
 [OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，提供 PDG 环境入口、全局搜索、系统健康悬浮卡片和记录入口。
 [POS]: 受限页由 EmptyState 撑满主内容区，居中显示插画与管理员提示。浏览器标题由 index.html 固定。切页时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,7 +12,7 @@ import {flushEditors} from './store/editorSave'
 import {charts} from './mock/charts'
 import { pending, unread, refreshInbox } from './store/inbox'
 import {mock} from './mock/mock'
-import {identity,leaveWorkspace,canPage,canModule,securityMenu} from './store/identity'
+import {identity,leaveWorkspace,canPage,canModule,securityMenu,mayListMyReleases,mayRelease} from './store/identity'
 import {serviceRequest} from './api/http'
 import Status from './components/shell/Status.vue'
 import SelectPanel from './components/base/SelectPanel.vue'
@@ -35,7 +35,12 @@ async function logout(){
 const pages=import.meta.glob('./pages/*/*.vue')
 const views=Object.fromEntries(routes.map(({page,group})=>[page,defineAsyncComponent(pages[`./pages/${group.toLowerCase()}/${page}.vue`])]))
 // 旧页面标识按 aliases 跳到新页面（如 PDQ 的旧查询页 → 即席查询），并改写地址栏
-const resolve=()=>{const p=location.hash.slice(2),to=aliases[p];if(to)history.replaceState(null,'','#/'+to);return routes.find(r=>r.page===(to||p))||routes[0]}
+function resolve(){
+ const page=location.hash.slice(2)
+ const to=page==='releases' && !mayRelease() && mayListMyReleases() ? 'review' : aliases[page]
+ if(to) history.replaceState(null,'','#/'+to)
+ return routes.find(r=>r.page===(to||page))||routes[0]
+}
 const route=ref(resolve()),group=computed(()=>route.value.group)
 const drawer=ref(false), picker=ref(false), search=ref(), actions=ref(), sidebar=ref()
 const collapsed=ref(localStorage.getItem('pda.sidebar')==='mini')

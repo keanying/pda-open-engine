@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。repository 的事务和租约读写。平台编辑权限、环境运维授权、编辑器窗口标识、对象令牌和工作区快照。
- * [OUTPUT]: 上线锁拒绝领锁、续期、释放和抢占。普通租约按令牌流转。提交时复核令牌，阻止任务与工作流互换标识。检查运行与调度所涉及的子工作流、任务和上游。
+ * [OUTPUT]: 上线锁拒绝领锁、续期、释放和抢占。普通租约只保护任务。工作流按版本共享。提交时复核任务令牌，阻止任务与工作流互换标识。检查运行与调度所涉及的子工作流、任务和上游。
  * [POS]: 开发端写入的统一入口。查看不领取锁。抢占保留旧窗口草稿但废止旧令牌。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"slices"
@@ -119,6 +120,14 @@ func (s *Workspace) locks(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "锁存储不可写", 503)
 			return
 		}
+		var workflows map[string]bool
+		if in.Action == "acquire" || in.Action == "take" {
+			workflows, err = repository.WorkflowIDs(tx, p.ID, stage, in.IDs)
+			if err != nil {
+				http.Error(w, "无法核对工作流", 503)
+				return
+			}
+		}
 		for _, k := range in.IDs {
 			if strings.TrimSpace(k) == "" || len(k) > 256 {
 				http.Error(w, "对象标识无效", 422)
@@ -128,6 +137,10 @@ func (s *Workspace) locks(w http.ResponseWriter, r *http.Request) {
 			if prior.ReleaseID != "" {
 				http.Error(w, releaseLocked(prior).Error(), http.StatusLocked)
 				return
+			}
+			// 兼容旧窗口传入的混合批次。上线锁优先，工作流不发编辑令牌。
+			if workflows[k] {
+				continue
 			}
 			held := prior.HeldBy(user.ID, user.Session, in.Tokens[k]) && prior.Client == in.Client
 			if in.Action == "take" && (!exists || in.Expected == nil || in.Expected.Owner != prior.Owner || in.Expected.Since != prior.Since) {
@@ -183,7 +196,14 @@ func (s *Workspace) locks(w http.ResponseWriter, r *http.Request) {
 }
 
 func guardChanges(tx *storage.Tx, p domain.Project, in request, u auth.Principal, stage string, require bool) error {
-	before, after := domain.Assets(p.Workspace), domain.Assets(in.Data)
+	var original, nextDoc domain.Document
+	if json.Unmarshal(p.Workspace, &original) != nil || json.Unmarshal(in.Data, &nextDoc) != nil {
+		return errors.New("无法核对工作区文件")
+	}
+	before, after := domain.Index(original.Tasks), domain.Index(nextDoc.Tasks)
+	oldFlows, newFlows := domain.Index(original.Flows), domain.Index(nextDoc.Flows)
+	maps.Copy(before, oldFlows)
+	maps.Copy(after, newFlows)
 	var locks map[string]domain.Lease
 	if require {
 		var err error
@@ -195,7 +215,7 @@ func guardChanges(tx *storage.Tx, p domain.Project, in request, u auth.Principal
 	for k, old := range before {
 		if next, ok := after[k]; ok {
 			a, b := domain.Describe(old), domain.Describe(next)
-			if a.Type != b.Type {
+			if a.Type != b.Type || (oldFlows[k] != nil) != (newFlows[k] != nil) {
 				return fmt.Errorf("「%s」不能在任务与工作流之间转换", a.Name)
 			}
 		} else {
@@ -217,6 +237,10 @@ func guardChanges(tx *storage.Tx, p domain.Project, in request, u auth.Principal
 		}
 		if v := locks[k]; v.ReleaseID != "" {
 			return releaseLocked(v)
+		}
+		// 按所在集合判断工作流，不能靠任务自己声明的字段跳过令牌校验。
+		if oldFlows[k] != nil || newFlows[k] != nil {
+			continue
 		}
 		// 从其他环境上线的本地 JAR 可继续使用。新地址只能指向本工作区的上传目录。
 		if next := localJar(raw); next != "" && next != localJar(before[k]) && !strings.HasPrefix(next, "project://"+p.ID+"/") {

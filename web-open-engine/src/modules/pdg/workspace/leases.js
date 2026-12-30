@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 编辑租约、上线锁快照、提交回执、当前环境、窗口标识与工作区同步回调。calendar.js 提供本地日期与时间。
- * [OUTPUT]: 上线锁覆盖旧令牌，禁止手动接管。lockTip 返回简短提示，lockReason 说明操作受阻原因。向工作区报告锁快照中的版本。进入空闲文件自动申请锁。提交时批量补锁。抢锁须确认持有人和时间。
+ * [OUTPUT]: 上线锁覆盖旧令牌，禁止手动接管。lockTip 返回简短提示，lockReason 说明操作受阻原因。向工作区报告锁快照中的版本。工作流只认上线锁。进入空闲任务自动申请锁。提交时只为任务补锁。抢锁须确认持有人和时间。
  * [POS]: 令牌仅驻留本窗口。主动释放后须重新进入文件。轮询和普通校验不领取锁。目录和页签共用锁提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import { lockRequest } from '../../../api/pdg.js'
 import { nowParts } from '../../../components/base/calendar.js'
 import { newId } from './cache.js'
 
+const SYNC_INTERVAL = 2000
 const client = newId()
 const tokens = new Map()
 const preparing = reactive(new Set())
@@ -19,6 +20,7 @@ export const lockIssue = ref('')
 export const remoteVersion = ref(0)
 export const claiming = (id) => preparing.has(id)
 export const releaseLocked = (id) => !!leases.get(id)?.releaseId
+export const canEditFlow = (id) => developer.value && !!id && !releaseLocked(id)
 export const owns = (id) => developer.value && !claiming(id) && !releaseLocked(id) && !!leases.get(id)?.mine
 export const canReference = (id) => developer.value && !claiming(id) && (!leases.has(id) || owns(id))
 export const canSaveDraft = (id) => canReference(id) && !released.has(id)
@@ -143,7 +145,7 @@ function tick(current) {
   serial(() => current === generation && (busy && tokens.size ? sync('renew', [...tokens.keys()]) : sync()))
     .catch(() => {})
     .finally(() => {
-      if (current === generation && space) timer = setTimeout(() => tick(current), 4000)
+      if (current === generation && space) timer = setTimeout(() => tick(current), SYNC_INTERVAL)
     })
 }
 export async function connectLocks(id, observeVersion) {
@@ -156,7 +158,7 @@ export async function connectLocks(id, observeVersion) {
   } catch {
     /* 读取失败时仍允许查看，下一轮自动重试。 */
   }
-  if (current === generation && space) timer = setTimeout(() => tick(current), 4000)
+  if (current === generation && space) timer = setTimeout(() => tick(current), SYNC_INTERVAL)
 }
 export function disconnectLocks() {
   generation++
@@ -182,6 +184,12 @@ function missingLock(id, name) {
   if (leases.has(id)) return Object.assign(Error(label + lockTip(id) + '，请点击锁图标确认抢锁'), { status: 423 })
   if (released.has(id)) return Error(label + '已主动释放编辑锁，请先打开该文件再提交')
   return Error(label + '尚未持锁，请先打开文件或按草稿提示占锁')
+}
+export function requireFlowAccess(changes) {
+  if (!developer.value) throw Error('当前身份或环境仅允许查看')
+  for (const { list, id } of changes) {
+    if (list === 'flows' && releaseLocked(id)) throw missingLock(id)
+  }
 }
 export function requireLocks(ids, nameOf = () => '') {
   if (!developer.value) throw Error('当前身份或环境仅允许查看')

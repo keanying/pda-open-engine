@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。目录或画布的操作、候选目录、PDS 新建任务配置、TaskIcon 工作流标识。v-choice 选择工作流、目录和任务属性。
-[OUTPUT]: 可直接新建并加入子工作流。新建前复核开关。Flink 固定实时。新文件由创建者持锁。加入已有工作流时校验目标锁。新建代码时填写文件头。
+[OUTPUT]: 可直接新建并加入子工作流。新建前复核开关。Flink 固定实时。新增文件与成员直接同步到共享工作流。任务保留编辑锁。新建代码时填写文件头。
 [POS]: 为画布选择任务或子工作流。删除任务时清理引用。被引用的工作流须先从父画布移除。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,13 +8,13 @@
 import { computed, ref, reactive } from 'vue'
 import { loadTaskPolicy } from '../../../api/pds.js'
 import { readPolicy, taskChoices, chooseTask } from '../tasks/taskPolicy.js'
-import { doc, uid, update, createFile, put, remove, notify, project, reload } from '../workspace/session'
-import { owns } from '../workspace/leases'
-import { layers, folderOptions, folderTargets, appendNodes } from './design'
+import { doc, uid, update, addToWorkspace, put, remove, notify, project, reload } from '../workspace/session'
+import { canEditFlow } from '../workspace/leases'
+import { layers, folderOptions, folderTargets } from './design'
 import { normalizeTask, taskTemplate, taskLabel, defaultMode } from '../tasks/tasks'
 import TaskIcon from '../tasks/TaskIcon.vue'
 import TaskChoices from './TaskChoices.vue'
-import { checkReferences, containedIds, flowReferences, memberSummary, nodeId, referencingFlows } from '../workflow/references'
+import { containedIds, flowReferences, memberSummary, nodeId, referencingFlows } from '../workflow/references'
 import { removeNodes } from '../workflow/graph'
 import { mock } from '../../../mock/mock'
 import Modal from '../../../components/base/FormDialog.vue'
@@ -117,14 +117,10 @@ async function refreshChoices() {
   }
 }
 if (kind === 'task') refreshChoices()
-function attach(ids, child) {
+function attach(ids) {
   if (!flow.value) throw Error('请选择工作流')
   if (!ids.length) throw Error(asFlow ? '请选择工作流' : '请选择至少一个任务')
-  const f = structuredClone(flow.value)
-  appendNodes(f, ids, point, asFlow)
-  const files = doc.value
-  checkReferences(child ? { ...files, flows: [...files.flows, child] } : files, f)
-  return put('flows', f)
+  return { flowId: flow.value.id, ids: [...ids], point, asFlow }
 }
 function drop() {
   if (list === 'flows' && parentFlowNames.value.length)
@@ -161,7 +157,6 @@ async function save() {
   const next = { name, id }
   if (isFolder) next.parentId = form.folderId
   else next.folderId = form.folderId
-  const changes = []
   if (isTask) {
     const table = form.table.trim()
     if (!/^[a-zA-Z_][\w]*$/.test(table)) throw Error('任务标识只能使用字母、数字和下划线，且不能以数字开头')
@@ -172,15 +167,15 @@ async function save() {
     )
     next.parameters = []
     next.code = taskTemplate(next, mock.currentUser.name)
-    if (form.join) changes.push(attach([id]))
   } else if (!isFolder) {
     Object.assign(next, { nodes: [], edges: [], groups: [], parameters: [] })
-    if (newChild) changes.push(attach([id], next))
   }
   const entry = put(targetList, next)
   if (isFolder) update([entry])
-  else await createFile(entry, changes)
-  if (!isFolder) emit('open', form.join ? form.flowId : id)
+  else {
+    const target = form.join ? attach([id]) : null
+    await addToWorkspace(entry, target, () => emit('open', target?.flowId || id))
+  }
 }
 async function submit() {
   if (busy.value || disabled.value) return
@@ -194,10 +189,12 @@ async function submit() {
     if (kind === 'delete') drop()
     else if (kind === 'discard') await reload()
     else if (kind === 'attach' || picking) {
-      update([attach(kind === 'attach' ? [item.id] : selected.value)])
+      await addToWorkspace(null, attach(kind === 'attach' ? [item.id] : selected.value))
       emit('open', form.flowId)
     } else await save()
-    notify(kind === 'discard' ? '已恢复服务端版本' : '修改已记入开发草稿')
+    if (kind === 'discard') notify('已恢复服务端版本')
+    else if (kind === 'delete' || isFolder) notify('修改已记入开发草稿')
+    else notify('已同步到工作区')
     emit('close')
   } catch (e) {
     error.value = e.message
@@ -229,8 +226,8 @@ async function submit() {
     <label v-else-if="kind === 'attach'"
       >工作流<select v-choice v-model="form.flowId" required>
         <option value="">{{ destinations.length ? '请选择' : '没有可加入的工作流' }}</option>
-        <option v-for="f in destinations" :value="f.id" :key="f.id" :disabled="!owns(f.id)">
-          {{ f.name }} · {{ paths.get(f.folderId) }}{{ owns(f.id) ? '' : '（请先打开编辑）' }}
+        <option v-for="f in destinations" :value="f.id" :key="f.id" :disabled="!canEditFlow(f.id)">
+          {{ f.name }} · {{ paths.get(f.folderId) }}{{ canEditFlow(f.id) ? '' : '（上线锁定中）' }}
         </option>
       </select></label
     >
@@ -326,8 +323,8 @@ async function submit() {
           <label v-if="form.join"
             >选择工作流<select v-choice required v-model="form.flowId">
               <option value="">请选择</option>
-              <option v-for="f in doc.flows" :key="f.id" :value="f.id" :disabled="!owns(f.id)">
-                {{ f.name }}{{ owns(f.id) ? '' : '（请先打开编辑）' }}
+              <option v-for="f in doc.flows" :key="f.id" :value="f.id" :disabled="!canEditFlow(f.id)">
+                {{ f.name }}{{ canEditFlow(f.id) ? '' : '（上线锁定中）' }}
               </option>
             </select></label
           >

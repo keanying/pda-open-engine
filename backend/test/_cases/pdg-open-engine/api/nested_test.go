@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 含并行入口、出口和多层工作流的开发文档。
- * [OUTPUT]: 核对运行选区、空节点、跨层依赖与冲突来源、参数、锁、调度和上线清单。
+ * [OUTPUT]: 核对运行选区、空节点、跨层依赖与冲突来源、参数、共享工作流内的任务锁、调度和上线清单。
  * [POS]: 用隔离的预览实例和发布包贯通画布文档、编排与上线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -191,8 +191,7 @@ func TestNestedScheduleAndLocks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lease := lock(t, b, "all", "acquire", "top-window", "", 200)
-	call(t, b, "PUT", writePath, request{Revision: p.Revision, Data: data, Locks: map[string]string{"all": lease.Token}}, 200, nil)
+	call(t, b, "PUT", writePath, request{Revision: p.Revision, Data: data}, 200, nil)
 	call(t, b, "GET", "/workspace", nil, 200, &p)
 	if _, err := domain.Validate(p.Workspace); err != nil {
 		t.Fatal(err)
@@ -208,12 +207,15 @@ func TestNestedScheduleAndLocks(t *testing.T) {
 	}
 	schedule := request{Revision: p.OpsRevision, Data: next}
 	const opsPath = "/workspace/retail-mini/ops"
-	for _, id := range []string{"flow_day", "ready"} {
-		got := lock(t, a, id, "acquire", "other-editor", "", 200)
-		call(t, b, "POST", runsPath, scheduler.Request{Target: "all", Revision: p.Revision}, 423, nil)
-		call(t, b, "PUT", opsPath, schedule, 423, nil)
-		lock(t, a, id, "release", "other-editor", got.Token, 200)
+	for _, id := range []string{"all", "flow_day"} {
+		if got := lock(t, a, id, "acquire", "other-editor", "", 200); got.ID != "" {
+			t.Fatal("父子工作流都不应取得编辑锁")
+		}
 	}
+	got := lock(t, a, "ready", "acquire", "other-editor", "", 200)
+	call(t, b, "POST", runsPath, scheduler.Request{Target: "all", Revision: p.Revision}, 423, nil)
+	call(t, b, "PUT", opsPath, schedule, 423, nil)
+	lock(t, a, "ready", "release", "other-editor", got.Token, 200)
 	call(t, b, "PUT", opsPath, schedule, 200, nil)
 }
 

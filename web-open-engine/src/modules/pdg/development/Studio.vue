@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 平台角色、对象锁、开发工作区、节点自检、当前页签、画布选区与执行模式。
 [OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新接受云端更新，保留其他文件草稿。按钮和快捷键共用选区。记住子工作流的来路。页签与目录共用编辑锁与上线锁。只读文件禁止修改。提交按草稿核验编辑锁并提示被锁文件。支持批量关闭页签、改名、移动和目录定位。
-[POS]: 数据开发视图。进入空闲文件时申请锁。允许提交含空闲文件的草稿。右键主动释放后须重新进入。
+[POS]: 数据开发视图。工作流共享编辑。只为进入和提交的任务申请锁。右键主动释放后须重新进入。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -26,7 +26,7 @@ import {
 } from '../workspace/session'
 import { isFlow, manualRunScope } from './design'
 import { site, activeFile, developer, operator } from '../../../store/pdgEnvironment.js'
-import { owns, claiming, leases, releaseLocked, canSaveDraft, pollLocks, startEditing, release, leaseTokens, remoteVersion, lockIssue } from '../workspace/leases'
+import { owns, canEditFlow, claiming, leases, releaseLocked, canSaveDraft, pollLocks, startEditing, release, leaseTokens, remoteVersion, lockIssue } from '../workspace/leases'
 import LockBar from './LockBar.vue'
 import StreamDialog from '../tasks/StreamDialog.vue'
 import InspectionDialog from './InspectionDialog.vue'
@@ -60,7 +60,7 @@ function enterFlow(id) {
   parents.value.set(id, active.value)
   open(id)
 }
-const readOnly = computed(() => !owns(active.value))
+const readOnly = computed(() => isFlow(target.value) ? !canEditFlow(active.value) : !owns(active.value))
 const canWrite = computed(() => developer.value && !state.submitting)
 const canChange = computed(() => canWrite.value && (!target.value || !readOnly.value))
 // 保存独立目录或其他已持锁的修改，不要求占用当前正在查看的文件。
@@ -96,7 +96,7 @@ async function releaseTab(id) {
   }
 }
 async function enterEditor(id) {
-  if (!id || !developer.value || owns(id) || claiming(id)) return
+  if (!id || !developer.value || isFlow(findDoc(id)) || owns(id) || claiming(id)) return
   try {
     // 刚释放的锁可能仍在上次快照里。只在进入时复核，不因轮询或失锁自动接管。
     if (leases.has(id)) await pollLocks()

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 打包选择、逐行差异、按文件同步、撤销记录与平台账号。
+ * [INPUT]: 打包选择、逐行差异、按文件与画布成员同步、撤销记录与平台账号。
  * [OUTPUT]: 验证跳过上线锁、逐项勾选、全选和按搜索结果全选、关联上游、沿用、差异标识、云端更新和个人草稿隔离。
  * [POS]: 通过工作台使用的纯函数回归协作和上线边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -123,6 +123,45 @@ test('云端改名优先于本地删除，新建同一标识采用云端内容�
   assert.deepEqual(next.tasks, remote.tasks)
   assert.deepEqual(next.flows, remote.flows)
   assert.deepEqual(next.folders, local.folders)
+})
+
+test('同一画布里本地移动和连线保留，远端新增成员、改名与修改同一节点按最新提交显示', () => {
+  const original = { ...base, flows: [{
+    id: 'flow', name: '日报', nodes: [{ taskId: 'one', x: 0 }, { taskId: 'two', x: 64 }], groups: [], edges: []
+  }] }
+  const local = structuredClone(original), cloud = structuredClone(original)
+  local.flows[0].nodes[0].x = 12
+  local.flows[0].nodes[1].x = 86
+  local.flows[0].edges.push(['one', 'two'])
+  local.flows[0].groups.push({ id: 'a', ids: ['one', 'two'] })
+  local.tasks[0].code = '未提交'
+  cloud.flows[0].name = '日报总表'
+  cloud.flows[0].nodes[1].x = 96
+  cloud.flows[0].nodes.push({ taskId: 'sales', x: 256 })
+  cloud.flows[0].edges.push(['two', 'sales'])
+  const result = rebase(original, local, cloud)
+  assert.deepEqual(result.flows[0], {
+    id: 'flow', name: '日报总表', nodes: [{ taskId: 'one', x: 12 }, { taskId: 'two', x: 96 }, { taskId: 'sales', x: 256 }],
+    groups: [{ id: 'a', ids: ['one', 'two'] }], edges: [['two', 'sales'], ['one', 'two']]
+  })
+  assert.equal(result.tasks[0].code, '未提交')
+  assert.equal(cloud.flows[0].nodes[0].x, 0)
+  assert.equal(local.flows[0].nodes.length, 2)
+  assert.deepEqual(rebase(original, result, cloud), result)
+})
+
+test('已被同事移出的成员不因本地拖动复活，旧连线和分组引用一起清理', () => {
+  const original = { ...base, flows: [{
+    id: 'flow', nodes: [{ taskId: 'one' }, { flowId: 'two' }], groups: [], edges: []
+  }] }
+  const local = structuredClone(original), cloud = structuredClone(original)
+  local.flows[0].nodes[1].x = 100
+  local.flows[0].edges.push(['one', 'two'])
+  local.flows[0].groups.push({ id: 'a', ids: ['one', 'two'] })
+  cloud.flows[0].nodes.pop()
+  const { flows } = rebase(original, local, cloud)
+  assert.deepEqual(flows[0], { id: 'flow', nodes: [{ taskId: 'one' }], groups: [{ id: 'a', ids: ['one'] }], edges: [] })
+  assert.deepEqual(local.flows[0].groups[0].ids, ['one', 'two'])
 })
 
 test('属性重排或省略可选字段不丢弃本地代码，数组顺序改变视为云端变更', () => {

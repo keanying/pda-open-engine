@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离的元数据库、历史 JSON、两个独立 HTTP 服务与不同登录会话。
- * [OUTPUT]: 验证迁移、抢锁、释放、只读边界、提交令牌、调度互斥与任务引擎固定。
+ * [OUTPUT]: 验证多账号共享工作流、迁移、任务抢锁、释放、只读边界、提交令牌、调度互斥与任务引擎固定。
  * [POS]: 通过实际服务路由回归并发访问，隔离线上工作区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -182,14 +182,48 @@ func TestLeaseFencing(t *testing.T) {
 		t.Fatal(err)
 	}
 	lock(t, a, "ready", "acquire", client, "", 200)
-	f := lock(t, a, "flow_day", "acquire", client, "", 200)
-	lock(t, b, "flow_day", "acquire", "second-tab", "", 423)
-	lock(t, a, "flow_day", "release", client, f.Token, 200)
-	lock(t, b, "flow_day", "acquire", "second-tab", "", 200)
+	for _, editor := range []http.Handler{a, b} {
+		if got := lock(t, editor, "flow_day", "acquire", client, "", 200); got.ID != "" {
+			t.Fatal("工作流不应发放普通编辑租约", got)
+		}
+	}
 	var count int
 	if err := s.DB.QueryRow("SELECT count(*) FROM audit WHERE action='take' AND detail='甲'").Scan(&count); err != nil || count != 1 {
 		t.Fatal("缺少抢锁记录", err)
 	}
+}
+
+func TestSharedFlowRevisionAndLegacyLease(t *testing.T) {
+	dir := t.TempDir()
+	s, h := sharedService(t, dir, "dev", "prod")
+	_, h2 := sharedService(t, dir, "dev", "prod")
+	a, b := signed(h, "dev", "甲", "developer"), signed(h2, "dev", "乙", "developer")
+	var p domain.Project
+	call(t, a, "GET", "/workspace", nil, 200, &p)
+	if _, err := s.DB.Exec(`INSERT INTO leases(space,stage,asset,owner,name,session,client,token,since,expires)
+VALUES(?, 'dev', 'flow_day', 'old', '旧客户端', 'session', 'tab', 'old-token', 1, 9999999999999)`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, held := releaseSnapshot(t, b)["flow_day"]; held {
+		t.Fatal("旧版工作流租约仍在阻止协作")
+	}
+	edit := func(name string) request {
+		return request{Revision: p.Revision, Data: rewrite(t, p.Workspace, "flow_day", "name", name)}
+	}
+	call(t, a, "PUT", writePath, edit("甲的改名"), 200, nil)
+	call(t, b, "PUT", writePath, edit("旧版本"), 409, nil)
+	call(t, b, "GET", "/workspace", nil, 200, &p)
+	if !bytes.Contains(p.Workspace, []byte("甲的改名")) {
+		t.Fatal("第二个开发者没有读到第一人的修改")
+	}
+	call(t, b, "PUT", writePath, edit("乙的改名"), 200, nil)
+	call(t, a, "GET", "/workspace", nil, 200, &p)
+	if !bytes.Contains(p.Workspace, []byte("乙的改名")) {
+		t.Fatal("第一位开发者没有读到第二人的修改")
+	}
+	noLease := request{Revision: p.Revision, Data: rewrite(t, p.Workspace, "ready", "code", "echo blocked")}
+	call(t, a, "PUT", writePath, noLease, 423, nil)
+	call(t, signed(h, "dev", "访客", "viewer"), "PUT", writePath, edit("只读"), 403, nil)
 }
 
 func TestFirstWriterAndAllOrNothing(t *testing.T) {

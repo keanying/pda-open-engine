@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。release 的审批规则与 repository 单据事务。打包、审批、本人发布与全局发布资格，相邻环境、开发版本、元数据事务和打包清单。日志使用 zerolog。
- * [OUTPUT]: 提交时冻结主流程范围并收回旧租约。详情只读补验旧单。审批在写事务复核，发布仅采用已冻结的凭据。
+ * [OUTPUT]: 本人申请按登录账号跨环境读取。提交时冻结主流程范围并收回旧租约。详情只读补验旧单。审批在写事务复核，发布仅采用已冻结的凭据。
  * [POS]: 只在目标环境发布已通过的快照。发布成功、驳回或撤回后解除上线锁。目标版本变化或本地程序包缺失时阻止上线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -39,12 +39,29 @@ func (s *Workspace) adjacent(source, target string) bool {
 }
 
 func (s *Workspace) listTickets(w http.ResponseWriter, r *http.Request) {
-	stage := s.stage(r)
-	if !slices.Contains(s.Stages, stage) {
-		http.Error(w, "环境未启用", 404)
+	w.Header().Set("Cache-Control", "no-store")
+	user := actor(r)
+	scope := r.URL.Query().Get("scope")
+	var list []release.Ticket
+	var err error
+	switch scope {
+	case "mine":
+		if user.ID == "" || !(user.Can("pack") || user.Can("approveRelease") || user.Can("publish")) {
+			http.Error(w, "无权查看上线申请", http.StatusForbidden)
+			return
+		}
+		list, err = s.MyTickets(r.Context(), user.ID)
+	case "":
+		stage := s.stage(r)
+		if !slices.Contains(s.Stages, stage) {
+			http.Error(w, "环境未启用", 404)
+			return
+		}
+		list, err = s.Tickets(r.Context(), stage)
+	default:
+		http.Error(w, "申请范围无效", http.StatusBadRequest)
 		return
 	}
-	list, err := s.Tickets(r.Context(), stage)
 	if err != nil {
 		http.Error(w, "读取上线单失败", 503)
 		return
@@ -52,7 +69,10 @@ func (s *Workspace) listTickets(w http.ResponseWriter, r *http.Request) {
 	roster := people(r)
 	views := make([]ticketView, 0, len(list))
 	for _, t := range list {
-		if visibleTicket(actor(r), t) {
+		if scope == "mine" && (t.Applicant != user.ID || !slices.Contains(s.Stages, t.Source)) {
+			continue
+		}
+		if visibleTicket(user, t) {
 			// 列表只展示流程状态，运行编号和任务明细留在详情。
 			t.ReviewVerification = nil
 			view := roster.view(t)

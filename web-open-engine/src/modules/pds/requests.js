@@ -1,17 +1,34 @@
 /**
- * [INPUT]: PDS 申请单、模型与标签目录、PDQ 批准下载的查询预览。
- * [OUTPUT]: 按单据生成范围与可读名称。清理申请输入，生成 CSV 或电子表格。
+ * [INPUT]: PDS 申请单、PDG 本人上线单、模型与标签目录、PDQ 批准下载的查询预览。
+ * [OUTPUT]: 按提交时间合并个人申请。区分授权已通过和上线待发布。按单据生成范围与可读名称。清理申请输入，生成 CSV 或电子表格。
  * [POS]: 本人申请、运维审批、授权回收与导出记录共享展示逻辑。服务端决定操作资格。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { tables, labels } from './access.js'
 import { stageName } from '../../store/pdgEnvironment.js'
 
-export const kinds = { model:'模型查询', tag:'标签查看', ops:'临时运维', export:'查询导出' }
+export const kinds = { model:'模型查询', tag:'标签查看', ops:'临时运维', export:'查询导出', release:'上线申请' }
 export const states = { pending:'审批中', approved:'已通过', rejected:'已驳回', withdrawn:'已撤回', revoked:'已回收', expired:'已到期', invalid:'授权已变更' }
+const releaseStates = { pending:states.pending, ready:'待发布', deployed:'已发布', rejected:states.rejected, withdrawn:states.withdrawn }
+export function requestStates(includeReleases, kind) {
+  if (!includeReleases || (kind && kind !== 'release')) return states
+  return kind === 'release' ? releaseStates : { ...states, ...releaseStates }
+}
+
+// 只有个人列表使用这份投影。详情和操作仍走原上线单接口。
+export function personalRequests(requests, tickets, account) {
+  const rows = tickets.filter(t => account && t.applicant === account).map(t => ({
+    id:t.id, kind:'release', asset:stageName[t.source] + ' → ' + stageName[t.target],
+    name:t.name, owner:t.applicant, reason:t.reason, created:t.created, source:t.source, changed:t.changed,
+    state:t.status === 'approved' ? 'ready' : t.status,
+    handlers:(t.handlers || []).map(u => u.name || u.id), actions:[]
+  }))
+  return [...requests, ...rows].sort((a,b) => b.created - a.created)
+}
 export const actions = { submit:'提交申请', approve:'通过', reject:'驳回', revoke:'回收', withdraw:'撤回', download:'下载' }
 export const dateTime = n => new Date(n).toLocaleString('zh-CN',{hour12:false})
 export const assetName = row => {
+  if (row.kind === 'release') return row.asset
   if (row.kind === 'ops') return (stageName[row.asset] || row.asset) + '环境'
   if (row.kind === 'export') return row.format + ' · ' + row.total + ' 行'
   const items = row.kind === 'model' ? tables : labels

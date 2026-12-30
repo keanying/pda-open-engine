@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离的多环境工作区与角色授权的审批和发布请求。
- * [OUTPUT]: 核对源环境整体运行、上线锁、冻结版本、程序包、本人可见范围、审批与发布权限。使用登录会话验证同名账号隔离。
+ * [OUTPUT]: 核对源环境整体运行、上线锁、冻结版本、程序包、本人可见范围、审批与发布权限。使用登录会话验证跨环境本人申请、同名账号与管理员隔离。
  * [POS]: 用真实 SQLite 事务检查发布后目标版本与历史事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -107,6 +107,30 @@ func TestApplicantDeployment(t *testing.T) {
 	if dst.Revision != 1 || dst.TaskCount != 5 || len(releaseSnapshot(t, source)) != 0 {
 		t.Fatal("发布应只写一个目标版本并解除本单的锁")
 	}
+
+	// 在预发重新运行并发起第二单。个人入口不按当前环境切分，也不按姓名判断归属。
+	runForRelease(t, s, admin, dst, "flow_day")
+	in.Source, in.Target, in.Revision = "pre", "prod", dst.Revision
+	var next ticketView
+	call(t, target, "POST", "/releases", in, 200, &next)
+	const mine = "/releases?scope=mine"
+	var rows []ticketView
+	call(t, source, "GET", mine, nil, 200, &rows)
+	if len(rows) != 2 || rows[0].ID != next.ID || rows[1].ID != row.ID || rows[0].EditScope != nil || rows[1].ReviewVerification != nil {
+		t.Fatalf("本人跨环境列表应有两单并按提交时间倒序 %+v", rows)
+	}
+	for _, viewer := range []http.Handler{login("other", "dev"), admin, root} {
+		call(t, viewer, "GET", mine+"&applicant=author", nil, 200, &rows)
+		if len(rows) != 0 {
+			t.Fatal("本人申请不可读取同名账号、被审批人的单据")
+		}
+	}
+	call(t, admin, "GET", "/releases", nil, 200, &rows)
+	if len(rows) != 2 {
+		t.Fatal("管理员上线单仍按操作环境展示")
+	}
+	call(t, login("ops", "pre"), "GET", mine, nil, 403, nil)
+	call(t, admin, "GET", "/releases?scope=invalid", nil, 400, nil)
 }
 
 func TestReleasePath(t *testing.T) {
