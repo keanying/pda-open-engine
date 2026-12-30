@@ -1,6 +1,6 @@
 /**
  * [INPUT]: shared 的八类角色定义、登录配置及账号授权快照。
- * [OUTPUT]: 生成角色默认权限，校验功能和模块上限，按环境判定运维资格。
+ * [OUTPUT]: 生成角色默认权限，校验功能和模块上限。按开发角色和打包授权推导本人发布资格。按环境判定运维资格。
  * [POS]: PDS 控制角色分配。PDG 按具体功能鉴权，数据权限与角色分开保存。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -72,6 +72,10 @@ func (a Account) HasFeature(feature string) bool {
 	if features == nil {
 		_, spec, _ := profile(a.Roles)
 		features = spec.Features
+	}
+	// 本人发布随开发账号的打包权限收回。该资格不授予全量上线单访问权。
+	if feature == "publishOwn" {
+		return slices.Contains(a.Roles, "developer") && a.HasModule("PDG") && slices.Contains(features, "pack")
 	}
 	return slices.Contains(features, feature)
 }

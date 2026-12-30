@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 平台角色、PDS 授权快照及编译时固定的查询模型和标签目录。
  * [OUTPUT]: 判断模块入口、共享业务接口、模型、字段与行范围。校验授权策略，按集合比对有效范围。
- * [POS]: 统一身份层负责授权。PDG 的环境、操作角色和编辑锁继续独立校验。
+ * [POS]: 统一身份层负责授权。发布接口按全局或本人发布资格放行。PDG 在事务内核对提交人、审批结果与环境。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package auth
@@ -91,7 +91,7 @@ func (a Account) allows(module, rest, method string) bool {
 				return owner || releases
 			}
 			if strings.HasSuffix(rest, "/deploy") {
-				return a.HasFeature("publish")
+				return a.HasFeature("publish") || a.HasFeature("publishOwn")
 			}
 			return a.HasFeature("approveRelease")
 		}

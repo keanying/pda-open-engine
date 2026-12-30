@@ -1,12 +1,13 @@
 <!--
-[INPUT]: 公共 FormDialog 提供弹窗。当前工作区、已启用的下一环境和已提交的版本。
-[OUTPUT]: 按首轮差异预选未锁任务。预览期间发现其他上线单锁定同一对象时禁止提交。提交后同步上线锁。发起环境对比、依赖预检和打包申请。
+[INPUT]: 公共 FormDialog 提供弹窗。身份权限决定 PDS 上线单入口。当前工作区、已启用的下一环境和已提交的版本。
+[OUTPUT]: 按首轮差异预选未锁任务。预览期间发现其他上线单锁定同一对象时禁止提交。提交后同步上线锁，提示查看本人申请或上线单。发起环境对比、依赖预检和打包申请。
 [POS]: PDG 只负责发起申请。上线单与审批入口归 PDS。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, ref, shallowRef, onMounted } from 'vue'
 import { site, stageName, nextStage, activeFile } from '../../../store/pdgEnvironment.js'
+import { mayRelease } from '../../../store/identity.js'
 import { compareEnvironments, releasePreview, submitRelease } from '../../../api/pdg'
 import { state, project, doc, notify, refreshBase } from '../workspace/session'
 import Modal from '../../../components/base/FormDialog.vue'
@@ -116,7 +117,8 @@ function confirm() {
     await applyReleaseLock(ticket)
     const names = ticket.handlers?.map((u) => u.name).join('、')
     const pending = names ? `等待${names}在${target}审批` : '暂无可审批人，请联系平台管理员'
-    notify(`提交成功，已上线锁定 · ${pending}。在 PDS「上线单」查看进度`)
+    const entry = mayRelease() ? '上线单' : '我的上线申请'
+    notify(`提交成功，已上线锁定 · ${pending}。在 PDS「${entry}」查看进度`)
     emit('close')
   })
 }

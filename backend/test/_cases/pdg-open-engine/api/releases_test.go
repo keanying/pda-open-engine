@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 隔离的多环境工作区与角色分离的审批请求。
- * [OUTPUT]: 核对源环境整体运行、上线锁、冻结版本、程序包、本人可见范围、审批权限、并发与依赖约束。
+ * [INPUT]: 隔离的多环境工作区与角色授权的审批和发布请求。
+ * [OUTPUT]: 核对源环境整体运行、上线锁、冻结版本、程序包、本人可见范围、审批与发布权限。使用登录会话验证同名账号隔离。
  * [POS]: 用真实 SQLite 事务检查发布后目标版本与历史事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,11 +11,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"slices"
 	"testing"
 	"time"
 
+	"pda-open-engine/backend/common-open-engine/auth"
 	"pda-open-engine/backend/common-open-engine/execution"
 	"pda-open-engine/backend/pdg-open-engine/domain"
 	"pda-open-engine/backend/pdg-open-engine/release"
@@ -39,6 +41,72 @@ func runForCheck(t *testing.T, s *Workspace, h http.Handler, workspace string, i
 		t.Fatalf("运行 %s 未成功，%+v", in.Target, v)
 	}
 	return v
+}
+
+// 贯穿统一登录、权限中间件、候选名单和真实发布事务。两个开发账号故意同名。
+func TestApplicantDeployment(t *testing.T) {
+	s, h := sharedService(t, t.TempDir(), "dev", "pre", "prod")
+	identity, err := auth.Open(t.TempDir(), auth.Config{Mode: "demo", Users: []auth.Account{
+		{ID: "author", Name: "小林", Roles: []string{"developer"}},
+		{ID: "other", Name: "小林", Roles: []string{"developer"}},
+		{ID: "admin", Name: "管理员", Roles: []string{"admin"}},
+		{ID: "root", Name: "超级管理员", Roles: []string{"superadmin"}},
+		{ID: "ops", Name: "运维", Roles: []string{"ops"}},
+	}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer identity.Close()
+	api := identity.Wrap("/api", http.StripPrefix("/api/pdg", h))
+	login := func(id, stage string) http.Handler {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/api/pdg/session", bytes.NewBufferString(`{"id":"`+id+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		api.ServeHTTP(w, req)
+		if w.Code != 200 || len(w.Result().Cookies()) != 1 {
+			t.Fatalf("%s 登录失败 %d", id, w.Code)
+		}
+		cookie := w.Result().Cookies()[0]
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r.URL.Path = "/api/pdg" + r.URL.Path
+			r.Header.Set("X-PDA-Environment", stage)
+			r.AddCookie(cookie)
+			api.ServeHTTP(w, r)
+		})
+	}
+	source, target := login("author", "dev"), login("author", "pre")
+	admin, root := login("admin", "pre"), login("root", "pre")
+	var src, dst domain.Project
+	call(t, source, "GET", "/workspace", nil, 200, &src)
+	runForRelease(t, s, source, src, "flow_day")
+	in := release.Selection{Source: "dev", Target: "pre", Revision: src.Revision, TargetRevision: new(int), Flows: []string{"flow_day"}, Reason: "本人发布"}
+	var row ticketView
+	call(t, source, "POST", "/releases", in, 200, &row)
+	path := "/releases/" + row.ID
+	note := map[string]string{"comment": "已核对"}
+	call(t, target, "POST", path+"/approve", note, 403, nil)
+	call(t, target, "POST", path+"/deploy", note, 409, nil)
+	call(t, admin, "POST", path+"/approve", note, 200, &row)
+	want := []auth.Member{{ID: "author", Name: "小林"}, {ID: "admin", Name: "管理员"}, {ID: "root", Name: "超级管理员"}}
+	if !row.DevelopmentLocked || !slices.Equal(row.Handlers, want) {
+		t.Fatalf("待发布人或上线锁异常 %+v", row)
+	}
+	for _, denied := range []http.Handler{source, login("author", "prod"), login("other", "pre"), login("ops", "pre")} {
+		call(t, denied, "POST", path+"/deploy", note, 403, nil)
+	}
+	call(t, target, "POST", path+"/deploy", note, 200, &row)
+	if row.Status != "deployed" || row.DevelopmentLocked || len(row.Handlers) != 0 || len(row.Events) != 3 ||
+		row.Events[1].User != "admin" || row.Events[2].User != "author" || row.Events[2].Stage != "pre" {
+		t.Fatalf("本人发布后轨迹或锁状态异常 %+v", row)
+	}
+	for _, duplicate := range []http.Handler{target, admin, root} {
+		call(t, duplicate, "POST", path+"/deploy", note, 409, nil)
+	}
+	call(t, target, "GET", "/workspace", nil, 200, &dst)
+	if dst.Revision != 1 || dst.TaskCount != 5 || len(releaseSnapshot(t, source)) != 0 {
+		t.Fatal("发布应只写一个目标版本并解除本单的锁")
+	}
 }
 
 func TestReleasePath(t *testing.T) {
@@ -102,8 +170,8 @@ func TestReleasePath(t *testing.T) {
 	call(t, prod, "POST", path+"/approve", note, 403, nil)
 	call(t, publish, "POST", path+"/deploy", note, 409, nil)
 	call(t, review, "POST", path+"/approve", note, 200, nil)
-	call(t, review, "POST", path+"/deploy", note, 403, nil)
-	call(t, prod, "POST", path+"/deploy", note, 403, nil)
+	call(t, signed(h, "prod", "周", "reviewer"), "POST", path+"/deploy", note, 403, nil)
+	call(t, dev, "POST", path+"/deploy", note, 403, nil)
 	lock(t, dev, "ready", "acquire", "first-tab", "", 423)
 	// 重启不解除上线锁，发布仍只使用审核过的版本。
 	_, newServer := sharedService(t, dir, "pre", "prod")

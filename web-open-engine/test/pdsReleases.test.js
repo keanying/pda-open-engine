@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDS 上线单的操作环境、单据状态、冻结或补验凭据和测试账号。
- * [OUTPUT]: 核对审批入口、阻断提示、发布分权、候选人、驳回自动解锁、链路终态和列表筛选。
+ * [OUTPUT]: 核对禁止自审、本人和管理员发布、授权回收、源环境确认、阻断提示、候选人、解锁和筛选。
  * [POS]: 与后端 Ticket.Transition 的校验保持一致。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,8 +18,16 @@ const ticket = {
   applicant: 'author',
   status: 'pending',
   reason: '门店指标调整',
-  events: [{ user: 'author' }]
+  events: [{ action: 'submit', stage: 'pre', user: 'author' }]
 }
+const approval = { action: 'approve', stage: 'prod', user: 'reviewer' }
+const approved = {
+  ...ticket,
+  status: 'approved',
+  events: [...ticket.events, approval],
+  handlers: ['author', 'reviewer', 'publisher'].map((id) => ({ id }))
+}
+const developer = { id: 'author', roles: ['developer'], modules: ['PDG'], features: ['develop', 'pack'] }
 const none = { withdraw: false, review: false, publish: false }
 const proof = { source: 'pre', revision: 4, mode: 'preview', runs: [{ target: 'daily', count: 2, runId: 'run01' }] }
 
@@ -64,7 +72,6 @@ test('未匹配的旧单保留通过入口，说明具体原因、谁撤回及�
 
 test('发布只采用确认审批时冻结的补验依据，终态不使用详情中的临时结果', () => {
   const detail = { manifest: {}, recheck: proof }
-  const approved = { ...ticket, status: 'approved', events: [...ticket.events, { user: 'reviewer' }] }
   const publisher = actor('publisher')
   assert(releaseDecision(approved, detail, publisher, 'prod').reason)
   const saved = { ...approved, reviewVerification: proof }
@@ -72,7 +79,7 @@ test('发布只采用确认审批时冻结的补验依据，终态不使用详�
   assert.equal(publish.primary, 'deploy')
   assert.equal(publish.label, '发布到生产')
   assert.equal(publish.reason, '')
-  assert.equal(releaseDecision(saved, detail, actor('reviewer'), 'prod').primary, '')
+  assert.equal(releaseDecision(saved, detail, actor('reviewer'), 'prod').primary, 'deploy')
   for (const status of ['withdrawn', 'rejected']) {
     const closed = releaseDecision({ ...ticket, status }, { ...detail, blocked: '旧单' }, publisher, 'prod')
     assert.equal(closed.proof, null)
@@ -89,19 +96,57 @@ test('上线单只能由本人在源环境撤回，由其他审批人在目标�
   assert.deepEqual(available(ticket, { id: 'reader', roles: ['viewer'] }, 'prod'), none)
 })
 
-test('审批通过后需要独立发布人，终态单据不可操作', () => {
-  const approved = { ...ticket, status: 'approved', events: [...ticket.events, { user: 'reviewer' }] }
+test('审批后提交人、有发布权限的审批人和其他管理员均能发布，终态不可操作', () => {
   assert.deepEqual(available(approved, actor('author'), 'pre'), { ...none, withdraw: true })
-  assert.deepEqual(available(approved, actor('author'), 'prod'), none)
-  assert.deepEqual(available(approved, actor('reviewer'), 'prod'), none)
+  assert.deepEqual(available(approved, developer, 'prod'), { ...none, publish: true })
+  assert.deepEqual(available(approved, { id: 'reviewer', roles: ['admin'] }, 'prod'), { ...none, publish: true })
+  assert.deepEqual(available(approved, { id: 'publisher', roles: ['superadmin'] }, 'prod'), { ...none, publish: true })
   assert.deepEqual(available(approved, actor('publisher'), 'pre'), none)
   assert.deepEqual(available(approved, actor('publisher'), 'prod'), { ...none, publish: true })
   assert.deepEqual(available({ ...approved, events: [] }, actor('publisher'), 'prod'), none)
   for (const status of ['withdrawn', 'rejected', 'deployed']) {
     assert.deepEqual(available({ ...approved, status }, actor('author'), 'pre'), none)
     assert.deepEqual(available({ ...approved, status }, actor('publisher'), 'prod'), none)
+    assert.deepEqual(available({ ...approved, status }, developer, 'prod'), none)
   }
 })
+
+test('源环境可以发起目标发布，也能撤回。审批操作只在目标环境出现', () => {
+  const detail = { manifest: { verification: proof } }
+  for (const user of [developer, { id: 'reviewer', roles: ['admin'] }, { id: 'publisher', roles: ['superadmin'] }]) {
+    const source = releaseDecision(approved, detail, user, 'pre')
+    assert.equal(source.label, '发布到生产')
+    assert.equal(source.primary, 'deploy')
+    assert.equal(source.withdraw, user.id === 'author')
+    assert.equal(releaseDecision(approved, detail, user, 'prod').withdraw, false)
+    assert.equal(releaseDecision(approved, detail, user, 'dev').primary, '')
+    assert.equal(releaseDecision(ticket, detail, user, 'pre').primary, '')
+  }
+  const blocked = releaseDecision(approved, { ...detail, blocked: '目标版本已变更' }, developer, 'pre')
+  assert(blocked.withdraw)
+  assert.match(blocked.reason, /目标版本已变更/)
+  assert.equal(releaseDecision(ticket, detail, developer, 'prod').primary, '')
+})
+
+test('他人单据、授权回收、运维和缺少独立审批的单据均不放行', () => {
+  for (const user of [
+    { ...developer, id: 'publisher' },
+    { ...developer, modules: [] },
+    { ...developer, features: ['develop'] },
+    { id: 'author', roles: ['admin'], modules: ['PDG'], features: ['pack', 'approveRelease'] },
+    { id: 'author', roles: ['ops'] },
+    { id: 'reviewer', roles: ['reviewer'] }
+  ]) assert.deepEqual(available(approved, user, 'prod'), none)
+  for (const change of [
+    { handlers: [] },
+    { handlers: [{ id: 'other' }] },
+    { events: [ticket.events[0]] },
+    { events: [{ ...approval, user: 'author' }] },
+    { events: [{ ...approval, action: 'reject' }] },
+    { events: [{ ...approval, stage: 'pre' }] }
+  ]) assert.deepEqual(available({ ...approved, ...change }, developer, 'prod'), none)
+})
+
 test('单号、提交账号、姓名和说明均可与状态筛选组合', () => {
   const rows = [ticket, { ...ticket, id: 'REL02', status: 'withdrawn' }]
   for (const term of [' rel01 ', 'Author', '林晓', '指标']) {

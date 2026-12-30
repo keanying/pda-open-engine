@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离的开发、预发工作区，完整运行、选区和草稿实例。
- * [OUTPUT]: 检查空流程、主流程覆盖、旧单补验、旧单锁定与冻结发布和审批候选人。
+ * [OUTPUT]: 检查空流程、主流程覆盖、旧单补验、旧单锁定与冻结发布。区分审批和发布候选人。
  * [POS]: 沿用真实 HTTP 路由与本地运行服务，不使用外部数据源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -120,7 +120,10 @@ func TestReleaseEmptyAndNestedWorkflows(t *testing.T) {
 
 func TestReleaseHandlerEligibility(t *testing.T) {
 	all := []auth.Member{{ID: "author"}, {ID: "reviewer"}, {ID: "publisher"}}
-	people := releasePeople{reviewers: all, publishers: all}
+	people := releasePeople{
+		reviewers: all, publishers: all[1:],
+		submitters: map[string]auth.Member{"author": all[0], "other": {ID: "other"}},
+	}
 	order := release.Ticket{Selection: release.Selection{Target: "pre"}, Applicant: "author", Status: "pending"}
 	if p := people.view(order); p.Status != "pending" || !slices.Equal(p.Handlers, all[1:]) {
 		t.Fatal("提交人不应待审批", p)
@@ -128,10 +131,19 @@ func TestReleaseHandlerEligibility(t *testing.T) {
 	if len((releasePeople{}).view(order).Handlers) != 0 {
 		t.Fatal("没有配置审批人时不应虚构处理人")
 	}
-	order.Events = []release.Event{{Action: "submit", User: "author"}, {Action: "approve", User: "reviewer"}}
+	order.Events = []release.Event{{Action: "submit", User: "author"}, {Action: "approve", Stage: "pre", User: "reviewer"}}
 	order.Status = "approved"
-	if p := people.view(order); p.Status != "approved" || !slices.Equal(p.Handlers, all[2:]) {
-		t.Fatal("发布人必须独立", p)
+	if p := people.view(order); p.Status != "approved" || !slices.Equal(p.Handlers, all) {
+		t.Fatal("本人、审批管理员和其他发布人都可发布，其他开发不能发布", p)
+	}
+	people.publishers = all
+	if p := people.view(order); !slices.Equal(p.Handlers, all) {
+		t.Fatal("提交人不能在发布名单中重复出现", p)
+	}
+	people.publishers = all[1:]
+	delete(people.submitters, order.Applicant)
+	if p := people.view(order); !slices.Equal(p.Handlers, all[1:]) {
+		t.Fatal("失去打包资格的提交人仍在候选名单中", p)
 	}
 	for _, status := range []string{"rejected", "withdrawn", "deployed"} {
 		order.Status = status
@@ -292,10 +304,10 @@ func TestReleaseLegacyReview(t *testing.T) {
 		t.Fatal("审批未保存原始运行依据")
 	}
 	call(t, reviewer, "POST", path+"/approve", note, 409, nil)
-	call(t, reviewer, "POST", path+"/deploy", note, 403, nil)
+	call(t, signed(h, "pre", "reviewer", "reviewer"), "POST", path+"/deploy", note, 403, nil)
 	call(t, publisher, "GET", concurrent, nil, 200, nil)
 	_, restart := sharedService(t, dir, "dev", "pre")
-	after := signed(restart, "pre", "publisher", "admin")
+	after := signed(restart, "pre", "reviewer", "admin")
 	var saved detail
 	call(t, after, "GET", path, nil, 200, &saved)
 	if saved.Manifest.Verification != nil || saved.Recheck != nil || saved.Ticket.ReviewVerification == nil || saved.Blocked != "" {
