@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 服务端编辑锁快照、当前环境、窗口标识与工作区同步回调。calendar.js 提供本地日期与时间。
- * [OUTPUT]: 进入空闲文件自动申请锁。接管须显式确认持有人和时间。同步版本后开放编辑。
- * [POS]: 令牌仅驻留本窗口。轮询和校验不领取锁。目录和页签共用锁图标可见规则和时间格式。
+ * [OUTPUT]: 进入空闲文件自动申请锁。提交时批量补齐草稿缺少的空闲锁。失败只交还本次补锁。抢锁须确认持有人和时间。
+ * [POS]: 令牌仅驻留本窗口。主动释放后须重新进入文件。轮询和普通校验不领取锁。目录和页签共用锁提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { reactive, ref } from 'vue'
@@ -13,12 +13,14 @@ import { newId } from './cache.js'
 const client = newId()
 const tokens = new Map()
 const preparing = reactive(new Set())
+const released = reactive(new Set())
 export const leases = reactive(new Map())
 export const lockIssue = ref('')
 export const remoteVersion = ref(0)
 export const claiming = (id) => preparing.has(id)
 export const owns = (id) => developer.value && !claiming(id) && !!leases.get(id)?.mine
 export const canReference = (id) => developer.value && !claiming(id) && (!leases.has(id) || owns(id))
+export const canSaveDraft = (id) => canReference(id) && !released.has(id)
 export function showLock(id) {
   const row = leases.get(id)
   // 领锁后同步版本期间仍不可写。用窗口令牌的归属判断图标，避免闪出自己的锁。
@@ -58,6 +60,7 @@ function accept(result, action, ids) {
       prior = leases.get(id)
     valid.add(id)
     if (row.token) {
+      released.delete(id)
       tokens.set(id, row.token)
     } else if (
       tokens.has(id) &&
@@ -155,27 +158,90 @@ export function disconnectLocks() {
   tokens.clear()
   leases.clear()
   preparing.clear()
+  released.clear()
+}
+function missingLock(id, name) {
+  const label = name ? '「' + name + '」' : ''
+  if (leases.has(id)) return Error(label + lockTip(id) + '，请点击锁图标确认抢锁')
+  if (released.has(id)) return Error(label + '已主动释放编辑锁，请先打开该文件再提交')
+  return Error(label + '尚未持锁，请先打开文件或按草稿提示占锁')
 }
 export function requireLocks(ids, nameOf = () => '') {
   if (!developer.value) throw Error('当前身份或环境仅允许查看')
   for (const id of ids) {
     if (owns(id)) continue
     if (claiming(id)) throw Error('正在占锁，请稍后重试')
-    const name = nameOf(id)
-    const hint = leases.has(id) ? lockTip(id) + '，请点击锁图标确认接管' : '尚未持锁，请先打开文件或按草稿提示占锁'
-    throw Error((name ? '「' + name + '」' : '') + hint)
+    throw missingLock(id, nameOf(id))
   }
 }
-export function release(ids, all = false) {
+export function release(ids, { all = false, manual = false } = {}) {
+  const current = generation
   return serial(async () => {
+    if (current !== generation) return
     const list = all ? [...tokens.keys()] : ids.filter((id) => tokens.has(id))
     if (!list.length) return
     await sync('release', list)
-    for (const id of list) drop(id)
+    if (current !== generation) return
+    for (const id of list) {
+      drop(id)
+      if (manual) released.add(id)
+    }
   })
 }
 export async function pollLocks() {
   return serial(() => sync())
+}
+
+// 失败的操作不能再续期。网络异常时服务端会在租约到期后回收。
+async function abandonLocks(ids) {
+  const current = generation
+  try {
+    await release(ids)
+  } catch {
+    if (current === generation) for (const id of ids) drop(id)
+  }
+}
+
+// 刷新、离开开发页或关闭页签会交还锁，未提交内容仍在本机。
+// 共用服务端的批量事务。有人先拿到任一锁时整批失败，绝不调用 take。
+export async function withDraftLocks(ids, nameOf, write) {
+  const current = generation
+  const acquired = await serial(async () => {
+    if (current !== generation || !space || !developer.value) throw Error('当前工作区无法提交，请重新进入开发页')
+    const missing = [...new Set(ids)].filter((id) => !owns(id))
+    if (!missing.length) return []
+    if (missing.some((id) => leases.has(id))) await sync()
+    if (current !== generation) throw Error('工作区已更换，请刷新')
+    requireLocks(missing.filter((id) => !canSaveDraft(id)), nameOf)
+    for (const id of missing) preparing.add(id)
+    try {
+      await sync('acquire', missing)
+      if (current !== generation) throw Error('工作区已更换，请刷新')
+      return missing
+    } catch (e) {
+      if (e.status === 423 && current === generation) {
+        const locked = missing.find((id) => leases.get(id)?.mine === false)
+        if (locked) throw missingLock(locked, nameOf(locked))
+      }
+      throw e
+    } finally {
+      if (current === generation) for (const id of missing) preparing.delete(id)
+    }
+  })
+  if (current !== generation) throw Error('工作区已更换，请刷新')
+  try {
+    requireLocks(ids, nameOf)
+    return await write()
+  } catch (e) {
+    if (current === generation && acquired.length) await abandonLocks(acquired)
+    // 校验到写入之间仍可能被抢锁。立即更新持有人并关闭旧窗口的编辑权。
+    if (current === generation && e.status === 423) {
+      await pollLocks().catch(() => {})
+      const locked = ids.find((id) => leases.get(id)?.mine === false)
+      if (locked) throw missingLock(locked, nameOf(locked))
+    }
+    throw e
+  }
 }
 // 自动进入只允许领取空闲锁。接管须携带确认时的快照，由服务端再次核对。
 export async function startEditing(id, refresh, { explicit = false, previous } = {}) {
@@ -195,12 +261,7 @@ export async function startEditing(id, refresh, { explicit = false, previous } =
     if (current !== generation) return false
     // 同时进入时，另一窗口先取得锁。sync 已更新持锁人，当前窗口保持只读。
     if (!explicit && e.status === 423 && !leases.get(id)?.mine) return false
-    // 同步失败时即使网络中断，也不允许本地继续用新令牌编辑或续约。
-    if (leases.get(id)?.mine) {
-      await release([id]).catch(() => {
-        if (current === generation) drop(id)
-      })
-    }
+    if (leases.get(id)?.mine) await abandonLocks([id])
     throw e
   } finally {
     if (current === generation) preparing.delete(id)

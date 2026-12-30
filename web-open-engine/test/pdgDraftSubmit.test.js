@@ -1,0 +1,219 @@
+/**
+ * [INPUT]: 工作区提交入口、编辑锁状态、开发权限。通过 HTTP 快照模拟多窗口提交。
+ * [OUTPUT]: 核对多页签草稿补锁、抢锁冲突、写入失败恢复和版本合并。
+ * [POS]: 断言请求范围和原窗口编辑权。服务端事务互斥由 Go 协作用例验证。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { identity } from '../src/store/identity.js'
+import { site } from '../src/store/pdgEnvironment.js'
+
+const base = {
+  tasks: [
+    { id: 'store', name: '门店档案', code: 'select 1' },
+    { id: 'order', name: '订单采集', code: 'select 2' },
+    { id: 'paid', name: '支付明细', code: 'select 3' }
+  ],
+  flows: [{ id: 'daily', name: '门店日报', edges: [] }],
+  folders: [{ id: 'folder', name: '门店经营' }]
+}
+const busy = { id: 'daily', owner: 'lin', name: '林晓', since: new Date(2026, 11, 30, 1, 2, 3).getTime() }
+
+async function setup(t) {
+  const fetch = globalThis.fetch, storage = globalThis.sessionStorage
+  globalThis.sessionStorage = { getItem: () => null, setItem: () => {} }
+  identity.user = { id: 'wang', roles: ['developer'] }
+  Object.assign(site, { stage: 'dev', editor: 'dev' })
+  const locks = await import('../src/modules/pdg/workspace/leases.js')
+  const { submitDraft } = await import('../src/modules/pdg/workspace/submit.js')
+  const project = { id: 'shop', revision: 1 }
+  const server = { ...project, workspace: structuredClone(base), rows: {}, writes: [], actions: [] }
+  const draft = structuredClone(base)
+  draft.tasks[0].code = 'select 10'
+  draft.flows[0].edges.push('changed')
+  globalThis.fetch = async (url, options) => {
+    if (url === '/runtime-config.json') return Response.json({ api: '/api' })
+    const body = options.body && JSON.parse(options.body)
+    if (url === '/api/pdg/workspace') return Response.json({ ...project, revision: server.revision, workspace: server.workspace })
+    if (url === '/api/pdg/workspace/shop/workspace') {
+      assert.equal(options.method, 'PUT')
+      server.writes.push(body)
+      const status = server.onWrite?.()
+      if (status) return new Response('写入失败', { status })
+      return Response.json({ revision: ++server.revision })
+    }
+    assert.equal(url, '/api/pdg/workspace/shop/locks')
+    const rows = structuredClone(server.rows)
+    if (body) {
+      const { action, ids } = body
+      server.actions.push([action, ...ids])
+      if (action === 'acquire' && ids.some((id) => rows[id])) return new Response('只读', { status: 423 })
+      for (const id of ids) {
+        if (action === 'release') {
+          if (rows[id]?.owner === 'wang') {
+            delete rows[id]
+            delete server.rows[id]
+          }
+        } else {
+          assert.equal(action, 'acquire')
+          server.rows[id] = { id, owner: 'wang', name: '王振宇', since: Date.now(), expires: Date.now() + 90000 }
+          rows[id] = { ...server.rows[id], token: 'proof-' + id }
+        }
+      }
+    }
+    return Response.json({ locks: rows, revision: server.revision, now: Date.now() })
+  }
+  t.after(async () => {
+    await locks.release([], { all: true })
+    locks.disconnectLocks()
+    globalThis.fetch = fetch
+    if (storage) globalThis.sessionStorage = storage
+    else delete globalThis.sessionStorage
+  })
+  await locks.connectLocks('shop')
+  const enter = (id) => locks.startEditing(id, () => {})
+  const submit = (showRemoved = assert.fail) => submitDraft(project, base, draft, showRemoved)
+  return { draft, enter, locks, server, submit }
+}
+
+test('刷新后只持有门店档案的锁，提交时只为已修改的门店日报补锁', async (t) => {
+  const { draft, enter, locks, server, submit } = await setup(t)
+  await enter('store')
+  draft.folders[0].name = '经营'
+  const saved = await submit()
+  assert.equal(saved.result.revision, 2)
+  assert.equal(saved.merged, false)
+  assert.deepEqual(server.actions, [['acquire', 'store'], ['acquire', 'daily']])
+  assert.deepEqual(server.writes, [{ revision: 1, data: draft, locks: { store: 'proof-store', daily: 'proof-daily' } }])
+  for (const id of ['store', 'daily']) {
+    assert.equal(locks.owns(id), true)
+    assert.equal(locks.showLock(id), false)
+  }
+})
+
+test('关闭页签或恢复新建草稿后只发送一次批量申请，目录和未改动文件不领锁', async (t) => {
+  const { draft, enter, locks, server, submit } = await setup(t)
+  draft.tasks.push({ id: 'new', name: '新任务' })
+  await enter('store')
+  await locks.release(['store'])
+  assert.equal(locks.canSaveDraft('store'), true)
+  await submit()
+  assert.deepEqual(server.actions.slice(2), [['acquire', 'store', 'new', 'daily']])
+  assert.deepEqual(Object.keys(server.writes[0].locks), ['store', 'new', 'daily'])
+})
+
+test('主动释放文件后批量提交不取回该锁，重新进入空闲文件即可提交', async (t) => {
+  const { enter, locks, server, submit } = await setup(t)
+  await enter('daily')
+  await locks.release(['daily'], { manual: true })
+  assert.equal(locks.canSaveDraft('daily'), false)
+  await assert.rejects(submit(), /门店日报.*已主动释放.*打开/)
+  assert.deepEqual(server.actions, [['acquire', 'daily'], ['release', 'daily']])
+  assert.equal(server.writes.length, 0)
+  await enter('daily')
+  await submit()
+  assert.equal(server.writes.length, 1)
+})
+
+test('恢复的删除草稿先显示占锁提示，其他文件不提前补锁', async (t) => {
+  const { draft, enter, server, submit } = await setup(t)
+  draft.tasks.splice(1, 1)
+  const removed = []
+  await assert.rejects(submit((file) => removed.push(file)), /订单采集.*尚未持锁/)
+  assert.deepEqual(removed, [base.tasks[1]])
+  assert.deepEqual(server.actions, [])
+  assert.equal(server.writes.length, 0)
+  await enter('order')
+  await submit()
+  assert.deepEqual(server.actions.at(-1), ['acquire', 'store', 'daily'])
+  assert.deepEqual(server.writes[0].data.tasks, draft.tasks)
+})
+
+test('后台工作流被占用时显示持有人和时间，不抢锁，对方释放后可直接重试', async (t) => {
+  const { locks, server, submit } = await setup(t)
+  server.rows.daily = busy
+  await locks.pollLocks()
+  await assert.rejects(submit(), /门店日报.*林晓 锁定于 2026-12-30 01:02:03.*抢锁/)
+  assert.deepEqual(server.actions, [])
+  assert.equal(server.writes.length, 0)
+  delete server.rows.daily
+  await submit()
+  assert.deepEqual(server.actions, [['acquire', 'store', 'daily']])
+  assert.equal(server.writes.length, 1)
+})
+
+test('批量领锁时另一窗口抢先进入，整批只读，无残留令牌和写入', async (t) => {
+  const { locks, server, submit } = await setup(t)
+  server.rows.daily = busy
+  await assert.rejects(submit(), /门店日报.*林晓.*抢锁/)
+  assert.deepEqual(server.actions, [['acquire', 'store', 'daily']])
+  assert.deepEqual(locks.leaseTokens(), {})
+  assert.equal(locks.showLock('daily'), true)
+  assert.equal(locks.claiming('store'), false)
+  assert.equal(server.writes.length, 0)
+})
+
+test('提交写入时被抢锁，原窗口同步闭合锁，临时令牌被交还', async (t) => {
+  const { enter, locks, server, submit } = await setup(t)
+  await enter('daily')
+  server.onWrite = () => {
+    server.rows.daily = busy
+    return 423
+  }
+  await assert.rejects(submit(), /门店日报.*林晓.*抢锁/)
+  assert.equal(locks.owns('daily'), false)
+  assert.equal(locks.showLock('daily'), true)
+  assert.deepEqual(locks.leaseTokens(), {})
+  assert.deepEqual(server.rows, { daily: busy })
+  await assert.rejects(submit(), /门店日报.*林晓.*抢锁/)
+  assert.equal(server.writes.length, 1)
+  assert.deepEqual(server.actions, [['acquire', 'daily'], ['acquire', 'store'], ['release', 'store']])
+})
+
+test('提交失败只交还补领的锁，保留原文件的编辑权并允许重试', async (t) => {
+  const { enter, locks, server, submit } = await setup(t)
+  await enter('store')
+  server.onWrite = () => 503
+  await assert.rejects(submit(), { status: 503 })
+  assert.deepEqual(locks.leaseTokens(), { store: 'proof-store' })
+  assert.deepEqual(server.actions.at(-1), ['release', 'daily'])
+  delete server.onWrite
+  await submit()
+  assert.deepEqual(server.actions.at(-1), ['acquire', 'daily'])
+  assert.deepEqual(server.writes[0], server.writes[1])
+})
+
+test('发现远端同一文件已改动就停止提交，保留原锁和本地草稿', async (t) => {
+  const { draft, enter, locks, server, submit } = await setup(t)
+  await enter('store')
+  server.revision++
+  server.workspace.flows[0].edges = ['remote']
+  await assert.rejects(submit(), /门店日报.*已保留本地草稿/)
+  assert.deepEqual(draft.flows[0].edges, ['changed'])
+  assert.deepEqual(locks.leaseTokens(), { store: 'proof-store' })
+  assert.equal(server.writes.length, 0)
+})
+
+test('收到版本冲突后仅重试一次，保留对方修改的独立任务，不为其领锁', async (t) => {
+  const { server, submit } = await setup(t)
+  server.onWrite = () => {
+    if (server.writes.length > 1) return
+    server.workspace.tasks[1].code = 'select 99'
+    server.revision++
+    return 409
+  }
+  const saved = await submit()
+  assert.equal(saved.merged, true)
+  assert.deepEqual(server.writes.map((w) => w.revision), [1, 2])
+  assert.deepEqual(saved.current.tasks.map((v) => v.code), ['select 10', 'select 99', 'select 3'])
+  assert.deepEqual(server.actions, [['acquire', 'store', 'daily']])
+})
+
+test('切换到只读环境后不能补领锁或提交本地草稿', async (t) => {
+  const { server, submit } = await setup(t)
+  site.stage = 'prod'
+  await assert.rejects(submit(), /仅允许查看/)
+  assert.deepEqual(server.actions, [])
+  assert.equal(server.writes.length, 0)
+})

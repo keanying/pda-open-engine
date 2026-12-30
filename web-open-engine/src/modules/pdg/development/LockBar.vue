@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 任务或工作流、开发权限、窗口编辑锁与工作区同步入口。
 [OUTPUT]: 本窗口持锁时隐藏图标。其他窗口显示闭合锁。悬停或聚焦可查看持锁人和锁定时间。
-[POS]: 目录和页签共用确认接管入口。待删除草稿没有页签，另允许从提示栏领取空闲锁。
+[POS]: 目录和页签共用抢锁确认入口。待删除草稿没有页签，另允许从提示栏领取空闲锁。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -49,17 +49,17 @@ async function run() {
   <template v-if="showLock(id) || (recovery && !row)">
     <button v-if="developer" type="button" class="op-icon file-lock"
       :disabled="pending || state.submitting"
-      :aria-label="'占锁 ' + target.name" v-tip="tip" @click.stop="click">
+      :aria-label="(row ? '抢锁 ' : '占锁 ') + target.name" v-tip="tip" @click.stop="click">
       <i class="fa-solid" :class="pending ? 'fa-spinner fa-spin' : 'fa-lock'" aria-hidden="true"></i>
     </button>
     <span v-else class="file-lock op-icon" role="img" tabindex="0" :aria-label="tip" v-tip="tip">
       <i class="fa-solid fa-lock" aria-hidden="true"></i>
     </span>
   </template>
-  <Modal v-if="previous" title="确认占锁" danger ok="占锁" class="whitespace-normal" :busy="busy" :disabled="changed || state.submitting"
+  <Modal v-if="previous" title="确认抢锁" danger ok="抢锁" class="whitespace-normal" :busy="busy" :disabled="changed || state.submitting"
     :error="error" @submit="run" @close="previous = null">
     <p v-if="changed" role="alert">「{{ target.name }}」的编辑锁已变化，请关闭后重新确认。{{ lockTip(id) }}</p>
-    <p v-else>「{{ target.name }}」由{{ previous.name || previous.owner }}于 {{ since(previous.since) }} 加锁。占锁后，对方将转为只读，未提交的草稿保留在原窗口。</p>
+    <p v-else>「{{ target.name }}」由{{ previous.name || previous.owner }}于 {{ since(previous.since) }} 加锁。抢锁后，对方将转为只读，未提交的草稿保留在原窗口。</p>
   </Modal>
 </template>
 <style scoped>
