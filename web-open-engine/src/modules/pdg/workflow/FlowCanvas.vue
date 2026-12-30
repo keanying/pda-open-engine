@@ -1,6 +1,6 @@
 <!--
 [INPUT]: Studio 提供刷新状态。NodeStatus 显示运行结果。group-icons.svg 提供附件原始收展图标。canvasRun 提供当前版本的执行状态。工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
-[OUTPUT]: 单击选中，双击打开任务或子工作流。分组标题在框内居中，右上角独立收起。底栏显示选区和节点详情。只读收展和搜索使用当前画布副本。向 Studio 传递选区、运行、刷新、自检和进入子工作流事件。
+[OUTPUT]: 单击选中，双击打开任务或子工作流。分组标题在框内居中，右上角独立收起。底栏显示选区和节点详情。只读收展和搜索使用当前画布副本。向 Studio 传递选区、运行、云端刷新、自检和进入子工作流事件。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -452,7 +452,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
       aria-label="刷新工作流"
       :aria-busy="refreshing"
       :disabled="refreshing"
-      v-tip="'刷新工作流与运行状态，保留本地草稿'"
+      v-tip="'同步云端工作流并刷新运行状态'"
       @click="emit('refresh')"
     >
       <i class="fa-solid fa-rotate" :class="{ 'fa-spin': refreshing }" aria-hidden="true"></i>

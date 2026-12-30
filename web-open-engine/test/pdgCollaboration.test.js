@@ -1,12 +1,13 @@
 /**
- * [INPUT]: 打包选择、逐行差异、草稿合并与平台账号。
- * [OUTPUT]: 验证逐项勾选、全选和按搜索结果全选、关联上游、沿用、差异标识、冲突阻断和个人草稿隔离。
+ * [INPUT]: 打包选择、逐行差异、按文件同步、撤销记录与平台账号。
+ * [OUTPUT]: 验证逐项勾选、全选和按搜索结果全选、关联上游、沿用、差异标识、云端更新和个人草稿隔离。
  * [POS]: 通过工作台使用的纯函数回归协作和上线边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { edits, rebase } from '../src/modules/pdg/workspace/rebase.js'
+import { discardChangedHistory, remember, replay } from '../src/modules/pdg/workspace/history.js'
 import { collect, taskChoices, selectVisible, selectionScope } from '../src/modules/pdg/release/packaging.js'
 import { lineDiff, textOf, matches, changes } from '../src/components/release/difference.js'
 import { identity, scoped, rolesOf, can } from '../src/store/identity.js'
@@ -89,7 +90,7 @@ test('上线单按行对比代码，保留尾部换行和配置字段', () => {
   }
 })
 
-test('独立编辑合并不同对象，新增与删除都保留，冲突不覆盖任一草稿', () => {
+test('独立编辑保留本地新增和删除，同一文件用云端更新或删除', () => {
   const local = structuredClone(base)
   local.tasks[0].code = 'SELECT 2'
   local.tasks.pop()
@@ -104,11 +105,60 @@ test('独立编辑合并不同对象，新增与删除都保留，冲突不覆�
   assert.equal(edits(base, local).length, 3)
   assert.deepEqual(rebase(base, local, result), result)
   remote.tasks[0].code = 'SELECT 3'
-  assert.throws(() => rebase(base, local, remote), { status: 409 })
+  assert.equal(rebase(base, local, remote).tasks[0].code, 'SELECT 3')
   assert.equal(local.tasks[0].code, 'SELECT 2')
   assert.equal(remote.tasks[0].code, 'SELECT 3')
   remote.tasks.shift()
-  assert.throws(() => rebase(base, local, remote), /订单/)
+  assert(!rebase(base, local, remote).tasks.some((task) => task.id === 'one'))
+})
+
+test('云端改名优先于本地删除，新建同一标识采用云端内容，其他新增保留', () => {
+  const local = structuredClone(base), remote = structuredClone(base)
+  local.tasks.shift()
+  remote.tasks[0].name = '订单明细'
+  local.flows.push({ id: 'new', name: '未提交' })
+  remote.flows.push({ id: 'new', name: '已保存' })
+  local.folders.push({ id: 'shop', name: '门店' })
+  const next = rebase(base, local, remote)
+  assert.deepEqual(next.tasks, remote.tasks)
+  assert.deepEqual(next.flows, remote.flows)
+  assert.deepEqual(next.folders, local.folders)
+})
+
+test('属性重排或省略可选字段不丢弃本地代码，数组顺序改变视为云端变更', () => {
+  const local = structuredClone(base), remote = structuredClone(base)
+  remote.tasks[0] = { code: 'SELECT 1', id: 'one', table: 'star_orders', name: '订单' }
+  local.tasks[0].code = 'SELECT 42'
+  assert.deepEqual(edits(base, remote), [])
+  assert.deepEqual(rebase(base, local, remote), local)
+  const serialized = structuredClone(base)
+  serialized.tasks[0].description = undefined
+  assert.deepEqual(edits(serialized, remote), [])
+  assert.deepEqual(rebase(serialized, local, remote), local)
+  const snapshot = structuredClone(base)
+  snapshot.flows[0].nodes.push({ taskId: 'extra' })
+  remote.flows[0].nodes = [...snapshot.flows[0].nodes].reverse()
+  assert.deepEqual(rebase(snapshot, local, remote).flows, remote.flows)
+})
+
+test('清除涉及新版文件的整条撤销和重做，其他任务的记录仍可用', () => {
+  const history = { past: [], future: [] }
+  const item = { list: 'tasks', id: 'one', value: { ...base.tasks[0], code: 'SELECT 8' } }
+  const local = remember(history, base, [item])
+  const group = remember(history, local, [
+    { list: 'tasks', id: 'two' },
+    { list: 'flows', id: 'rootFlow', value: { ...base.flows[1], nodes: [] } }
+  ])
+  const changed = remember(history, group, [{ list: 'flows', id: 'rootFlow', value: { id: 'rootFlow', name: '改名' } }])
+  replay(history, changed, true)
+  assert.equal(history.future.length, 1)
+  discardChangedHistory(history, [{ list: 'flows', id: 'rootFlow' }])
+  assert.equal(history.future.length, 0)
+  assert.equal(history.past.length, 1)
+  const undone = replay(history, group, true)
+  assert.equal(undone.tasks[0].code, 'SELECT 1')
+  assert(!undone.tasks.some((task) => task.id === 'two'))
+  assert.deepEqual(replay(history, undone, false), group)
 })
 
 test('本地演示保留历史草稿，正式账号与其他账号分开', () => {

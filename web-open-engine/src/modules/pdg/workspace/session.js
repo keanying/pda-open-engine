@@ -1,18 +1,18 @@
 /**
- * [INPUT]: api/pdg 的环境快照、leases 的编辑锁、cache 的个人草稿、history 的增量记录和 submit 的提交结果。
- * [OUTPUT]: 开发、查询、基线和运维共享工作区。修改与撤销核验已有锁。提交完成后保留请求期间的新修改。
- * [POS]: 重进受控环境重新读取上线版本。协调开发草稿与冲突。导出 JSON 草稿，下载程序包时保留二进制原文。
+ * [INPUT]: api/pdg 的工作区、leases 的云端版本和编辑锁、cache 的个人草稿、history 的增量记录和 submit 的提交结果。
+ * [OUTPUT]: 同步已保存的任务和工作流。清除过期草稿和撤销记录。保留其他文件的修改。
+ * [POS]: 协调开发草稿、锁和服务端版本。开发同步不替换查询和运维版本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { computed, reactive, ref, shallowRef, onMounted, onBeforeUnmount, toRaw } from 'vue'
 import { workspaceError } from '../../../store/health'
 import { site, applySite, developer } from '../../../store/pdgEnvironment.js'
 import { loadProject, savePart, getMetadata, loadEnvironments } from '../../../api/pdg'
-import { startEditing, requireLocks, connectLocks, disconnectLocks, release } from './leases'
+import { startEditing, requireLocks, connectLocks, disconnectLocks, release, remoteVersion, pollLocks } from './leases'
 import { submitDraft } from './submit.js'
 import { edits, rebase } from './rebase'
 import { restore, persist, clearDraft, newId } from './cache'
-import { remember, replay } from './history'
+import { remember, replay, discardChangedHistory } from './history'
 
 export const project = shallowRef()
 export const doc = shallowRef()
@@ -36,6 +36,7 @@ let history = empty(),
   baseDocument,
   noticeTimer,
   metaRequest,
+  refreshing,
   loading
 export const uid = newId
 export const findDoc = (id) =>
@@ -151,34 +152,35 @@ export function undo(back = true) {
     changed()
   }
 }
+// 同步完成就更新本地基线和撤销记录。刷新页面不能再次恢复被云端替换的内容。
+async function checkpoint() {
+  version++
+  state.pending = true
+  await flush().catch(() => notify(state.localError, true))
+}
 async function read(fresh) {
   const p = fresh || (await loadProject())
   const saved = fresh || !developer.value ? {} : await restore(p.id).catch(() => ({}))
   const { workspace, ...record } = p
   const draft = saved.latest
+  const stale = draft && draft.revision !== p.revision
+  // 无基线的旧格式草稿及服务端版本回退无法按文件比较，保留手动恢复入口。
+  state.conflict = !!stale && (!draft.base || draft.revision > p.revision)
   hiddenLockTarget.value = null
   project.value = record
-  baseDocument = draft?.base || workspace
-  doc.value = draft?.doc || workspace
-  baseRevision = draft?.revision ?? p.revision
-  state.conflict = baseRevision !== p.revision
-  if (state.conflict && draft?.base) {
-    try {
-      doc.value = rebase(draft.base, draft.doc, workspace)
-      baseRevision = p.revision
-      baseDocument = workspace
-      state.conflict = false
-    } catch (e) {
-      notify(e.message, true)
-    }
-  }
-  state.dirty = !!draft
+  baseDocument = workspace
+  baseRevision = p.revision
+  doc.value = stale && !state.conflict ? rebase(draft.base, draft.doc, workspace) : draft?.doc || workspace
+  state.dirty = !!draft && (state.conflict || edits(workspace, doc.value).length > 0)
   state.pending = false
   state.localError = ''
-  history =
-    saved.own?.revision === p.revision && (!draft || draft.at === saved.own.at) ? saved.own.history : empty()
+  const own = saved.own
+  const sameSnapshot = own && own.revision === (draft?.revision ?? p.revision) && (!draft || draft.at === own.at)
+  history = sameSnapshot && !state.conflict ? own.history : empty()
+  if (sameSnapshot && stale && !state.conflict) discardChangedHistory(history, edits(draft.base, workspace))
   version++
   counts()
+  if (draft && !state.conflict && (stale || !state.dirty)) await checkpoint()
 }
 async function ensure() {
   if (project.value) {
@@ -196,12 +198,27 @@ export function useProject() {
   let alive = true
   const error = workspaceError
   const ready = ref(false)
+  let syncFailed = false
+  async function observeVersion(revision) {
+    if (!alive || state.submitting || state.conflict || revision <= baseRevision) return
+    try {
+      await refreshBase()
+      syncFailed = false
+    } catch (e) {
+      if (!alive || state.submitting) return
+      if (!syncFailed) notify('云端版本同步失败，将自动重试。' + describe(e), true)
+      syncFailed = true
+    }
+  }
+  const visible = () => {
+    if (!document.hidden && ready.value && site.stage === site.editor) pollLocks().catch(() => {})
+  }
   async function load() {
     error.value = ''
     try {
       await ensure()
       if (alive) {
-        await connectLocks(project.value.id)
+        await connectLocks(project.value.id, observeVersion)
         ready.value = true
       }
     } catch (e) {
@@ -219,6 +236,7 @@ export function useProject() {
   }
   onMounted(() => {
     load()
+    document.addEventListener('visibilitychange', visible)
     window.addEventListener('pagehide', hide)
     window.addEventListener('pageshow', show)
     window.addEventListener('pda-leave', leave)
@@ -226,37 +244,45 @@ export function useProject() {
   onBeforeUnmount(() => {
     alive = false
     hide()
+    document.removeEventListener('visibilitychange', visible)
     window.removeEventListener('pagehide', hide)
     window.removeEventListener('pageshow', show)
     window.removeEventListener('pda-leave', leave)
   })
   return { error, ready, load }
 }
+// 同一个版本只读一次。轮询、手动刷新和进入编辑页共用同一个请求。
 export async function refreshBase() {
   if (state.submitting) throw Error('请等待提交完成')
-  const fresh = await loadProject()
-  if (fresh.id !== project.value?.id) throw Error('工作区已更换，请刷新')
-  // 手动刷新、占锁与提交可同时请求工作区。迟到的旧快照不能覆盖新版本。
-  if (state.submitting) throw Error('请等待提交完成')
-  if (fresh.revision <= baseRevision) return
-  if (state.conflict) throw Error('本地草稿已过期，请先导出或放弃修改')
-  let next = fresh.workspace
-  if (state.dirty) {
-    try {
-      next = rebase(baseDocument, doc.value, fresh.workspace)
-    } catch (e) {
-      if (e.status === 409) state.conflict = true
-      throw e
+  if (state.conflict) throw Error('本地草稿无法比对，请先导出或放弃修改')
+  const id = project.value.id
+  if (!refreshing || refreshing.id !== id || refreshing.revision < remoteVersion.value)
+    refreshing = { id, revision: remoteVersion.value, request: loadProject() }
+  const pending = refreshing
+  try {
+    const fresh = await pending.request
+    if (fresh.id !== project.value?.id || fresh.id !== id) throw Error('工作区已更换，请刷新')
+    if (state.submitting) throw Error('请等待提交完成')
+    // 等待更新的快照再放开编辑权限，避免抢锁后在旧内容上输入。
+    if (fresh.revision < remoteVersion.value && baseRevision < remoteVersion.value) {
+      if (refreshing !== pending && refreshing?.id === id) return refreshBase()
+      throw Error('云端版本已更新，请稍后重试')
     }
+    if (fresh.revision <= baseRevision) return
+    const hadDraft = state.dirty
+    const next = hadDraft ? rebase(baseDocument, doc.value, fresh.workspace) : fresh.workspace
+    discardChangedHistory(history, edits(baseDocument, fresh.workspace))
+    counts()
+    baseDocument = fresh.workspace
+    baseRevision = fresh.revision
+    project.value = { ...project.value, revision: fresh.revision, updatedAt: fresh.updatedAt }
+    doc.value = next
+    state.dirty = hadDraft && edits(baseDocument, next).length > 0
+    if (hiddenLockTarget.value && !changedIds().includes(hiddenLockTarget.value.id)) hiddenLockTarget.value = null
+    if (hadDraft || state.pending) await checkpoint()
+  } finally {
+    if (refreshing === pending) refreshing = undefined
   }
-  const { workspace, ...summary } = fresh
-  project.value = summary
-  baseRevision = fresh.revision
-  baseDocument = workspace
-  doc.value = next
-  history = empty()
-  counts()
-  if (state.dirty) changed()
 }
 export async function reload() {
   const id = project.value.id
@@ -276,25 +302,22 @@ export async function commit() {
   const p = project.value,
     docAtStart = doc.value
   try {
-    const { result, current, merged } = await submitDraft(p, baseDocument, docAtStart, (file) => {
+    const { result, current, written, cloud } = await submitDraft(p, baseDocument, docAtStart, (file) => {
       hiddenLockTarget.value = file
     })
     if (project.value?.id !== p.id) return
+    if (cloud) discardChangedHistory(history, edits(baseDocument, cloud))
     project.value = { ...project.value, revision: result.revision, updatedAt: result.updatedAt }
+    // 请求进行时还能输入。只有云端也改过的文件才放弃本地修改。
+    doc.value = doc.value === docAtStart ? current : rebase(docAtStart, doc.value, current)
     baseRevision = result.revision
-    state.dirty = doc.value !== docAtStart
     baseDocument = current
-    if (merged) {
-      doc.value = state.dirty ? rebase(docAtStart, doc.value, current) : current
-      history = empty()
-      counts()
-    }
+    state.dirty = edits(current, doc.value).length > 0
     if (history.past.length) history.past.at(-1).merge = ''
-    state.pending = true
-    await flush()
-    notify(state.dirty ? '已提交，仍有新修改' : '已提交到服务端')
+    counts()
+    await checkpoint()
+    if (!state.localError) notify(written ? (state.dirty ? '已提交，仍有新修改' : '已提交到服务端') : '已同步云端版本')
   } catch (e) {
-    if (project.value?.id === p.id && e.status === 409) state.conflict = true
     notify(describe(e), true)
   } finally {
     state.submitting = false

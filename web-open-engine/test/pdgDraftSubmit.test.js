@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区提交入口、编辑锁状态、开发权限。通过 HTTP 快照模拟多窗口提交。
- * [OUTPUT]: 核对多页签草稿补锁、抢锁冲突、写入失败恢复和版本合并。
+ * [OUTPUT]: 核对版本通知、多页签草稿补锁、抢锁冲突、写入失败恢复和云端优先同步。
  * [POS]: 断言请求范围和原窗口编辑权。服务端事务互斥由 Go 协作用例验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,7 +20,7 @@ const base = {
 }
 const busy = { id: 'daily', owner: 'lin', name: '林晓', since: new Date(2026, 11, 30, 1, 2, 3).getTime() }
 
-async function setup(t) {
+async function setup(t, observeVersion) {
   const fetch = globalThis.fetch, storage = globalThis.sessionStorage
   globalThis.sessionStorage = { getItem: () => null, setItem: () => {} }
   identity.user = { id: 'wang', roles: ['developer'] }
@@ -71,11 +71,36 @@ async function setup(t) {
     if (storage) globalThis.sessionStorage = storage
     else delete globalThis.sessionStorage
   })
-  await locks.connectLocks('shop')
+  await locks.connectLocks('shop', observeVersion)
   const enter = (id) => locks.startEditing(id, () => {})
   const submit = (showRemoved = assert.fail) => submitDraft(project, base, draft, showRemoved)
   return { draft, enter, locks, server, submit }
 }
+
+test('轮询持续通知最新版本以便同步失败后重试，离开工作区后停止通知', async (t) => {
+  const versions = []
+  const { locks, server } = await setup(t, (version) => versions.push(version))
+  assert.deepEqual(versions, [1])
+  server.revision++
+  await locks.pollLocks()
+  await locks.pollLocks()
+  assert.deepEqual(versions, [1, 2, 2])
+  locks.disconnectLocks()
+  await locks.pollLocks()
+  assert.deepEqual(versions, [1, 2, 2])
+  assert.deepEqual(server.actions, [])
+  assert.deepEqual(server.writes, [])
+})
+
+test('撤销后没有实际变更时不申请编辑锁，也不增加服务端版本', async (t) => {
+  const { draft, server, submit } = await setup(t)
+  Object.assign(draft, structuredClone(base))
+  const saved = await submit()
+  assert.equal(saved.written, false)
+  assert.equal(saved.result.revision, 1)
+  assert.deepEqual(server.actions, [])
+  assert.deepEqual(server.writes, [])
+})
 
 test('刷新后只持有门店档案的锁，提交时只为已修改的门店日报补锁', async (t) => {
   const { draft, enter, locks, server, submit } = await setup(t)
@@ -83,7 +108,8 @@ test('刷新后只持有门店档案的锁，提交时只为已修改的门店�
   draft.folders[0].name = '经营'
   const saved = await submit()
   assert.equal(saved.result.revision, 2)
-  assert.equal(saved.merged, false)
+  assert.equal(saved.written, true)
+  assert.equal(saved.cloud, undefined)
   assert.deepEqual(server.actions, [['acquire', 'store'], ['acquire', 'daily']])
   assert.deepEqual(server.writes, [{ revision: 1, data: draft, locks: { store: 'proof-store', daily: 'proof-daily' } }])
   for (const id of ['store', 'daily']) {
@@ -184,15 +210,77 @@ test('提交失败只交还补领的锁，保留原文件的编辑权并允许�
   assert.deepEqual(server.writes[0], server.writes[1])
 })
 
-test('发现远端同一文件已改动就停止提交，保留原锁和本地草稿', async (t) => {
+test('补锁时发现门店日报已变更，交还工作流锁，只提交门店档案', async (t) => {
   const { draft, enter, locks, server, submit } = await setup(t)
   await enter('store')
   server.revision++
   server.workspace.flows[0].edges = ['remote']
-  await assert.rejects(submit(), /门店日报.*已保留本地草稿/)
+  const saved = await submit()
+  assert.equal(saved.written, true)
+  assert.equal(saved.result.revision, 3)
+  assert.deepEqual(saved.current.flows, server.workspace.flows)
+  assert.deepEqual(saved.current.tasks, draft.tasks)
   assert.deepEqual(draft.flows[0].edges, ['changed'])
   assert.deepEqual(locks.leaseTokens(), { store: 'proof-store' })
-  assert.equal(server.writes.length, 0)
+  assert.deepEqual(server.actions, [['acquire', 'store'], ['acquire', 'daily'], ['release', 'daily']])
+  assert.deepEqual(server.writes, [{ revision: 2, data: saved.current, locks: { store: 'proof-store' } }])
+})
+
+test('新版覆盖全部草稿时只同步，持锁人不变，不发送空提交', async (t) => {
+  const { locks, server, submit } = await setup(t)
+  server.rows.daily = busy
+  server.revision++
+  server.workspace.flows[0].edges = ['remote']
+  server.workspace.tasks[0].code = 'select 101'
+  await locks.pollLocks()
+  const saved = await submit()
+  assert.equal(saved.written, false)
+  assert.equal(saved.result.revision, 2)
+  assert.deepEqual(saved.current, server.workspace)
+  assert.deepEqual(saved.cloud, server.workspace)
+  assert.deepEqual(server.actions, [])
+  assert.deepEqual(server.writes, [])
+  assert.equal(locks.showLock('daily'), true)
+})
+
+test('远端抢锁且已保存，首次批量领锁返回 423 后排除过期工作流', async (t) => {
+  const { locks, server, submit } = await setup(t)
+  server.rows.daily = busy
+  server.revision++
+  server.workspace.flows[0].edges = ['remote']
+  const saved = await submit()
+  assert.equal(saved.written, true)
+  assert.deepEqual(server.actions, [['acquire', 'store', 'daily'], ['acquire', 'store']])
+  assert.deepEqual(server.writes[0].data.flows, server.workspace.flows)
+  assert.deepEqual(server.writes[0].locks, { store: 'proof-store' })
+  assert.equal(locks.showLock('daily'), true)
+})
+
+test('提交在途时对方删除任务并改工作流，收到 409 后丢弃旧稿，不复建或重写', async (t) => {
+  const { locks, server, submit } = await setup(t)
+  server.onWrite = () => {
+    server.workspace.tasks.shift()
+    server.workspace.flows[0].edges = ['remote']
+    server.revision++
+    return 409
+  }
+  const saved = await submit()
+  assert.equal(saved.written, false)
+  assert.equal(saved.result.revision, 2)
+  assert.deepEqual(saved.current, server.workspace)
+  assert.equal(server.writes.length, 1)
+  assert.deepEqual(locks.leaseTokens(), {})
+})
+
+test('远端版本再次变化时终止重试并交还本次补领的锁', async (t) => {
+  const { locks, server, submit } = await setup(t)
+  server.onWrite = () => {
+    server.revision++
+    return 409
+  }
+  await assert.rejects(submit(), { status: 409 })
+  assert.deepEqual(server.writes.map((w) => w.revision), [1, 2])
+  assert.deepEqual(locks.leaseTokens(), {})
 })
 
 test('收到版本冲突后仅重试一次，保留对方修改的独立任务，不为其领锁', async (t) => {
@@ -204,10 +292,11 @@ test('收到版本冲突后仅重试一次，保留对方修改的独立任务�
     return 409
   }
   const saved = await submit()
-  assert.equal(saved.merged, true)
+  assert.equal(saved.written, true)
+  assert.deepEqual(saved.cloud, server.workspace)
   assert.deepEqual(server.writes.map((w) => w.revision), [1, 2])
   assert.deepEqual(saved.current.tasks.map((v) => v.code), ['select 10', 'select 99', 'select 3'])
-  assert.deepEqual(server.actions, [['acquire', 'store', 'daily']])
+  assert.deepEqual(server.actions, [['acquire', 'store', 'daily'], ['release', 'store', 'daily'], ['acquire', 'store', 'daily']])
 })
 
 test('切换到只读环境后不能补领锁或提交本地草稿', async (t) => {

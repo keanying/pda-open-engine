@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 目录、任务、工作流集合和按标识提交的修改。
- * [OUTPUT]: 对受影响对象生成前后快照。撤销、重做时恢复原始顺序。
+ * [INPUT]: 目录、任务、工作流集合，编辑记录和云端变更清单。
+ * [OUTPUT]: 生成前后快照。同步时清除过期操作。撤销、重做时恢复原始顺序。
  * [POS]: 共享未改动的任务对象，避免逐次复制整个数仓。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -57,4 +57,13 @@ export function replay(history, doc, undo) {
   item.merge = ''
   target.push(item)
   return apply(doc, item.record, undo)
+}
+
+// 一次操作可同时删除任务和修改工作流。整条移除，避免只撤销一半。
+export function discardChangedHistory(history, changes) {
+  if (!changes.length) return
+  const changed = new Set(changes.map(({ list, id }) => list + ':' + id))
+  const keep = ({ record }) => !record.some(({ list, id }) => changed.has(list + ':' + id))
+  history.past = history.past.filter(keep)
+  history.future = history.future.filter(keep)
 }
