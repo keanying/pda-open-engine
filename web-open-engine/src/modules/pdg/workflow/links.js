@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作流视图设置、节点标识与 graph.js 的卡片投影。
- * [OUTPUT]: 路由连线、端口坐标、转置。按路径给分组标题留出空位。
+ * [OUTPUT]: 路由连线、端口坐标、转置。按路径给分组标题留出空位，避开右上角收起按钮。
  * [POS]: 只读显示几何，拖动时用新坐标重算路径。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -332,12 +332,13 @@ function curveSpans([a, b, c, d], top, bottom, block, depth = 0) {
   curveSpans([mid, f, cd, d], top, bottom, block, depth + 1)
 }
 
-// 分组顶部有 47 个画布单位。只投影标题高度内的连线，给两侧各留 10 个单位。
-export function headerSlot(frame, paths, items = []) {
+// 分组顶部有 47 个画布单位。投影标题高度内的连线，并给右上角独立收起按钮留白。
+export function headerSlot(frame, paths, items = [], rightInset = 0) {
   const top = frame.y, bottom = top + 41
-  const start = frame.x + 6, end = frame.x + frame.w - 6
+  const start = frame.x + 6, end = frame.x + frame.w - 6 - rightInset
   const need = Math.max(64, Math.min(170, 44 + Array.from(frame.name || '').length * 18))
-  const spans = []
+  // 将按钮也作为障碍，避免标题借用框外空间时穿过按钮。
+  const spans = rightInset > 0 ? [[end, frame.x + frame.w + 10]] : []
   function block(left, right) {
     if (right + 10 > start - need / 2) spans.push([left - 10, right + 10])
   }
@@ -373,7 +374,7 @@ export function headerSlot(frame, paths, items = []) {
       best = { left: Math.min(left, a - need) - frame.x, width: need }
     }
     if (a >= end && best.width >= 64) break
-    // 密集连线占满上沿时，在右侧找能放下按钮和名称的空位。
+    // 密集连线占满上沿时，在右侧找能放下名称的空位。
     if (a >= end && a - left >= need) return { left: left - frame.x, width: need }
     cursor = Math.max(cursor, b)
   }

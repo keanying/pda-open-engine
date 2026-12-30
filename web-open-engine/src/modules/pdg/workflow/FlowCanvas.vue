@@ -1,6 +1,6 @@
 <!--
-[INPUT]: Studio 提供刷新状态。NodeStatus 显示运行结果。canvasRun 提供当前版本的执行状态。工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
-[OUTPUT]: 单击选中，双击打开任务或子工作流。分组标题避开连线。底栏显示选区和节点详情。只读收展和搜索使用当前画布副本。向 Studio 传递选区、运行、刷新、自检和进入子工作流事件。
+[INPUT]: Studio 提供刷新状态。NodeStatus 显示运行结果。group-icons.svg 提供附件原始收展图标。canvasRun 提供当前版本的执行状态。工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
+[OUTPUT]: 单击选中，双击打开任务或子工作流。分组标题避开连线和右上角收起按钮。底栏显示选区和节点详情。只读收展和搜索使用当前画布副本。向 Studio 传递选区、运行、刷新、自检和进入子工作流事件。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -19,6 +19,7 @@ import { includesFlow, labels } from '../operations/plan'
 import { taskLabel } from '../tasks/tasks'
 import TaskIcon from '../tasks/TaskIcon.vue'
 import NodeStatus from './NodeStatus.vue'
+import groupIcons from './group-icons.svg?no-inline'
 import Modal from '../../../components/base/FormDialog.vue'
 import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
@@ -52,7 +53,7 @@ const graph = computed(() =>
 const paths = computed(() => routes(displayFlow.value, graph.value))
 const all = computed(() => [...graph.value.items, ...graph.value.frames])
 const frames = computed(() =>
-  graph.value.frames.map((g) => ({ ...g, slot: headerSlot(g, paths.value, all.value) }))
+  graph.value.frames.map((g) => ({ ...g, slot: headerSlot(g, paths.value, all.value, 42) }))
 )
 const bounds = computed(() => [
   ...all.value,
@@ -154,7 +155,7 @@ function hint(i) {
     s && (s.empty ? '空节点 · 已跳过' : labels[s.status]),
     s?.error,
     timer,
-    i.groupId ? '点击箭头收起或展开' : i.flowId ? '双击进入子工作流' : '双击打开任务'
+    i.groupId ? '点击图标收起或展开' : i.flowId ? '双击进入子工作流' : '双击打开任务'
   ]
     .filter(Boolean)
     .join(' · ')
@@ -498,16 +499,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
           @dblclick.exact.stop="toggle(g)"
           @contextmenu.prevent.stop="menuAt($event, g)"
         >
-          <button
-            class="group-toggle"
-            :aria-label="'收起分组 ' + g.name"
-            aria-expanded="true"
-            @pointerdown.stop
-            @click.stop="toggle(g)"
-            @dblclick.stop
-          ><i class="fa-solid fa-chevron-down"></i></button>
           <span class="truncate">{{ g.name }}</span>
         </div>
+        <button
+          type="button"
+          class="group-toggle frame-toggle"
+          :aria-label="'收起分组 ' + g.name"
+          aria-expanded="true"
+          v-tip="'收起分组'"
+          @pointerdown.stop
+          @click.stop="toggle(g)"
+          @dblclick.stop
+        >
+          <svg viewBox="0 0 1024 1024" aria-hidden="true" focusable="false">
+            <use :href="groupIcons + '#icon-a-jianqudingceng36'" />
+          </svg>
+        </button>
       </section>
       <svg class="wires" aria-hidden="true">
         <defs>
@@ -572,13 +579,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
           <b class="truncate">{{ shortName(i) }}</b>
           <button
             v-if="i.groupId"
+            type="button"
             class="group-toggle"
             :aria-label="'展开分组 ' + i.name"
             aria-expanded="false"
+            v-tip="'展开分组'"
             @pointerdown.stop
             @click.stop="toggle(i)"
             @dblclick.stop
-          ><i class="fa-solid fa-chevron-right"></i></button>
+          >
+            <svg viewBox="0 0 1024 1024" aria-hidden="true" focusable="false">
+              <use :href="groupIcons + '#icon-zhankai'" />
+            </svg>
+          </button>
         </div>
         <button v-if="i.missing" class="dg-link !text-rose-600" @pointerdown.stop @click.stop="emit('inspect')">引用失效 · 自检</button>
         <NodeStatus v-else-if="status.has(i.key)" :item="i" :result="status.get(i.key)" />
