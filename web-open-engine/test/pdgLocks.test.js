@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实的编辑锁状态和环境权限，用模拟 HTTP 快照控制两个窗口的锁变化。
- * [OUTPUT]: 验证目录与页签的锁可见性、自动领锁、持锁复用、精确时间、并发只读、接管确认、上线锁切换和异常回退。
+ * [OUTPUT]: 验证目录与页签的锁可见性、自动领锁、持锁复用、精确时间、并发只读、接管确认、上线锁短提示、操作受阻原因和异常回退。
  * [POS]: 只替换网络和会话存储。后端事务互斥由 collaboration_test.go 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -267,8 +267,8 @@ test('本窗口提单后，立即废止自己的编辑令牌，整条流程只�
   for (const id of receipt.editScope.ids) {
     assert(api.showLock(id) && api.releaseLocked(id))
     assert(!api.owns(id) && !api.canReference(id) && !api.canSaveDraft(id))
-    assert.match(api.lockTip(id), /上线锁定中.*待审批.*1234567890.*王振宇/)
-    assert.throws(() => api.requireLocks([id]), /上线锁定中/)
+    assert.equal(api.lockTip(id), '王振宇 上线锁定中')
+    assert.throws(() => api.requireLocks([id]), /上线锁定中.*待审批.*1234567890.*王振宇/)
     assert.equal(await api.startEditing(id, noop), false)
     await assert.rejects(api.startEditing(id, noop, { explicit: true, previous: api.leases.get(id) }), { status: 423 })
   }
@@ -283,8 +283,8 @@ test('轮询识别同一提交人和时间的上线锁，待发布不能编辑�
   server.row = { ...server.row, releaseId: 'abc', releaseStatus: 'approved', expires: 0 }
   await api.pollLocks()
   assert.deepEqual(api.leaseTokens(), {})
-  assert.match(api.lockTip('daily'), /待发布/)
-  assert.match(api.lockTip('daily'), /上线成功、审批驳回或提交人撤回后解锁/)
+  assert.equal(api.lockTip('daily'), '王振宇 上线锁定中')
+  assert.match(api.lockReason('daily'), /待发布.*上线成功、审批驳回或提交人撤回后解锁/)
   await assert.rejects(api.withDraftLocks(['daily', 'standalone'], () => '日报', assert.fail), /上线锁定中/)
   assert.equal(server.actions.length, 1)
   server.row = null
@@ -293,4 +293,13 @@ test('轮询识别同一提交人和时间的上线锁，待发布不能编辑�
   assert(await api.startEditing('daily', noop))
   assert(api.owns('daily'))
   assert.deepEqual(server.actions.map((a) => a.action), ['acquire', 'acquire'])
+})
+
+test('其他人提交的上线锁仅提示姓名和锁定状态，缺少姓名时改用账号', async (t) => {
+  const { api, server } = await connect(t, { ...other('ready'), releaseId: 'release-123', releaseStatus: 'pending' })
+  assert.equal(api.lockTip('ready'), '林晓 上线锁定中')
+  server.row.name = ''
+  await api.pollLocks()
+  assert.equal(api.lockTip('ready'), 'lin 上线锁定中')
+  assert.deepEqual(server.actions, [])
 })
