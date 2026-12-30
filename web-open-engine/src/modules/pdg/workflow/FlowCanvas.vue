@@ -1,6 +1,6 @@
 <!--
 [INPUT]: Studio 提供刷新状态。NodeStatus 显示运行结果。group-icons.svg 提供附件原始收展图标。canvasRun 提供当前版本的执行状态。工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
-[OUTPUT]: 单击选中，双击打开任务或子工作流。分组标题避开连线和右上角收起按钮。底栏显示选区和节点详情。只读收展和搜索使用当前画布副本。向 Studio 传递选区、运行、刷新、自检和进入子工作流事件。
+[OUTPUT]: 单击选中，双击打开任务或子工作流。分组标题在框内居中，右上角独立收起。底栏显示选区和节点详情。只读收展和搜索使用当前画布副本。向 Studio 传递选区、运行、刷新、自检和进入子工作流事件。
 [POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,7 +11,7 @@ import { useViewport } from './viewport'
 import { useGestures } from './gestures'
 import { nodeId, memberSummary, checkReferences } from './references'
 import { appendNodes, arrange, arrangeGroup, direction, nest, ungroup, toggleGroup, removeLinks } from '../development/design'
-import { edgeStyle, viewDir, headerSlot } from './links'
+import { edgeStyle, viewDir } from './links'
 import { groupBounds, removeNodes } from './graph'
 import { projection, routes, highlight, statusMap, preview } from './viewGraph'
 import { canvasRun as run } from '../operations/run'
@@ -52,16 +52,7 @@ const graph = computed(() =>
 )
 const paths = computed(() => routes(displayFlow.value, graph.value))
 const all = computed(() => [...graph.value.items, ...graph.value.frames])
-const frames = computed(() =>
-  graph.value.frames.map((g) => ({ ...g, slot: headerSlot(g, paths.value, all.value, 42) }))
-)
-const bounds = computed(() => [
-  ...all.value,
-  ...frames.value
-    .filter((g) => g.slot.left < 0 || g.slot.left + g.slot.width > g.w)
-    .map((g) => ({ x: g.x + g.slot.left, y: g.y, w: g.slot.width, h: 40 }))
-])
-const view = useViewport(props.flow.id, bounds)
+const view = useViewport(props.flow.id, all)
 const { host, camera, scale, fit, focus, zoom, wheel } = view
 const {
   selection,
@@ -491,10 +482,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
     @mousedown="needle = ''"
   >
     <div class="dg-world" :style="transform">
-      <section v-for="g in frames" :key="g.key" class="flow-frame" :style="box(g)">
+      <section v-for="g in graph.frames" :key="g.key" class="flow-frame" :style="box(g)">
         <div
           class="frame-head"
-          :style="{ left: g.slot.left + 'px', maxWidth: g.slot.width * aspect + 'px' }"
           @pointerdown.prevent.stop="node($event, { ...g, frame: true })"
           @dblclick.exact.stop="toggle(g)"
           @contextmenu.prevent.stop="menuAt($event, g)"
