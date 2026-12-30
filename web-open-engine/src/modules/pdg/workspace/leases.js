@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 服务端编辑锁快照、当前环境、窗口标识与工作区同步回调。calendar.js 提供本地日期与时间。
  * [OUTPUT]: 进入空闲文件自动申请锁。接管须显式确认持有人和时间。同步版本后开放编辑。
- * [POS]: 令牌仅驻留本窗口。轮询和校验不领取锁。目录和页签共用持锁人和锁定时间。
+ * [POS]: 令牌仅驻留本窗口。轮询和校验不领取锁。目录和页签共用锁图标可见规则和时间格式。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { reactive, ref } from 'vue'
@@ -19,6 +19,11 @@ export const remoteVersion = ref(0)
 export const claiming = (id) => preparing.has(id)
 export const owns = (id) => developer.value && !claiming(id) && !!leases.get(id)?.mine
 export const canReference = (id) => developer.value && !claiming(id) && (!leases.has(id) || owns(id))
+export function showLock(id) {
+  const row = leases.get(id)
+  // 领锁后同步版本期间仍不可写。用窗口令牌的归属判断图标，避免闪出自己的锁。
+  return row ? !row.mine : !developer.value
+}
 export function lockTip(id) {
   const row = leases.get(id)
   if (row) return (row.name || row.owner) + ' 锁定于 ' + since(row.since)
@@ -157,7 +162,7 @@ export function requireLocks(ids, nameOf = () => '') {
     if (owns(id)) continue
     if (claiming(id)) throw Error('正在占锁，请稍后重试')
     const name = nameOf(id)
-    const hint = leases.has(id) ? lockTip(id) + '，请点击锁图标确认接管' : '尚未持锁，请先打开文件或点击锁图标'
+    const hint = leases.has(id) ? lockTip(id) + '，请点击锁图标确认接管' : '尚未持锁，请先打开文件或按草稿提示占锁'
     throw Error((name ? '「' + name + '」' : '') + hint)
   }
 }
