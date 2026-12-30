@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实工作区路由、临时目录和本地预览模式。
- * [OUTPUT]: 核对历史任务日志、列表裁剪、选区、完整运行、空节点、草稿隔离、取消和执行模式边界。
+ * [OUTPUT]: 核对手动发起人、防伪造、跨账号读取、历史任务日志、列表裁剪、选区、完整运行、空节点、草稿隔离、取消和执行模式边界。
  * [POS]: 通过 HTTP 验证 API 与调度器的交接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -73,6 +73,9 @@ func TestManualAndHistory(t *testing.T) {
 	if saved.Status != "success" || saved.ID != v.ID {
 		t.Fatal("其他服务看不到运行记录")
 	}
+	if saved.Initiator == nil || saved.Initiator.ID != "dev" || saved.Initiator.Name != "测试" {
+		t.Fatal("已完成的工作流应保留运行人")
+	}
 	if saved.Kind != "workflow" || saved.Nodes["ready"].Type != "shell" {
 		t.Fatalf("缺少实例快照标识: %+v", saved)
 	}
@@ -97,6 +100,44 @@ func TestManualAndHistory(t *testing.T) {
 	in.Revision = 0
 	call(t, m, "POST", runsPath, in, 409, nil)
 	call(t, m, "POST", "/workspace/other/runs", in, 409, nil)
+}
+
+func TestRunInitiator(t *testing.T) {
+	dir := t.TempDir()
+	s, h := sharedService(t, dir, "dev", "pre")
+	lin := signed(h, "dev", "lin", "developer")
+	wang := signed(h, "dev", "wang", "developer")
+	call(t, lin, "POST", runsPath, map[string]any{
+		"target": "flow_day", "revision": 1, "initiator": map[string]string{"id": "wang", "name": "王"},
+	}, 400, nil)
+
+	// 从周期任务页点击立即运行，仍应记下发起人。另一账号查看或停止不改变归属。
+	var key struct{ ID string }
+	call(t, lin, "POST", runsPath, scheduler.Request{Revision: 1, Target: "flow_day", ScheduleID: "sch_day"}, 202, &key)
+	want := scheduler.Initiator{ID: "lin", Name: "用户lin"}
+	check := func(v scheduler.Instance) {
+		t.Helper()
+		if v.ID != key.ID || v.Trigger != "manual" || v.Schedule != "sch_day" || v.Initiator == nil || *v.Initiator != want {
+			t.Fatalf("实例 %s 运行人不符：%+v", v.ID, v.Initiator)
+		}
+	}
+	var page struct{ Runs []scheduler.Instance }
+	call(t, wang, "GET", runsPath, nil, 200, &page)
+	if len(page.Runs) != 1 {
+		t.Fatal("伪造请求不应生成实例")
+	}
+	check(page.Runs[0])
+	var stopped scheduler.Instance
+	call(t, wang, "POST", runsPath+"/"+key.ID+"/cancel", map[string]string{}, 200, &stopped)
+	check(stopped)
+	s.runner.Wait()
+	_, other := sharedService(t, dir, "dev", "pre")
+	var archived scheduler.Instance
+	call(t, signed(other, "dev", "wang", "developer"), "GET", runsPath+"/"+key.ID, nil, 200, &archived)
+	check(archived)
+	if archived.Status != "stopped" {
+		t.Fatal(archived.Status)
+	}
 }
 
 func TestSelectedWorkflowThenFullRun(t *testing.T) {

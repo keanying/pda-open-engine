@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时目录、零售案例、两个共享存储的调度器和可控逻辑时间。
- * [OUTPUT]: 验证同名节点日志隔离、总日志裁剪、停止、周期去重、时区、队列、失联、基线保留、提交时的完整运行依据和云端隔离。
+ * [OUTPUT]: 验证系统调度归属、同名节点日志隔离、总日志裁剪、停止、周期去重、时区、队列、失联、基线保留、提交时的完整运行依据和云端隔离。
  * [POS]: 直接测试调度器和实例库。HTTP 行为由 api/runs_test.go 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -67,7 +67,7 @@ func TestTickClaimsAndClock(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, err := a.journal.list("retail-mini", "")
-	if err != nil || len(list) != 1 || list[0].Status != "success" || list[0].Planned != "2026-12-29T07:00:00+08:00" || list[0].Trigger != "schedule" {
+	if err != nil || len(list) != 1 || list[0].Status != "success" || list[0].Planned != "2026-12-29T07:00:00+08:00" || list[0].Trigger != "schedule" || list[0].Initiator != nil {
 		t.Fatal(list, err)
 	}
 }

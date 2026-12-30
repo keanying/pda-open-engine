@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 零售样例、任务图标 SVG 和 PDG 的纯函数。
- * [OUTPUT]: 验证自动排布、模块顺序、目录操作、工作流选区、运行中卡片与进度、任务图标、时间参数、实例图、任务日志隔离、调度与基线。覆盖文件头、多选、查询及草稿历史。
+ * [OUTPUT]: 验证自动排布、模块顺序、目录操作、工作流选区、运行中卡片与进度、任务图标、时间参数、实例图、运行人、任务日志隔离、调度与基线。覆盖文件头、多选、查询及草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -51,7 +51,7 @@ import { lookup, dependencies } from '../src/modules/pdg/tasks/lineage.js'
 import { remember, replay } from '../src/modules/pdg/workspace/history.js'
 import { cron, validCron, targets, scheduleError } from '../src/modules/pdg/operations/schedule.js'
 import { instanceGraph, flowOwners, taskLines } from '../src/modules/pdg/operations/instance.js'
-import { instanceRecord, counts, runPercent, baselineRecords } from '../src/modules/pdg/operations/plan.js'
+import { instanceRecord, runBy, counts, runPercent, baselineRecords } from '../src/modules/pdg/operations/plan.js'
 import {
   normalizeTask,
   validateJar,
@@ -412,6 +412,18 @@ test('离线任务支持周期，实时任务排除，校验 Cron 和时间范�
   for (const text of ['', '* * * *', '60 1 1 12 *', '0-3/0 12 * * *', '0 12 * * 7', '0 12 9-2 * *'])
     assert(!validCron(text))
   assert.match(scheduleError({ ...project.ops.schedules[0], start: '2026-01-02', end: '2026-01-01' }), /失效时间/)
+})
+
+test('运行人按触发方式和实例快照显示，旧记录不借用查看者或负责人', () => {
+  const run = { order: [], nodes: {}, trigger: 'manual', schedule: 'sch_day', initiator: { id: 'lin', name: '林晓' } }
+  const manual = instanceRecord(run)
+  assert.equal(runBy(manual), '林晓')
+  assert.equal(runBy(manual, true), '林晓（lin）')
+  assert.equal(runBy(instanceRecord({ ...run, trigger: 'schedule' })), '系统')
+  assert.equal(runBy({ trigger: 'schedule' }), '系统')
+  assert.equal(runBy(instanceRecord({ ...run, initiator: { id: 'wang' } })), 'wang')
+  assert.equal(runBy(instanceRecord({ ...run, initiator: undefined })), '未记录')
+  assert.equal(runBy({ owner: '林晓' }), '未记录')
 })
 
 test('局部实例保留实际节点次序和服务端日志，运维明细映射状态', () => {

@@ -3,6 +3,6 @@
 
 empty_test.go 验证空节点不派发。隔离空参数草稿。保持选区依赖和失败传递。检查 DLC 待执行计划。
 journal_mysql_test.go 在独立 MySQL 库验证旧数据、任务配置与完整运行摘要迁移、操作审计、调度去重、基线、上线凭据与作业回执。
-runner_test.go 验证周期派发、互斥、失联、裁剪摘要及上线凭据隔离。覆盖提交时点和提交后的补跑。验证同名任务、日志裁剪与未派发节点的终止原因。
+runner_test.go 验证系统定时运行不携带个人身份。验证周期派发、互斥、失联、裁剪摘要及上线凭据隔离。覆盖提交时点和提交后的补跑。验证同名任务、日志裁剪与未派发节点的终止原因。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

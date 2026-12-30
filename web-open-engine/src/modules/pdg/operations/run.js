@@ -1,6 +1,6 @@
 /**
  * [INPUT]: session 的工作区与开发版本。api/pdg 请求运行与运维接口。plan 适配服务端实例与基线摘要。
- * [OUTPUT]: 提交、跟踪、停止和恢复实例。手动刷新复用轮询，按工作流范围与当前版本恢复最近一次运行。
+ * [OUTPUT]: 提交、跟踪、停止和恢复实例。进入实例列表时立即刷新。手动刷新复用轮询，按工作流范围与当前版本恢复最近一次运行。
  * [POS]: ProjectFrame 挂载期间订阅状态。离开页面停止轮询，服务端继续执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -76,6 +76,11 @@ export function refreshFlowRuns(flowId) {
   return wake?.(flowId)
 }
 
+// 切到运行实例时也要看到其他账号和系统刚发起的任务，复用当前轮询避免响应乱序。
+export function refreshInstanceList() {
+  return wake?.(undefined, true)
+}
+
 export function useRuns() {
   watch(
     () => project.value?.id,
@@ -94,11 +99,11 @@ export function useRuns() {
         lastError = false,
         generation = 0,
         full = 0
-      async function tick(flowId) {
+      async function tick(flowId, forceList = false) {
         clearTimeout(timer)
         const step = ++generation
         try {
-          if (!flowId && !lastError && run.value?.status === 'running' && Date.now() - full < 12000) {
+          if (!forceList && !flowId && !lastError && run.value?.status === 'running' && Date.now() - full < 12000) {
             const key = run.value.id
             const turn = ++sequence
             const v = await getRun(id, key)

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 会话使用的工作区标识、提交版本、周期配置或校验草稿。
- * [OUTPUT]: 列表提供运行中节点日志，详情提供历史节点日志。按目标启动并按本地实例标识取消。拒绝跨环境运行、无权限和过期工作区。
+ * [INPUT]: 已认证账号、会话使用的工作区标识、提交版本、周期配置或校验草稿。
+ * [OUTPUT]: 手动运行从会话记录发起人。列表提供运行中节点日志，详情提供历史节点日志。按目标启动并按本地实例标识取消。拒绝跨环境运行、无权限和过期工作区。
  * [POS]: zerolog 用 run_id 关联请求与异步执行。与开发和运维使用同一路由前缀。运行历史不允许前端重新写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -117,6 +117,8 @@ func (s *Workspace) create(w http.ResponseWriter, req *http.Request) {
 		}
 		zone = parsed.Zone
 	}
+	user := actor(req)
+	in.Initiator = scheduler.Initiator{ID: user.ID, Name: user.Name}
 	key, err := s.runner.Launch(p, in, policy, time.Now().In(zone), false)
 	if err != nil {
 		http.Error(w, err.Error(), 422)

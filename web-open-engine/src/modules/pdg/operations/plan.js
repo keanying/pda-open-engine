@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 服务端实例、当前工作区版本、草稿实例标识和当日基线摘要。
- * [OUTPUT]: 匹配画布版本和工作流范围。映射状态、进度和基线记录。运维行保留实例原始快照。
+ * [OUTPUT]: 匹配画布版本和工作流范围。映射运行人、状态、进度和基线记录。运维行保留实例原始快照。
  * [POS]: 数据开发、画布与运维读取同一份实例，按节点终态计算进度。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -39,6 +39,14 @@ export function runPercent(run) {
   const stat = counts(run)
   return Math.floor((100 * (stat.finished - stat.stopped - stat.unknown)) / stat.total)
 }
+// 手动触发也能带调度编号。只有定时触发归属系统，旧记录不推断运行人。
+export function runBy(record, withAccount = false) {
+  if (record.trigger === 'schedule') return '系统'
+  const user = record.snapshot?.initiator
+  if (!user?.name) return user?.id || '未记录'
+  return withAccount && user.id && user.id !== user.name ? `${user.name}（${user.id}）` : user.name
+}
+
 export function instanceRecord(r) {
   return {
     snapshot: r,
