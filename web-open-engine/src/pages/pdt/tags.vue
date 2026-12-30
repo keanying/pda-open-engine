@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前账号的数据授权、本地业务域 / 数据域、已确认划分的模型和标签；ModelView 的数据阅览、字段、标签与血缘。
-[OUTPUT]: 目录树按业务域、数据域、模型组织。单独授权的标签可直接打开。右侧阅览模型并提供查询和新建标签入口。窄屏将模型信息和操作分行显示。
+[OUTPUT]: 收起显示即席目录。目录树按业务域、数据域、模型组织。单独授权的标签可直接打开。右侧阅览模型并提供查询和新建标签入口。窄屏将模型信息和操作分行显示。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供；新建的标签在「标签定义」中维护；待确认划分和已归档的模型不进目录，来源异常的模型在树上标红。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -30,7 +30,7 @@ const deepModels=d=>subtree(d).reduce((n,x)=>n+modelsIn(x).length,0)
 const tagCount=d=>subtree(d).reduce((n,x)=>n+modelsIn(x).reduce((k,m)=>k+tagsOf(m.values[0]).length,0),0)
 // 选中数据域（没有直接模型）时列出它的下级文件夹
 const folderKids=computed(()=>kind.value==='d'?findDomain(name.value)?.children||[]:business.value?.children||[])
-// 目录里的模型总数（收起后显示在竖条上）；来源异常时阅览区顶部提示
+// 按可见模型总数判断空状态。来源异常时在阅览区顶部提示。
 const modelCount=computed(()=>flatDomains().reduce((n,d)=>n+modelsIn(d.name).length,0))
 const matched=computed(()=>{const q=term.value.trim().toLowerCase();return flatDomains().some(d=>modelsIn(d.name).some(m=>[m.values[0],m.values[M.table]].join(' ').toLowerCase().includes(q)))})
 const issue=computed(()=>model.value?modelIssue(model.value):null)
@@ -45,7 +45,7 @@ function query(){ui.asset=model.value;ui.sql=modelSQL(model.value);go('query')}
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-1">
- <SideLayout title="数据目录" width="232px" :count="modelCount">
+ <SideLayout title="即席目录" icon="fa-folder-tree" width="232px">
   <template #head><label class="search-box !w-full" @click.stop><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="term" type="search" placeholder="搜索模型、表名或独立标签" aria-label="搜索模型"></label></template>
   <template #side>
    <CatalogTree id="domain-tree" v-model="node" :filter="term"/>

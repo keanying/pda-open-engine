@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 运维列表的单条运行记录、按实例标识读取的完整快照、运行时区和当前时间。
-[OUTPUT]: 只读任务图、状态列表和日志。切换任务保留实例，并按窗口高度为日志预留空间，结束后补读独立的历史日志。
+[OUTPUT]: 运行人、只读任务图、状态列表和日志。切换任务保留实例，并按窗口高度为日志预留空间，结束后补读独立的历史日志。
 [POS]: 运行中的主实例复用轮询。其他实例延迟补读。旧模拟记录仅显示实际保留的明细。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,7 +11,7 @@ import TaskLog from '../../../components/data/TaskLog.vue'
 import TaskIcon from '../tasks/TaskIcon.vue'
 import { getRun } from '../../../api/pdg'
 import { project, describe } from '../workspace/session'
-import { instanceRecord, labels } from './plan'
+import { instanceRecord, labels, runBy } from './plan'
 import { statusTone, taskLines, flowOwners } from './instance'
 import { clock, timezone } from './run'
 import InstanceGraph from './InstanceGraph.vue'
@@ -105,6 +105,7 @@ function elapsed(start, end) {
       <span class="hint">{{ current.trigger === 'schedule' ? '定时' : '手动' }} ·
         {{ current.mode === 'dlc' ? 'DLC' : current.mode ? '本地校验' : '旧版模拟' }}
         {{ current.draft ? ' · 草稿' : current.revision ? ' · v' + current.revision : '' }}{{ current.partial ? ' · 局部' : '' }}</span>
+      <span class="hint truncate max-w-[16rem]" :title="runBy(current, true)">运行人 · {{ runBy(current) }}</span>
       <span v-if="current.counts" class="hint">成功 {{ current.counts.success }} / {{ current.counts.total }}</span>
       <span class="hint ml-auto started">{{ date(current.started) }} · {{ elapsed(current.started, current.finished) }}</span>
       <button v-if="current.snapshot" type="button" class="op-icon" aria-label="刷新实例详情" v-tip="'刷新实例详情'"

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。上线锁、当前环境的运维授权和 PDS 申请入口、工作区运维记录、开发文档、服务端实例与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
-[OUTPUT]: 上线锁定期间禁改调度。按实例打开只读依赖图、任务列表和独立日志。基线监控复用 Baselines。
+[OUTPUT]: 上线锁定期间禁改调度。切入列表时刷新实例。显示运行人并支持按姓名和账号搜索。按实例打开只读依赖图、任务列表和独立日志。基线监控复用 Baselines。
 [POS]: 只修改运维版本，不替换用户未提交的开发草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,9 +11,12 @@ import { go, ui } from '../../../store/workspace.js'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { project, findDoc, notify, describe } from '../workspace/session'
 import Baselines from './Baselines.vue'
-import { run, start, stop, records, mode, timezone, executionLabel, scheduler, updateOps, refreshOps } from './run'
+import {
+  run, start, stop, records, mode, timezone, executionLabel, scheduler, updateOps, refreshOps, refreshInstanceList
+} from './run'
 import InstanceDialog from './InstanceDialog.vue'
 import { statusTone as tone } from './instance.js'
+import { runBy } from './plan'
 import { releaseLocked, lockTip } from '../workspace/leases'
 import { toDev } from '../workspace/tabs'
 import { cycles } from './schedule'
@@ -44,13 +47,15 @@ const filtered = computed(() =>
   rows.value.filter(
     (r) =>
       (!filter.value || status(r) === filter.value) &&
-      [r.name, r.time, findDoc(r.target)?.name].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())
+      [r.name, r.time, findDoc(r.target)?.name, instances.value ? runBy(r, true) : '']
+        .join(' ').toLowerCase().includes(query.value.trim().toLowerCase())
   )
 )
 const visible = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value))
 const date = (t) =>
   t ? new Date(t).toLocaleString('zh-CN', { hour12: false, timeZone: timezone.value || undefined }) : '—'
 watch(part, () => {
+  if (instances.value) refreshInstanceList()
   filter.value = ''
   query.value = ''
   page.value = 1
@@ -123,7 +128,8 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
         }}</span>
         <label class="dg-search ml-auto"
           ><i class="fa-solid fa-magnifying-glass"></i
-          ><input type="search" v-model="query" aria-label="搜索运维记录" placeholder="搜索名称或调度对象"
+          ><input type="search" v-model="query" aria-label="搜索运维记录"
+            :placeholder="instances ? '搜索名称、运行人或账号' : '搜索名称或调度对象'"
         /></label>
         <select v-choice class="dg-input" v-model="filter" aria-label="运维状态">
           <option value="">全部状态</option>
@@ -139,6 +145,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
             <tr>
               <th>名称</th>
               <th v-if="schedules">调度对象</th>
+              <th v-else>运行人</th>
               <th>{{ schedules ? '周期与时间' : '开始时间 · ' + timezone }}</th>
               <th v-if="instances">成功 / 总数</th>
               <th v-if="schedules">重试 / 超时</th>
@@ -165,6 +172,9 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
                 <button class="dg-link" v-if="findDoc(r.target)" @click="toDev(r.target)">
                   <TaskIcon :task="findDoc(r.target)" class="mr-1.5" />{{ findDoc(r.target).name }}</button
                 ><span v-else class="text-rose-600">已移除</span>
+              </td>
+              <td v-else>
+                <span class="block max-w-[10rem] truncate" :title="runBy(r, true)">{{ runBy(r) }}</span>
               </td>
               <td v-if="schedules">
                 <span>{{ cycles[r.cycle] || r.cycle }}</span

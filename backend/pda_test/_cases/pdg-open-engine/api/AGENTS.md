@@ -10,6 +10,6 @@ release_locks_test.go 覆盖主流程范围、共享画布防写、跨窗口和�
 releases_test.go 使用登录会话核对本人跨环境申请、本人发布和同名账号隔离。覆盖完整运行拦截、运维禁止发布、驳回自动解锁、跨环境依赖检查、快照和程序包。关联调度计入变更清单。
 service_test.go 验证分区提交、重启、基线与旧工作区兼容。
 streams_test.go 验证作业互斥、重启与只读权限。
-runs_test.go 验证节点自检、无关草稿隔离、空任务、选区、停止与版本边界。验证实例摘要与逐任务日志的返回范围。
+runs_test.go 验证手动执行调度的发起人。覆盖拒绝伪造、他人停止和重读记录。验证节点自检、无关草稿隔离、空任务、选区、停止与版本边界。验证实例摘要与逐任务日志的返回范围。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
