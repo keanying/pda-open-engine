@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 开发工作区、相邻环境差异、上线锁判断、工作流和任务勾选范围。
- * [OUTPUT]: 按差异预选任务，支持筛选后批量勾选。展开依赖并核对目标版本。
+ * [OUTPUT]: 按内容、调度和基线差异预选任务，支持筛选后批量勾选。展开依赖并核对目标版本。
  * [POS]: PDG 打包弹窗展示选择范围。最终清单由服务端重新生成。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -29,10 +29,22 @@ export function collect(doc, flows, tasks, exclude) {
   return { flows: included, linked, tasks: all }
 }
 
+// 任务和工作流本身未改动时，允许直接跳到对应的调度或基线差异。
+export function configChanges(summary) {
+  const byTarget = new Map()
+  for (const row of summary?.items || []) {
+    if (row.binding && ['added', 'modified'].includes(row.status) && !byTarget.has(row.binding))
+      byTarget.set(row.binding, row.kind + ':' + row.id)
+  }
+  return byTarget
+}
+
 // 界面勾选的任务就是要发布的集合。未勾选的关联项沿用目标版本。
 export function taskChoices(summary, locked = () => false) {
+  const settings = configChanges(summary)
   return (summary?.items || [])
-    .filter((row) => row.kind === 'task' && !locked(row.id) && ['added', 'modified'].includes(row.status))
+    .filter((row) => row.kind === 'task' && !locked(row.id) &&
+      (['added', 'modified'].includes(row.status) || (row.status === 'same' && settings.has(row.id))))
     .map((row) => row.id)
 }
 

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog、冻结快照、旧单补验结果和操作人资格。
-[OUTPUT]: 审批与发布分别确认。发布只写单据的目标环境。撤回保留源环境。说明上线锁生效范围、驳回自动解锁和阻断原因。操作冲突时重新读取审批链路。
+[OUTPUT]: 审批后单击发布，不再采集发布意见。只写单据目标环境。撤回保留源环境。说明上线锁生效范围、驳回自动解锁和阻断原因。操作冲突时重新读取审批链路。
 [POS]: 只向上线单接口写操作意见，不改变开发环境或修改任务。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,6 +10,7 @@ import { identity } from '../../store/identity.js'
 import { stageName } from '../../store/pdgEnvironment.js'
 import { releaseDetails, transitionRelease } from '../../api/pdg.js'
 import { labels, actions, releaseDecision } from './tickets.js'
+import { settingsSummary } from '../../components/release/difference.js'
 import ReleaseDiff from '../../components/release/ReleaseDiff.vue'
 import RunVerification from '../../components/release/RunVerification.vue'
 import ApprovalChain from './ApprovalChain.vue'
@@ -24,7 +25,6 @@ const action = ref(''),
   error = ref(''),
   busy = ref(false)
 const target = stageName[ticket.value.target]
-const operationStage = computed(() => action.value === 'deploy' ? ticket.value.target : props.stage)
 const overview = ref()
 const opinion = ref()
 const disabled = computed(() => {
@@ -45,15 +45,15 @@ async function begin(next) {
 }
 async function confirm() {
   if (busy.value || disabled.value) return
-  if (!action.value) {
-    if (decision.value.primary) await begin(decision.value.primary)
-    else emit('close')
-    return
-  }
+  const operation = action.value || decision.value.primary
+  if (!operation) return emit('close')
+  if (!action.value && operation !== 'deploy') return begin(operation)
   busy.value = true
   error.value = ''
   try {
-    const updated = await transitionRelease(operationStage.value, ticket.value.id, action.value, comment.value.trim())
+    const deploy = operation === 'deploy'
+    const updated = await transitionRelease(deploy ? ticket.value.target : props.stage, ticket.value.id,
+      operation, deploy ? '' : comment.value.trim())
     detail.value = { ticket: updated, manifest: detail.value.manifest }
   } catch (e) {
     error.value = e.message
@@ -91,8 +91,9 @@ async function confirm() {
     <div ref="overview" class="dg-bar">
       <span class="dg-chip">{{ stageName[ticket.source] }} v{{ detail.manifest.revision }}</span>
       <i class="fa-solid fa-arrow-right text-slate-400"></i>
-      <span class="dg-chip">{{ target }} · 基线 v{{ detail.manifest.targetRevision }}</span>
-      <span class="hint">{{ detail.manifest.changed }} 个对象变更 · {{ action ? '操作' : '查看' }}环境为{{ stageName[operationStage] }}</span>
+      <span class="dg-chip">{{ target }} · 原版本 v{{ detail.manifest.targetRevision }}</span>
+      <span class="hint">{{ detail.manifest.changed }} 个对象变更 · {{ action ? '操作' : '查看' }}环境为{{ stageName[stage] }}</span>
+      <span v-if="settingsSummary(detail.manifest)" class="hint">{{ settingsSummary(detail.manifest) }}</span>
       <span class="ml-auto"><StatusTag :text="labels[ticket.status]" /></span>
     </div>
     <p v-if="error && !action" role="alert" class="text-rose-600">{{ error }}</p>
@@ -106,7 +107,7 @@ async function confirm() {
     </p>
     <RunVerification v-if="decision.proof" :check="decision.proof" :rechecked="decision.rechecked" />
     <ReleaseDiff :target="target" :manifest="detail.manifest" />
-    <p v-if="ticket.status === 'approved'" class="hint">确认发布后，仅将已审批的变更写入{{ target }}环境，保留该环境的调度。</p>
+    <p v-if="ticket.status === 'approved'" class="hint">发布时一次写入{{ target }}环境，包含清单中的代码、参数、调度和数据基线。</p>
     <p v-else-if="ticket.status === 'deployed'" class="text-emerald-700">
       已写入{{ target }} v{{ detail.manifest.targetRevision + 1 }}。没有触发手工运行。
     </p>
@@ -129,8 +130,8 @@ async function confirm() {
       </span>
       <button v-if="action" type="button" class="minor" :disabled="busy" @click="reset">取消操作</button>
       <template v-else>
-        <button v-if="decision.withdraw" type="button" class="minor" @click="begin('withdraw')">撤回</button>
-        <button v-if="decision.review" type="button" class="minor" @click="begin('reject')">驳回</button>
+        <button v-if="decision.withdraw" type="button" class="minor" :disabled="busy" @click="begin('withdraw')">撤回</button>
+        <button v-if="decision.review" type="button" class="minor" :disabled="busy" @click="begin('reject')">驳回</button>
       </template>
     </template>
   </Modal>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 零售样例、任务图标 SVG 和 PDG 的纯函数。
- * [OUTPUT]: 验证自动排布、模块顺序、目录操作、工作流选区、运行中卡片与进度、任务图标、时间参数、实例映射、调度与基线。覆盖文件头、多选、查询及草稿历史。
+ * [OUTPUT]: 验证自动排布、模块顺序、目录操作、工作流选区、运行中卡片与进度、任务图标、时间参数、实例图、任务日志隔离、调度与基线。覆盖文件头、多选、查询及草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -50,6 +50,7 @@ import {
 import { lookup, dependencies } from '../src/modules/pdg/tasks/lineage.js'
 import { remember, replay } from '../src/modules/pdg/workspace/history.js'
 import { cron, validCron, targets, scheduleError } from '../src/modules/pdg/operations/schedule.js'
+import { instanceGraph, flowOwners, taskLines } from '../src/modules/pdg/operations/instance.js'
 import { instanceRecord, counts, runPercent, baselineRecords } from '../src/modules/pdg/operations/plan.js'
 import {
   normalizeTask,
@@ -661,4 +662,35 @@ test('PDG 当天的基线在运维列表裁剪后仍有结果，新完整实例�
     '已就绪'
   )
   assert.equal(status([failed]), '运行失败')
+})
+
+test('运维按实际前驱画图，不补选区外节点。子工作流保留运行时名称', () => {
+  const snapshot = {
+    id: 'before', order: ['a','b','c'], status: 'success',
+    flowNames: { one: '运行时 ODS' }, subflows: { one: ['a','b'] },
+    nodes: {
+      a: { id:'a', name:'同名', parents:['missing'], status:'success', log:[{text:'甲'}] },
+      b: { id:'b', name:'同名', parents:[], status:'success', log:[{text:'乙'}] },
+      c: { id:'c', name:'终点', parents:['a','b'], status:'success' }
+    }
+  }
+  const before = JSON.stringify(snapshot)
+  const graph = instanceGraph(snapshot)
+  assert.equal(graph.items.length,3)
+  assert.equal(graph.paths.length,2)
+  assert.equal(flowOwners(snapshot).get('a'),'运行时 ODS')
+  assert(graph.paths.every((p) => p.from.x < p.to.x && p.to.task.id === 'c' && !p.d.includes('NaN')))
+  const row = instanceRecord(snapshot)
+  assert.deepEqual(taskLines(row,row.details[1]),[{text:'乙'}])
+  assert.equal(JSON.stringify(snapshot),before)
+})
+
+test('旧实例的重名与嵌套前缀不串日志，无法归属时保留总日志', () => {
+  const details = ['任务', '任务 · 同步', '订单', '订单', '汇总'].map((name)=>({name}))
+  const log = [{text:'任务 · 同步 · 成功'},{text:'订单 · 开始'},{text:'汇总 · 成功'}]
+  const row = {details, log}
+  for (const d of details.slice(0,4)) assert.deepEqual(taskLines(row,d),[])
+  assert.deepEqual(taskLines(row,details[4]),[log[2]])
+  assert.deepEqual(taskLines(row),log)
+  assert.deepEqual(taskLines({...row,snapshot:{kind:'workflow'}},details[4]),[])
 })

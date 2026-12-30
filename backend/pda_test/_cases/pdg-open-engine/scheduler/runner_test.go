@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时目录、零售案例、两个共享存储的调度器和可控逻辑时间。
- * [OUTPUT]: 验证周期去重、时区、队列、失联、基线保留、提交时的完整运行依据和云端隔离。
+ * [OUTPUT]: 验证同名节点日志隔离、总日志裁剪、停止、周期去重、时区、队列、失联、基线保留、提交时的完整运行依据和云端隔离。
  * [POS]: 直接测试调度器和实例库。HTTP 行为由 api/runs_test.go 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -69,6 +69,30 @@ func TestTickClaimsAndClock(t *testing.T) {
 	list, err := a.journal.list("retail-mini", "")
 	if err != nil || len(list) != 1 || list[0].Status != "success" || list[0].Planned != "2026-12-29T07:00:00+08:00" || list[0].Trigger != "schedule" {
 		t.Fatal(list, err)
+	}
+}
+
+func TestInstanceLogsAreIsolatedByNode(t *testing.T) {
+	a := &node{ID: "first", Name: "同名任务", Status: "running"}
+	b := &node{ID: "second", Name: "同名任务", Status: "running"}
+	c := &node{ID: "waiting", Name: "未派发", Status: "waiting"}
+	v := Instance{Nodes: map[string]*node{a.ID: a, b.ID: b, c.ID: c}}
+	v.nodeNote(a, "INFO", "先执行")
+	v.update(change{id: a.ID, done: true})
+	for i := 0; i < 260; i++ {
+		v.update(change{id: b.ID, event: execution.Event{Message: "云端进度"}})
+	}
+	v.update(change{id: b.ID, attempt: 2, event: execution.Event{Message: "第 2 次尝试"}})
+	v.update(change{id: b.ID, done: true, err: context.DeadlineExceeded})
+	v.finishWaiting("stopped", "终止派发")
+	if len(v.Log) != 240 || len(a.Log) != 2 || a.Log[0].Text != "先执行" || a.Log[1].Text != "成功" {
+		t.Fatal("并行任务挤掉已完成任务的日志")
+	}
+	if len(b.Log) != 120 || b.Log[118].Text != "第 2 次尝试" || b.Log[119].Level != "ERROR" || b.Log[119].Text != "运行超时" {
+		t.Fatal("重试与错误日志不完整")
+	}
+	if len(c.Log) != 1 || c.Log[0].Level != "WARN" || c.Log[0].Text != "终止派发" {
+		t.Fatal("未派发节点没有保留终止原因")
 	}
 }
 

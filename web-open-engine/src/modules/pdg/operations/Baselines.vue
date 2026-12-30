@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 公共 FormDialog 提供弹窗。当前环境的运维授权和 PDS 申请入口、运维基线、同模式完整提交实例、服务时区和时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
-[OUTPUT]: 查询基线，查看并确认当前告警，启停、编辑和删除配置。
+[INPUT]: 公共 FormDialog 提供弹窗。上线锁、当前环境的运维授权和 PDS 申请入口、运维基线、同模式完整提交实例、服务时区和时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
+[OUTPUT]: 查询基线，查看并确认当前告警，启停、编辑和删除配置。上线锁定期间只允许确认告警。
 [POS]: 数据基线与运维监控共用。告警确认按日期、触发条件与失败实例隔离。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,6 +11,7 @@ import { go, ui } from '../../../store/workspace.js'
 import { computed, ref, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue'
 import { project, findDoc, describe, notify } from '../workspace/session'
 import { updateOps, refreshOps, baselineRuns, executionLabel, timezone, serverTime, mode } from './run'
+import { releaseLocked, lockTip } from '../workspace/leases'
 import { toDev } from '../workspace/tabs'
 import { evaluateBaseline, events } from './baseline'
 import BaselineDialog from './BaselineDialog.vue'
@@ -153,6 +154,7 @@ function saved(changed) {
           <tr v-for="r in visible" :key="r.b.id">
             <td>
               <b>{{ r.b.name }}</b>
+              <i v-if="releaseLocked(r.b.target)" class="fa-solid fa-lock ml-1 text-amber-700" v-tip="lockTip(r.b.target)" aria-label="上线锁定中"></i>
             </td>
             <td>
               <button class="dg-link" v-if="r.target" @click="toDev(r.b.target)">
@@ -184,11 +186,11 @@ function saved(changed) {
             </td>
             <td>
               <div class="dg-actions">
-                <button class="dg-link" :disabled="!operator || busy" @click="open('edit', r.b)">设置</button>
-                <button class="dg-link" :disabled="!operator || busy" @click="apply('toggle', r.b)">
+                <button class="dg-link" :disabled="!operator || busy || releaseLocked(r.b.target)" @click="open('edit', r.b)">设置</button>
+                <button class="dg-link" :disabled="!operator || busy || releaseLocked(r.b.target)" @click="apply('toggle', r.b)">
                   {{ r.b.enabled ? '暂停' : '启用' }}
                 </button>
-                <button class="dg-link !text-rose-600" :disabled="!operator || busy" @click="open('delete', r.b)">
+                <button class="dg-link !text-rose-600" :disabled="!operator || busy || releaseLocked(r.b.target)" @click="open('delete', r.b)">
                   删除
                 </button>
               </div>

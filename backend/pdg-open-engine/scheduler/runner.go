@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 服务端工作区快照、依赖计划、进程上下文、持久化运行记录和可选 DLC 客户端。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
- * [OUTPUT]: 记录实例和节点的生命周期。只调度已就绪的节点。收集并发进度、停止、超时和可安全重试的查询失败。
+ * [OUTPUT]: 按节点标识记录开始、云端回执、重试、跳过与终态。只调度已就绪的节点。收集并发进度、停止、超时和可安全重试的查询失败。
  * [POS]: PDG 手动与定时入口共享。只有协调循环写实例。工作协程不直接修改节点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -123,7 +123,7 @@ func (v *Instance) update(c change) {
 		n.Attempt = c.attempt
 	}
 	if !c.done {
-		v.note("INFO", n.Name+" · "+c.event.Message)
+		v.nodeNote(n, "INFO", c.event.Message)
 		return
 	}
 	defer func() {
@@ -133,7 +133,7 @@ func (v *Instance) update(c change) {
 	n.End = time.Now().UnixMilli()
 	if c.err == nil {
 		n.Status = "success"
-		v.note("INFO", n.Name+" · 成功")
+		v.nodeNote(n, "INFO", "成功")
 		return
 	}
 	n.Status = "failed"
@@ -147,7 +147,7 @@ func (v *Instance) update(c change) {
 	case errors.Is(c.err, context.DeadlineExceeded):
 		n.Error = "运行超时"
 	}
-	v.note("ERROR", n.Name+" · "+n.Error)
+	v.nodeNote(n, "ERROR", n.Error)
 }
 
 func (r *Runner) run(parent context.Context, p *plan) {
@@ -199,15 +199,15 @@ func (r *Runner) run(parent context.Context, p *plan) {
 					ready, blocked := v.readiness(n)
 					if blocked {
 						n.Status, n.Error, n.End = "skipped", "上游任务未成功", time.Now().UnixMilli()
-						v.note("WARN", n.Name+" · 上游未成功，已跳过")
+						v.nodeNote(n, "WARN", "上游未成功，已跳过")
 						again, changed = true, true
 					} else if ready && active < 4 {
 						n.Status, n.Start, n.Attempt = "running", time.Now().UnixMilli(), 1
-						text := n.Name + " · 开始"
+						text := "开始"
 						if p.steps[key].dates != "" {
 							text += " · " + p.steps[key].dates
 						}
-						v.note("INFO", text)
+						v.nodeNote(n, "INFO", text)
 						active++
 						changed = true
 						dispatch = append(dispatch, key)

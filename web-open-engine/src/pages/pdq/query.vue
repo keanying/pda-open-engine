@@ -1,6 +1,6 @@
 <!--
 [INPUT]: store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。
-[OUTPUT]: 在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。运行光标所在的语句。可停止、查看日志和分页结果。
+[OUTPUT]: 收起后显示即席目录。在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。运行光标所在的语句。可停止、查看日志和分页结果。
 [POS]: PDQ 即席查询入口。queryRun 跟踪服务端只读查询。按授权展示转为 API 与申请导出。转为 API 只传 SQL 正文。导出只传快照编号和列信息。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -173,7 +173,7 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
 </script>
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-1">
- <SideLayout title="查询" width="220px" :count="tasks().length">
+ <SideLayout title="即席目录" icon="fa-folder-tree" width="220px">
   <template #actions><button class="op-icon" v-tip="'新建文件夹'" aria-label="新建文件夹" @click.stop="tree.add('','dir')"><i aria-hidden="true" class="fa-solid fa-folder-plus text-xs"></i></button></template>
   <template #side><QueryTree ref="tree" :model-value="current" @update:model-value="selectTask"/></template>
 

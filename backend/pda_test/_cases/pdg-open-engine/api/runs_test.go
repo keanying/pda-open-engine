@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实工作区路由、临时目录和本地预览模式。
- * [OUTPUT]: 核对选区、完整运行、空节点、草稿隔离、取消和执行模式边界。
+ * [OUTPUT]: 核对历史任务日志、列表裁剪、选区、完整运行、空节点、草稿隔离、取消和执行模式边界。
  * [POS]: 通过 HTTP 验证 API 与调度器的交接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -72,6 +72,19 @@ func TestManualAndHistory(t *testing.T) {
 	call(t, other, "GET", runsPath+"/"+v.ID, nil, 200, &saved)
 	if saved.Status != "success" || saved.ID != v.ID {
 		t.Fatal("其他服务看不到运行记录")
+	}
+	if saved.Kind != "workflow" || saved.Nodes["ready"].Type != "shell" {
+		t.Fatalf("缺少实例快照标识: %+v", saved)
+	}
+	for key, n := range saved.Nodes {
+		if len(n.Log) < 2 || !strings.HasPrefix(n.Log[0].Text, "开始") || n.Log[len(n.Log)-1].Text != "成功" {
+			t.Fatalf("节点 %s 日志未按运行快照保留: %+v", key, n.Log)
+		}
+	}
+	var summaries struct{ Runs []scheduler.Instance }
+	call(t, other, "GET", runsPath, nil, 200, &summaries)
+	if len(summaries.Runs) != 1 || len(summaries.Runs[0].Nodes["ready"].Log) > 0 || len(summaries.Runs[0].Log) == 0 {
+		t.Fatal("已结束实例列表应保留总日志并省略逐节点明细")
 	}
 	in.Selection = []string{"ods_store_orders"}
 	v = manual(t, r, m, in)

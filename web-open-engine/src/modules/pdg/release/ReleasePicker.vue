@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 工作区、上线锁、打包选择与服务端的相邻环境差异。
-[OUTPUT]: 搜索工作流和任务，逐项对比。逐项勾选、全选搜索结果、恢复变更项和定位缺失依赖。
+[OUTPUT]: 搜索工作流和任务，逐项对比代码或关联配置。逐项勾选、全选搜索结果、恢复变更项和定位缺失依赖。
 [POS]: 区分手选、子工作流与上游关联。服务端按预检版本再次校验依赖。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,7 @@ import { computed } from 'vue'
 import { doc } from '../workspace/session'
 import { lockTip, releaseLocked } from '../workspace/leases'
 import { memberSummary } from '../workflow/references'
-import { selectionScope, selectVisible, taskChoices } from './packaging.js'
+import { configChanges, selectionScope, selectVisible, taskChoices } from './packaging.js'
 import { matches } from '../../../components/release/difference.js'
 import ChangeLabel from '../../../components/release/ChangeLabel.vue'
 import VanishingInput from '../../../components/base/VanishingInput.vue'
@@ -21,6 +21,10 @@ defineEmits(['compare'])
 const status = computed(
   () => new Map((props.summary?.items || []).map((row) => [row.kind + ':' + row.id, row.status]))
 )
+const settings = computed(() => configChanges(props.summary))
+function ruleChange(kind, id) {
+  return status.value.get(kind + ':' + id) === 'same' && settings.value.get(id)
+}
 const included = computed(() => selectionScope(doc.value, form.value, props.summary))
 const flows = computed(() => doc.value.flows.filter((t) => matches(t, search.value)))
 const tasks = computed(() => doc.value.tasks.filter((t) => matches(t, search.value)))
@@ -60,9 +64,10 @@ defineExpose({ keeping, missing })
           v-if="status.has('flow:' + f.id)"
           class="change"
           :aria-label="'对比工作流 ' + f.name"
-          @click="$emit('compare', 'flow:' + f.id)"
+          @click="$emit('compare', ruleChange('flow', f.id) || 'flow:' + f.id)"
         >
-          <ChangeLabel :status="status.get('flow:' + f.id)" /><i class="fa-solid fa-angle-right"></i>
+          <span v-if="ruleChange('flow', f.id)" class="text-emerald-700">配置变更</span>
+          <ChangeLabel v-else :status="status.get('flow:' + f.id)" /><i class="fa-solid fa-angle-right"></i>
         </button>
       </div>
       <p v-if="!flows.length" class="hint">无匹配工作流</p>
@@ -118,9 +123,10 @@ defineExpose({ keeping, missing })
           v-if="status.has('task:' + t.id)"
           class="change"
           :aria-label="'对比任务 ' + t.name"
-          @click="$emit('compare', 'task:' + t.id)"
+          @click="$emit('compare', ruleChange('task', t.id) || 'task:' + t.id)"
         >
-          <ChangeLabel :status="status.get('task:' + t.id)" /><i class="fa-solid fa-angle-right"></i>
+          <span v-if="ruleChange('task', t.id)" class="text-emerald-700">配置变更</span>
+          <ChangeLabel v-else :status="status.get('task:' + t.id)" /><i class="fa-solid fa-angle-right"></i>
         </button>
       </div>
       <p v-if="!tasks.length" class="hint">无匹配任务</p>
@@ -132,7 +138,7 @@ defineExpose({ keeping, missing })
       定位缺失任务
     </button>
   </p>
-  <p v-else class="hint">默认勾选未锁定的新增和变更任务，请核对后提交。未勾选的关联任务沿用目标版本，空工作流保留结构。</p>
+  <p v-else class="hint">所选工作流和任务一并发布参数、调度和数据基线。未勾选的关联任务沿用目标版本及配置。空工作流保留结构。</p>
 </template>
 <style scoped>
 .pick {

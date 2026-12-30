@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 同一事务中的源、目标工作区，选填对象类型和标识。
+ * [INPUT]: 同一事务中的源、目标工作区与运维配置，选填对象类型和标识。
  * [OUTPUT]: Compare 返回环境摘要，或返回单项代码和配置。
  * [POS]: 复用打包的变更判定。目标独有项在上线时沿用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,15 +16,17 @@ import (
 // Compare 对全部对象返回摘要。指定 kind 与 id 时只返回该对象的两侧内容。
 // 对比不需要选择或校验依赖。打包时仍由 Pack 对最终范围重新检查。
 func Compare(source, dest domain.Project, kind, id string) (Manifest, error) {
-	b := Bundle{Manifest: Manifest{Items: []Item{}, Revision: source.Revision, TargetRevision: dest.Revision}}
+	b := newBundle(source, dest)
 	var src, dst domain.Document
 	if json.Unmarshal(source.Workspace, &src) != nil || json.Unmarshal(dest.Workspace, &dst) != nil {
 		return Manifest{}, errors.New("工作区读取失败")
 	}
-	for _, group := range []struct {
-		kind     string
-		from, to []json.RawMessage
-	}{{"flow", src.Flows, dst.Flows}, {"task", src.Tasks, dst.Tasks}, {"folder", src.Folders, dst.Folders}} {
+	configs, err := configurations(source.Ops, dest.Ops)
+	if err != nil {
+		return Manifest{}, err
+	}
+	groups := []group{{"flow", src.Flows, dst.Flows}, {"task", src.Tasks, dst.Tasks}, {"folder", src.Folders, dst.Folders}}
+	for _, group := range append(groups, configs...) {
 		if kind != "" && kind != group.kind {
 			continue
 		}
@@ -34,7 +36,11 @@ func Compare(source, dest domain.Project, kind, id string) (Manifest, error) {
 		}
 		previous := domain.Index(group.to)
 		for _, row := range group.from {
-			key := domain.Describe(row).ID
+			entry := domain.Describe(row)
+			if group.kind == "baseline" && entry.Target == "" {
+				continue
+			}
+			key := entry.ID
 			if !matches(key) {
 				continue
 			}

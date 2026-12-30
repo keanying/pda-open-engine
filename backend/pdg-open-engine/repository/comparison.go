@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 共享 Redis 客户端、库名、相邻环境的两个版本。
+ * [INPUT]: 共享 Redis 客户端、库名、相邻环境的开发和运维版本。
  * [OUTPUT]: ComparisonCache 限时读写五分钟有效的差异摘要。
  * [POS]: 缓存不保存脚本或配置。故障时接口回到同一数据库快照计算。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -24,10 +24,10 @@ type ComparisonCache struct {
 	Database string
 }
 
-// 两侧开发版本任一推进即换键。缓存不参与提交、审批、发布或取代码。
+// 两侧开发或运维版本任一推进即换键。缓存不参与提交、审批、发布或取代码。
 func (c ComparisonCache) Key(source, target string, src, dst domain.Summary) string {
-	data, _ := json.Marshal([]any{c.Database, source, src.ID, src.Revision, src.UpdatedAt, target, dst.ID, dst.Revision, dst.UpdatedAt})
-	return fmt.Sprintf("pda:pdg:comparison:v1:%x", sha256.Sum256(data))
+	data, _ := json.Marshal([]any{c.Database, source, src.ID, src.Revision, src.OpsRevision, src.UpdatedAt, target, dst.ID, dst.Revision, dst.OpsRevision, dst.UpdatedAt})
+	return fmt.Sprintf("pda:pdg:comparison:v2:%x", sha256.Sum256(data))
 }
 
 const cacheTimeout = 150 * time.Millisecond

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离的多环境工作区与角色授权的审批和发布请求。
- * [OUTPUT]: 核对源环境整体运行、上线锁、冻结版本、程序包、本人可见范围、审批与发布权限。使用登录会话验证跨环境本人申请、同名账号与管理员隔离。
+ * [OUTPUT]: 核对源环境整体运行、上线锁、冻结版本、调度、程序包、本人可见范围、审批与发布权限。使用登录会话验证跨环境本人申请、同名账号与管理员隔离。
  * [POS]: 用真实 SQLite 事务检查发布后目标版本与历史事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -156,8 +156,8 @@ func TestReleasePath(t *testing.T) {
 	if v := preview.Verification; v == nil || len(v.Runs) != 1 || v.Runs[0].RunID != full.ID || v.Runs[0].Count != 5 || v.Source != "pre" || v.Mode != "preview" {
 		t.Fatalf("预检未关联完整运行 %+v", v)
 	}
-	if n := preview.Changed; n != 7 {
-		t.Fatalf("未自动展开 5 个任务、工作流和目录，实际 %d", n)
+	if n := preview.Changed; n != 8 {
+		t.Fatalf("未自动展开 5 个任务、工作流、调度和目录，实际 %d", n)
 	}
 	call(t, dev, "POST", "/releases", in, 409, nil)
 	in.TargetRevision = &preview.TargetRevision
@@ -171,7 +171,7 @@ func TestReleasePath(t *testing.T) {
 	runForRelease(t, s, dev, src, "dws_pos_realtime")
 	call(t, dev, "POST", "/releases", in, 200, &order)
 	call(t, dev, "POST", "/releases", in, 423, nil)
-	if order.Status != "pending" || order.Changed != 9 {
+	if order.Status != "pending" || order.Changed != 10 {
 		t.Fatalf("%+v", order)
 	}
 	path := "/releases/" + order.ID
