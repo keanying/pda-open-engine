@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前环境和编辑锁、session 的开发目录和选中页签。TaskIcon 区分工作流与代码任务。
-[OUTPUT]: 在最外层创建目录或文件。文件名打开查看，锁图标用于占锁。重命名、移动和删除文件须先持锁。目录不设锁。
+[OUTPUT]: 在最外层创建目录或文件。文件名打开编辑页。锁图标提示他人占用。重命名、移动和删除文件须先持锁。目录不设锁。
 [POS]: 数据开发的左侧导航。拖入画布时只传任务或工作流标识。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -176,9 +176,9 @@ function edit(kind) {
         >
       </template>
       <template v-if="row">
-        <DropdownItem :disabled="!editable" :hint="editable ? '' : '请先占锁'" @click="edit('rename')">重命名</DropdownItem>
-        <DropdownItem :disabled="!editable" :hint="editable ? '' : '请先占锁'" @click="edit('move')">移动</DropdownItem>
-        <DropdownItem :disabled="!editable" :hint="editable ? '' : '请先占锁'" @click="edit('delete')">删除</DropdownItem>
+        <DropdownItem :disabled="!editable" hint="请先打开编辑" @click="edit('rename')">重命名</DropdownItem>
+        <DropdownItem :disabled="!editable" hint="请先打开编辑" @click="edit('move')">移动</DropdownItem>
+        <DropdownItem :disabled="!editable" hint="请先打开编辑" @click="edit('delete')">删除</DropdownItem>
       </template>
     </ContextMenu>
   </Dock>
