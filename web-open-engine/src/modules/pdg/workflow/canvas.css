@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 视口单位 --pixel、节点状态和依赖投影。
- * [OUTPUT]: 区分节点类型、选区与运行状态。展开分组标题使用不透明底色，右上角独立显示收起图标。按缩放显示名称、类型和进度。
+ * [INPUT]: 视口单位 --pixel、横向比例 --aspect 及其倒数 --inverse、节点状态和依赖投影。
+ * [OUTPUT]: 区分节点类型、选区与运行状态。展开分组标题居中透出连线，右上角独立显示收起图标。按缩放显示名称、类型和进度。
  * [POS]: 坐标以工作流像素为准。工具栏沿用 PDA 按钮和表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -178,19 +178,17 @@
 .dg-world .frame-head {
   position: absolute;
   top: 4px;
-  z-index: 1;
-  transform: scaleX(var(--inverse));
-  transform-origin: left center;
+  left: 50%;
+  transform: translateX(-50%) scaleX(var(--inverse));
+  /* 左右各留出收起按钮和点击热区，缩放只校正字宽。 */
+  max-width: calc((100% - 2 * 42px) * var(--aspect));
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 5px;
-  color: #414f7c;
+  color: rgb(65 79 124 / 80%);
   height: 32px;
   white-space: nowrap;
-  background: #fff;
-  border: 1px solid #d8dffb;
-  border-radius: 8px;
+  background: transparent;
   padding: 0 8px;
   width: max-content;
   font-weight: 600;

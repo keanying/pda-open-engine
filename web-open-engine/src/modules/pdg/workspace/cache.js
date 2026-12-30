@@ -4,7 +4,7 @@
  * [POS]: 自动保存只写浏览器。服务端版本由 session.js 控制。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { scoped } from '../../../store/identity'
+import { scoped } from '../../../store/identity.js'
 const key = scoped('pda.pdg.session')
 const token = sessionStorage.getItem(key) || newId()
 export function newId() {

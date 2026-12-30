@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 平台角色、对象锁、开发工作区、节点自检、当前页签、画布选区与执行模式。
-[OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新时同步工作区与运行状态并保留草稿。按钮和快捷键共用选区。记住子工作流的来路。在页签显示锁。只读时阻止编辑、撤销、提交与修复。支持批量关闭页签、改名、移动和目录定位。
+[OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新时同步工作区与运行状态并保留草稿。按钮和快捷键共用选区。记住子工作流的来路。每个页签共用目录的编辑锁入口。只读时阻止编辑、撤销、提交与修复。支持批量关闭页签、改名、移动和目录定位。
 [POS]: 数据开发视图。持久化由 session 完成，节点或任务组件只操作草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -22,7 +22,7 @@ import {
 } from '../workspace/session'
 import { isFlow, manualRunScope } from './design'
 import { site, activeFile, developer, operator } from '../../../store/pdgEnvironment.js'
-import { owns, release, activate, remoteVersion, lockIssue } from '../workspace/leases'
+import { owns, release, startEditing, remoteVersion, lockIssue } from '../workspace/leases'
 import LockBar from './LockBar.vue'
 import StreamDialog from '../tasks/StreamDialog.vue'
 import InspectionDialog from './InspectionDialog.vue'
@@ -73,19 +73,9 @@ watch(
   (id) => {
     streamOpen.value = false
     activeFile.id = id || ''
-    activate(id)
-      ?.then(async () => {
-        if (activeFile.id !== id || remoteVersion.value <= project.value.revision || state.submitting) return
-        try {
-          await refreshBase()
-        } catch (e) {
-          await release([id])
-          throw e
-        }
-      })
-      .catch((e) => {
-        if (e.status !== 423) notify(e.message, true)
-      })
+    startEditing(id, () => {
+      if (remoteVersion.value > project.value.revision) return refreshBase()
+    }).catch((e) => notify(e.message, true))
   },
   { immediate: true }
 )
@@ -221,8 +211,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
             <button class="truncate" @click="open(t.id)" v-tip="t.name" @auxclick.middle.prevent="close(t.id)">
               <TaskIcon class="mr-2" :task="t" />{{ t.name }}
             </button>
-            <LockBar v-if="active === t.id" :target="t" />
-            <i v-else-if="!owns(t.id)" class="fa-solid fa-lock text-xs text-slate-400" role="img" aria-label="只读"></i>
+            <LockBar :compact="active !== t.id" :target="t" @open="open" />
             <button :aria-label="'关闭 ' + t.name" class="close" @click="close(t.id)">
               <i class="fa-solid fa-xmark"></i>
             </button>

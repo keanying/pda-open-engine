@@ -1,6 +1,6 @@
 /**
- * [INPUT]: PDG 工作流、分组图标、手势、任务依赖、调度与发布函数。
- * [OUTPUT]: 验证多层引用、点选、拖动及平移时保留选区、分组标题避线和收起按钮留白、原始收展图标、运行标识、刷新、重复检查和打包边界。
+ * [INPUT]: PDG 画布样式、工作流、分组图标、手势、任务依赖、调度与发布函数。
+ * [OUTPUT]: 验证多层引用、点选、拖动及平移时保留选区、分组标题居中透线和收起按钮留白、原始收展图标、运行标识、刷新、重复检查和打包边界。
  * [POS]: 以离线分层工作流验证同一引用在各页面的含义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { effectScope } from 'vue'
 import { useGestures } from '../src/modules/pdg/workflow/gestures.js'
-import { headerSlot } from '../src/modules/pdg/workflow/links.js'
 import { appendNodes, arrange, direction, manualRunScope, nest } from '../src/modules/pdg/development/design.js'
 import {
   checkReferences,
@@ -195,45 +194,35 @@ test('按住多选键拖动已选节点时整体移动，只在单击时移出�
   assert.equal(edits.length, 0)
 })
 
-test('分组标题避开曲线和折线。单列分组按两侧空位避开相邻卡片', () => {
-  const frame = { x: 0, y: 0, w: 228, h: 200, name: '清洗与汇总' }
-  for (const wire of [
-    { points: [[114, -20], [114, 80]], radius: 8 },
-    { cubic: true, points: [[114, -20], [114, 0], [114, 60], [114, 80]] }
-  ]) {
-    const open = headerSlot(frame, [wire])
-    assert(open.left > 114 && open.width >= 130)
-    const neighbor = { x: 232, y: 0, w: 180, h: 96 }
-    const tight = headerSlot(frame, [wire], [frame, neighbor])
-    assert(tight.left < 0 && tight.width === open.width && tight.left + tight.width < 114)
-    const both = headerSlot(frame, [wire], [neighbor, { ...neighbor, x: -184 }])
-    assert(both.left >= 0 && both.left + both.width <= frame.w && both.width >= 64)
-    assert(both.left + both.width < 114 || both.left > 114)
-  }
-  const between = headerSlot(frame, [50, 180].map((x) => ({ points: [[x, -4], [x, 45]] })))
-  assert(between.left > 50 && between.left + between.width < 180)
-  const blocked = headerSlot(frame, [{ points: [[0, 17], [228, 17]] }])
-  assert(blocked.left > frame.w && Number.isFinite(blocked.width))
-})
-
-test('展开分组的标题避开右上角收起按钮，窄框和密集连线不占用按钮留白', () => {
-  for (const w of [192, 228, 320, 480]) {
-    const frame = { x: 70, y: 50, w, h: 200, name: '清洗与汇总长分组名称' }
-    const rightInset = 42
-    const button = { left: frame.w - rightInset, right: frame.w }
-    const wires = [
-      [],
-      [{ points: [[frame.x + w / 2, 20], [frame.x + w / 2, 100]], radius: 8 }],
-      [{ cubic: true, points: [[frame.x + w / 2, 20], [frame.x + w / 2, 50], [frame.x + w / 2, 80], [frame.x + w / 2, 100]] }],
-      [{ points: [[frame.x, 65], [frame.x + w, 65]] }]
-    ]
-    for (const paths of wires) {
-      const slot = headerSlot(frame, paths, [], rightInset)
-      assert(Number.isFinite(slot.left) && slot.width >= 64)
-      assert(slot.left + slot.width <= button.left || slot.left >= button.right,
-        `标题占用收起按钮区域：${JSON.stringify({ w, paths, slot })}`)
+test('展开分组的标题长度不改变分组边界、曲线或折线', () => {
+  const { main, graph } = warehouse()
+  nest(main, { id: 'layers', name: '分层', ids: ['ods', 'dwd'], collapsed: false })
+  for (const dir of ['TB', 'LR']) {
+    main.view = { dir }
+    arrange(main)
+    for (const edge of ['curve', 'ortho']) {
+      main.view.edge = edge
+      const snapshot = (name) => {
+        main.groups[0].name = name
+        const layout = graph()
+        const { x, y, w, h } = layout.frames[0]
+        const paths = routes(main, layout).map((p) => p.d)
+        assert.equal(paths.length, 3)
+        return { x, y, w, h, paths }
+      }
+      assert.deepEqual(snapshot('分层'), snapshot('订单清洗与汇总'.repeat(20)))
     }
   }
+})
+
+test('展开标题在分组框顶部居中，透明底保留连线，两侧对称预留收起按钮空间', () => {
+  const css = readFileSync(new URL('../src/modules/pdg/workflow/canvas.css', import.meta.url), 'utf8')
+  const head = css.match(/\.dg-world \.frame-head\s*\{([^}]+)\}/)[1]
+  assert.match(head, /left:\s*50%/)
+  assert.match(head, /transform:\s*translateX\(-50%\) scaleX\(var\(--inverse\)\)/)
+  assert.match(head, /max-width:\s*calc\(\(100% - 2 \* 42px\) \* var\(--aspect\)\)/)
+  assert.match(head, /background:\s*transparent/)
+  assert.doesNotMatch(head, /z-index:\s*[1-9]/)
 })
 
 test('分组收展使用附件的两枚 SVG 图标，不依赖字体或执行附件脚本', () => {

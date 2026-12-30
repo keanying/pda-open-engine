@@ -1,0 +1,147 @@
+/**
+ * [INPUT]: 真实的编辑锁状态和环境权限，用模拟 HTTP 快照控制两个窗口的锁变化。
+ * [OUTPUT]: 验证查看不接管、占锁确认、同步期间只读、旧令牌失效与异常回退。
+ * [POS]: 只替换网络和会话存储。后端事务互斥由 collaboration_test.go 验证。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { identity } from '../src/store/identity.js'
+import { site } from '../src/store/pdgEnvironment.js'
+
+const other = (id) => ({
+  id, owner: 'lin', name: '林晓', since: new Date(2026, 11, 29, 14, 5, 6).getTime(), expires: Date.now() + 90000
+})
+const noop = () => {}
+
+async function connect(t, initial) {
+  identity.user = { id: 'wang', roles: ['developer'] }
+  Object.assign(site, { stage: 'dev', editor: 'dev' })
+  const storage = globalThis.sessionStorage, fetch = globalThis.fetch
+  globalThis.sessionStorage = { getItem: () => null, setItem: noop }
+  const api = await import('../src/modules/pdg/workspace/leases.js')
+  const server = { row: initial, actions: [] }
+  globalThis.fetch = async (url, options) => {
+    if (url === '/runtime-config.json') return Response.json({ api: '/api' })
+    assert.equal(url, '/api/pdg/workspace/shop/locks')
+    const body = options.body && JSON.parse(options.body)
+    if (body) {
+      server.actions.push(body)
+      const { action, ids: [id], expected } = body
+      if (action === 'take' && (expected.owner !== server.row?.owner || expected.since !== server.row?.since))
+        return new Response('占锁人已变化', { status: 409 })
+      if (action === 'acquire' && server.row) return new Response('当前只读', { status: 423 })
+      if (action === 'release') {
+        if (server.failRelease) return new Response('释放失败', { status: 503 })
+        server.row = null
+      } else {
+        server.row = { ...other(id), owner: 'wang', name: '王振宇', since: Date.now() }
+      }
+    }
+    const locks = server.row ? { [server.row.id]: { ...server.row, token: body ? 'proof' : undefined } } : {}
+    return Response.json({ locks, revision: 2, now: Date.now() })
+  }
+  t.after(async () => {
+    await api.release([], true)
+    api.disconnectLocks()
+    globalThis.fetch = fetch
+    if (storage) globalThis.sessionStorage = storage
+    else delete globalThis.sessionStorage
+  })
+  await api.connectLocks('shop')
+  return { api, server }
+}
+
+test('查看被锁工作流只展示姓名和时间，原持有人释放后仍需点击占锁', async (t) => {
+  const id = 'daily'
+  const { api, server } = await connect(t, other(id))
+  assert.match(api.lockTip(id), /编辑锁.*林晓.*2026.*12.*29.*14:05:06/)
+  assert.equal(await api.startEditing(id, noop), false)
+  server.row = null
+  await api.pollLocks()
+  assert.equal(await api.startEditing(id, noop), false)
+  assert(api.blocked(id))
+  await assert.rejects(api.acquire([id]), /占锁/)
+  assert.deepEqual(server.actions, [])
+  assert(await api.startEditing(id, noop, { explicit: true }))
+  assert.equal(server.actions[0].action, 'acquire')
+  assert(api.owns(id))
+})
+
+test('确认占锁只提交看到的持锁人与时间，版本同步前不能编辑或重复占锁', async (t) => {
+  const id = 'ready'
+  const { api, server } = await connect(t, other(id))
+  const previous = api.leases.get(id)
+  const options = { explicit: true, previous }
+  const result = await api.startEditing(id, async () => {
+    assert(api.claiming(id))
+    assert(!api.owns(id))
+    assert(api.blocked(id))
+    assert.equal(await api.startEditing(id, noop, options), false)
+    await assert.rejects(api.acquire([id]), /正在占锁/)
+  }, options)
+  assert(result && api.owns(id) && !api.blocked(id))
+  assert.equal(server.actions.length, 1)
+  assert.equal(server.actions[0].action, 'take')
+  assert.deepEqual(server.actions[0].expected, { owner: 'lin', since: previous.since })
+  assert.deepEqual(api.leaseTokens(), { ready: 'proof' })
+  assert.match(api.lockTip(id), /王振宇/)
+})
+
+test('确认时即使是同一人重新加锁，旧确认也不能接管', async (t) => {
+  const id = 'fresh'
+  const { api, server } = await connect(t, other(id))
+  const previous = api.leases.get(id)
+  server.row.since++
+  await assert.rejects(api.startEditing(id, noop, { previous, explicit: true }), { status: 409 })
+  assert.equal(api.leases.get(id).since, server.row.since)
+  assert(!api.owns(id))
+  assert.deepEqual(api.leaseTokens(), {})
+})
+
+test('打开时另一人先占锁，自动申请失败后保持只读', async (t) => {
+  const id = 'race'
+  const { api, server } = await connect(t, null)
+  server.row = other(id)
+  assert.equal(await api.startEditing(id, noop), false)
+  assert.match(api.lockTip(id), /林晓/)
+  assert.deepEqual(server.actions.map((a) => a.action), ['acquire'])
+  assert(!api.owns(id))
+})
+
+test('接管后旧窗口失去令牌，不能靠切页或批量保存再次占锁', async (t) => {
+  const id = 'taken'
+  const { api, server } = await connect(t, null)
+  assert(await api.startEditing(id, noop))
+  assert(api.owns(id))
+  server.row = other(id)
+  await api.pollLocks()
+  assert(!api.owns(id))
+  assert.deepEqual(api.leaseTokens(), {})
+  assert.match(api.lockTip(id), /林晓/)
+  server.row = null
+  await api.pollLocks()
+  await assert.rejects(api.acquire([id]), /占锁/)
+  assert.equal(await api.startEditing(id, noop), false)
+  assert.equal(server.actions.length, 1)
+})
+
+test('同步与交还同时失败也不放开编辑，不保留新令牌', async (t) => {
+  const id = 'offline'
+  const { api, server } = await connect(t, other(id))
+  server.failRelease = true
+  const fail = () => { throw Error('同步失败') }
+  await assert.rejects(api.startEditing(id, fail, { previous: api.leases.get(id), explicit: true }), /同步失败/)
+  assert(!api.claiming(id) && !api.owns(id) && api.blocked(id))
+  assert.deepEqual(api.leaseTokens(), {})
+  assert.deepEqual(server.actions.map((a) => a.action), ['take', 'release'])
+})
+
+test('只读环境不能通过显式占锁取得编辑权限', async (t) => {
+  const id = 'protected'
+  const { api, server } = await connect(t, null)
+  site.stage = 'prod'
+  assert.equal(await api.startEditing(id, noop, { explicit: true }), false)
+  assert(api.blocked(id) && !api.owns(id))
+  assert.deepEqual(server.actions, [])
+})
