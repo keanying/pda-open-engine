@@ -1,13 +1,21 @@
 /**
- * [INPUT]: 工作流、任务和目录的目标版本及源版本。
- * [OUTPUT]: 提供差异文字、对象搜索、配置格式化和逐行对比。
+ * [INPUT]: 工作流、任务、目录和关联配置的目标版本及源版本。
+ * [OUTPUT]: 提供调度与基线计数、差异文字、对象搜索、配置格式化和逐行对比。
  * [POS]: PDG 环境对比、上线预检和 PDS 冻结快照共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-export const kinds = { folder: '目录', flow: '工作流', task: '任务' }
+export const kinds = { folder: '目录', flow: '工作流', task: '任务', schedule: '调度', baseline: '数据基线' }
 export const changes = { added: '新增', modified: '内容变更', same: '未变更', retained: '沿用目标版本' }
 export const matches = (item, term) =>
-  [item.name, item.table ?? item.after?.table, item.id].join(' ').toLowerCase().includes(term.trim().toLowerCase())
+  [item.name, item.table ?? item.after?.table, item.id, item.binding].join(' ').toLowerCase().includes(term.trim().toLowerCase())
+
+export function settingsSummary(manifest) {
+  const totals = { schedule: 0, baseline: 0 }
+  for (const { kind, status } of manifest.items) {
+    if (Object.hasOwn(totals, kind) && status !== 'retained') totals[kind]++
+  }
+  return Object.entries(totals).filter(([, n]) => n).map(([kind, n]) => kinds[kind] + ' ' + n + ' 项').join(' · ')
+}
 
 export function textOf(entry, code) {
   if (!entry) return ''

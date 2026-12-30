@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 打包选择、逐行差异、按文件与画布成员同步、撤销记录与平台账号。
- * [OUTPUT]: 验证跳过上线锁、逐项勾选、全选和按搜索结果全选、关联上游、沿用、差异标识、云端更新和个人草稿隔离。
+ * [OUTPUT]: 验证跳过上线锁、逐项勾选、全选和按搜索结果全选、关联上游、调度与基线差异、沿用、差异标识、云端更新和个人草稿隔离。
  * [POS]: 通过工作台使用的纯函数回归协作和上线边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,8 +8,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { edits, rebase } from '../src/modules/pdg/workspace/rebase.js'
 import { discardChangedHistory, remember, replay } from '../src/modules/pdg/workspace/history.js'
-import { collect, taskChoices, selectVisible, selectionScope } from '../src/modules/pdg/release/packaging.js'
-import { lineDiff, textOf, matches, changes } from '../src/components/release/difference.js'
+import { collect, configChanges, taskChoices, selectVisible, selectionScope } from '../src/modules/pdg/release/packaging.js'
+import { lineDiff, textOf, matches, changes, kinds, settingsSummary } from '../src/components/release/difference.js'
 import { identity, scoped, rolesOf, can } from '../src/store/identity.js'
 
 const base = {
@@ -274,4 +274,25 @@ test('逐个勾选、按表标识全选、取消当前结果和全量切换互�
   const all = selectVisible(ids, found(''), true)
   assert.deepEqual(new Set(all), new Set(['a', 'b', 'c', 'd']))
   assert.deepEqual(selectVisible(all, found(''), false), [])
+})
+
+test('只改任务调度或基线也能预选，目标独有项和锁定项不预选', () => {
+  const summary = { items: [
+    { kind: 'task', id: 't', status: 'same' },
+    { kind: 'task', id: 'x', status: 'same' },
+    { kind: 'task', id: 'y', status: 'same' },
+    { kind: 'flow', id: 'f', status: 'same' },
+    { kind: 'schedule', id: 's', binding: 't', status: 'modified' },
+    { kind: 'baseline', id: 'b', binding: 'x', status: 'added' },
+    { kind: 'baseline', id: 'z', binding: 'y', status: 'retained' },
+    { kind: 'baseline', id: 'bl', binding: 'f', status: 'modified' }
+  ] }
+  assert.deepEqual(taskChoices(summary), ['t', 'x'])
+  assert.deepEqual(taskChoices(summary, (id) => id === 'x'), ['t'])
+  assert.equal(configChanges(summary).get('f'), 'baseline:bl')
+  assert.equal(configChanges(summary).get('t'), 'schedule:s')
+  assert.equal(settingsSummary(summary), '调度 1 项 · 数据基线 2 项')
+  assert.equal(settingsSummary({ items: [] }), '')
+  assert.equal(kinds.baseline, '数据基线')
+  assert.ok(matches({ binding: 'flow_day' }, 'flow_day'))
 })

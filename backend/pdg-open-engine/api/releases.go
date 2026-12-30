@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。release 的审批规则与 repository 单据事务。打包、审批、本人发布与全局发布资格，相邻环境、开发版本、元数据事务和打包清单。日志使用 zerolog。
- * [OUTPUT]: 本人申请按登录账号跨环境读取。提交时冻结主流程范围并收回旧租约。详情只读补验旧单。审批在写事务复核，发布仅采用已冻结的凭据。
+ * [OUTPUT]: 本人申请按登录账号跨环境读取。提交时冻结主流程范围并收回旧租约。详情只读补验旧单。审批在写事务复核，一并发布冻结的代码、参数、调度与基线。
  * [POS]: 只在目标环境发布已通过的快照。发布成功、驳回或撤回后解除上线锁。目标版本变化或本地程序包缺失时阻止上线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,6 +8,7 @@ package api
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -136,14 +137,14 @@ func (s *Workspace) getTicket(w http.ResponseWriter, r *http.Request) {
 	}
 	detail := releaseDetail{Ticket: people(r).view(t), Manifest: b.Manifest}
 	if t.Status == "pending" || t.Status == "approved" {
-		var dst domain.Project
-		if t.Status == "pending" && b.Manifest.Verification == nil {
-			dst, err = repository.Head(tx, t.Target)
-		} else {
-			dst.Summary, err = s.ActiveSummary(tx, t.Target)
-		}
+		dst, err := repository.Head(tx, t.Target)
 		if err == nil {
 			detail.Recheck, detail.Blocked, err = s.reviewProof(r.Context(), tx, t, b, dst)
+			if err == nil && detail.Blocked == "" && dst.OpsRevision != b.Manifest.TargetOpsRevision {
+				if _, _, issue := s.releaseOperations(dst, b); issue != nil {
+					detail.Blocked = issue.Error()
+				}
+			}
 		}
 		if err != nil {
 			log.Ctx(r.Context()).Error().Err(err).Str("ticket_id", t.ID).Msg("读取上线单核验依据失败")
@@ -151,6 +152,19 @@ func (s *Workspace) getTicket(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	common.WriteJSON(w, detail)
+}
+
+// 对合并后的目标检查调度和基线。连同执行模式一起核对，不能在目标环境静默跳过调度。
+func (s *Workspace) releaseOperations(dst domain.Project, b release.Bundle) (json.RawMessage, bool, error) {
+	next, changed, err := b.ApplyOperations(dst.Ops)
+	if err == nil {
+		err = domain.ValidateOperations(next, b.Workspace)
+	}
+	if err == nil && changed && s.runner != nil {
+		dst.Workspace = b.Workspace
+		err = s.runner.CheckMode(dst, next)
+	}
+	return next, changed, err
 }
 
 func (s *Workspace) submit(w http.ResponseWriter, r *http.Request) {
@@ -185,11 +199,15 @@ func (s *Workspace) submit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "目标环境读取失败", 503)
 		return
 	}
-	if in.Revision != src.Revision || (!preview && in.TargetRevision == nil) || (in.TargetRevision != nil && *in.TargetRevision != dst.Revision) {
+	if in.Revision != src.Revision || (!preview && in.TargetRevision == nil) || (in.TargetRevision != nil && *in.TargetRevision != dst.Revision) ||
+		!matchesOps(in.OpsRevision, in.TargetOpsRevision, src.OpsRevision, dst.OpsRevision) {
 		http.Error(w, "源或目标版本变化，请刷新并再次预检", 409)
 		return
 	}
 	b, err := release.Pack(src, dst, in)
+	if err == nil {
+		_, _, err = s.releaseOperations(dst, b)
+	}
 	if err == nil {
 		err = s.checkJars(b.Manifest, false)
 	}
@@ -322,11 +340,13 @@ func (s *Workspace) review(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			err = s.checkJars(b.Manifest, true)
 		}
-		if err == nil {
-			err = domain.ValidateOperations(dst.Ops, b.Workspace)
-		}
 		if err != nil {
 			http.Error(w, err.Error(), 422)
+			return
+		}
+		nextOps, changedOps, err := s.releaseOperations(dst, b)
+		if err != nil {
+			http.Error(w, err.Error()+"。请提交人撤回后重新预检并提交。", 409)
 			return
 		}
 		if action == "deploy" {
@@ -337,10 +357,23 @@ func (s *Workspace) review(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			for _, item := range b.Manifest.Items {
-				if v := frozen[item.ID]; v.ReleaseID != "" && (item.Status == "added" || item.Status == "modified") {
-					http.Error(w, "目标环境的「"+item.Name+"」"+releaseLocked(v).Error(), http.StatusLocked)
-					return
+				if item.Status != "added" && item.Status != "modified" {
+					continue
 				}
+				targets := []string{item.ID}
+				if item.Binding != "" {
+					targets = []string{item.Binding, domain.Describe(item.Before).Target}
+				}
+				for _, id := range targets {
+					if v := frozen[id]; v.ReleaseID != "" {
+						http.Error(w, "目标环境的「"+item.Name+"」"+releaseLocked(v).Error(), http.StatusLocked)
+						return
+					}
+				}
+			}
+			if changedOps {
+				dst.Ops = nextOps
+				dst.OpsRevision++
 			}
 			dst.Workspace = b.Workspace
 			dst.Revision++

@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 隔离的开发、预发工作区，完整运行、选区和草稿实例。
- * [OUTPUT]: 检查空流程、主流程覆盖、旧单补验、旧单锁定与冻结发布。区分审批和发布候选人。
+ * [OUTPUT]: 检查空流程、主流程覆盖、无调度旧单补验、旧单锁定与冻结发布。区分审批和发布候选人。
  * [POS]: 沿用真实 HTTP 路由与本地运行服务，不使用外部数据源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"slices"
@@ -220,7 +221,9 @@ func TestReleaseLegacyReview(t *testing.T) {
 	call(t, reviewer, "GET", "/workspace", nil, 200, &dst)
 	in := release.Selection{Source: "dev", Target: "pre", Revision: src.Revision, TargetRevision: &dst.Revision,
 		Flows: []string{"flow_day"}, Reason: "历史申请"}
-	frozen, err := release.Pack(src, dst, in)
+	legacy := src
+	legacy.Ops = nil // 旧单只冻结工作区，不能引入后来启用的调度。
+	frozen, err := release.Pack(legacy, dst, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +318,7 @@ func TestReleaseLegacyReview(t *testing.T) {
 	}
 	call(t, after, "POST", path+"/deploy", note, 200, nil)
 	call(t, after, "GET", "/workspace", nil, 200, &dst)
-	if dst.Revision != 1 || !domain.SameJSON(dst.Workspace, frozen.Workspace) {
+	if dst.Revision != 1 || bytes.Contains(dst.Ops, []byte("sch_day")) || !domain.SameJSON(dst.Workspace, frozen.Workspace) {
 		t.Fatal("应只发布审批时核对的原包")
 	}
 	blocked(concurrent, "目标版本已变更")

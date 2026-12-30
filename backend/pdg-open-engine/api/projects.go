@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台身份、环境、元数据事务、domain 校验规则和 zerolog。
- * [OUTPUT]: 读取工作区，核对新任务配置、锁和版本，提交开发、查询或运维分区。
+ * [OUTPUT]: 运维写入先检查调度和基线涉及的上线锁。读取工作区，核对新任务配置、锁和版本，提交开发、查询或运维分区。
  * [POS]: 旧项目路径只用于兼容性测试。线上仅提供单工作区入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -188,7 +188,7 @@ func (s *Workspace) projects(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if s.runner != nil {
-				if err := s.guardSchedules(tx, r, *p, in.Data); err != nil {
+				if err := s.guardOperations(tx, r, *p, in.Data); err != nil {
 					http.Error(w, err.Error(), 423)
 					return
 				}

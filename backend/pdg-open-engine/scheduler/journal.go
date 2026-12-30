@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 工作区业务库和不含脚本的实例快照。主入口和独立 PDG 共用 MySQL。
  * [OUTPUT]: 按逻辑分钟领取周期实例，串行检查并发策略，保存进度、取消意图和终态。裁剪日志时保留基线和上线预检摘要。
- * [POS]: 运行记录不修改运维版本。超过心跳期限的实例转为待核对，永不自动重放。
+ * [POS]: 运行记录不修改运维版本。节点保留停止或心跳中断原因。失联实例转为待核对，永不自动重放。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package scheduler
@@ -344,6 +344,7 @@ func (v *Instance) finishAt(state, reason string, at time.Time) {
 	for _, n := range v.Nodes {
 		if n.Status == "waiting" || n.Status == "running" {
 			n.Status, n.Error, n.End = state, reason, v.End
+			n.Log = appendLine(n.Log, v.logLine("WARN", reason, at), 120)
 		}
 	}
 	v.noteAt("WARN", reason, at)

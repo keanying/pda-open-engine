@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 摘要和单项加载函数，或预检及审批的完整快照。
-[OUTPUT]: 按对象筛选和对比两侧代码与配置。切换对象时忽略迟到响应。
+[OUTPUT]: 按对象筛选和对比两侧代码与配置。关联规则展示所属对象与运维版本。切换对象时忽略迟到响应。
 [POS]: PDG 与 PDS 共用。单据始终读取冻结内容，不读取最新开发代码。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -25,6 +25,11 @@ const busy = ref(false),
   current = shallowRef(),
   retry = ref(0)
 const keyOf = (row) => row.kind + ':' + row.id
+const binding = computed(() => {
+  const id = current.value?.binding
+  if (!id) return ''
+  return props.manifest.items.find((x) => (x.kind === 'task' || x.kind === 'flow') && x.id === id)?.name || id
+})
 const list = computed(() => props.manifest.items.filter((row) => matches(row, term.value)))
 const active = computed(
   () =>
@@ -107,7 +112,10 @@ watch(
     </p>
     <section v-else-if="current" class="dg-stack">
       <div class="dg-bar px-3 py-2">
-        <strong class="truncate flex-1">{{ current.name }}</strong>
+        <strong class="truncate flex-1">
+          {{ current.name }}
+          <span v-if="binding" class="hint"> · {{ kinds[current.kind] }} · 关联 {{ binding }}</span>
+        </strong>
         <span v-if="pages > 1"
           ><button type="button" :disabled="!page" @click="page--">上一段</button> {{ page + 1 }} / {{ pages }}
           <button type="button" :disabled="page + 1 >= pages" @click="page++">下一段</button></span
@@ -120,13 +128,13 @@ watch(
       </div>
       <div class="compare-title">
         <span
-          >{{ target }} · v{{ manifest.targetRevision
+          >{{ target }} · {{ binding ? '运维 v' + manifest.targetOpsRevision : 'v' + manifest.targetRevision
           }}{{ current.status === 'added' ? ' · 暂无此对象' : '' }}</span
         >
         <span
           >{{
             loadItem && current.status !== 'retained'
-              ? source + ' · v' + manifest.revision
+              ? source + (binding ? ' · 运维 v' + manifest.opsRevision : ' · v' + manifest.revision)
               : loadItem
                 ? '仅目标环境存在'
                 : '上线后'

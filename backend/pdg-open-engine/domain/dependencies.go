@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区内的任务、工作流画布、任务上游和工作流上游。
- * [OUTPUT]: 统一校验嵌套、上游和画布依赖。展开任务图。按标识记录空任务与空工作流。
+ * [OUTPUT]: 统一校验嵌套、上游和画布依赖。导出流程名供实例留存。按标识记录空任务与空工作流。
  * [POS]: 提交、打包和运行共用同一套依赖规则。子工作流继承父级参数，同名参数取子级。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -32,6 +32,8 @@ func NewNetwork(tasks []Task, flows []Graph) Network {
 	}
 	return n
 }
+
+func (n Network) FlowName(id string) string { return n.flows[id].Name }
 
 // 独立工作流可复用任务。一次执行只产生一份任务实例，不能隐式覆盖工作流参数。
 type Expansion struct {

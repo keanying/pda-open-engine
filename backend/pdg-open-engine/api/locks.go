@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。repository 的事务和租约读写。平台编辑权限、环境运维授权、编辑器窗口标识、对象令牌和工作区快照。
- * [OUTPUT]: 上线锁拒绝领锁、续期、释放和抢占。普通租约只保护任务。工作流按版本共享。提交时复核任务令牌，阻止任务与工作流互换标识。检查运行与调度所涉及的子工作流、任务和上游。
+ * [OUTPUT]: 上线锁拒绝领锁、续期、释放和抢占。普通租约只保护任务。工作流按版本共享。提交时复核任务令牌，阻止任务与工作流互换标识。检查运行与调度与基线所涉及的子工作流、任务和上游。
  * [POS]: 开发端写入的统一入口。查看不领取锁。抢占保留旧窗口草稿但废止旧令牌。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,6 +22,7 @@ import (
 	"pda-open-engine/backend/common-open-engine/auth"
 	"pda-open-engine/backend/common-open-engine/storage"
 	"pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/pdg-open-engine/release"
 	"pda-open-engine/backend/pdg-open-engine/repository"
 	"pda-open-engine/backend/pdg-open-engine/scheduler"
 )
@@ -266,35 +267,26 @@ func (s *Workspace) allowRun(r *http.Request, p domain.Project, in scheduler.Req
 	return s.checkTargets(s.DB, r, p.ID, data, []string{in.Target})
 }
 
-// 调度变更同时检查原目标和新目标。未改变的计划不阻塞其他人保存基线。
-func (s *Workspace) guardSchedules(tx *storage.Tx, r *http.Request, p domain.Project, next []byte) error {
-	if s.stage(r) != s.Stages[0] {
-		return nil
+// 开发环境还要检查普通任务锁。受控环境可能正向生产提单，不能修改在途规则。
+func (s *Workspace) guardOperations(tx *storage.Tx, r *http.Request, p domain.Project, next []byte) error {
+	targets, err := release.ChangedTargets(p.Ops, next)
+	if err != nil || len(targets) == 0 {
+		return err
 	}
-	var before, after struct{ Schedules []json.RawMessage }
-	if json.Unmarshal(p.Ops, &before) != nil || json.Unmarshal(next, &after) != nil {
-		return errors.New("无法核对调度目标")
+	stage := s.stage(r)
+	if stage == s.Stages[0] {
+		return s.checkTargets(tx, r, p.ID, p.Workspace, targets)
 	}
-	var targets []string
-	appendTarget := func(raw json.RawMessage) {
-		var v struct{ Target string }
-		if json.Unmarshal(raw, &v) == nil && v.Target != "" {
-			targets = append(targets, v.Target)
+	locks, err := repository.ReleaseLocks(tx, p.ID, stage)
+	if err != nil {
+		return errors.New("无法核对上线锁")
+	}
+	for _, id := range targets {
+		if v := locks[id]; v.ReleaseID != "" {
+			return releaseLocked(v)
 		}
 	}
-	old := domain.Index(before.Schedules)
-	for _, row := range after.Schedules {
-		k := domain.Describe(row).ID
-		if !domain.SameJSON(old[k], row) {
-			appendTarget(old[k])
-			appendTarget(row)
-		}
-		delete(old, k)
-	}
-	for _, row := range old {
-		appendTarget(row)
-	}
-	return s.checkTargets(tx, r, p.ID, p.Workspace, targets)
+	return nil
 }
 
 func (s *Workspace) checkTargets(db repository.Reader, r *http.Request, space string, data []byte, targets []string) error {

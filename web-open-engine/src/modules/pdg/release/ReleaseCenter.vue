@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。身份权限决定 PDS 上线单入口。当前工作区、已启用的下一环境和已提交的版本。
-[OUTPUT]: 按首轮差异预选未锁任务。预览期间发现其他上线单锁定同一对象时禁止提交。提交后同步上线锁，提示在「我的申请」或「上线单」查看进度。发起环境对比、依赖预检和打包申请。
+[OUTPUT]: 核对两侧开发与运维版本。按首轮差异预选未锁任务。预览期间发现其他上线单锁定同一对象时禁止提交。提交后同步上线锁，提示在「我的申请」或「上线单」查看进度。发起环境对比、依赖预检和打包申请。
 [POS]: PDG 只负责发起申请。上线单与审批入口归 PDS。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -14,6 +14,7 @@ import Modal from '../../../components/base/FormDialog.vue'
 import ReleasePicker from './ReleasePicker.vue'
 import { applyReleaseLock, pollLocks, releaseLocked } from '../workspace/leases'
 import { taskChoices } from './packaging.js'
+import { settingsSummary } from '../../../components/release/difference.js'
 import ReleaseDiff from '../../../components/release/ReleaseDiff.vue'
 import RunVerification from '../../../components/release/RunVerification.vue'
 
@@ -76,11 +77,12 @@ function refresh() {
     data.flows = data.flows.filter((id) => !releaseLocked(id) && doc.value.flows.some((row) => row.id === id))
     data.tasks = data.tasks.filter((id) => !releaseLocked(id))
     const snapshot = await compareEnvironments(versions())
-    if (!last || last.revision !== snapshot.revision || last.targetRevision !== snapshot.targetRevision) {
+    const revisions = ['revision', 'targetRevision', 'opsRevision', 'targetOpsRevision']
+    if (!last || revisions.some((key) => last[key] !== snapshot[key])) {
       data.tasks = taskChoices(snapshot, releaseLocked)
       data.exclude = []
     }
-    data.targetRevision = snapshot.targetRevision
+    for (const key of revisions) data[key] = snapshot[key]
     summary.value = snapshot
   })
 }
@@ -94,6 +96,8 @@ async function loadItem({ kind, id }) {
   const result = await compareEnvironments({
     ...versions(),
     targetRevision: summary.value.targetRevision,
+    opsRevision: summary.value.opsRevision,
+    targetOpsRevision: summary.value.targetOpsRevision,
     kind,
     id
   })
@@ -142,9 +146,9 @@ onMounted(refresh)
         >{{ target }}<template v-if="manifest"> v{{ manifest.targetRevision }}</template></span
       >
       <span v-if="step === 'preview'" class="hint"
-        >本次打包 {{ manifest.changed }} 项变更 · 已检查任务和工作流依赖</span
+        >本次打包 {{ manifest.changed }} 项变更 · 已检查依赖<template v-if="settingsSummary(manifest)"> · {{ settingsSummary(manifest) }}</template></span
       >
-      <span v-else-if="manifest" class="hint">环境差异 {{ manifest.changed }} 项（含目录）</span>
+      <span v-else-if="manifest" class="hint">环境差异 {{ manifest.changed }} 项（含目录与配置）</span>
       <template v-if="step === 'pick'">
         <button type="button" class="minor ml-auto" :disabled="!summary || busy" @click="compare()">
           <i class="fa-solid fa-code-compare"></i>环境对比

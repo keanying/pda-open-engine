@@ -1,11 +1,12 @@
 <!--
-[INPUT]: 公共 FormDialog 提供弹窗。当前基线、服务时区、开发对象与运维快照。v-choice 筛选保障对象，DatePicker 选择保障时间。
+[INPUT]: 上线锁、公共 FormDialog 提供弹窗。当前基线、服务时区、开发对象与运维快照。v-choice 筛选保障对象，DatePicker 选择保障时间。
 [OUTPUT]: 保存保障对象、每日截止时间、负责人和页面告警规则。
 [POS]: 只写运维版本。草稿中的新对象需先在数据开发提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { reactive, ref } from 'vue'
+import { releaseLocked, lockReason } from '../workspace/leases'
 import { doc, project, uid, describe, notify } from '../workspace/session'
 import { updateOps, timezone } from './run'
 import { events, checkBaseline } from './baseline'
@@ -29,7 +30,8 @@ const form = reactive({
 async function save() {
   if (busy.value) return
   const ops = project.value.ops
-  error.value = checkBaseline(form, ops.baselines)
+  const locked = [props.item?.target, form.target].find(releaseLocked)
+  error.value = locked ? lockReason(locked) : checkBaseline(form, ops.baselines)
   if (error.value) return
   const item = {
     ...form,
@@ -71,10 +73,10 @@ async function save() {
       >
         <option disabled value="">选择一个工作流或任务</option>
         <optgroup v-if="doc.flows.length" label="工作流">
-          <option v-for="f in doc.flows" :key="f.id" :value="f.id">{{ f.name }}</option>
+          <option v-for="f in doc.flows" :key="f.id" :value="f.id" :disabled="releaseLocked(f.id)">{{ f.name }}</option>
         </optgroup>
         <optgroup v-if="doc.tasks.length" label="任务">
-          <option v-for="t in doc.tasks" :key="t.id" :value="t.id">{{ t.name }} {{ t.table }}</option>
+          <option v-for="t in doc.tasks" :key="t.id" :value="t.id" :disabled="releaseLocked(t.id)">{{ t.name }} {{ t.table }}</option>
         </optgroup>
       </select>
     </div>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 服务端实例、当前工作区版本、草稿实例标识和当日基线摘要。
- * [OUTPUT]: 匹配画布版本和工作流范围。映射状态文字、完成比例、运维列表和基线记录。
+ * [OUTPUT]: 匹配画布版本和工作流范围。映射状态、进度和基线记录。运维行保留实例原始快照。
  * [POS]: 数据开发、画布与运维读取同一份实例，按节点终态计算进度。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -41,6 +41,7 @@ export function runPercent(run) {
 }
 export function instanceRecord(r) {
   return {
+    snapshot: r,
     id: r.id,
     target: r.target,
     name: r.name,

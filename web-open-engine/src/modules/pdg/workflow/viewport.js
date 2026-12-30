@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 画布可视尺寸、项目工作流的投影边界、鼠标位置。
+ * [INPUT]: 画布可视尺寸、工作流或运行实例的投影边界、鼠标位置。
  * [OUTPUT]: 平移缩放、适配可见区域、定位分组与指针坐标换算。收展时保持手动缩放和分组位置。
- * [POS]: 视口只影响当前浏览器。不会将缩放写入任务坐标。
+ * [POS]: 开发视口在本页记忆，实例视口随弹窗销毁。不会将缩放写入任务坐标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
@@ -15,8 +15,8 @@ export function bounds(items) {
     y = Math.min(...items.map((i) => i.y))
   return { x, y, w: Math.max(...items.map((i) => i.x + i.w)) - x, h: Math.max(...items.map((i) => i.y + i.h)) - y }
 }
-export function useViewport(id, items) {
-  const key = project.value.id + '|' + id
+export function useViewport(id, items, remember = true) {
+  const key = remember ? project.value.id + '|' + id : null
   const host = ref(),
     camera = ref(cameras.get(key) || { scale: 1, x: 0, y: 0 })
   const size = ref({ w: 0, h: 0 })
@@ -84,6 +84,7 @@ export function useViewport(id, items) {
   })
   onBeforeUnmount(() => {
     observer?.disconnect()
+    if (!remember) return
     if (!auto) cameras.set(key, camera.value)
     else cameras.delete(key)
   })

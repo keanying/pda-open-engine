@@ -1,6 +1,6 @@
 /**
  * [INPUT]: domain 提供工作区校验和索引。源版本、目标版本、工作流及任务选择。
- * [OUTPUT]: 递归收集成员、上游和目录。生成合并结果与变更清单。补验旧单时比对原包。
+ * [OUTPUT]: 按范围收集成员、目录、调度和基线。工作流和任务保留完整参数。生成合并结果与变更清单。补验旧单时比对原包。
  * [POS]: 预览和提交共用打包逻辑。任务被排除时复用目标已有版本，禁止悬空引用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,17 +16,20 @@ import (
 )
 
 type Selection struct {
-	Source         string   `json:"source"`
-	Target         string   `json:"target"`
-	Revision       int      `json:"revision"`
-	TargetRevision *int     `json:"targetRevision,omitempty"`
-	Flows          []string `json:"flows"`
-	Tasks          []string `json:"tasks"`
-	Exclude        []string `json:"exclude"`
-	Reason         string   `json:"reason"`
+	Source            string   `json:"source"`
+	Target            string   `json:"target"`
+	Revision          int      `json:"revision"`
+	OpsRevision       *int     `json:"opsRevision,omitempty"`
+	TargetOpsRevision *int     `json:"targetOpsRevision,omitempty"`
+	TargetRevision    *int     `json:"targetRevision,omitempty"`
+	Flows             []string `json:"flows"`
+	Tasks             []string `json:"tasks"`
+	Exclude           []string `json:"exclude"`
+	Reason            string   `json:"reason"`
 }
 
 type Item struct {
+	Binding   string          `json:"binding,omitempty"`
 	JarDigest string          `json:"jarDigest,omitempty"`
 	Kind      string          `json:"kind"`
 	ID        string          `json:"id"`
@@ -38,11 +41,13 @@ type Item struct {
 }
 
 type Manifest struct {
-	Verification   *Verification `json:"verification,omitempty"`
-	Items          []Item        `json:"items"`
-	Changed        int           `json:"changed"`
-	Revision       int           `json:"revision"`
-	TargetRevision int           `json:"targetRevision"`
+	OpsRevision       int           `json:"opsRevision"`
+	TargetOpsRevision int           `json:"targetOpsRevision"`
+	Verification      *Verification `json:"verification,omitempty"`
+	Items             []Item        `json:"items"`
+	Changed           int           `json:"changed"`
+	Revision          int           `json:"revision"`
+	TargetRevision    int           `json:"targetRevision"`
 }
 type Bundle struct {
 	Manifest  Manifest        `json:"manifest"`
@@ -54,7 +59,7 @@ func (b Bundle) SameContent(other Bundle) bool {
 	m, n := b.Manifest, other.Manifest
 	return m.Revision == n.Revision && m.TargetRevision == n.TargetRevision && m.Changed == n.Changed &&
 		slices.EqualFunc(m.Items, n.Items, func(a, b Item) bool {
-			return a.ID == b.ID && a.Kind == b.Kind && a.Name == b.Name && a.Table == b.Table &&
+			return a.ID == b.ID && a.Kind == b.Kind && a.Binding == b.Binding && a.Name == b.Name && a.Table == b.Table &&
 				a.Status == b.Status && a.JarDigest == b.JarDigest &&
 				domain.SameJSON(a.Before, b.Before) && domain.SameJSON(a.After, b.After)
 		}) && domain.SameJSON(b.Workspace, other.Workspace)
@@ -63,6 +68,9 @@ func (b Bundle) SameContent(other Bundle) bool {
 func (b *Bundle) add(kind string, row json.RawMessage, previous json.RawMessage, keep bool) {
 	entry := domain.Describe(row)
 	v := Item{Kind: kind, ID: entry.ID, Name: entry.Name, Table: entry.Table, Before: previous, After: row, Status: "modified"}
+	if kind == "schedule" || kind == "baseline" {
+		v.Binding = entry.Target
+	}
 	switch {
 	case keep:
 		v.Status = "retained"
@@ -123,8 +131,15 @@ func distinct(ids []string) map[string]bool {
 	return out
 }
 
+func newBundle(source, dest domain.Project) Bundle {
+	return Bundle{Manifest: Manifest{
+		Items: []Item{}, Revision: source.Revision, TargetRevision: dest.Revision,
+		OpsRevision: source.OpsRevision, TargetOpsRevision: dest.OpsRevision,
+	}}
+}
+
 func Pack(source, dest domain.Project, in Selection) (Bundle, error) {
-	b := Bundle{Manifest: Manifest{Revision: source.Revision, TargetRevision: dest.Revision}}
+	b := newBundle(source, dest)
 	var src, dst domain.Document
 	if json.Unmarshal(source.Workspace, &src) != nil || json.Unmarshal(dest.Workspace, &dst) != nil {
 		return b, errors.New("工作区读取失败")
@@ -203,13 +218,22 @@ func Pack(source, dest domain.Project, in Selection) (Bundle, error) {
 	if err := b.merge("task", src.Tasks, &dst.Tasks, wantTasks, exclude); err != nil {
 		return b, err
 	}
+	if err := b.includeSettings(source, dest, func(id string) bool {
+		return wantFlows[id] || (wantTasks[id] && !exclude[id])
+	}); err != nil {
+		return b, err
+	}
 	var err error
 	b.Workspace, err = json.Marshal(dst)
 	if err != nil {
 		return b, err
 	}
 	if _, err = domain.Validate(b.Workspace); err == nil {
-		err = domain.ValidateOperations(dest.Ops, b.Workspace)
+		var next json.RawMessage
+		next, _, err = b.ApplyOperations(dest.Ops)
+		if err == nil {
+			err = domain.ValidateOperations(next, b.Workspace)
+		}
 	}
 	if err != nil {
 		return b, fmt.Errorf("合并到目标环境后校验失败：%w", err)

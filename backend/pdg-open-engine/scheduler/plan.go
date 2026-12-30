@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区的已提交版本或本地校验草稿、目标、选中节点、计划、逻辑触发时间及新建任务配置。
- * [OUTPUT]: 选区请求始终标记为局部运行。按选区展开子工作流和任务。记录空节点的跳过原因，仅对实际试跑任务检查新增开关或已提交属性。按有效依赖派发。不落盘脚本和参数值。
+ * [OUTPUT]: 选区请求始终标记为局部运行。按选区展开子工作流和任务。记录空节点的跳过原因，仅对实际试跑任务检查新增开关或已提交属性。按有效依赖派发。保留任务类型、子流程名和逐节点日志。不落盘脚本和参数值。
  * [POS]: 根据同一份依赖快照生成手动和周期执行计划。云端下发前检查全部节点的兼容性。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -32,6 +32,9 @@ func (in Request) HasDraft() bool { return len(in.Draft) > 0 && string(in.Draft)
 type node struct {
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
+	Type      string   `json:"type,omitempty"`
+	Engine    string   `json:"engine,omitempty"`
+	Log       []line   `json:"log,omitempty"`
 	Parents   []string `json:"parents"`
 	Status    string   `json:"status"`
 	Start     int64    `json:"start,omitempty"`
@@ -64,6 +67,8 @@ type Instance struct {
 	Partial   bool                `json:"partial"`
 	Draft     bool                `json:"draft"`
 	Nodes     map[string]*node    `json:"nodes"`
+	Kind      string              `json:"kind,omitempty"`
+	FlowNames map[string]string   `json:"flowNames,omitempty"`
 	Subflows  map[string][]string `json:"subflows,omitempty"`
 	Ignored   map[string]string   `json:"ignored,omitempty"`
 	Order     []string            `json:"order"`
@@ -86,14 +91,30 @@ func (v *Instance) note(level, text string) {
 	v.noteAt(level, text, time.Now())
 }
 
-func (v *Instance) noteAt(level, text string, now time.Time) {
-	if len(v.Log) >= 240 {
-		v.Log = v.Log[1:]
-	}
+func (v *Instance) logLine(level, text string, now time.Time) line {
 	if v.zone != nil {
 		now = now.In(v.zone)
 	}
-	v.Log = append(v.Log, line{now.Format("15:04:05"), level, text})
+	return line{now.Format("15:04:05"), level, text}
+}
+
+func appendLine(lines []line, item line, limit int) []line {
+	if len(lines) >= limit {
+		lines = lines[len(lines)-limit+1:]
+	}
+	return append(lines, item)
+}
+
+func (v *Instance) noteAt(level, text string, now time.Time) {
+	v.Log = appendLine(v.Log, v.logLine(level, text, now), 240)
+}
+
+// 节点单独保留日志。并行节点的输出不能挤掉已结束任务的记录。
+func (v *Instance) nodeNote(n *node, level, text string) {
+	item := v.logLine(level, text, time.Now())
+	n.Log = appendLine(n.Log, item, 120)
+	item.Text = n.Name + " · " + text
+	v.Log = appendLine(v.Log, item, 240)
 }
 
 func prepare(t domain.Task, vars execution.Variables, cloud *execution.DLC) step {
@@ -197,9 +218,15 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 		Planned: at.Format(time.RFC3339), Schedule: policy.ID, Trigger: "manual", Draft: draft, Partial: selected != nil,
 		Nodes: map[string]*node{}, Order: []string{}, Ignored: map[string]string{}, Subflows: map[string][]string{},
 	}
+	v.Kind = "workflow"
+	if _, ok := tasks[target.ID]; ok {
+		v.Kind = "task"
+	}
+	v.FlowNames = map[string]string{}
 	for id, members := range chain.Subflows {
 		if selected == nil || selected[id] {
 			v.Subflows[id] = members
+			v.FlowNames[id] = network.FlowName(id)
 		}
 	}
 	if scheduled {
@@ -216,7 +243,7 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 			continue
 		}
 		t := tasks[key]
-		v.Nodes[key] = &node{ID: key, Name: t.Name, Status: "waiting", Parents: append([]string{}, parents[key]...)}
+		v.Nodes[key] = &node{ID: key, Name: t.Name, Type: t.Type, Engine: t.Engine, Status: "waiting", Parents: append([]string{}, parents[key]...)}
 		v.Order = append(v.Order, key)
 		vars, err := execution.ResolveParameters(at, chain.Params[key], t.Parameters)
 		if err != nil {

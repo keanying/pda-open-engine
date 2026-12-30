@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 会话使用的工作区标识、提交版本、周期配置或校验草稿。
- * [OUTPUT]: 显示执行模式、实例和当日基线摘要，按目标启动并按本地实例标识取消。拒绝跨环境运行、无权限和过期工作区。
+ * [OUTPUT]: 列表提供运行中节点日志，详情提供历史节点日志。按目标启动并按本地实例标识取消。拒绝跨环境运行、无权限和过期工作区。
  * [POS]: zerolog 用 run_id 关联请求与异步执行。与开发和运维使用同一路由前缀。运行历史不允许前端重新写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -146,6 +146,14 @@ func (s *Workspace) serve(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if key == "" {
+		// 列表轮询不重复传输已结束实例的全部节点日志。单实例读取使用完整快照。
+		for _, instance := range list {
+			if instance.Status != "running" {
+				for _, n := range instance.Nodes {
+					n.Log = nil
+				}
+			}
+		}
 		now := time.Now()
 		earlier, err := s.runner.Earlier(p.ID, now)
 		if err != nil {

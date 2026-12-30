@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 打包上线权限、相邻环境和已提交的版本。
+ * [INPUT]: 打包上线权限、相邻环境及两侧的开发和运维版本。
  * [OUTPUT]: 只读对比接口返回版本摘要或单项明细。版本过期要求刷新。
  * [POS]: 工作区读取与版本校验共用快照。仅摘要使用 Redis。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,12 +16,19 @@ import (
 )
 
 type comparisonRequest struct {
-	Source         string `json:"source"`
-	Target         string `json:"target"`
-	Revision       int    `json:"revision"`
-	TargetRevision *int   `json:"targetRevision,omitempty"`
-	Kind           string `json:"kind,omitempty"`
-	ID             string `json:"id,omitempty"`
+	Source            string `json:"source"`
+	Target            string `json:"target"`
+	Revision          int    `json:"revision"`
+	OpsRevision       *int   `json:"opsRevision,omitempty"`
+	TargetOpsRevision *int   `json:"targetOpsRevision,omitempty"`
+	TargetRevision    *int   `json:"targetRevision,omitempty"`
+	Kind              string `json:"kind,omitempty"`
+	ID                string `json:"id,omitempty"`
+}
+
+// 兼容未传运维版本的旧客户端。新客户端必须同时核对两侧版本。
+func matchesOps(source, target *int, current, next int) bool {
+	return source == nil && target == nil || source != nil && target != nil && *source == current && *target == next
 }
 
 func (s *Workspace) compare(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +41,7 @@ func (s *Workspace) compare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	detail := in.Kind != "" || in.ID != ""
-	if detail && (in.ID == "" || !slices.Contains([]string{"task", "flow", "folder"}, in.Kind) || in.TargetRevision == nil) {
+	if detail && (in.ID == "" || !slices.Contains([]string{"task", "flow", "folder", "schedule", "baseline"}, in.Kind) || in.TargetRevision == nil) {
 		http.Error(w, "请选择对比对象和目标版本", 422)
 		return
 	}
@@ -54,14 +61,16 @@ func (s *Workspace) compare(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "目标环境读取失败", 503)
 		return
 	}
-	if src.Revision != in.Revision || (in.TargetRevision != nil && *in.TargetRevision != dst.Revision) {
+	if src.Revision != in.Revision || (in.TargetRevision != nil && *in.TargetRevision != dst.Revision) ||
+		!matchesOps(in.OpsRevision, in.TargetOpsRevision, src.OpsRevision, dst.OpsRevision) {
 		http.Error(w, "源或目标版本已变化，请刷新后重新对比", 409)
 		return
 	}
 	var key string
 	if !detail {
 		key = s.comparisons.Key(in.Source, in.Target, src, dst)
-		if m, ok := s.comparisons.Load(r.Context(), key); ok && m.Revision == src.Revision && m.TargetRevision == dst.Revision {
+		if m, ok := s.comparisons.Load(r.Context(), key); ok && m.Revision == src.Revision && m.TargetRevision == dst.Revision &&
+			m.OpsRevision == src.OpsRevision && m.TargetOpsRevision == dst.OpsRevision {
 			tx.Rollback()
 			common.WriteJSON(w, m)
 			return
