@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。目录或画布的操作、候选目录、PDS 新建任务配置、TaskIcon 工作流标识。v-choice 选择工作流、目录和任务属性。
-[OUTPUT]: 可直接新建并加入子工作流。新建前复核开关。Flink 固定实时。先领取所有受影响任务和工作流的编辑锁。新建代码时填写文件头。
+[OUTPUT]: 可直接新建并加入子工作流。新建前复核开关。Flink 固定实时。新文件由创建者持锁。修改已有工作流须先占锁。新建代码时填写文件头。
 [POS]: 为画布选择任务或子工作流。删除任务时清理引用。被引用的工作流须先从父画布移除。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,7 +8,8 @@
 import { computed, ref, reactive } from 'vue'
 import { loadTaskPolicy } from '../../../api/pds.js'
 import { readPolicy, taskChoices, chooseTask } from '../tasks/taskPolicy.js'
-import { doc, uid, updateLocked, put, remove, notify, project, reload } from '../workspace/session'
+import { doc, uid, update, createFile, put, remove, notify, project, reload } from '../workspace/session'
+import { owns } from '../workspace/leases'
 import { layers, folderOptions, folderTargets, appendNodes } from './design'
 import { normalizeTask, taskTemplate, taskLabel, defaultMode } from '../tasks/tasks'
 import TaskIcon from '../tasks/TaskIcon.vue'
@@ -125,7 +126,7 @@ function attach(ids, child) {
   checkReferences(child ? { ...files, flows: [...files.flows, child] } : files, f)
   return put('flows', f)
 }
-async function drop() {
+function drop() {
   if (list === 'flows' && parentFlowNames.value.length)
     throw Error('请先从「' + parentFlowNames.value.join('、') + '」的画布移除此工作流')
   const refs = [...doc.value.flows, ...doc.value.tasks].filter((v) => v.dependsOn?.includes(item.id))
@@ -148,7 +149,7 @@ async function drop() {
       removeNodes(copy, new Set([item.id]))
       changes.push(put('flows', copy))
     }
-  await updateLocked(changes)
+  update(changes)
 }
 async function save() {
   const name = form.name.trim()
@@ -176,8 +177,9 @@ async function save() {
     Object.assign(next, { nodes: [], edges: [], groups: [], parameters: [] })
     if (newChild) changes.push(attach([id], next))
   }
-  changes.unshift(put(targetList, next))
-  await updateLocked(changes)
+  const entry = put(targetList, next)
+  if (isFolder) update([entry])
+  else await createFile(entry, changes)
   if (!isFolder) emit('open', form.join ? form.flowId : id)
 }
 async function submit() {
@@ -189,10 +191,10 @@ async function submit() {
       if (!loadError.value && choices.value.types.length) error.value = '原选项已被停用，请核对新的任务类型和引擎后再创建'
       return
     }
-    if (kind === 'delete') await drop()
+    if (kind === 'delete') drop()
     else if (kind === 'discard') await reload()
     else if (kind === 'attach' || picking) {
-      await updateLocked([attach(kind === 'attach' ? [item.id] : selected.value)])
+      update([attach(kind === 'attach' ? [item.id] : selected.value)])
       emit('open', form.flowId)
     } else await save()
     notify(kind === 'discard' ? '已恢复服务端版本' : '修改已记入开发草稿')
@@ -227,8 +229,8 @@ async function submit() {
     <label v-else-if="kind === 'attach'"
       >工作流<select v-choice v-model="form.flowId" required>
         <option value="">{{ destinations.length ? '请选择' : '没有可加入的工作流' }}</option>
-        <option v-for="f in destinations" :value="f.id" :key="f.id">
-          {{ f.name }} · {{ paths.get(f.folderId) }}
+        <option v-for="f in destinations" :value="f.id" :key="f.id" :disabled="!owns(f.id)">
+          {{ f.name }} · {{ paths.get(f.folderId) }}{{ owns(f.id) ? '' : '（请先占锁）' }}
         </option>
       </select></label
     >
@@ -267,7 +269,7 @@ async function submit() {
         </table>
         <EmptyState v-if="!match.length" :text="asFlow ? '没有可添加的工作流' : '没有可添加的任务'" />
       </div>
-      <small v-if="asFlow">已选 {{ selected.length }} 个工作流。添加后引用原工作流，点击节点进入编辑。</small>
+      <small v-if="asFlow">已选 {{ selected.length }} 个工作流。双击节点打开原工作流，编辑前请先占锁。</small>
       <small v-else>已选 {{ selected.length }} 个任务，任务的代码与配置在各工作流间共享。</small>
     </template>
     <template v-else>
@@ -324,7 +326,9 @@ async function submit() {
           <label v-if="form.join"
             >选择工作流<select v-choice required v-model="form.flowId">
               <option value="">请选择</option>
-              <option v-for="f in doc.flows" :key="f.id" :value="f.id">{{ f.name }}</option>
+              <option v-for="f in doc.flows" :key="f.id" :value="f.id" :disabled="!owns(f.id)">
+                {{ f.name }}{{ owns(f.id) ? '' : '（请先占锁）' }}
+              </option>
             </select></label
           >
         </template>

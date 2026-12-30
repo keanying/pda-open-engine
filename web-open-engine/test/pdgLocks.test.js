@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实的编辑锁状态和环境权限，用模拟 HTTP 快照控制两个窗口的锁变化。
- * [OUTPUT]: 验证查看不接管、占锁确认、同步期间只读、旧令牌失效与异常回退。
+ * [OUTPUT]: 验证空闲文件只读、显式占锁、持锁复用、批量校验不取锁、接管确认和异常回退。
  * [POS]: 只替换网络和会话存储。后端事务互斥由 collaboration_test.go 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -52,16 +52,57 @@ async function connect(t, initial) {
   return { api, server }
 }
 
+test('空闲任务和工作流默认只读，查看与批量校验不发送占锁请求', async (t) => {
+  const { api, server } = await connect(t, null)
+  const files = ['daily', 'ready']
+  for (const id of files) {
+    assert.equal(await api.startEditing(id, noop), false)
+    assert(!api.owns(id))
+    assert.equal(api.lockTip(id), '当前无人占锁')
+    assert(api.canReference(id))
+  }
+  assert.throws(() => api.requireLocks(files, () => '门店日报'), /门店日报.*占锁/)
+  assert.deepEqual(server.actions, [])
+})
+
+test('切回已持锁页签直接编辑，混合修改不补领其他锁，主动释放后需重新点击', async (t) => {
+  const { api, server } = await connect(t, null)
+  const id = 'daily'
+  let refreshed = 0
+  const claim = () => api.startEditing(id, () => refreshed++, { explicit: true })
+  assert(await claim())
+  const heldSince = api.leases.get(id).since
+  await api.pollLocks()
+  assert.equal(api.leases.get(id).since, heldSince)
+  assert.deepEqual(api.leaseTokens(), { daily: 'proof' })
+  assert.equal(await api.startEditing(id, noop), false)
+  assert.equal(await claim(), false)
+  assert.equal(refreshed, 1)
+  assert(api.owns(id))
+  api.requireLocks([id])
+  assert.throws(() => api.requireLocks([id, 'ready']), /占锁/)
+  assert.deepEqual(server.actions.map((a) => a.action), ['acquire'])
+  await api.release([id])
+  assert(!api.owns(id))
+  assert.equal(await api.startEditing(id, noop), false)
+  assert.throws(() => api.requireLocks([id]), /占锁/)
+  assert.deepEqual(server.actions.map((a) => a.action), ['acquire', 'release'])
+  assert(await claim())
+  assert.equal(refreshed, 2)
+})
+
 test('查看被锁工作流只展示姓名和时间，原持有人释放后仍需点击占锁', async (t) => {
   const id = 'daily'
   const { api, server } = await connect(t, other(id))
   assert.match(api.lockTip(id), /编辑锁.*林晓.*2026.*12.*29.*14:05:06/)
   assert.equal(await api.startEditing(id, noop), false)
+  assert(!api.canReference(id))
+  await assert.rejects(api.startEditing(id, noop, { explicit: true }), /确认/)
   server.row = null
   await api.pollLocks()
   assert.equal(await api.startEditing(id, noop), false)
-  assert(api.blocked(id))
-  await assert.rejects(api.acquire([id]), /占锁/)
+  assert(!api.owns(id))
+  assert.throws(() => api.requireLocks([id]), /占锁/)
   assert.deepEqual(server.actions, [])
   assert(await api.startEditing(id, noop, { explicit: true }))
   assert.equal(server.actions[0].action, 'acquire')
@@ -76,11 +117,11 @@ test('确认占锁只提交看到的持锁人与时间，版本同步前不能�
   const result = await api.startEditing(id, async () => {
     assert(api.claiming(id))
     assert(!api.owns(id))
-    assert(api.blocked(id))
+    assert(!api.canReference(id))
     assert.equal(await api.startEditing(id, noop, options), false)
-    await assert.rejects(api.acquire([id]), /正在占锁/)
+    assert.throws(() => api.requireLocks([id]), /正在占锁/)
   }, options)
-  assert(result && api.owns(id) && !api.blocked(id))
+  assert(result && api.owns(id) && api.canReference(id))
   assert.equal(server.actions.length, 1)
   assert.equal(server.actions[0].action, 'take')
   assert.deepEqual(server.actions[0].expected, { owner: 'lin', since: previous.since })
@@ -99,11 +140,11 @@ test('确认时即使是同一人重新加锁，旧确认也不能接管', async
   assert.deepEqual(api.leaseTokens(), {})
 })
 
-test('打开时另一人先占锁，自动申请失败后保持只读', async (t) => {
+test('点击空闲文件的占锁时另一人抢先成功，保持只读并展示新持有人', async (t) => {
   const id = 'race'
   const { api, server } = await connect(t, null)
   server.row = other(id)
-  assert.equal(await api.startEditing(id, noop), false)
+  await assert.rejects(api.startEditing(id, noop, { explicit: true }), { status: 423 })
   assert.match(api.lockTip(id), /林晓/)
   assert.deepEqual(server.actions.map((a) => a.action), ['acquire'])
   assert(!api.owns(id))
@@ -112,7 +153,7 @@ test('打开时另一人先占锁，自动申请失败后保持只读', async (t
 test('接管后旧窗口失去令牌，不能靠切页或批量保存再次占锁', async (t) => {
   const id = 'taken'
   const { api, server } = await connect(t, null)
-  assert(await api.startEditing(id, noop))
+  assert(await api.startEditing(id, noop, { explicit: true }))
   assert(api.owns(id))
   server.row = other(id)
   await api.pollLocks()
@@ -121,7 +162,7 @@ test('接管后旧窗口失去令牌，不能靠切页或批量保存再次占�
   assert.match(api.lockTip(id), /林晓/)
   server.row = null
   await api.pollLocks()
-  await assert.rejects(api.acquire([id]), /占锁/)
+  assert.throws(() => api.requireLocks([id]), /占锁/)
   assert.equal(await api.startEditing(id, noop), false)
   assert.equal(server.actions.length, 1)
 })
@@ -132,7 +173,7 @@ test('同步与交还同时失败也不放开编辑，不保留新令牌', async
   server.failRelease = true
   const fail = () => { throw Error('同步失败') }
   await assert.rejects(api.startEditing(id, fail, { previous: api.leases.get(id), explicit: true }), /同步失败/)
-  assert(!api.claiming(id) && !api.owns(id) && api.blocked(id))
+  assert(!api.claiming(id) && !api.owns(id) && !api.canReference(id))
   assert.deepEqual(api.leaseTokens(), {})
   assert.deepEqual(server.actions.map((a) => a.action), ['take', 'release'])
 })
@@ -142,6 +183,7 @@ test('只读环境不能通过显式占锁取得编辑权限', async (t) => {
   const { api, server } = await connect(t, null)
   site.stage = 'prod'
   assert.equal(await api.startEditing(id, noop, { explicit: true }), false)
-  assert(api.blocked(id) && !api.owns(id))
+  assert(!api.canReference(id) && !api.owns(id))
+  assert.throws(() => api.requireLocks([id]), /仅允许查看/)
   assert.deepEqual(server.actions, [])
 })
