@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 实际路由、PDS 功能和授权目录、消息事件与内存存储。
- * [OUTPUT]: 校验八种角色的权限清单、建号预览、预期页面、菜单、申请、运维、回收和安全告警。
+ * [OUTPUT]: 校验八种角色的权限清单、建号预览、预期页面、菜单、申请、运维、本人发布与全量发布隔离、回收和安全告警。
  * [POS]: 前端权限回归。服务端操作边界和审计由后端用例另行验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -90,7 +90,7 @@ test('管理员只分配常规角色，超级管理员能设置高权限角色',
 
 test('撤掉操作能力覆盖角色默认值，临时运维不允许处理上线单', () => {
   const user=actor('developer')
-  const ticket={applicant:'someone',target:'prod',source:'pre',status:'pending',events:[{user:'third'}]}
+  const ticket={applicant:'someone',target:'prod',source:'pre',status:'pending',events:[{action:'submit',stage:'pre',user:'someone'}]}
   user.operationStages=['prod']
   user.modules=['PDG']
   assert.equal(canPage({group:'PDS',page:'apply'},user),true)
@@ -98,6 +98,9 @@ test('撤掉操作能力覆盖角色默认值，临时运维不允许处理上�
   assert.equal(available(ticket,actor('ops'),'prod').review,false)
   assert.equal(available(ticket,actor('admin'),'prod').review,true)
   ticket.status='approved'
+  ticket.events.push({action:'approve',stage:'prod',user:'admin'})
+  ticket.handlers=[{id:'admin'},{id:'superadmin'},{id:'someone'}]
+  assert.equal(available(ticket,user,'prod').publish,false)
   assert.equal(available(ticket,actor('ops'),'prod').publish,false)
   assert.equal(available(ticket,actor('admin'),'prod').publish,true)
   const limited=actor('admin')

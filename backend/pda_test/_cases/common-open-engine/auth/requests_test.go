@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 统一身份中间件、临时 SQLite、独立 MySQL 与真实会话 Cookie。
- * [OUTPUT]: 核验八类角色、本人隔离、临时授权生效、重复保存、授权审计、审批竞争、导出投影和快照撤销。
+ * [OUTPUT]: 核验八类角色、开发本人发布入口、本人隔离、临时授权生效、重复保存、授权审计、审批竞争、导出投影和快照撤销。
  * [POS]: PDS 服务端回归用例。通过 overlay 访问认证包，不修改业务库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -84,7 +84,7 @@ func TestEightRoleBoundaries(t *testing.T) {
 			for url, allowed := range map[string]bool{
 				"pdq/queries": u.ID != "ordinary", "pdt/catalog": u.ID != "ordinary", "pdd/functions": full, "pdg/workspace": full,
 				"pdg/audit": daily, "pdg/releases": daily || u.ID == "developer",
-				"pdg/releases/id/approve": daily, "pdg/releases/id/deploy": daily, "pdg/task-policy": u.ID == "superadmin",
+				"pdg/releases/id/approve": daily, "pdg/releases/id/deploy": daily || u.ID == "developer", "pdg/task-policy": u.ID == "superadmin",
 			} {
 				method := "GET"
 				if strings.HasSuffix(url, "/approve") || strings.HasSuffix(url, "/deploy") || strings.HasSuffix(url, "task-policy") {
@@ -111,6 +111,23 @@ func TestEightRoleBoundaries(t *testing.T) {
 				authRequest(t, s, "GET", requestPath+"?box="+box, "", cookie, nil, want)
 			}
 		})
+	}
+}
+
+func TestDeveloperDeploymentScope(t *testing.T) {
+	u := configured(Account{ID: "author", Roles: []string{"developer"}})
+	if u.HasFeature("publish") || u.HasFeature("approveRelease") || !u.HasFeature("publishOwn") {
+		t.Fatal("开发只能发布本人已获批的单")
+	}
+	for _, limited := range []Account{
+		{Roles: u.Roles, Modules: u.Modules, Features: []string{"develop", "publishOwn"}},
+		{Roles: u.Roles, Modules: []string{}, Features: u.Features},
+		{Roles: []string{"admin"}, Modules: u.Modules, Features: []string{"pack", "approveRelease"}},
+		{Roles: []string{"ops"}, Modules: u.Modules, Features: []string{"operate"}},
+	} {
+		if limited.HasFeature("publishOwn") || limited.allows("pdg", "releases/id/deploy", "POST") {
+			t.Fatalf("授权不完整时仍能发布 %+v", limited)
+		}
 	}
 }
 

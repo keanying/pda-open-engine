@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 两个服务实例、独立账号、嵌套画布及上线单生命周期。
- * [OUTPUT]: 核对锁定范围、旧令牌失效、并发提交、回滚、驳回自动解锁、重叠旧单和相邻环境之间的隔离。
+ * [OUTPUT]: 核对锁定范围、旧令牌失效、并发提交与并发发布、回滚、驳回自动解锁、重叠旧单和相邻环境之间的隔离。
  * [POS]: 隔离 SQLite 库。通过工作区、编辑锁和审批接口验证各入口的一致性。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -132,6 +132,30 @@ func TestReleaseLocksEntireFlowAndWithdraw(t *testing.T) {
 	call(t, dev, "PUT", writePath, stale, 200, nil)
 }
 
+func concurrentReleasePosts(t *testing.T, first, second http.Handler, path string, in any) []int {
+	t.Helper()
+	payload, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	result := make(chan int, 2)
+	for _, client := range []http.Handler{first, second} {
+		go func(client http.Handler) {
+			<-start
+			req := httptest.NewRequest("POST", path, bytes.NewReader(payload))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			client.ServeHTTP(w, req)
+			result <- w.Code
+		}(client)
+	}
+	close(start)
+	codes := []int{<-result, <-result}
+	slices.Sort(codes)
+	return codes
+}
+
 func TestReleaseLockCompetingSubmissions(t *testing.T) {
 	dir := t.TempDir()
 	s, h := sharedService(t, dir, "dev", "pre")
@@ -143,27 +167,12 @@ func TestReleaseLockCompetingSubmissions(t *testing.T) {
 	runForRelease(t, s, first, p, "flow_day")
 	runForRelease(t, s, first, p, "dws_pos_realtime")
 	in := release.Selection{Source: "dev", Target: "pre", Revision: p.Revision, TargetRevision: new(int), Flows: []string{"flow_day"}, Reason: "并发提交"}
-	payload, _ := json.Marshal(in)
-	start := make(chan struct{})
-	result := make(chan int, 2)
-	for _, client := range []http.Handler{first, second} {
-		go func(client http.Handler) {
-			<-start
-			req := httptest.NewRequest("POST", "/releases", bytes.NewReader(payload))
-			req.Header.Set("Content-Type", "application/json")
-			w := httptest.NewRecorder()
-			client.ServeHTTP(w, req)
-			result <- w.Code
-		}(client)
-	}
-	close(start)
-	codes := []int{<-result, <-result}
-	slices.Sort(codes)
+	codes := concurrentReleasePosts(t, first, second, "/releases", in)
 	if !slices.Equal(codes, []int{200, 423}) {
 		t.Fatalf("同一主流程并发提交 %v", codes)
 	}
-	reviewer := signed(h, "pre", "reviewer", "reviewer")
-	publisher := signed(h, "pre", "publisher", "publisher")
+	reviewer := signed(h, "pre", "reviewer", "admin")
+	publisher := signed(peer, "pre", "publisher", "superadmin")
 	var orders []release.Ticket
 	call(t, reviewer, "GET", "/releases", nil, 200, &orders)
 	if len(orders) != 1 {
@@ -176,7 +185,16 @@ func TestReleaseLockCompetingSubmissions(t *testing.T) {
 	note := map[string]string{}
 	path := "/releases/" + orders[0].ID
 	call(t, reviewer, "POST", path+"/approve", note, 200, nil)
-	call(t, publisher, "POST", path+"/deploy", note, 200, nil)
+	// 审批管理员和另一实例的超级管理员同时发布，只允许一个事务落库。
+	codes = concurrentReleasePosts(t, reviewer, publisher, path+"/deploy", note)
+	if !slices.Equal(codes, []int{200, 409}) {
+		t.Fatalf("同一上线单并发发布 %v", codes)
+	}
+	var result releaseDetail
+	call(t, reviewer, "GET", path, nil, 200, &result)
+	if result.Ticket.Status != "deployed" || len(result.Ticket.Events) != 3 || result.Ticket.Events[2].Action != "deploy" {
+		t.Fatal("并发发布后审批链路不完整或重复")
+	}
 	call(t, reviewer, "POST", "/releases/"+other.ID+"/approve", note, 409, nil)
 	locks := releaseSnapshot(t, first)
 	if len(locks) != 1 || locks["dws_pos_realtime"].ReleaseID != other.ID {

@@ -1,10 +1,10 @@
 /**
- * [INPUT]: 上线单、服务端核验结果、账号权限和当前操作环境。
- * [OUTPUT]: 按事件生成审批链路。驳回后保留意见并终止后续步骤。分别计算操作资格、运行依据、受阻原因与搜索结果。
+ * [INPUT]: 上线单、服务端候选人和核验结果、账号权限与当前查看环境。
+ * [OUTPUT]: 按事件生成审批链路。驳回后保留意见并终止后续步骤。按操作环境校验本人发布和管理员发布。源环境详情保留撤回，发布指向目标环境。
  * [POS]: PDS 列表与详情共享展示规则。审批权限由服务端复核。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { can } from '../../store/identity.js'
+import { can, canModule } from '../../store/identity.js'
 import { stageName } from '../../store/pdgEnvironment.js'
 
 export const labels = {
@@ -19,22 +19,30 @@ export const timeOf = (value) => new Date(value).toLocaleString('zh-CN', { hour1
 
 export function available(ticket, user, stage) {
   const own = ticket.applicant === user.id
-  const target = stage === ticket.target && !own
+  const target = stage === ticket.target
+  const approval = ticket.events?.at(-1)
+  const ownRelease = own && user.roles?.includes('developer') && canModule('PDG', user) && can('pack', user)
   return {
     withdraw: own && stage === ticket.source && ['approved', 'pending'].includes(ticket.status),
-    review: target && ticket.status === 'pending' && can('approveRelease',user),
+    review: target && !own && ticket.status === 'pending' && can('approveRelease', user),
     publish:
       target &&
       ticket.status === 'approved' &&
-      can('publish',user) &&
-      !!ticket.events?.length &&
-      ticket.events.at(-1).user !== user.id
+      (can('publish', user) || !!ownRelease) &&
+      approval?.action === 'approve' &&
+      approval.stage === ticket.target &&
+      !!approval.user && approval.user !== ticket.applicant &&
+      !!ticket.handlers?.some((person) => person.id === user.id)
   }
 }
 
 // 身份和环境决定操作入口。核验失败时保留入口和原因，不影响驳回及撤回。
 export function releaseDecision(ticket, detail, user, stage) {
   const allowed = available(ticket, user, stage)
+  // 提交人默认从源环境查看。发布始终请求单据的目标环境，撤回仍请求源环境。
+  if (stage === ticket.source && ticket.status === 'approved') {
+    allowed.publish = available(ticket, user, ticket.target).publish
+  }
   const primary = allowed.review ? 'approve' : allowed.publish ? 'deploy' : ''
   const label = allowed.review ? '审批通过' : allowed.publish ? '发布到' + stageName[ticket.target] : '关闭'
   const pending = ticket.status === 'pending'
@@ -77,7 +85,9 @@ export function approvalSteps(ticket) {
       label: labels[ticket.status],
       name: handlerNames(ticket),
       stage: ticket.target,
-      hint: !ticket.handlers?.length ? '请联系平台管理员配置独立处理人' : ticket.handlers.length > 1 ? '任一人处理' : ''
+      hint: ticket.handlers?.length
+        ? (ticket.handlers.length > 1 ? '任一人处理' : '')
+        : (ticket.status === 'pending' ? '请联系平台管理员配置其他审批人' : '请联系平台管理员核对发布权限')
     })
   }
   if (nodes.length < 3) {

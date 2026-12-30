@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 统一登录按功能授权提供审批人与发布人名单。Ticket.Transition 判定当前经办资格。
- * [OUTPUT]: 为单据附上当前上线锁状态和可处理人。审批驳回、撤回或发布成功即解除该单的锁定标识。
+ * [INPUT]: 统一登录按当前授权提供审批人、全局发布人和可发布本人单据的开发账号。Ticket.Transition 判定当前经办资格。
+ * [OUTPUT]: 为单据附上上线锁状态和可处理人。待发布时仅加入本单的开发提交人。审批驳回、撤回或发布成功即解除该单的锁定标识。
  * [POS]: 列表、详情和操作回执共用。候选人按当前角色重算，实际经办人取冻结事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,30 +21,45 @@ type ticketView struct {
 
 type releasePeople struct {
 	reviewers, publishers []auth.Member
+	submitters            map[string]auth.Member
 }
 
 func people(r *http.Request) releasePeople {
-	return releasePeople{auth.RoleMembers(r, "approveRelease"), auth.RoleMembers(r, "publish")}
+	roster := releasePeople{
+		reviewers:  auth.RoleMembers(r, "approveRelease"),
+		publishers: auth.RoleMembers(r, "publish"),
+		submitters: make(map[string]auth.Member),
+	}
+	for _, u := range auth.RoleMembers(r, "publishOwn") {
+		roster.submitters[u.ID] = u
+	}
+	return roster
 }
 
 func (p releasePeople) view(t release.Ticket) ticketView {
 	out := ticketView{Ticket: t, Handlers: []auth.Member{}, DevelopmentLocked: t.LocksDevelopment()}
-	var action string
-	var candidates []auth.Member
-	switch t.Status {
-	case "pending":
-		action, candidates = "approve", p.reviewers
-	case "approved":
-		action, candidates = "deploy", p.publishers
-	default:
-		return out
-	}
-	for _, person := range candidates {
-		// 在副本上复用审批规则，保证展示的人确实能处理此单。
+	// 名单按当前授权生成。逐单核对提交人，不能把其他开发账号列为发布人。
+	add := func(action string, person auth.Member, who release.Actor) {
+		who.ID = person.ID
 		copy := t
-		who := release.Actor{ID: person.ID, Name: person.Name, Reviewer: action == "approve", Publisher: action == "deploy"}
 		if copy.Transition(action, t.Target, who) == nil {
 			out.Handlers = append(out.Handlers, person)
+		}
+	}
+	switch t.Status {
+	case "pending":
+		for _, user := range p.reviewers {
+			add("approve", user, release.Actor{Reviewer: true})
+		}
+	case "approved":
+		submitter, own := p.submitters[t.Applicant]
+		if own {
+			add("deploy", submitter, release.Actor{PublishOwn: true})
+		}
+		for _, user := range p.publishers {
+			if !own || user.ID != t.Applicant {
+				add("deploy", user, release.Actor{Publisher: true})
+			}
 		}
 	}
 	return out

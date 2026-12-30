@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog、冻结快照、旧单补验结果和操作人资格。
-[OUTPUT]: 审批与发布使用两步确认。说明上线锁生效范围、驳回自动解锁和阻断原因。操作冲突时重新读取审批链路。
+[OUTPUT]: 审批与发布分别确认。发布只写单据的目标环境。撤回保留源环境。说明上线锁生效范围、驳回自动解锁和阻断原因。操作冲突时重新读取审批链路。
 [POS]: 只向上线单接口写操作意见，不改变开发环境或修改任务。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -24,10 +24,12 @@ const action = ref(''),
   error = ref(''),
   busy = ref(false)
 const target = stageName[ticket.value.target]
+const operationStage = computed(() => action.value === 'deploy' ? ticket.value.target : props.stage)
 const overview = ref()
 const opinion = ref()
 const disabled = computed(() => {
   if (action.value === 'reject') return !comment.value.trim()
+  if (action.value === 'withdraw') return !decision.value.withdraw
   return !!(decision.value.primary && decision.value.reason)
 })
 function reset() {
@@ -51,7 +53,7 @@ async function confirm() {
   busy.value = true
   error.value = ''
   try {
-    const updated = await transitionRelease(props.stage, ticket.value.id, action.value, comment.value.trim())
+    const updated = await transitionRelease(operationStage.value, ticket.value.id, action.value, comment.value.trim())
     detail.value = { ticket: updated, manifest: detail.value.manifest }
   } catch (e) {
     error.value = e.message
@@ -90,7 +92,7 @@ async function confirm() {
       <span class="dg-chip">{{ stageName[ticket.source] }} v{{ detail.manifest.revision }}</span>
       <i class="fa-solid fa-arrow-right text-slate-400"></i>
       <span class="dg-chip">{{ target }} · 基线 v{{ detail.manifest.targetRevision }}</span>
-      <span class="hint">{{ detail.manifest.changed }} 个对象变更 · 操作环境为{{ stageName[stage] }}</span>
+      <span class="hint">{{ detail.manifest.changed }} 个对象变更 · {{ action ? '操作' : '查看' }}环境为{{ stageName[operationStage] }}</span>
       <span class="ml-auto"><StatusTag :text="labels[ticket.status]" /></span>
     </div>
     <p v-if="error && !action" role="alert" class="text-rose-600">{{ error }}</p>
@@ -104,7 +106,7 @@ async function confirm() {
     </p>
     <RunVerification v-if="decision.proof" :check="decision.proof" :rechecked="decision.rechecked" />
     <ReleaseDiff :target="target" :manifest="detail.manifest" />
-    <p v-if="ticket.status === 'approved'" class="hint">发布只替换清单所列对象，保留目标调度。</p>
+    <p v-if="ticket.status === 'approved'" class="hint">确认发布后，仅将已审批的变更写入{{ target }}环境，保留该环境的调度。</p>
     <p v-else-if="ticket.status === 'deployed'" class="text-emerald-700">
       已写入{{ target }} v{{ detail.manifest.targetRevision + 1 }}。没有触发手工运行。
     </p>
