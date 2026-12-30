@@ -1,15 +1,16 @@
 /**
  * [INPUT]: 共享角色矩阵、登录账号目录以及 PDG 操作代码。
- * [OUTPUT]: 按名称、账号和角色过滤成员。列出角色职责和审计动作。按账号和申请计算安全告警。
+ * [OUTPUT]: 角色表和建号预览共用模块和功能清单。按名称、账号和角色过滤成员。按账号和申请计算安全告警。
  * [POS]: 用于 PDS 列表展示。请求的读写权限由服务端复核。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { roleLabels, featureLabels, profiles, can, identity } from '../../store/identity.js'
 
-export const permissions = Object.fromEntries(Object.entries(profiles).map(([key, spec]) => [key, {
-  scope: ['工作台', ...spec.modules].join(' · '),
-  rights: spec.features.map(feature => featureLabels[feature]).join('、') || '查看本人申请'
-}]))
+export const permissions = Object.fromEntries(Object.entries(profiles).map(([key, spec]) => {
+  const modules = ['工作台', ...spec.modules]
+  const features = spec.features.length ? spec.features.map(id => featureLabels[id]) : ['查看本人申请']
+  return [key, { modules, features, scope: modules.join(' · '), rights: features.join('、') }]
+}))
 export const privileged = role => ['admin','superadmin','ops'].includes(role)
 export const assignable = (actor = identity.user) => Object.keys(profiles).filter(role =>
   can('elevate',actor) || can('grant',actor) && !privileged(role))

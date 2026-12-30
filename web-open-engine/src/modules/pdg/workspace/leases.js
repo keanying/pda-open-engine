@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 服务端编辑锁快照、当前环境、窗口标识与工作区同步回调。calendar.js 提供本地日期与时间。
- * [OUTPUT]: 进入空闲文件自动申请锁。提交时批量补齐草稿缺少的空闲锁。失败只交还本次补锁。抢锁须确认持有人和时间。
+ * [OUTPUT]: 向工作区报告锁快照中的版本。进入空闲文件自动申请锁。提交时批量补锁。抢锁须确认持有人和时间。
  * [POS]: 令牌仅驻留本窗口。主动释放后须重新进入文件。轮询和普通校验不领取锁。目录和页签共用锁提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -37,6 +37,7 @@ export function since(value) {
   return day + ' ' + time
 }
 let space,
+  onVersion,
   timer,
   generation = 0,
   lastRenew = 0,
@@ -75,6 +76,7 @@ function accept(result, action, ids) {
     leases.delete(id)
   }
   lockIssue.value = ''
+  onVersion?.(result.revision)
 }
 
 async function sync(action, ids = [], expected) {
@@ -132,9 +134,10 @@ function tick(current) {
       if (current === generation && space) timer = setTimeout(() => tick(current), 4000)
     })
 }
-export async function connectLocks(id) {
+export async function connectLocks(id, observeVersion) {
   if (site.stage !== site.editor || space) return
   space = id
+  onVersion = observeVersion
   const current = ++generation
   try {
     await serial(() => current === generation && sync())
@@ -149,6 +152,7 @@ export function disconnectLocks() {
   const id = space,
     keys = [...tokens.keys()]
   space = null
+  onVersion = undefined
   if (keys.length) {
     const body = { action: 'release', client, ids: keys, tokens: leaseTokens() }
     pending = Promise.all([pending, lockRequest(id, body, true).catch(() => {})]).then(() => {})
@@ -162,7 +166,7 @@ export function disconnectLocks() {
 }
 function missingLock(id, name) {
   const label = name ? '「' + name + '」' : ''
-  if (leases.has(id)) return Error(label + lockTip(id) + '，请点击锁图标确认抢锁')
+  if (leases.has(id)) return Object.assign(Error(label + lockTip(id) + '，请点击锁图标确认抢锁'), { status: 423 })
   if (released.has(id)) return Error(label + '已主动释放编辑锁，请先打开该文件再提交')
   return Error(label + '尚未持锁，请先打开文件或按草稿提示占锁')
 }

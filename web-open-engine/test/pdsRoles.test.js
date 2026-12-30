@@ -1,15 +1,15 @@
 /**
  * [INPUT]: 实际路由、PDS 功能和授权目录、消息事件与内存存储。
- * [OUTPUT]: 独立定义八种角色的预期页面，校验菜单、申请、运维、回收和安全告警。
+ * [OUTPUT]: 校验八种角色的权限清单、建号预览、预期页面、菜单、申请、运维、回收和安全告警。
  * [POS]: 前端权限回归。服务端操作边界和审计由后端用例另行验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { menus, routes } from '../src/router/routes.js'
-import { identity, profiles, can, canPage, canExport, securityMenu, reviewLabel } from '../src/store/identity.js'
+import { identity, profiles, featureLabels, can, canPage, canExport, securityMenu, reviewLabel } from '../src/store/identity.js'
 import { editPolicy, toPolicy, fieldCatalog } from '../src/modules/pds/access.js'
-import { applyRole, assignable, mayManage, securityAlerts } from '../src/modules/pds/governance.js'
+import { applyRole, assignable, mayManage, permissions, securityAlerts } from '../src/modules/pds/governance.js'
 import { available } from '../src/modules/pds/tickets.js'
 import { exportFile, filterRequests, requestInput } from '../src/modules/pds/requests.js'
 
@@ -37,6 +37,18 @@ const roles = {
 const actor = role => ({
   id:role,roles:[role],modules:[...profiles[role].modules],features:[...profiles[role].features],
   data:{models:[],tags:[],fields:{},rows:{},allTags:false,allModels:false,export:false,dlc:false},revision:1
+})
+
+test('角色表逐项显示模块和功能，八种角色与建号预览一致', () => {
+  for (const [role, [modules]] of Object.entries(roles)) {
+    const row = permissions[role]
+    assert.deepEqual(row.modules, ['工作台', ...modules])
+    const labels = profiles[role].features.map(id => featureLabels[id])
+    assert.deepEqual(row.features, role === 'ordinary' ? ['查看本人申请'] : labels)
+    assert.ok(row.features.every(Boolean))
+    assert.equal(row.scope, row.modules.join(' · '))
+    assert.equal(row.rights, row.features.join('、'))
+  }
 })
 
 test('关闭运维审批后不开放数据申请和其他安全菜单', () => {

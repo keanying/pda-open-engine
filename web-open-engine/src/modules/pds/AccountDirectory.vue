@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 统一登录账号、当前页签和管理员权限。
-[OUTPUT]: 账号检索、新增账号和分项授权。按操作人的授权范围限制可编辑对象。
+[OUTPUT]: 角色表分项换行，窄屏按角色上下排列。点击角色筛选账号。新增账号和分项授权受操作人权限限制。
 [POS]: PDS 组织管理、模块权限与数据权限共用列表。按版本区别未变更和已更新。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -82,13 +82,27 @@ onMounted(refresh)
     <details v-if="section==='features'" class="panel role-grid">
       <summary class="cursor-pointer font-semibold">八类角色的默认权限</summary>
       <div class="overflow-x-auto mt-2">
-        <table class="semi-table">
-          <thead><tr><th>角色</th><th>可用模块</th><th>默认功能</th></tr></thead>
-          <tbody><tr v-for="(spec,key) of permissions" :key="key">
-            <td class="whitespace-nowrap"><button class="op" @click="role=key;term=''">{{ roleLabels[key] }}</button></td>
-            <td class="whitespace-nowrap">{{ spec.scope }}</td>
-            <td class="!whitespace-normal leading-6">{{ spec.rights }}</td>
-          </tr></tbody>
+        <table class="semi-table role-table" aria-label="八类角色的默认权限">
+          <colgroup><col class="role-name"><col class="role-modules"><col></colgroup>
+          <thead><tr><th scope="col">角色</th><th scope="col">可用模块</th><th scope="col">默认功能</th></tr></thead>
+          <tbody>
+            <tr v-for="(spec, key) in permissions" :key="key" :class="{ 'is-active': role === key }">
+              <th scope="row">
+                <button type="button" class="op" :aria-pressed="role === key"
+                  @click="role = role === key ? '' : key; term = ''">{{ roleLabels[key] }}</button>
+              </th>
+              <td>
+                <ul class="module-list">
+                  <li v-for="name in spec.modules" :key="name">{{ name }}</li>
+                </ul>
+              </td>
+              <td>
+                <ul class="feature-list">
+                  <li v-for="feature in spec.features" :key="feature">{{ feature }}</li>
+                </ul>
+              </td>
+            </tr>
+          </tbody>
         </table>
       </div>
     </details>
@@ -135,3 +149,52 @@ onMounted(refresh)
       @close="selected = null" @saved="saved" @refresh="refresh" />
   </GovernancePage>
 </template>
+<style scoped>
+.role-grid { container-type: inline-size; }
+.role-table {
+  table-layout: fixed;
+  min-width: 30rem;
+}
+.role-name { width: clamp(7rem, 11cqi, 8rem); }
+.role-modules { width: clamp(10rem, 33cqi, 20.5rem); }
+.role-table :is(th, td) {
+  text-align: left;
+  padding: .56rem .8rem;
+}
+.role-table tbody th { background: transparent; }
+.role-table td:last-child { width: auto; white-space: normal; }
+.role-table tbody tr:last-child > * { border-bottom: 0; }
+.module-list, .feature-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .4rem;
+  line-height: 1.55;
+}
+.module-list li {
+  padding: .04rem .38rem;
+  color: #475569;
+  background: #f1f3fa;
+  border-radius: 4px;
+}
+.feature-list { column-gap: .75rem; }
+.feature-list li, .module-list li { white-space: nowrap; }
+@container (max-width: 30rem) {
+  .role-table, .role-table tbody { display: block; min-width: 0; }
+  .role-table colgroup { display: none; }
+  .role-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .role-table tbody tr {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    gap: .35rem .65rem;
+    padding: .6rem .25rem;
+    border-top: 1px solid rgba(28, 31, 35, .08);
+  }
+  .role-table tbody tr > * { padding: 0; border: 0; }
+  .role-table td:last-child { grid-column: 1 / -1; }
+  .module-list { font-size: .75rem; gap: .25rem; }
+  .module-list li { padding: .04rem .3rem; }
+  .feature-list { font-size: .8125rem; }
+}
+</style>
