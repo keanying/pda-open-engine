@@ -1,6 +1,6 @@
 /**
  * [INPUT]: api/http.js 同源请求与 store/pdgEnvironment.js 的当前环境。
- * [OUTPUT]: 封装工作区、环境对比和发布请求。PDS 使用独立的操作环境。
+ * [OUTPUT]: 封装工作区、环境对比和发布请求。PDS 按当前账号查询本人上线申请，审批台使用独立的操作环境。
  * [POS]: PDG 接口层只组装请求。工作区负责状态和交互。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,6 +27,7 @@ export const compareEnvironments = (data) => send('/releases/compare', 'POST', d
 export const releasePreview = (data) => send('/releases/preview', 'POST', data)
 export const submitRelease = (data) => send('/releases', 'POST', data)
 // 审批页明确传递操作环境，不改变已打开的开发工作区。
+export const listMyReleases = () => serviceRequest('pdg', '/releases?scope=mine', { cache: 'no-store' })
 export const listReleases = (stage) => send('/releases', 'GET', undefined, false, stage)
 export const releaseDetails = (stage, id) =>
   send('/releases/' + encodeURIComponent(id), 'GET', undefined, false, stage)

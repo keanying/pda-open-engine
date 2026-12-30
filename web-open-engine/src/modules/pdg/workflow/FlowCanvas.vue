@@ -1,16 +1,16 @@
 <!--
 [INPUT]: Studio 提供刷新状态。NodeStatus 显示运行结果。group-icons.svg 提供附件原始收展图标。canvasRun 提供当前版本的执行状态。工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
 [OUTPUT]: 单击选中，双击打开任务或子工作流。分组标题在框内居中，右上角独立收起。底栏显示选区和节点详情。只读收展和搜索使用当前画布副本。向 Studio 传递选区、运行、云端刷新、自检和进入子工作流事件。
-[POS]: 开发工作区画布。只通过 session 修改文档，坐标变化在拖动结束后提交。
+[POS]: 开发工作区画布。拖入成员时由 session 同步到共享工作流。移动节点只修改本地草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, ref, shallowRef, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
-import { doc, modify, taskMap, notify, uid } from '../workspace/session'
+import { doc, modify, addToWorkspace, taskMap, notify, uid } from '../workspace/session'
 import { useViewport } from './viewport'
 import { useGestures } from './gestures'
-import { nodeId, memberSummary, checkReferences } from './references'
-import { appendNodes, arrange, arrangeGroup, direction, nest, ungroup, toggleGroup, removeLinks } from '../development/design'
+import { nodeId, memberSummary } from './references'
+import { arrange, arrangeGroup, direction, nest, ungroup, toggleGroup, removeLinks } from '../development/design'
 import { edgeStyle, viewDir } from './links'
 import { groupBounds, removeNodes } from './graph'
 import { projection, routes, highlight, statusMap, preview } from './viewGraph'
@@ -239,16 +239,20 @@ function action(kind, atMenu = false) {
   const point = { x: pos.x - 96, y: pos.y - 48 }
   emit('action', { kind, flowId: props.flow.id, point })
 }
-function dropNode(e) {
+async function dropNode(e) {
   if (props.readonly) return
   const flowId = e.dataTransfer.getData('application/x-pdg-flow')
   const id = flowId || e.dataTransfer.getData('application/x-pdg-task')
   if (!id || !(flowId ? flows : taskMap).value.has(id)) return
   const pos = view.world(view.point(e))
-  edit((f) => {
-    appendNodes(f, [id], { x: pos.x - 96, y: pos.y - 48 }, !!flowId)
-    checkReferences(doc.value, f)
-  })
+  try {
+    await addToWorkspace(null, {
+      flowId: props.flow.id, ids: [id], point: { x: pos.x - 96, y: pos.y - 48 }, asFlow: !!flowId
+    })
+    notify('已同步到工作区')
+  } catch (err) {
+    notify(err.message, true)
+  }
 }
 function changeSubject(kind) {
   const { flow, task } = subject.value

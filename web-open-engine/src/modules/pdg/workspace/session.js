@@ -1,6 +1,6 @@
 /**
  * [INPUT]: api/pdg 的工作区、leases 的云端版本和编辑锁、cache 的个人草稿、history 的增量记录和 submit 的提交结果。
- * [OUTPUT]: 同步已保存的任务和工作流。清除过期草稿和撤销记录。保留其他文件的修改。
+ * [OUTPUT]: 独立同步新增文件与画布成员。刷新时保留不冲突的草稿并清理过期撤销记录。
  * [POS]: 协调开发草稿、锁和服务端版本。开发同步不替换查询和运维版本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,8 +8,8 @@ import { computed, reactive, ref, shallowRef, onMounted, onBeforeUnmount, toRaw 
 import { workspaceError } from '../../../store/health'
 import { site, applySite, developer } from '../../../store/pdgEnvironment.js'
 import { loadProject, savePart, getMetadata, loadEnvironments } from '../../../api/pdg'
-import { startEditing, requireLocks, connectLocks, disconnectLocks, release, remoteVersion, pollLocks } from './leases'
-import { submitDraft } from './submit.js'
+import { requireFlowAccess, requireLocks, connectLocks, disconnectLocks, release, remoteVersion, pollLocks } from './leases'
+import { submitAddition, submitDraft } from './submit.js'
 import { edits, rebase } from './rebase'
 import { restore, persist, clearDraft, newId } from './cache'
 import { remember, replay, discardChangedHistory } from './history'
@@ -101,7 +101,9 @@ export function changedIds() {
   return doc.value && baseDocument ? lockIds(edits(baseDocument, doc.value)) : []
 }
 function checkLocks(changes) {
-  requireLocks(lockIds(changes), (id) => {
+  requireFlowAccess(changes)
+  const tasks = changes.filter((c) => c.list === 'tasks').map((c) => c.id)
+  requireLocks(tasks, (id) => {
     const file = findDoc(id)
     if (file) return file.name
     // 草稿中已删除的文件没有目录入口。恢复草稿或撤销时仍需用户亲自占锁。
@@ -110,17 +112,22 @@ function checkLocks(changes) {
     return hiddenLockTarget.value?.name
   })
 }
-export async function createFile(entry, references) {
-  const snapshot = doc.value
-  const { id, list } = entry
-  if (findDoc(id) || baseDocument[list].some((item) => item.id === id)) throw Error('文件标识已存在')
-  checkLocks(references)
-  const ready = await startEditing(id, () => {
-    if (snapshot !== doc.value) throw Error('工作区已变化，请重新创建')
-    checkLocks(references)
-  }, { explicit: true })
-  if (!ready) throw Error('未取得新文件的编辑锁，请重新创建')
-  update([entry, ...references])
+export async function addToWorkspace(entry, attachment, onAdded) {
+  if (state.submitting) throw Error('请等待提交完成')
+  if (state.conflict) throw Error('请先处理无法比对的本地草稿')
+  const source = project.value
+  state.submitting = true
+  try {
+    const fresh = await submitAddition(source, baseDocument, doc.value, entry, attachment)
+    if (project.value?.id !== source.id) return
+    await acceptWorkspace(fresh)
+    // 在画布上建节点不会打开其代码，不持续占用新任务的编辑权。
+    if (attachment && entry?.list === 'tasks')
+      await release([entry.id]).catch((e) => notify(describe(e), true))
+    onAdded?.()
+  } finally {
+    state.submitting = false
+  }
 }
 export function update(changes, mergeKey) {
   if (!changes.length) return
@@ -251,6 +258,21 @@ export function useProject() {
   })
   return { error, ready, load }
 }
+// 新增回执和轮询快照使用同一基线，保留请求期间发生的独立修改。
+async function acceptWorkspace(fresh) {
+  if (fresh.revision <= baseRevision) return
+  const hadDraft = state.dirty
+  const next = hadDraft ? rebase(baseDocument, doc.value, fresh.workspace) : fresh.workspace
+  discardChangedHistory(history, edits(baseDocument, fresh.workspace))
+  counts()
+  baseDocument = fresh.workspace
+  baseRevision = fresh.revision
+  project.value = { ...project.value, revision: fresh.revision, updatedAt: fresh.updatedAt }
+  doc.value = next
+  state.dirty = hadDraft && edits(baseDocument, next).length > 0
+  if (hiddenLockTarget.value && !changedIds().includes(hiddenLockTarget.value.id)) hiddenLockTarget.value = null
+  if (hadDraft || state.pending) await checkpoint()
+}
 // 同一个版本只读一次。轮询、手动刷新和进入编辑页共用同一个请求。
 export async function refreshBase() {
   if (state.submitting) throw Error('请等待提交完成')
@@ -268,18 +290,7 @@ export async function refreshBase() {
       if (refreshing !== pending && refreshing?.id === id) return refreshBase()
       throw Error('云端版本已更新，请稍后重试')
     }
-    if (fresh.revision <= baseRevision) return
-    const hadDraft = state.dirty
-    const next = hadDraft ? rebase(baseDocument, doc.value, fresh.workspace) : fresh.workspace
-    discardChangedHistory(history, edits(baseDocument, fresh.workspace))
-    counts()
-    baseDocument = fresh.workspace
-    baseRevision = fresh.revision
-    project.value = { ...project.value, revision: fresh.revision, updatedAt: fresh.updatedAt }
-    doc.value = next
-    state.dirty = hadDraft && edits(baseDocument, next).length > 0
-    if (hiddenLockTarget.value && !changedIds().includes(hiddenLockTarget.value.id)) hiddenLockTarget.value = null
-    if (hadDraft || state.pending) await checkpoint()
+    await acceptWorkspace(fresh)
   } finally {
     if (refreshing === pending) refreshing = undefined
   }

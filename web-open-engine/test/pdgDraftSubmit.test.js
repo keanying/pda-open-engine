@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区提交入口、编辑锁状态、开发权限。通过 HTTP 快照模拟多窗口提交。
- * [OUTPUT]: 核对版本通知、多页签草稿补锁、抢锁冲突、写入失败恢复和云端优先同步。
+ * [OUTPUT]: 核对版本通知、共享工作流提交、并发新增、草稿隔离、多页签任务补锁、抢锁冲突、写入失败恢复和云端优先同步。
  * [POS]: 断言请求范围和原窗口编辑权。服务端事务互斥由 Go 协作用例验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,9 +13,10 @@ const base = {
   tasks: [
     { id: 'store', name: '门店档案', code: 'select 1' },
     { id: 'order', name: '订单采集', code: 'select 2' },
-    { id: 'paid', name: '支付明细', code: 'select 3' }
+    { id: 'paid', name: '支付明细', code: 'select 3' },
+    { id: 'daily', name: '门店日报', code: 'select 4' }
   ],
-  flows: [{ id: 'daily', name: '门店日报', edges: [] }],
+  flows: [{ id: 'flow', name: '日报流程', nodes: [], edges: [], groups: [] }],
   folders: [{ id: 'folder', name: '门店经营' }]
 }
 const busy = { id: 'daily', owner: 'lin', name: '林晓', since: new Date(2026, 11, 30, 1, 2, 3).getTime() }
@@ -26,12 +27,12 @@ async function setup(t, observeVersion) {
   identity.user = { id: 'wang', roles: ['developer'] }
   Object.assign(site, { stage: 'dev', editor: 'dev' })
   const locks = await import('../src/modules/pdg/workspace/leases.js')
-  const { submitDraft } = await import('../src/modules/pdg/workspace/submit.js')
+  const { submitDraft, submitAddition } = await import('../src/modules/pdg/workspace/submit.js')
   const project = { id: 'shop', revision: 1 }
   const server = { ...project, workspace: structuredClone(base), rows: {}, writes: [], actions: [] }
   const draft = structuredClone(base)
   draft.tasks[0].code = 'select 10'
-  draft.flows[0].edges.push('changed')
+  draft.tasks[3].code = 'changed'
   globalThis.fetch = async (url, options) => {
     if (url === '/runtime-config.json') return Response.json({ api: '/api' })
     const body = options.body && JSON.parse(options.body)
@@ -74,7 +75,8 @@ async function setup(t, observeVersion) {
   await locks.connectLocks('shop', observeVersion)
   const enter = (id) => locks.startEditing(id, () => {})
   const submit = (showRemoved = assert.fail) => submitDraft(project, base, draft, showRemoved)
-  return { draft, enter, locks, server, submit }
+  const add = (entry, attachment) => submitAddition(project, base, draft, entry, attachment)
+  return { draft, enter, locks, server, submit, add }
 }
 
 test('轮询持续通知最新版本以便同步失败后重试，离开工作区后停止通知', async (t) => {
@@ -125,8 +127,8 @@ test('关闭页签或恢复新建草稿后只发送一次批量申请，目录�
   await locks.release(['store'])
   assert.equal(locks.canSaveDraft('store'), true)
   await submit()
-  assert.deepEqual(server.actions.slice(2), [['acquire', 'store', 'new', 'daily']])
-  assert.deepEqual(Object.keys(server.writes[0].locks), ['store', 'new', 'daily'])
+  assert.deepEqual(server.actions.slice(2), [['acquire', 'store', 'daily', 'new']])
+  assert.deepEqual(Object.keys(server.writes[0].locks), ['store', 'daily', 'new'])
 })
 
 test('主动释放文件后批量提交不取回该锁，重新进入空闲文件即可提交', async (t) => {
@@ -156,7 +158,7 @@ test('恢复的删除草稿先显示占锁提示，其他文件不提前补锁',
   assert.deepEqual(server.writes[0].data.tasks, draft.tasks)
 })
 
-test('后台工作流被占用时显示持有人和时间，不抢锁，对方释放后可直接重试', async (t) => {
+test('后台任务被占用时显示持有人和时间，不抢锁，对方释放后可直接重试', async (t) => {
   const { locks, server, submit } = await setup(t)
   server.rows.daily = busy
   await locks.pollLocks()
@@ -178,6 +180,96 @@ test('批量领锁时另一窗口抢先进入，整批只读，无残留令牌�
   assert.equal(locks.showLock('daily'), true)
   assert.equal(locks.claiming('store'), false)
   assert.equal(server.writes.length, 0)
+})
+
+const newTask = (id = 'next', folderId = 'folder') => ({
+  list: 'tasks', id, value: { id, name: '汇总' + id, table: 't_' + id, folderId, code: 'select 1' }
+})
+const attach = (ids) => ({ flowId: 'flow', ids, point: { x: 200, y: 100 } })
+
+test('只改工作流，含新建、改名和删除，均不申请编辑锁', async (t) => {
+  const { draft, locks, server, submit } = await setup(t)
+  draft.tasks = structuredClone(base.tasks)
+  draft.flows[0].name = '共享工作流'
+  draft.flows.push({ id: 'new', name: '子工作流', nodes: [], edges: [], groups: [] })
+  assert(locks.canEditFlow('flow'))
+  await submit()
+  draft.flows = []
+  await submit()
+  assert.deepEqual(server.actions, [])
+  assert.deepEqual(server.writes.map((row) => row.locks), [{}, {}])
+})
+
+test('工作流仅受上线锁限制，锁定后禁止改图和加节点，也不提前给新任务上锁', async (t) => {
+  const { draft, locks, server, submit, add } = await setup(t)
+  server.rows.flow = { ...busy, id: 'flow', releaseId: 'ticket', releaseStatus: 'approved' }
+  await locks.pollLocks()
+  assert.equal(locks.canEditFlow('flow'), false)
+  draft.flows[0].name = '禁止修改'
+  await assert.rejects(submit(), /上线锁定中/)
+  await assert.rejects(add(newTask(), attach(['next'])), /上线锁定中/)
+  assert.deepEqual(server.actions, [])
+  assert.deepEqual(server.writes, [])
+  delete server.rows.flow
+  await locks.pollLocks()
+  assert(locks.canEditFlow('flow'))
+})
+
+test('新建并加入工作流只保存新任务、必要的上级目录和节点，保留其他个人草稿', async (t) => {
+  const { draft, server, add } = await setup(t)
+  draft.folders.push({ id: 'new', name: '新增', parentId: 'folder' }, { id: 'other', name: '个人', parentId: 'folder' })
+  draft.flows[0].name = '本地未提交'
+  const saved = await add(newTask('next', 'new'), attach(['next']))
+  assert.deepEqual(server.actions, [['acquire', 'next']])
+  assert.deepEqual(saved.workspace.tasks, [...base.tasks, newTask('next', 'new').value])
+  assert.equal(saved.workspace.flows[0].name, base.flows[0].name)
+  assert.deepEqual(saved.workspace.flows[0].nodes, [{ taskId: 'next', x: 200, y: 100 }])
+  assert.deepEqual(saved.workspace.folders, draft.folders.slice(0, 2))
+  assert.equal(draft.flows[0].nodes.length, 0)
+  assert.equal(draft.tasks[0].code, 'select 10')
+})
+
+test('并发新增冲突后只重放本次添加，保留同事任务和布局，同坐标自动避让', async (t) => {
+  const { server, add } = await setup(t)
+  server.onWrite = () => {
+    if (server.revision !== 1) return
+    server.workspace.tasks.push(newTask('peer').value)
+    server.workspace.flows[0].nodes.push({ taskId: 'peer', x: 200, y: 100 })
+    server.revision++
+    return 409
+  }
+  const saved = await add(newTask(), attach(['next']))
+  assert.deepEqual(server.writes.map((w) => w.revision), [1, 2])
+  assert.deepEqual(saved.workspace.tasks.slice(-2).map((t) => t.id), ['peer', 'next'])
+  const nodes = saved.workspace.flows[0].nodes
+  assert.deepEqual(nodes.map((n) => n.taskId), ['peer', 'next'])
+  assert.notEqual(nodes[0].x, nodes[1].x)
+  assert(!server.actions.some((action) => action.includes('flow')))
+})
+
+test('从目录拖入已有任务与添加子工作流不申请任何普通锁，重复成员被拒绝', async (t) => {
+  const { server, draft, add } = await setup(t)
+  const saved = await add(null, attach(['order', 'paid']))
+  assert.deepEqual(saved.workspace.flows[0].nodes.map((n) => n.taskId), ['order', 'paid'])
+  const child = { id: 'child', name: '子工作流', nodes: [], edges: [], groups: [], folderId: 'folder' }
+  const nested = await add({ list: 'flows', id: 'child', value: child }, { ...attach(['child']), asFlow: true })
+  assert.equal(nested.workspace.flows[0].nodes[0].flowId, 'child')
+  draft.flows[0].nodes.push({ taskId: 'order' })
+  await assert.rejects(add(null, attach(['order'])), /已在当前工作流/)
+  assert.deepEqual(server.actions, [])
+  assert.equal(server.writes.length, 2)
+})
+
+test('对方刚提交同名标识或删除目标工作流时，不把旧画布写回云端', async (t) => {
+  const { server, add, locks } = await setup(t)
+  server.revision++
+  server.workspace.tasks.push({ ...newTask('peer').value, table: 't_next' })
+  await locks.pollLocks()
+  await assert.rejects(add(newTask(), attach(['next'])), /标识已存在/)
+  server.workspace.flows = []
+  await assert.rejects(add(null, attach(['order'])), /已移除/)
+  assert.deepEqual(server.writes, [])
+  assert.deepEqual(server.actions, [])
 })
 
 test('提交写入时被抢锁，原窗口同步闭合锁，临时令牌被交还', async (t) => {
@@ -210,17 +302,17 @@ test('提交失败只交还补领的锁，保留原文件的编辑权并允许�
   assert.deepEqual(server.writes[0], server.writes[1])
 })
 
-test('补锁时发现门店日报已变更，交还工作流锁，只提交门店档案', async (t) => {
+test('补锁时发现门店日报已变更，交还任务锁，只提交门店档案', async (t) => {
   const { draft, enter, locks, server, submit } = await setup(t)
   await enter('store')
   server.revision++
-  server.workspace.flows[0].edges = ['remote']
+  server.workspace.tasks.find((task) => task.id === 'daily').code = 'remote'
   const saved = await submit()
   assert.equal(saved.written, true)
   assert.equal(saved.result.revision, 3)
-  assert.deepEqual(saved.current.flows, server.workspace.flows)
-  assert.deepEqual(saved.current.tasks, draft.tasks)
-  assert.deepEqual(draft.flows[0].edges, ['changed'])
+  assert.deepEqual(saved.current.tasks[3], server.workspace.tasks[3])
+  assert.deepEqual(saved.current.tasks.slice(0, 3), draft.tasks.slice(0, 3))
+  assert.equal(draft.tasks[3].code, 'changed')
   assert.deepEqual(locks.leaseTokens(), { store: 'proof-store' })
   assert.deepEqual(server.actions, [['acquire', 'store'], ['acquire', 'daily'], ['release', 'daily']])
   assert.deepEqual(server.writes, [{ revision: 2, data: saved.current, locks: { store: 'proof-store' } }])
@@ -230,7 +322,7 @@ test('新版覆盖全部草稿时只同步，持锁人不变，不发送空提�
   const { locks, server, submit } = await setup(t)
   server.rows.daily = busy
   server.revision++
-  server.workspace.flows[0].edges = ['remote']
+  server.workspace.tasks.find((task) => task.id === 'daily').code = 'remote'
   server.workspace.tasks[0].code = 'select 101'
   await locks.pollLocks()
   const saved = await submit()
@@ -243,24 +335,24 @@ test('新版覆盖全部草稿时只同步，持锁人不变，不发送空提�
   assert.equal(locks.showLock('daily'), true)
 })
 
-test('远端抢锁且已保存，首次批量领锁返回 423 后排除过期工作流', async (t) => {
+test('远端抢锁且已保存，首次批量领锁返回 423 后排除过期任务', async (t) => {
   const { locks, server, submit } = await setup(t)
   server.rows.daily = busy
   server.revision++
-  server.workspace.flows[0].edges = ['remote']
+  server.workspace.tasks.find((task) => task.id === 'daily').code = 'remote'
   const saved = await submit()
   assert.equal(saved.written, true)
   assert.deepEqual(server.actions, [['acquire', 'store', 'daily'], ['acquire', 'store']])
-  assert.deepEqual(server.writes[0].data.flows, server.workspace.flows)
+  assert.deepEqual(server.writes[0].data.tasks[3], server.workspace.tasks[3])
   assert.deepEqual(server.writes[0].locks, { store: 'proof-store' })
   assert.equal(locks.showLock('daily'), true)
 })
 
-test('提交在途时对方删除任务并改工作流，收到 409 后丢弃旧稿，不复建或重写', async (t) => {
+test('提交在途时对方删除任务并改任务，收到 409 后丢弃旧稿，不复建或重写', async (t) => {
   const { locks, server, submit } = await setup(t)
   server.onWrite = () => {
     server.workspace.tasks.shift()
-    server.workspace.flows[0].edges = ['remote']
+    server.workspace.tasks.find((task) => task.id === 'daily').code = 'remote'
     server.revision++
     return 409
   }
@@ -295,7 +387,7 @@ test('收到版本冲突后仅重试一次，保留对方修改的独立任务�
   assert.equal(saved.written, true)
   assert.deepEqual(saved.cloud, server.workspace)
   assert.deepEqual(server.writes.map((w) => w.revision), [1, 2])
-  assert.deepEqual(saved.current.tasks.map((v) => v.code), ['select 10', 'select 99', 'select 3'])
+  assert.deepEqual(saved.current.tasks.map((v) => v.code), ['select 10', 'select 99', 'select 3', 'changed'])
   assert.deepEqual(server.actions, [['acquire', 'store', 'daily'], ['release', 'store', 'daily'], ['acquire', 'store', 'daily']])
 })
 

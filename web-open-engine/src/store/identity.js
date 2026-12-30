@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台登录返回的账号、管理员姓名、角色、有效授权和共享角色目录。浏览器只保留展示信息。
- * [OUTPUT]: 记录会话入口。判断页面访问、模型字段、标签和导出操作范围、个人草稿命名空间与离开前保存入口。
+ * [OUTPUT]: 记录会话入口。区分本人申请与管理员上线单。判断页面访问、模型字段、标签和导出操作范围、个人草稿命名空间与离开前保存入口。
  * [POS]: 登录完成后再加载业务页面。正式账号与本机演示数据分开。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -24,6 +24,8 @@ export const mayApply = (user = identity.user) =>
   (['PDA','PDT','PDQ'].some(m => canModule(m,user)) ||
    canModule('PDG',user) && can('requestOps',user) && !can('operate',user))
 export const mayRelease = (user = identity.user) => can('approveRelease',user) || can('publish',user)
+export const mayListMyReleases = (user = identity.user) =>
+  mayRelease(user) || (can('pack', user) && canModule('PDG', user))
 export const reviewLabel = (user = identity.user) => can('review',user) ? '权限审核' : can('approveOps',user) ? '运维审批' : '我的申请'
 
 // 运维仅进入运维审批。其余账号保留本人记录入口。
@@ -34,7 +36,7 @@ export function canPage(route, user = identity.user) {
   switch (route.page) {
     case 'review': return user.roles?.includes('ops') ? can('approveOps',user) : !!user.roles?.length
     case 'apply': return mayApply(user)
-    case 'releases': return mayRelease(user) || can('pack',user) && canModule('PDG',user)
+    case 'releases': return mayRelease(user)
     case 'audit': return can('audit',user)
     case 'revoke': return can('review',user)
     case 'taskPolicy': case 'credentials': case 'alerts': return can('system',user)
@@ -53,7 +55,6 @@ export function securityMenu(items, user = identity.user) {
     if (!canPage({group:'PDS',page:item.page},user)) continue
     if (section) { rows.push(section); section = null }
     if (item.page === 'review') rows.push({ ...item, label: reviewLabel(user) })
-    else if (item.page === 'releases' && !mayRelease(user)) rows.push({ ...item, label: '我的上线申请' })
     else rows.push(item)
   }
   return rows

@@ -1,14 +1,13 @@
 <!--
-[INPUT]: 后端启用的环境、审批与发布权限、本人或该环境的上线单。
-[OUTPUT]: 提供独立的操作环境、本人发布与审批说明、当前处理人搜索、状态筛选、分页与详情入口。
+[INPUT]: 后端启用的环境、审批与发布权限、操作环境内可审批或发布的上线单。
+[OUTPUT]: 提供独立的操作环境、发布与审批说明、当前处理人搜索、状态筛选、分页与详情入口。
 [POS]: PDS 加载单据时不打开 PDG 工作区，也不领取编辑锁。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { loadEnvironments, listReleases, releaseDetails } from '../../api/pdg.js'
-import { site, stageName } from '../../store/pdgEnvironment.js'
-import { mayRelease } from '../../store/identity.js'
+import { stageName } from '../../store/pdgEnvironment.js'
 import { labels, handlerNames, filterTickets, timeOf } from '../../modules/pds/tickets.js'
 import ReleaseDetail from '../../modules/pds/ReleaseDetail.vue'
 import VanishingInput from '../../components/base/VanishingInput.vue'
@@ -40,8 +39,7 @@ async function fetchPage(id = '') {
     const config = await loadEnvironments()
     stages.value = config.stages
     if (!stages.value.includes(stage.value)) {
-      const preferred = mayRelease() ? stages.value[1] : site.stage
-      stage.value = stages.value.includes(preferred) ? preferred : config.editor
+      stage.value = stages.value[1] || config.editor
     }
     orders.value = await listReleases(stage.value)
   } catch (e) {
@@ -68,10 +66,8 @@ onMounted(() => fetchPage())
 <template>
   <main id="main" @click.stop class="px-4 sm:px-6 pb-8 space-y-4">
     <PageHeader
-      :title="mayRelease() ? '上线单' : '我的上线申请'"
-      :desc="mayRelease()
-        ? '在目标环境审批他人的上线单。审批通过后，提交人或有发布权限的管理员可确认发布。'
-        : '仅显示本人提交的上线单。审批通过后可发布到目标环境，发布前可在源环境撤回。'"
+      title="上线单"
+      desc="在目标环境审批他人的上线单。审批通过后，提交人或有发布权限的管理员可确认发布。"
     >
       <select
         v-if="stages.length"

@@ -1,17 +1,19 @@
 <!--
-[INPUT]: 本人通知状态、会话申请列表、处理人、可执行操作与审批轨迹。列表范围由页面指定。
-[OUTPUT]: 筛选分页、审批详情、确认操作和本人授权下载。写入后重新读取服务端状态。
+[INPUT]: 本人通知状态、会话申请列表、PDG 本人上线单、处理人、可执行操作与审批轨迹。列表范围由页面指定。
+[OUTPUT]: 本人申请合并上线单，统一筛选和分页。上线操作使用 ReleaseDetail。其他申请保留审批、确认和下载。
 [POS]: PDA、PDS 与 PDQ 共用申请单。只渲染接口允许的操作，审批视图不读取导出内容。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { loadRequests, actOnRequest, downloadExport } from '../../api/pds.js'
+import { listMyReleases, releaseDetails } from '../../api/pdg.js'
+import ReleaseDetail from './ReleaseDetail.vue'
 import { download } from '../../store/ledger.js'
 import { syncInbox, markRead } from '../../store/inbox.js'
 import { ui, go } from '../../store/workspace.js'
-import { roleLabels, mayApply } from '../../store/identity.js'
-import { actions, assetName, dateTime, exportFile, filterRequests, kinds, requestScope, states } from './requests.js'
+import { identity, roleLabels, mayApply, mayListMyReleases } from '../../store/identity.js'
+import { actions, assetName, dateTime, exportFile, filterRequests, kinds, personalRequests, requestScope, requestStates } from './requests.js'
 import FormDialog from '../../components/base/FormDialog.vue'
 import VanishingInput from '../../components/base/VanishingInput.vue'
 
@@ -20,32 +22,38 @@ const rows = ref([]), term = ref(''), state = ref(''), kind = ref('')
 const page = ref(1), size = ref(10), error = ref(''), notice = ref('')
 const selected = ref(null), action = ref(''), comment = ref(''), dialogError = ref('')
 const busy = ref(false), saving = ref(false)
-const filtered = computed(() => filterRequests(rows.value,term.value,state.value,props.kind || kind.value))
+const mine = computed(() => props.box === 'mine' && !props.kind && mayListMyReleases())
+const tickets = shallowRef([]), detail = shallowRef(), detailError = ref('')
+const states = computed(() => requestStates(mine.value, kind.value))
+const records = computed(() => mine.value ? personalRequests(rows.value, tickets.value, identity.user.id) : rows.value)
+const filtered = computed(() => filterRequests(records.value,term.value,state.value,props.kind || kind.value))
 const visible = computed(() => filtered.value.slice((page.value-1)*size.value, page.value*size.value))
 const choices = computed(() => Object.entries(kinds).filter(([id]) =>
-  props.box === 'ops' ? id === 'ops' : props.box !== 'review' || id !== 'ops'))
+  id === 'release' ? mine.value : props.box === 'ops' ? id === 'ops' : props.box !== 'review' || id !== 'ops'))
 const required = computed(() => ['reject','revoke'].includes(action.value))
 let request = 0
+function clampPage() {
+  page.value = Math.min(page.value, Math.ceil(filtered.value.length / size.value) || 1)
+}
 async function refresh() {
   const current = ++request
   busy.value = true
-  error.value = ''
+  error.value = detailError.value = ''
   try {
-    const result = await loadRequests(props.box)
+    const [access, releases] = await Promise.allSettled([loadRequests(props.box), mine.value ? listMyReleases() : []])
     if (current !== request) return
-    if (props.box === 'mine') syncInbox(result)
-    rows.value = result
-    page.value = Math.min(page.value, Math.ceil(filtered.value.length / size.value) || 1)
+    rows.value = access.status === 'fulfilled' ? access.value : []
+    tickets.value = releases.status === 'fulfilled' ? releases.value : []
+    if (access.status === 'rejected') error.value = '读取申请失败，' + access.reason.message
+    else if (props.box === 'mine') syncInbox(access.value)
+    if (releases.status === 'rejected') error.value += ' 上线申请读取失败，' + releases.reason.message
+    clampPage()
     if (ui.requestFocus && !props.kind) {
-      const item = result.find(r=>r.id === ui.requestFocus)
+      const item = rows.value.find(r=>r.id === ui.requestFocus)
       ui.requestFocus = ''
       if (item) open(item)
       else notice.value = '该申请已不在当前列表中。'
     }
-  } catch(e) {
-    if (current !== request) return
-    error.value = e.message
-    rows.value = []
   } finally {
     if (current === request) busy.value = false
   }
@@ -60,12 +68,38 @@ function reset() {
 watch(() => props.box, () => {
   reset()
   rows.value = []
+  tickets.value = []
+  detail.value = null
   selected.value = null
   notice.value = ''
   refresh()
 }, { immediate:true })
 watch([term,state,kind,size], () => { page.value = 1 })
+watch(states, (choices) => {
+  if (state.value && !Object.hasOwn(choices, state.value)) state.value = ''
+})
+function changed(ticket) {
+  tickets.value = tickets.value.map(t => t.id === ticket.id ? ticket : t)
+  clampPage()
+}
+async function openRelease(row) {
+  if (busy.value || !mine.value) return
+  const current = ++request
+  busy.value = true
+  detailError.value = notice.value = ''
+  try {
+    const result = await releaseDetails(row.source, row.id)
+    if (current !== request) return
+    detail.value = result
+    changed(result.ticket)
+  } catch(e) {
+    if (current === request) detailError.value = e.message
+  } finally {
+    if (current === request) busy.value = false
+  }
+}
 function open(row, act = '') {
+  if (row.kind === 'release') return openRelease(row)
   if (props.box === 'mine' && !['pending','withdrawn'].includes(row.state)) markRead([row])
   selected.value = row
   action.value = act
@@ -109,25 +143,30 @@ defineExpose({ refresh })
       <button class="minor" :disabled="busy" @click="refresh"><i class="fa-solid fa-arrows-rotate"></i>刷新</button>
     </div>
     <p v-if="error" role="alert" class="text-rose-600">{{ error }}</p>
+    <p v-if="detailError" role="alert" class="text-rose-600">{{ detailError }}</p>
     <p v-else-if="notice" role="status" class="text-emerald-700">{{ notice }}</p>
     <div class="overflow-x-auto">
       <table class="semi-table">
         <thead><tr><th>申请对象</th><th>类型</th><th v-if="box!=='mine'">申请人</th><th>用途</th><th>提交时间</th><th>状态</th><th>当前处理人 / 到期时间</th><th>操作</th></tr></thead>
         <tbody>
-          <tr v-for="r in visible" :key="r.id">
-            <td><button class="op font-semibold" @click="open(r)">{{ assetName(r) }}</button></td>
+          <tr v-for="r in visible" :key="r.kind + ':' + r.id">
+            <td>
+              <button class="op font-semibold" :disabled="busy" @click="open(r)">{{ assetName(r) }}</button>
+              <small v-if="r.kind==='release'" class="block whitespace-nowrap font-mono select-all" v-tip="r.id">{{ r.id.slice(0,10) }} · {{ r.changed }} 项</small>
+            </td>
             <td>{{ kinds[r.kind] }}</td>
             <td v-if="box!=='mine'">{{ r.name }} <small>{{ r.owner }}</small></td>
             <td><div class="max-w-[18rem] truncate" v-tip="r.reason">{{ r.reason }}</div></td>
             <td>{{ dateTime(r.created) }}</td><td><StatusTag :text="states[r.state]" /></td>
             <td>
-              <span v-if="r.state==='pending'">{{ r.handlers.join('、') || '请联系超级管理员分配审批人' }}</span>
+              <span v-if="r.kind==='release' && ['pending','ready'].includes(r.state)">{{ r.handlers.join('、') || '暂无可处理人' }}</span>
+              <span v-else-if="r.state==='pending'">{{ r.handlers.join('、') || '请联系超级管理员分配审批人' }}</span>
               <span v-else-if="r.until && ['approved','expired'].includes(r.state)">{{ dateTime(r.until) }}</span>
               <span v-else>—</span>
             </td>
             <td class="whitespace-nowrap">
-              <button class="op" @click="open(r)">详情</button>
-              <button v-if="box==='mine' && !props.kind && mayApply() && ['withdrawn','rejected','revoked','expired'].includes(r.state) && r.kind!=='export'"
+              <button class="op" :disabled="busy" @click="open(r)">详情</button>
+              <button v-if="box==='mine' && !props.kind && mayApply() && ['withdrawn','rejected','revoked','expired'].includes(r.state) && !['export','release'].includes(r.kind)"
                 class="op ml-3" @click="retry(r)">重新申请</button>
               <button v-for="act in r.actions" :key="act" class="op ml-3" :disabled="busy || saving"
                 :class="{'text-rose-600':act==='revoke' || act==='reject'}" @click="open(r,act)">{{ actions[act] }}</button>
@@ -141,6 +180,7 @@ defineExpose({ refresh })
       </EmptyState>
     </div>
     <Pager v-model:page="page" v-model:size="size" :total="filtered.length" />
+    <ReleaseDetail v-if="detail" :detail="detail" :stage="detail.ticket.source" @changed="changed" @close="detail=null" />
     <FormDialog v-if="selected" :title="(actions[action] || '申请详情') + ' · ' + kinds[selected.kind]"
       :ok="action ? '确认' + actions[action] : '关闭'" :dismiss="!action" :danger="required"
       :busy="saving" :disabled="required && !comment.trim()" :error="dialogError" @close="selected=null" @submit="submit">

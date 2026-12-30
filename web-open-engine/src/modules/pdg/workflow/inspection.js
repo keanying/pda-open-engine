@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 开发工作区和可选的运行目标。复用画布标识、分组修复和任务正文判断。
  * [OUTPUT]: 分开列出失效引用、重复节点、受影响的连线与分组、运行时跳过的空内容。
- * [POS]: 仅生成候选草稿。自检弹窗在确认并领取编辑锁后写入，可整批撤销。
+ * [POS]: 仅生成候选草稿。自检弹窗确认版本和上线锁后写入，可整批撤销。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { nodeId, flowReferences, checkMembers } from './references.js'

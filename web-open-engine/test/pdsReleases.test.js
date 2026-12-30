@@ -1,5 +1,5 @@
 /**
- * [INPUT]: PDS 上线单的操作环境、单据状态、冻结或补验凭据和测试账号。
+ * [INPUT]: PDS 上线单的环境和个人申请列表、单据状态、冻结或补验凭据和测试账号。
  * [OUTPUT]: 核对禁止自审、本人和管理员发布、授权回收、源环境确认、阻断提示、候选人、解锁和筛选。
  * [POS]: 与后端 Ticket.Transition 的校验保持一致。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,6 +8,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { available, releaseDecision, filterTickets, handlerNames, approvalSteps } from '../src/modules/pds/tickets.js'
+
+import { filterRequests, personalRequests, requestStates } from '../src/modules/pds/requests.js'
 
 const actor = (id) => ({ id, roles: ['developer', 'reviewer', 'publisher'] })
 const ticket = {
@@ -198,4 +200,28 @@ test('驳回时审批链路终止，保留意见且不再显示撤回操作', ()
   assert.deepEqual(steps.map((step) => step.label), ['已提交', '已驳回', '已终止'])
   assert.equal(steps[1].comment, '补充说明')
   assert(!steps.some((step) => step.state === 'current'))
+})
+
+test('本人申请跨环境按提交时间排序，同名他人单不进入列表，权限通过和待发布分开筛选', () => {
+  const access = { id:'REL01', kind:'model', owner:'author', created:20, state:'approved', asset:'订单', actions:[] }
+  const tickets = [
+    { ...ticket, status:'approved', created:30, handlers:[{ name:'李审批' }] },
+    { ...ticket, id:'REL02', source:'dev', target:'pre', status:'deployed', created:10 },
+    { ...ticket, id:'OTHER', applicant:'other', created:40 }
+  ]
+  const rows = personalRequests([access], tickets, 'author')
+  assert.deepEqual(rows.map(r => [r.kind,r.state]), [['release','ready'],['model','approved'],['release','deployed']])
+  assert.deepEqual(filterRequests(rows,'李审批','ready','release'), [rows[0]])
+  assert.deepEqual(filterRequests(rows,'门店指标','deployed',''), [rows[2]])
+  assert.deepEqual(filterRequests(rows,'开发 → 预发','',''), [rows[2]])
+  assert.deepEqual(filterRequests(rows,'rel01','','release'), [rows[0]])
+  assert.deepEqual(filterRequests(rows,'','approved',''), [access])
+  assert.equal(filterRequests(rows,'上线申请','','').length,2)
+  assert.deepEqual(rows[0].actions,[])
+  assert.equal(requestStates(true,'release').ready,'待发布')
+  assert.equal(requestStates(true,'release').approved,undefined)
+  assert.equal(requestStates(true,'').deployed,'已发布')
+  assert.equal(requestStates(false,'').ready,undefined)
+  assert.equal(requestStates(true,'export').deployed,undefined)
+  assert.deepEqual(personalRequests([], tickets, ''),[])
 })

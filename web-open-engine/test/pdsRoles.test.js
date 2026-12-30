@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 实际路由、PDS 功能和授权目录、消息事件与内存存储。
- * [OUTPUT]: 校验八种角色的权限清单、建号预览、预期页面、菜单、申请、运维、本人发布与全量发布隔离、回收和安全告警。
+ * [OUTPUT]: 校验八种角色的权限清单、建号预览、预期页面、合并后的本人申请菜单、运维、本人发布与全量发布隔离、回收和安全告警。
  * [POS]: 前端权限回归。服务端操作边界和审计由后端用例另行验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { menus, routes } from '../src/router/routes.js'
-import { identity, profiles, featureLabels, can, canPage, canExport, securityMenu, reviewLabel } from '../src/store/identity.js'
+import { identity, profiles, featureLabels, can, canPage, mayListMyReleases, canExport, securityMenu, reviewLabel } from '../src/store/identity.js'
 import { editPolicy, toPolicy, fieldCatalog } from '../src/modules/pds/access.js'
 import { applyRole, assignable, mayManage, permissions, securityAlerts } from '../src/modules/pds/governance.js'
 import { available } from '../src/modules/pds/tickets.js'
@@ -26,7 +26,7 @@ const daily = ['auth','users','roles','moduleAccess','levels','modelAccess','fie
   'tagAccess','apply','review','releases','revoke','masking','audit']
 const roles = {
   ordinary:[[],['review']],
-  developer:[full,[...approvals,'releases']],
+  developer:[full,approvals],
   business:[basic,approvals],
   product:[basic,approvals],
   analyst:[basic,approvals],
@@ -72,6 +72,8 @@ for (const [role,[business,security]] of Object.entries(roles)) {
     assert.deepEqual(menu.filter(i=>i.page).map(i=>i.page).sort(), [...security].sort())
     assert.equal(menu.find(i=>i.page==='review').label,reviewLabel(user))
     assert.equal(menu.at(-1)?.section,undefined)
+    assert.equal(mayListMyReleases(user), ['developer','admin','superadmin'].includes(role))
+    if (role === 'developer') assert.deepEqual(menu.filter(r=>r.page).map(r=>r.label), ['权限申请','我的申请'])
   })
 }
 
