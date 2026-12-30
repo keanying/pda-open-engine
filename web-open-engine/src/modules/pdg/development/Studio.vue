@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 平台角色、对象锁、开发工作区、节点自检、当前页签、画布选区与执行模式。
-[OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新时同步工作区与运行状态并保留草稿。按钮和快捷键共用选区。记住子工作流的来路。每个页签共用目录的编辑锁入口。只读时阻止编辑、撤销、提交与修复。支持批量关闭页签、改名、移动和目录定位。
-[POS]: 数据开发视图。持久化由 session 完成，节点或任务组件只操作草稿。
+[OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新时保留草稿。按钮和快捷键共用选区。记住子工作流的来路。每个页签共用目录的编辑锁入口。只读文件禁止修改。提交按草稿核验编辑锁。支持批量关闭页签、改名、移动和目录定位。
+[POS]: 数据开发视图。打开和切换文件仅展示现有锁状态。提交保留已打开文件的编辑锁。持久化由 session 完成。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -11,7 +11,10 @@ import {
   doc,
   state,
   commit,
-  updateLocked,
+  changedIds,
+  findDoc,
+  hiddenLockTarget,
+  update,
   put,
   notify,
   describe,
@@ -22,7 +25,7 @@ import {
 } from '../workspace/session'
 import { isFlow, manualRunScope } from './design'
 import { site, activeFile, developer, operator } from '../../../store/pdgEnvironment.js'
-import { owns, release, startEditing, remoteVersion, lockIssue } from '../workspace/leases'
+import { owns, claiming, release, leaseTokens, remoteVersion, lockIssue } from '../workspace/leases'
 import LockBar from './LockBar.vue'
 import StreamDialog from '../tasks/StreamDialog.vue'
 import InspectionDialog from './InspectionDialog.vue'
@@ -56,7 +59,13 @@ function enterFlow(id) {
   open(id)
 }
 const readOnly = computed(() => !owns(active.value))
-const canChange = computed(() => developer.value && !state.submitting && (!target.value || !readOnly.value))
+const canWrite = computed(() => developer.value && !state.submitting)
+const canChange = computed(() => canWrite.value && (!target.value || !readOnly.value))
+// 保存独立目录或其他已持锁的修改，不要求占用当前正在查看的文件。
+const canSave = computed(() => {
+  if (!canWrite.value || !state.dirty || state.conflict || claiming(hiddenLockTarget.value?.id)) return false
+  return canChange.value || changedIds().every((id) => owns(id) || !findDoc(id))
+})
 const streamOpen = ref(false)
 const realTime = computed(() => target.value?.engine === 'flink' || target.value?.type === 'flink_jar')
 const unavailable = computed(
@@ -73,9 +82,6 @@ watch(
   (id) => {
     streamOpen.value = false
     activeFile.id = id || ''
-    startEditing(id, () => {
-      if (remoteVersion.value > project.value.revision) return refreshBase()
-    }).catch((e) => notify(e.message, true))
   },
   { immediate: true }
 )
@@ -84,11 +90,19 @@ watch(
   (next, before) => {
     const closed = before.filter((id) => !next.includes(id))
     for (const id of closed) parents.value.delete(id)
-    if (closed.length && !state.submitting) release(closed).catch((e) => notify(e.message, true))
+    // 待删除的对象会从页签消失，提交删除前仍需保留令牌。
+    if (closed.length && !state.submitting) release(closed.filter(findDoc)).catch((e) => notify(e.message, true))
   }
 )
+watch(() => state.submitting || state.dirty, (pending) => {
+  if (pending) return
+  hiddenLockTarget.value = null
+  const openIds = new Set(tabs.value.map((file) => file.id))
+  release(Object.keys(leaseTokens()).filter((id) => !openIds.has(id))).catch((e) => notify(e.message, true))
+})
 onBeforeUnmount(() => {
   activeFile.id = ''
+  hiddenLockTarget.value = null
 })
 const devTree = ref()
 const dialog = shallowRef(),
@@ -145,10 +159,10 @@ const saveText = computed(() =>
       : state.localError || (state.pending ? '保存草稿中…' : state.dirty ? '草稿已保存' : '已提交')
 )
 const currentSchedule = computed(() => project.value.ops.schedules.find((s) => s.target === active.value))
-async function saveEntry(next) {
+function saveEntry(next) {
   const { list, kind } = dialog.value
   try {
-    await updateLocked([put(list, next)])
+    update([put(list, next)])
   } catch (e) {
     notify(e.message, true)
     return
@@ -161,7 +175,7 @@ function create(kind) {
   dialog.value = { kind }
 }
 function save() {
-  if (!canChange.value || !state.dirty || state.conflict) return
+  if (!canSave.value) return
   if (inspect('commit')) return
   const invalid = invalidParameters(doc.value)
   if (!invalid) return commit()
@@ -272,7 +286,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           </button>
           <button
             class="minor"
-            :disabled="!canChange || !state.dirty || state.conflict"
+            :disabled="!canSave"
             v-tip="saveText + ' · 提交开发内容 Ctrl+S'"
             @click="save"
           >
@@ -300,6 +314,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           </button>
         </div>
       </header>
+      <div v-if="hiddenLockTarget && developer && !owns(hiddenLockTarget.id)" class="draft-lock" role="group" aria-label="恢复草稿编辑锁">
+        <span class="truncate" v-tip="hiddenLockTarget.name">「{{ hiddenLockTarget.name }}」已从目录移除，继续操作前请先占锁</span>
+        <LockBar :key="hiddenLockTarget.id" :target="hiddenLockTarget" @open="hiddenLockTarget = null" />
+        <button type="button" class="op-icon ml-auto" aria-label="关闭占锁提示"
+          :disabled="claiming(hiddenLockTarget.id)" @click="hiddenLockTarget = null">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
       <template v-if="target">
         <StreamDialog v-if="streamOpen && realTime" :task="target" @close="streamOpen = false" />
         <FlowCanvas
@@ -367,6 +389,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
   <ScheduleDialog v-if="schedule" :item="currentSchedule" :initial="active" @close="schedule = false" />
 </template>
 <style scoped>
+.draft-lock {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  flex: none;
+  font-size: .85rem;
+  background: #f6f6ff;
+  border-bottom: 1px solid var(--dg-line);
+}
 .studio-bar {
   display: flex;
   align-items: stretch;

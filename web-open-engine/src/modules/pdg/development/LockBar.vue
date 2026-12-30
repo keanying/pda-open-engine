@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 任务或工作流、开发权限、窗口编辑锁与工作区同步入口。
-[OUTPUT]: 悬停或聚焦显示持锁人和时间。占锁前确认原持有人，成功后打开文件。
+[OUTPUT]: 空闲文件显示占锁入口。悬停或聚焦显示持锁人和时间。接管前确认原持有人，成功后打开文件。
 [POS]: 目录和页签共用编辑锁。当前页签可释放锁。无编辑权限只显示提示。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,7 +8,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import { developer } from '../../../store/pdgEnvironment.js'
 import { state, notify, refreshBase, flush } from '../workspace/session'
-import { blocked, claiming, leases, startEditing, release, owns, lockTip, since } from '../workspace/leases'
+import { claiming, leases, startEditing, release, owns, lockTip, since } from '../workspace/leases'
 import Modal from '../../../components/base/FormDialog.vue'
 
 const props = defineProps({ target: { type: Object, required: true }, compact: Boolean })
@@ -42,7 +42,7 @@ async function run() {
   try {
     if (!previous.value && mine.value) {
       await flush()
-      await release([file], false, { keepReadOnly: true })
+      await release([file])
     } else {
       const ready = await startEditing(file, refreshBase, { explicit: true, previous: previous.value })
       if (!ready) throw Error('未取得编辑锁，请重新占锁')
@@ -58,9 +58,9 @@ async function run() {
 }
 </script>
 <template>
-  <template v-if="!compact || blocked(id)">
+  <template v-if="!compact || !mine">
     <button v-if="developer" type="button" class="op-icon file-lock"
-      :class="{ claim: !compact && !mine && !pending }" :disabled="pending || state.submitting"
+      :class="{ claim: !compact && !mine && !pending, idle: compact && !row && !pending }" :disabled="pending || state.submitting"
       :aria-label="compact ? action + ' ' + target.name : action" v-tip="tip" @click.stop="click">
       <i class="fa-solid" :class="pending ? 'fa-spinner fa-spin' : mine ? 'fa-lock-open' : 'fa-lock'" aria-hidden="true"></i>
       <span v-if="!compact && !mine && !pending">占锁</span>
@@ -77,6 +77,9 @@ async function run() {
 </template>
 <style scoped>
 .file-lock { font-size: .8rem; flex: none; color: #7886a2; }
+.file-lock.idle { opacity: 0; }
+:is(.tree-row, .file-tab):is(:hover, :focus-within) .file-lock.idle,
+.file-lock.idle:focus-visible { opacity: 1; }
 button.file-lock:hover { color: var(--dg-accent); }
 .file-lock.claim {
   display: inline-flex;

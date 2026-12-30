@@ -1,14 +1,14 @@
 /**
  * [INPUT]: api/pdg 的环境快照、leases 的独占令牌、cache 的个人草稿与 history 的增量记录。兼容旧服务的节点报错。顶栏和工作区共用 workspaceError。
- * [OUTPUT]: 开发、查询、基线和运维共享单一工作区。刷新不回退开发版本。撤销复核角色与对象锁。提交先核对锁并合并不同对象的独立修改。
+ * [OUTPUT]: 开发、查询、基线和运维共享工作区。创建只领取新文件的锁。修改、撤销与提交只核验已有锁。提交时合并不同对象的独立修改。
  * [POS]: 重进受控环境重新读取上线版本。协调开发草稿与冲突。导出 JSON 草稿，下载程序包时保留二进制原文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { computed, reactive, ref, shallowRef, onMounted, onBeforeUnmount, toRaw } from 'vue'
 import { workspaceError } from '../../../store/health'
-import { site, applySite, developer, activeFile } from '../../../store/pdgEnvironment.js'
+import { site, applySite, developer } from '../../../store/pdgEnvironment.js'
 import { loadProject, savePart, getMetadata, loadEnvironments } from '../../../api/pdg'
-import { acquire, leaseTokens, connectLocks, disconnectLocks, release, owns, remoteVersion } from './leases'
+import { startEditing, requireLocks, leaseTokens, connectLocks, disconnectLocks, release, remoteVersion } from './leases'
 import { edits, rebase } from './rebase'
 import { restore, persist, clearDraft, newId } from './cache'
 import { remember, replay } from './history'
@@ -17,6 +17,7 @@ export const project = shallowRef()
 export const doc = shallowRef()
 export const metadata = shallowRef()
 export const historyState = reactive({ past: 0, future: 0 })
+export const hiddenLockTarget = shallowRef()
 export const state = reactive({
   dirty: false,
   pending: false,
@@ -97,13 +98,31 @@ const lockIds = (changes) => changes.filter((c) => c.list !== 'folders').map((c)
 export function changedIds() {
   return doc.value && baseDocument ? lockIds(edits(baseDocument, doc.value)) : []
 }
-export async function updateLocked(changes) {
-  await acquire(lockIds(changes))
-  update(changes)
+function checkLocks(changes) {
+  requireLocks(lockIds(changes), (id) => {
+    const file = findDoc(id)
+    if (file) return file.name
+    // 草稿中已删除的文件没有目录入口。恢复草稿或撤销时仍需用户亲自占锁。
+    const change = changes.find((c) => c.id === id)
+    hiddenLockTarget.value = change.before || change.after
+    return hiddenLockTarget.value?.name
+  })
+}
+export async function createFile(entry, references) {
+  const snapshot = doc.value
+  const { id, list } = entry
+  if (findDoc(id) || baseDocument[list].some((item) => item.id === id)) throw Error('文件标识已存在')
+  checkLocks(references)
+  const ready = await startEditing(id, () => {
+    if (snapshot !== doc.value) throw Error('工作区已变化，请重新创建')
+    checkLocks(references)
+  }, { explicit: true })
+  if (!ready) throw Error('未取得新文件的编辑锁，请重新创建')
+  update([entry, ...references])
 }
 export function update(changes, mergeKey) {
   if (!changes.length) return
-  if (!developer.value || !lockIds(changes).every(owns)) throw Error('当前只读，请先取得对应编辑锁')
+  checkLocks(changes)
   doc.value = remember(history, doc.value, changes, mergeKey)
   changed()
 }
@@ -116,16 +135,15 @@ export function modify(list, id, fn, mergeKey) {
   fn(value)
   update([put(list, value)], mergeKey)
 }
-export async function undo(back = true) {
+export function undo(back = true) {
   const record = (back ? history.past : history.future).at(-1)?.record
   if (!record || !developer.value || state.submitting) return
   try {
-    await acquire(lockIds(record))
+    checkLocks(record)
   } catch (e) {
     notify(e.message, true)
     return
   }
-  if (state.submitting || !lockIds(record).every(owns) || record !== (back ? history.past : history.future).at(-1)?.record) return
   const next = replay(history, doc.value, back)
   if (next !== doc.value) {
     doc.value = next
@@ -137,6 +155,7 @@ async function read(fresh) {
   const saved = fresh || !developer.value ? {} : await restore(p.id).catch(() => ({}))
   const { workspace, ...record } = p
   const draft = saved.latest
+  hiddenLockTarget.value = null
   project.value = record
   baseDocument = draft?.base || workspace
   doc.value = draft?.doc || workspace
@@ -216,7 +235,7 @@ export async function refreshBase() {
   if (state.submitting) throw Error('请等待提交完成')
   const fresh = await loadProject()
   if (fresh.id !== project.value?.id) throw Error('工作区已更换，请刷新')
-  // 手动刷新、切页取锁与提交可同时请求工作区。迟到的旧快照不能覆盖新版本。
+  // 手动刷新、占锁与提交可同时请求工作区。迟到的旧快照不能覆盖新版本。
   if (state.submitting) throw Error('请等待提交完成')
   if (fresh.revision <= baseRevision) return
   if (state.conflict) throw Error('本地草稿已过期，请先导出或放弃修改')
@@ -256,8 +275,7 @@ export async function commit() {
   const p = project.value,
     docAtStart = doc.value
   try {
-    const ids = lockIds(edits(baseDocument, docAtStart))
-    await acquire(ids)
+    checkLocks(edits(baseDocument, docAtStart))
     let current = docAtStart,
       rev = p.revision,
       merged = false
@@ -290,10 +308,6 @@ export async function commit() {
     if (history.past.length) history.past.at(-1).merge = ''
     state.pending = true
     await flush()
-    if (!state.dirty)
-      release(Object.keys(leaseTokens()).filter((id) => id !== activeFile.id)).catch((e) =>
-        notify(e.message, true)
-      )
     notify(state.dirty ? '已提交，仍有新修改' : '已提交到服务端')
   } catch (e) {
     if (project.value?.id === p.id && e.status === 409) state.conflict = true

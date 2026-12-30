@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 服务端编辑锁快照、当前环境、窗口标识与工作区同步回调。
- * [OUTPUT]: 目录和页签共用持锁人、加锁时间和占锁状态。占锁并同步版本后开放编辑。
- * [POS]: 令牌仅驻留本窗口。查看被锁文件、失锁和主动释放后须显式占锁。
+ * [OUTPUT]: 目录和页签共用持锁人、加锁时间和占锁状态。显式占锁并同步版本后开放编辑。
+ * [POS]: 令牌仅驻留本窗口。查看、校验和轮询均不领取编辑锁。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { reactive, ref } from 'vue'
@@ -11,14 +11,13 @@ import { newId } from './cache.js'
 
 const client = newId()
 const tokens = new Map()
-const needsClaim = reactive(new Set())
 const preparing = reactive(new Set())
 export const leases = reactive(new Map())
 export const lockIssue = ref('')
 export const remoteVersion = ref(0)
 export const claiming = (id) => preparing.has(id)
 export const owns = (id) => developer.value && !claiming(id) && !!leases.get(id)?.mine
-export const blocked = (id) => !developer.value || claiming(id) || needsClaim.has(id) || (leases.has(id) && !owns(id))
+export const canReference = (id) => developer.value && !claiming(id) && (!leases.has(id) || owns(id))
 export function lockTip(id) {
   const row = leases.get(id)
   if (row) return '编辑锁 · ' + (row.name || row.owner) + ' 于 ' + since(row.since) + ' 加锁'
@@ -48,7 +47,6 @@ function serial(fn) {
 }
 function drop(id) {
   tokens.delete(id)
-  needsClaim.add(id)
   if (leases.has(id)) leases.get(id).mine = false
 }
 function accept(result, action, ids) {
@@ -61,7 +59,6 @@ function accept(result, action, ids) {
     valid.add(id)
     if (row.token) {
       tokens.set(id, row.token)
-      needsClaim.delete(id)
     } else if (
       tokens.has(id) &&
       (prior?.since !== row.since || prior?.owner !== row.owner || (action === 'renew' && ids.includes(id)))
@@ -71,7 +68,6 @@ function accept(result, action, ids) {
   }
   for (const id of [...leases.keys()]) {
     if (valid.has(id)) continue
-    if (tokens.has(id) && (action !== 'release' || !ids.includes(id))) drop(id)
     tokens.delete(id)
     leases.delete(id)
   }
@@ -160,45 +156,30 @@ export function disconnectLocks() {
   leases.clear()
   preparing.clear()
 }
-export async function acquire(ids) {
+export function requireLocks(ids, nameOf = () => '') {
   if (!developer.value) throw Error('当前身份或环境仅允许查看')
-  return serial(async () => {
-    const missing = [...new Set(ids.filter((id) => id && !owns(id)))]
-    if (!missing.length) return
-    for (const id of missing) {
-      const held = leases.get(id)
-      if (claiming(id)) throw Error('正在占锁，请稍后重试')
-      if (held) throw Error(lockTip(id) + '，请先点击「占锁」')
-      if (needsClaim.has(id)) throw Error('请在对应任务或工作流上点击「占锁」后再编辑')
-    }
-    await sync('acquire', missing)
-    if (!missing.every(owns)) throw Error('未能领取全部编辑锁')
-  })
+  for (const id of ids) {
+    if (owns(id)) continue
+    if (claiming(id)) throw Error('正在占锁，请稍后重试')
+    const name = nameOf(id)
+    throw Error((name ? '「' + name + '」' : '') + lockTip(id) + '，请先点击「占锁」')
+  }
 }
-export function release(ids, all = false, { keepReadOnly = false } = {}) {
+export function release(ids, all = false) {
   return serial(async () => {
     const list = all ? [...tokens.keys()] : ids.filter((id) => tokens.has(id))
     if (!list.length) return
     await sync('release', list)
-    for (const id of list) {
-      tokens.delete(id)
-      if (keepReadOnly) needsClaim.add(id)
-      else needsClaim.delete(id)
-      if (leases.has(id)) leases.get(id).mine = false
-    }
+    for (const id of list) drop(id)
   })
 }
 export async function pollLocks() {
   return serial(() => sync())
 }
-// 只读打开过的文件，即使持有人稍后释放，也不因切换页签而自动进入编辑。
+// 只有用户主动占锁或确认创建新文件时，才向服务端申请令牌。
 export async function startEditing(id, refresh, { explicit = false, previous } = {}) {
-  if (!id || !space || !developer.value || owns(id) || claiming(id)) return false
-  if (!explicit && (needsClaim.has(id) || leases.has(id))) {
-    needsClaim.add(id)
-    return false
-  }
-  if (previous && (!explicit || previous.id !== id)) throw Error('请确认当前文件的编辑锁')
+  if (!explicit || !id || !space || !developer.value || owns(id) || claiming(id)) return false
+  if (previous ? previous.id !== id : leases.has(id)) throw Error('请确认当前文件的编辑锁')
   const current = generation
   const expected = previous && { owner: previous.owner, since: previous.since }
   preparing.add(id)
@@ -210,14 +191,12 @@ export async function startEditing(id, refresh, { explicit = false, previous } =
     return current === generation && !!leases.get(id)?.mine
   } catch (e) {
     if (current !== generation) return false
-    needsClaim.add(id)
     // 同步失败时即使网络中断，也不允许本地继续用新令牌编辑或续约。
     if (leases.get(id)?.mine) {
-      await release([id], false, { keepReadOnly: true }).catch(() => {
+      await release([id]).catch(() => {
         if (current === generation) drop(id)
       })
     }
-    if (!explicit && e.status === 423) return false
     throw e
   } finally {
     if (current === generation) preparing.delete(id)

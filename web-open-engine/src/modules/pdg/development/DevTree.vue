@@ -1,13 +1,13 @@
 <!--
 [INPUT]: 当前环境和编辑锁、session 的开发目录和选中页签。TaskIcon 区分工作流与代码任务。
-[OUTPUT]: 在最外层创建目录或文件。文件名打开查看，独立编辑锁显示持锁人和时间并支持占锁。限制重命名、移动和删除。保存后定位条目。
+[OUTPUT]: 在最外层创建目录或文件。文件名打开查看，锁图标用于占锁。重命名、移动和删除文件须先持锁。目录不设锁。
 [POS]: 数据开发的左侧导航。拖入画布时只传任务或工作流标识。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { ref, computed, watch, nextTick, shallowRef } from 'vue'
 import { developer } from '../../../store/pdgEnvironment.js'
-import { blocked } from '../workspace/leases'
+import { owns, canReference } from '../workspace/leases'
 import LockBar from './LockBar.vue'
 import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
@@ -26,6 +26,7 @@ const expanded = ref(new Set(doc.value.flows.map((f) => f.folderId)))
 const rows = computed(() => catalogRows(doc.value, expanded.value, term.value))
 const targetFolder = computed(() => row.value?.item?.id || 'root')
 const atLimit = computed(() => row.value?.type === 'folders' && row.value.level + 1 >= MAX_FOLDER_DEPTH)
+const editable = computed(() => developer.value && (row.value?.type === 'folders' || owns(row.value?.item.id)))
 function reveal(folderId) {
   let folder = doc.value.folders.find((f) => f.id === folderId)
   while (folder) {
@@ -86,7 +87,7 @@ function create(kind) {
   emit('action', { kind, folderId: targetFolder.value })
 }
 function edit(kind) {
-  if (blocked(row.value.item.id)) return
+  if (kind === 'attach' ? !canReference(row.value.item.id) : !editable.value) return
   emit('action', { kind, list: row.value.type, item: row.value.item })
 }
 </script>
@@ -124,7 +125,7 @@ function edit(kind) {
           <button
             class="min-w-0 flex-1 flex items-center gap-1.5"
             :aria-expanded="r.type === 'folders' ? r.open : undefined"
-            :draggable="r.type !== 'folders' && !blocked(r.item.id)"
+            :draggable="r.type !== 'folders' && canReference(r.item.id)"
             @dragstart="$event.dataTransfer.setData(r.type === 'flows' ? 'application/x-pdg-flow' : 'application/x-pdg-task', r.item.id)"
             v-tip="
               r.type === 'tasks' ? r.item.name + ' · ' + taskLabel(r.item) + ' · ' + r.item.table : r.item.name
@@ -170,14 +171,14 @@ function edit(kind) {
       </template>
       <template v-else>
         <DropdownItem @click="select(row)">打开</DropdownItem>
-        <DropdownItem :disabled="blocked(row.item.id)" @click="edit('attach')"
+        <DropdownItem :disabled="!canReference(row.item.id)" @click="edit('attach')"
           ><TaskIcon workflow decorative class="mr-1.5" />加入工作流</DropdownItem
         >
       </template>
       <template v-if="row">
-        <DropdownItem :disabled="blocked(row.item.id)" @click="edit('rename')">重命名</DropdownItem>
-        <DropdownItem :disabled="blocked(row.item.id)" @click="edit('move')">移动</DropdownItem>
-        <DropdownItem :disabled="blocked(row.item.id)" @click="edit('delete')">删除</DropdownItem>
+        <DropdownItem :disabled="!editable" :hint="editable ? '' : '请先占锁'" @click="edit('rename')">重命名</DropdownItem>
+        <DropdownItem :disabled="!editable" :hint="editable ? '' : '请先占锁'" @click="edit('move')">移动</DropdownItem>
+        <DropdownItem :disabled="!editable" :hint="editable ? '' : '请先占锁'" @click="edit('delete')">删除</DropdownItem>
       </template>
     </ContextMenu>
   </Dock>
