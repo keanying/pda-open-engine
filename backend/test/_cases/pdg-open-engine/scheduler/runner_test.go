@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时目录、零售案例、两个共享存储的调度器和可控逻辑时间。
- * [OUTPUT]: 验证周期去重、时区、队列、失联、基线保留、完整运行依据和云端隔离。
+ * [OUTPUT]: 验证周期去重、时区、队列、失联、基线保留、提交时的完整运行依据和云端隔离。
  * [POS]: 直接测试调度器和实例库。HTTP 行为由 api/runs_test.go 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -117,6 +117,12 @@ func TestReleaseRunsAfterTrim(t *testing.T) {
 	if a := v["parent"]; a.ID != "full" || a.Status != "success" || len(a.Tasks) != 1 || a.Tasks[0] != "a" || v["other"].Status != "incomplete" {
 		t.Fatalf("裁剪后应保留有效凭据并拒绝不完整实例 %+v", v)
 	}
+	for _, delta := range []int64{-1, 0} {
+		at, err := r.ReleaseRunsAt(ctx, nil, "retail-mini", 2, v["parent"].End+delta)
+		if err != nil || (at["parent"].ID == "full") != (delta == 0) {
+			t.Fatalf("裁剪摘要必须在提交时已经完成，偏移 %d：%v %v", delta, at, err)
+		}
+	}
 	if len(get("retail-mini~pre", 2)) != 0 || len(get("retail-mini", 3)) != 0 {
 		t.Fatal("跨版本或跨环境误用凭据")
 	}
@@ -128,6 +134,38 @@ func TestReleaseRunsAfterTrim(t *testing.T) {
 	insert(Instance{ID: "retry", Revision: 2, Target: "parent", Status: "failed"})
 	if got := get("retail-mini", 2)["parent"]; got.ID != "retry" || got.Status != "failed" {
 		t.Fatalf("不能回退到旧成功记录 %+v", got)
+	}
+}
+
+func TestReleaseRunsAtSubmission(t *testing.T) {
+	r := openTestRunner(t, t.TempDir())
+	ctx := context.Background()
+	insert := func(id, status string, start, end int64, partial, draft bool) {
+		t.Helper()
+		v := Instance{Workspace: "retail-mini", Mode: "preview", Revision: 2, Target: "main",
+			ID: id, Start: start, End: end, Status: status, Partial: partial, Draft: draft,
+			Nodes: map[string]*node{"a": {ID: "a", Status: "success"}}}
+		if ok, err := r.journal.claim(ctx, &v, "parallel"); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	insert("before", "success", 10, 20, false, false)
+	insert("draft", "success", 21, 29, false, true)
+	insert("part", "success", 30, 39, true, false)
+	insert("failed", "failed", 41, 49, false, false)
+	insert("after", "success", 51, 60, false, false)
+	for _, tc := range []struct {
+		at         int64
+		id, status string
+	}{
+		{9, "", ""}, {18, "before", "incomplete"}, {20, "before", "success"},
+		{40, "before", "success"}, {50, "failed", "failed"},
+		{55, "after", "incomplete"}, {60, "after", "success"},
+	} {
+		rows, err := r.ReleaseRunsAt(ctx, nil, "retail-mini", 2, tc.at)
+		if v := rows["main"]; err != nil || v.ID != tc.id || v.Status != tc.status {
+			t.Errorf("提交时点 %d 错用实例 %+v %v", tc.at, v, err)
+		}
 	}
 }
 

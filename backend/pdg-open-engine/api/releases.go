@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。release 的审批规则与 repository 单据事务。打包、审批、发布三项授权，相邻环境、开发版本、元数据事务和打包清单。日志使用 zerolog。
- * [OUTPUT]: 注册环境对比。预检和提交核验来源版本的整体运行。审批和发布核对冻结凭据。返回当前处理人和各步操作记录。
+ * [OUTPUT]: 预检和提交冻结运行依据。详情只读补验旧单。审批在写事务复核，发布仅采用已冻结的凭据。
  * [POS]: 只在目标环境发布已通过的快照。目标版本变化或本地程序包缺失时阻止上线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -53,6 +53,8 @@ func (s *Workspace) listTickets(w http.ResponseWriter, r *http.Request) {
 	views := make([]ticketView, 0, len(list))
 	for _, t := range list {
 		if visibleTicket(actor(r), t) {
+			// 列表只展示流程状态，运行编号和任务明细留在详情。
+			t.ReviewVerification = nil
 			views = append(views, roster.view(t))
 		}
 	}
@@ -87,7 +89,16 @@ func (s *Workspace) ticket(w http.ResponseWriter, r *http.Request, tx *storage.T
 	return t, b, true
 }
 
+type releaseDetail struct {
+	Ticket           ticketView            `json:"ticket"`
+	Manifest         release.Manifest      `json:"manifest"`
+	Recheck          *release.Verification `json:"recheck,omitempty"`
+	Blocked          string                `json:"blocked,omitempty"`
+	CheckUnavailable bool                  `json:"checkUnavailable,omitempty"`
+}
+
 func (s *Workspace) getTicket(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	tx, err := s.Transaction(r.Context(), false)
 	if err != nil {
 		http.Error(w, "上线单存储忙", 503)
@@ -95,9 +106,26 @@ func (s *Workspace) getTicket(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 	t, b, ok := s.ticket(w, r, tx)
-	if ok {
-		common.WriteJSON(w, map[string]any{"ticket": people(r).view(t), "manifest": b.Manifest})
+	if !ok {
+		return
 	}
+	detail := releaseDetail{Ticket: people(r).view(t), Manifest: b.Manifest}
+	if t.Status == "pending" || t.Status == "approved" {
+		var dst domain.Project
+		if t.Status == "pending" && b.Manifest.Verification == nil {
+			dst, err = repository.Head(tx, t.Target)
+		} else {
+			dst.Summary, err = s.ActiveSummary(tx, t.Target)
+		}
+		if err == nil {
+			detail.Recheck, detail.Blocked, err = s.reviewProof(r.Context(), tx, t, b, dst)
+		}
+		if err != nil {
+			log.Ctx(r.Context()).Error().Err(err).Str("ticket_id", t.ID).Msg("读取上线单核验依据失败")
+			detail.CheckUnavailable = true
+		}
+	}
+	common.WriteJSON(w, detail)
 }
 
 func (s *Workspace) submit(w http.ResponseWriter, r *http.Request) {
@@ -215,6 +243,7 @@ func (s *Workspace) review(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "已调整环境顺序，请撤回后重新提交", 409)
 		return
 	}
+	before := t
 	if err := t.Transition(action, stage, releaseActor(u)); err != nil {
 		if errors.Is(err, release.ErrAction) {
 			http.NotFound(w, r)
@@ -228,19 +257,23 @@ func (s *Workspace) review(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if action == "deploy" || action == "approve" {
-		check := b.Manifest.Verification
-		if check == nil || len(check.Runs) == 0 || check.Revision != t.Revision || check.Source != t.Source || check.Mode != s.runner.Mode {
-			http.Error(w, "上线单缺少当前模式的整体运行凭据，请撤回后重新预检", 409)
-			return
-		}
 		dst, err := repository.Head(tx, t.Target)
 		if err != nil {
 			http.Error(w, "目标环境读取失败", 503)
 			return
 		}
-		if t.TargetRevision == nil || dst.Revision != *t.TargetRevision || dst.Revision != b.Manifest.TargetRevision {
-			http.Error(w, "目标版本已变更，请撤回后重新预检", 409)
+		proof, issue, err := s.reviewProof(r.Context(), tx, before, b, dst)
+		if err != nil {
+			log.Ctx(r.Context()).Error().Err(err).Str("ticket_id", t.ID).Msg("上线单核验失败")
+			http.Error(w, "暂时无法核验上线单，请稍后重试", 503)
 			return
+		}
+		if issue != "" {
+			http.Error(w, issue+"。请提交人撤回后重新预检并提交。", 409)
+			return
+		}
+		if action == "approve" && proof != nil {
+			t.ReviewVerification = proof
 		}
 		counts, err := domain.Validate(b.Workspace)
 		if err == nil {

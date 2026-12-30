@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 实例快照、入队序号和工作区版本。MySQL 复用打包事务，离线模式读取 runs.db。
- * [OUTPUT]: ReleaseRuns 返回当前执行模式下各目标最近一次完整运行结果。
+ * [INPUT]: 实例快照、入队序号、工作区版本和上线单提交时间。MySQL 复用打包事务，离线模式读取 runs.db。
+ * [OUTPUT]: ReleaseRuns 查最新完整运行。ReleaseRunsAt 为旧单还原提交时的核验结果。
  * [POS]: 裁剪时以摘要接替实例。活动实例和更新的失败终态优先于旧成功。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -67,6 +67,12 @@ func (v runCheck) archive(tx *storage.Tx) error {
 
 // ReleaseRuns 在一个读取快照内合并运行日志与裁剪摘要。草稿和局部运行都不能证明完整运行通过。
 func (r *Runner) ReleaseRuns(ctx context.Context, tx *storage.Tx, space string, revision int) (map[string]FullRun, error) {
+	return r.ReleaseRunsAt(ctx, tx, space, revision, 0)
+}
+
+// submittedAt 为零时用于新单。旧单不采用提交后才启动的运行。
+// 提交时尚未结束的运行必须阻止放行，不得回退到更早的成功记录。
+func (r *Runner) ReleaseRunsAt(ctx context.Context, tx *storage.Tx, space string, revision int, submittedAt int64) (map[string]FullRun, error) {
 	if !r.journal.db.IsMySQL() {
 		local, err := r.journal.db.Begin(ctx, false)
 		if err != nil {
@@ -83,6 +89,14 @@ func (r *Runner) ReleaseRuns(ctx context.Context, tx *storage.Tx, space string, 
 	for _, v := range list {
 		if v.Workspace != space || v.Mode != r.Mode || v.Revision != revision || v.Partial || v.Draft {
 			continue
+		}
+		if submittedAt > 0 {
+			if v.Start > submittedAt {
+				continue
+			}
+			if v.Start <= 0 || v.End < v.Start || v.End > submittedAt {
+				v.Status = "incomplete"
+			}
 		}
 		if _, seen := result[v.Target]; !seen {
 			result[v.Target] = summarize(v, 0).FullRun
@@ -104,6 +118,10 @@ func (r *Runner) ReleaseRuns(ctx context.Context, tx *storage.Tx, space string, 
 		}
 		if err := json.Unmarshal(raw, &v); err != nil {
 			return nil, err
+		}
+		// 裁剪摘要不含开始时间。提交后结束的摘要无法证明当时已通过。
+		if submittedAt > 0 && v.End > submittedAt {
+			continue
 		}
 		if _, seen := result[v.Target]; !seen {
 			result[v.Target] = v

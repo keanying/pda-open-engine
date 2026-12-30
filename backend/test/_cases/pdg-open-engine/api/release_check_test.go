@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离的开发、预发工作区，完整运行、选区和草稿实例。
- * [OUTPUT]: 检查空流程、主流程覆盖、未通过拦截、历史单据和审批候选人。
+ * [OUTPUT]: 检查空流程、主流程覆盖、旧单补验、冻结发布和审批候选人。
  * [POS]: 沿用真实 HTTP 路由与本地运行服务，不使用外部数据源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"pda-open-engine/backend/common-open-engine/auth"
@@ -194,4 +195,114 @@ func TestReleaseWithoutProofCanOnlyClose(t *testing.T) {
 		call(t, user, "POST", path+action, map[string]string{}, 409, nil)
 		call(t, dev, "POST", path+"withdraw", map[string]string{}, 200, nil)
 	}
+}
+
+func TestReleaseLegacyReview(t *testing.T) {
+	dir := t.TempDir()
+	s, h := sharedService(t, dir, "dev", "pre")
+	author := signed(h, "dev", "author", "developer")
+	reviewer := signed(h, "pre", "reviewer", "admin")
+	publisher := signed(h, "pre", "publisher", "admin")
+	var src, dst domain.Project
+	call(t, author, "GET", "/workspace", nil, 200, &src)
+	call(t, reviewer, "GET", "/workspace", nil, 200, &dst)
+	in := release.Selection{Source: "dev", Target: "pre", Revision: src.Revision, TargetRevision: &dst.Revision,
+		Flows: []string{"flow_day"}, Reason: "历史申请"}
+	frozen, err := release.Pack(src, dst, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := runForRelease(t, s, author, src, "flow_day")
+	insert := func(b release.Bundle, at int64) string {
+		t.Helper()
+		row := release.Ticket{Selection: in, ID: domain.NewID(), Status: "pending", Applicant: "author",
+			Name: "提交人", Created: at, Changed: b.Manifest.Changed}
+		row.Note("submit", "dev", in.Reason, release.Actor{ID: row.Applicant, Name: row.Name})
+		tx, err := s.Transaction(context.Background(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		if err := repository.InsertTicket(tx, row, b); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		return "/releases/" + row.ID
+	}
+	type detail struct {
+		Ticket           release.Ticket
+		Manifest         release.Manifest
+		Recheck          *release.Verification
+		Blocked          string
+		CheckUnavailable bool
+	}
+	note := map[string]string{"comment": "核对原包"}
+	blocked := func(path, reason string) {
+		t.Helper()
+		var got detail
+		call(t, reviewer, "GET", path, nil, 200, &got)
+		if got.Recheck != nil || !strings.Contains(got.Blocked, reason) || got.CheckUnavailable {
+			t.Fatalf("阻断原因与预期不符 %q %q", reason, got.Blocked)
+		}
+		call(t, reviewer, "POST", path+"/approve", note, 409, nil)
+		call(t, reviewer, "GET", path, nil, 200, &got)
+		if got.Ticket.Status != "pending" || len(got.Ticket.Events) != 1 || got.Ticket.ReviewVerification != nil {
+			t.Fatal("拒绝放行后改变了原单")
+		}
+	}
+
+	late := insert(frozen, run.Start-1)
+	blocked(late, "尚无完整运行")
+	call(t, reviewer, "POST", late+"/reject", note, 200, nil)
+	blocked(insert(frozen, run.End-1), "未全部成功")
+	modified := frozen
+	modified.Workspace = rewrite(t, frozen.Workspace, "ready", "code", "echo changed")
+	blocked(insert(modified, run.End), "内容不一致")
+	modified = frozen
+	modified.Manifest.Items = slices.Clone(frozen.Manifest.Items)
+	modified.Manifest.Items[0].Name = "不同的变更清单"
+	blocked(insert(modified, run.End), "内容不一致")
+	modified = frozen
+	modified.Manifest.Verification = &release.Verification{Source: "dev", Revision: src.Revision, Mode: "dlc",
+		Runs: []release.RunProof{{Target: "flow_day", RunID: run.ID, End: run.End, Count: 5}}}
+	blocked(insert(modified, run.End), "执行模式")
+
+	path := insert(frozen, run.End)
+	concurrent := insert(frozen, run.End)
+	token := lock(t, author, "ready", "acquire", "legacy-review", "", 200).Token
+	call(t, author, "PUT", writePath, request{Revision: src.Revision, Locks: map[string]string{"ready": token},
+		Data: rewrite(t, src.Workspace, "ready", "code", "echo newer")}, 200, nil)
+	var got detail
+	call(t, reviewer, "GET", path, nil, 200, &got)
+	if got.CheckUnavailable || got.Blocked != "" || got.Recheck == nil || len(got.Recheck.Runs) != 1 ||
+		got.Recheck.Runs[0].RunID != run.ID || got.Manifest.Verification != nil || got.Ticket.ReviewVerification != nil {
+		t.Fatalf("未按提交版本只读核验 %q %+v", got.Blocked, got.Recheck)
+	}
+	call(t, signed(h, "pre", "author", "admin"), "POST", path+"/approve", note, 403, nil)
+	call(t, signed(h, "pre", "other", "ops"), "POST", path+"/approve", note, 403, nil)
+	var approved release.Ticket
+	call(t, reviewer, "POST", path+"/approve", note, 200, &approved)
+	if approved.Status != "approved" || approved.ReviewVerification == nil ||
+		approved.ReviewVerification.Runs[0].RunID != run.ID || len(approved.Events) != 2 {
+		t.Fatal("审批未保存原始运行依据")
+	}
+	call(t, reviewer, "POST", path+"/approve", note, 409, nil)
+	call(t, reviewer, "POST", path+"/deploy", note, 403, nil)
+	call(t, publisher, "GET", concurrent, nil, 200, nil)
+	_, restart := sharedService(t, dir, "dev", "pre")
+	after := signed(restart, "pre", "publisher", "admin")
+	var saved detail
+	call(t, after, "GET", path, nil, 200, &saved)
+	if saved.Manifest.Verification != nil || saved.Recheck != nil || saved.Ticket.ReviewVerification == nil || saved.Blocked != "" {
+		t.Fatal("重启后未区分原始清单和审批补验记录")
+	}
+	call(t, after, "POST", path+"/deploy", note, 200, nil)
+	call(t, after, "GET", "/workspace", nil, 200, &dst)
+	if dst.Revision != 1 || !domain.SameJSON(dst.Workspace, frozen.Workspace) {
+		t.Fatal("应只发布审批时核对的原包")
+	}
+	blocked(concurrent, "目标版本已变更")
+	call(t, author, "POST", concurrent+"/withdraw", note, 200, nil)
 }

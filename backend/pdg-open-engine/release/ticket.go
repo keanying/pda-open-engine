@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 上线范围、单据状态、源与目标环境和服务端授权的操作人。
- * [OUTPUT]: Ticket.Transition 校验操作资格与状态变更。Note 追加操作记录。
+ * [OUTPUT]: Ticket.Transition 校验资格和状态。Note 追加记录。旧单在审批通过时另存补验凭据。
  * [POS]: 领域规则不写数据库。接口层把授权失败和状态冲突映射为独立响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,13 +22,14 @@ type Event struct {
 
 type Ticket struct {
 	Selection
-	ID        string  `json:"id"`
-	Applicant string  `json:"applicant"`
-	Name      string  `json:"name"`
-	Created   int64   `json:"created"`
-	Status    string  `json:"status"`
-	Changed   int     `json:"changed"`
-	Events    []Event `json:"events"`
+	ID                 string        `json:"id"`
+	Applicant          string        `json:"applicant"`
+	Name               string        `json:"name"`
+	Created            int64         `json:"created"`
+	Status             string        `json:"status"`
+	Changed            int           `json:"changed"`
+	Events             []Event       `json:"events"`
+	ReviewVerification *Verification `json:"reviewVerification,omitempty"`
 }
 
 type Actor struct {

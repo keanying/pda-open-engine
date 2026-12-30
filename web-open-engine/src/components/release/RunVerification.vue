@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 打包时冻结的来源环境、运行模式和各目标的完整运行凭据。
+[INPUT]: 打包时冻结或审批时补验的来源环境、运行模式和完整运行凭据。
 [OUTPUT]: 折叠展示核验结论，展开核对运行编号、结束时间和空节点。
 [POS]: PDG 打包预检和 PDS 上线单详情共用。区分本地校验、云端运行和空流程。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,13 +8,14 @@
 import { computed } from 'vue'
 import { stageName } from '../../store/pdgEnvironment.js'
 
-const props = defineProps({ check: { type: Object, required: true } })
+const props = defineProps({ check: { type: Object, required: true }, rechecked: Boolean })
 const executed = computed(() => props.check.runs.filter((run) => run.count > 0).length)
 </script>
 <template>
   <details>
     <summary>
       <span>{{ stageName[check.source] }} v{{ check.revision }}</span>
+      <strong v-if="rechecked">原包补验通过</strong>
       <strong v-if="executed">
         <i class="fa-solid fa-circle-check"></i>
         {{ check.mode === 'preview' ? '本地完整校验通过' : '云端整体运行通过' }} · {{ executed }} 个运行实例
