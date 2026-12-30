@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前环境和编辑锁、session 的开发目录和选中页签。TaskIcon 区分工作流与代码任务。
-[OUTPUT]: 在最外层创建目录或文件。文件名打开编辑页。锁图标提示他人占用。重命名、移动和删除文件须先持锁。目录不设锁。
+[OUTPUT]: 在最外层创建目录或文件。文件名打开编辑页。与页签共用闭合锁，隐藏本窗口持有的锁。重命名、移动和删除文件须先持锁。目录不设锁。
 [POS]: 数据开发的左侧导航。拖入画布时只传任务或工作流标识。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -146,7 +146,7 @@ function edit(kind) {
             <span class="truncate">{{ r.item.name }}</span>
             <small v-if="r.type === 'folders'" class="ml-auto text-slate-400">{{ r.count }}</small>
           </button>
-          <LockBar v-if="r.type !== 'folders'" compact :target="r.item" @open="emit('open', $event)" />
+          <LockBar v-if="r.type !== 'folders'" :target="r.item" @open="emit('open', $event)" />
           <button
             v-if="developer"
             class="op-icon more"

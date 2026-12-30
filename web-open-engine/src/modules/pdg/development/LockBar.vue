@@ -1,33 +1,31 @@
 <!--
 [INPUT]: 任务或工作流、开发权限、窗口编辑锁与工作区同步入口。
-[OUTPUT]: 锁图标悬停或聚焦时只显示持锁人和锁定时间。接管前确认原持有人，成功后打开文件。
-[POS]: 目录和页签共用锁图标。开发者的空闲目录项不显示锁。当前页签可释放锁或重试。
+[OUTPUT]: 本窗口持锁时隐藏图标。其他窗口显示闭合锁。悬停或聚焦可查看持锁人和锁定时间。
+[POS]: 目录和页签共用确认接管入口。待删除草稿没有页签，另允许从提示栏领取空闲锁。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, ref, shallowRef } from 'vue'
 import { developer } from '../../../store/pdgEnvironment.js'
-import { state, notify, refreshBase, flush } from '../workspace/session'
-import { claiming, leases, startEditing, release, owns, lockTip, since } from '../workspace/leases'
+import { state, notify, refreshBase } from '../workspace/session'
+import { claiming, leases, startEditing, showLock, lockTip, since } from '../workspace/leases'
 import Modal from '../../../components/base/FormDialog.vue'
 
-const props = defineProps({ target: { type: Object, required: true }, compact: Boolean })
+const props = defineProps({ target: { type: Object, required: true }, recovery: Boolean })
 const emit = defineEmits(['open'])
 const id = computed(() => props.target.id)
 const row = computed(() => leases.get(id.value))
-const mine = computed(() => owns(id.value))
 const busy = ref(false), error = ref(''), previous = shallowRef()
 const pending = computed(() => busy.value || claiming(id.value))
-const action = computed(() => mine.value ? '释放编辑锁' : '占锁')
 const tip = computed(() => pending.value ? '正在同步编辑锁' : lockTip(id.value))
 const changed = computed(() => previous.value && !busy.value &&
   (row.value?.owner !== previous.value.owner || row.value?.since !== previous.value.since))
 
 function click() {
-  if (pending.value || state.submitting) return
+  if (pending.value || state.submitting || row.value?.mine) return
   error.value = ''
-  if (!mine.value && row.value) previous.value = row.value
-  else run()
+  if (row.value) previous.value = row.value
+  else if (props.recovery) run()
 }
 async function run() {
   if (!developer.value || state.submitting || pending.value || changed.value) return
@@ -35,14 +33,9 @@ async function run() {
   busy.value = true
   error.value = ''
   try {
-    if (!previous.value && mine.value) {
-      await flush()
-      await release([file])
-    } else {
-      const ready = await startEditing(file, refreshBase, { explicit: true, previous: previous.value })
-      if (!ready) throw Error('未取得编辑锁，请重新占锁')
-      emit('open', file)
-    }
+    const ready = await startEditing(file, refreshBase, { explicit: true, previous: previous.value })
+    if (!ready) throw Error('未取得编辑锁，请重新占锁')
+    emit('open', file)
     previous.value = null
   } catch (e) {
     if (previous.value) error.value = e.message
@@ -53,11 +46,11 @@ async function run() {
 }
 </script>
 <template>
-  <template v-if="!compact || !developer || (row && !mine)">
+  <template v-if="showLock(id) || (recovery && !row)">
     <button v-if="developer" type="button" class="op-icon file-lock"
       :disabled="pending || state.submitting"
-      :aria-label="compact ? action + ' ' + target.name : action" v-tip="tip" @click.stop="click">
-      <i class="fa-solid" :class="pending ? 'fa-spinner fa-spin' : mine ? 'fa-lock-open' : 'fa-lock'" aria-hidden="true"></i>
+      :aria-label="'占锁 ' + target.name" v-tip="tip" @click.stop="click">
+      <i class="fa-solid" :class="pending ? 'fa-spinner fa-spin' : 'fa-lock'" aria-hidden="true"></i>
     </button>
     <span v-else class="file-lock op-icon" role="img" tabindex="0" :aria-label="tip" v-tip="tip">
       <i class="fa-solid fa-lock" aria-hidden="true"></i>

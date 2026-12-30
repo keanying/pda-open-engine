@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实的编辑锁状态和环境权限，用模拟 HTTP 快照控制两个窗口的锁变化。
- * [OUTPUT]: 验证自动领取空闲锁、持锁复用、精确时间、并发只读、接管确认和异常回退。
+ * [OUTPUT]: 验证目录与页签的锁可见性、自动领锁、持锁复用、精确时间、并发只读、接管确认和异常回退。
  * [POS]: 只替换网络和会话存储。后端事务互斥由 collaboration_test.go 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -69,6 +69,39 @@ test('进入空闲任务和工作流自动领锁，完成同步前禁止编辑�
     await api.release([id])
   }
   assert.deepEqual(server.actions.map((a) => a.action), ['acquire', 'release', 'acquire', 'release'])
+})
+
+test('本窗口在空闲、同步、持锁和释放后不显示锁，被接管后显示对方的锁', async (t) => {
+  const { api, server } = await connect(t, null)
+  const id = 'daily'
+  assert.equal(api.showLock(id), false)
+  await api.startEditing(id, () => {
+    assert.equal(api.owns(id), false)
+    assert.equal(api.showLock(id), false)
+  })
+  await api.pollLocks()
+  assert(api.owns(id))
+  assert.equal(api.showLock(id), false)
+  await api.release([id])
+  assert.equal(api.showLock(id), false)
+  assert.throws(() => api.requireLocks([id]), /请先打开文件/)
+  await api.startEditing(id, noop)
+  server.row = other(id)
+  await api.pollLocks()
+  assert.equal(api.showLock(id), true)
+  assert.match(api.lockTip(id), /^林晓 锁定于 /)
+  assert.throws(() => api.requireLocks([id]), /点击锁图标确认接管/)
+})
+
+test('同账号另一窗口仍显示锁，确认接管后隐藏', async (t) => {
+  const id = 'ready'
+  const { api } = await connect(t, { ...other(id), owner: 'wang', name: '王振宇' })
+  assert.equal(api.owns(id), false)
+  assert.equal(api.showLock(id), true)
+  const previous = api.leases.get(id)
+  assert(await api.startEditing(id, noop, { explicit: true, previous }))
+  assert(api.owns(id))
+  assert.equal(api.showLock(id), false)
 })
 
 test('切回本人页签复用锁，释放后仅在重新进入时领取，批量修改不补领其他锁', async (t) => {
@@ -203,12 +236,14 @@ test('只读环境与无开发权限账号均不申请编辑锁', async (t) => {
   const id = 'protected'
   const { api, server } = await connect(t, null)
   site.stage = 'prod'
+  assert.equal(api.showLock(id), true)
   assert.equal(await api.startEditing(id, noop), false)
   assert.equal(await api.startEditing(id, noop, { explicit: true }), false)
   assert(!api.canReference(id) && !api.owns(id))
   assert.throws(() => api.requireLocks([id]), /仅允许查看/)
   site.stage = 'dev'
   identity.user = { id: 'reader', roles: ['ops'] }
+  assert.equal(api.showLock(id), true)
   assert.equal(await api.startEditing(id, noop), false)
   assert.equal(await api.startEditing(id, noop, { explicit: true }), false)
   assert.deepEqual(server.actions, [])

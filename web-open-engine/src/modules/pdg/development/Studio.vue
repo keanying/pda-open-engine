@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 平台角色、对象锁、开发工作区、节点自检、当前页签、画布选区与执行模式。
 [OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新时保留草稿。按钮和快捷键共用选区。记住子工作流的来路。每个页签共用目录的编辑锁入口。只读文件禁止修改。提交按草稿核验编辑锁。支持批量关闭页签、改名、移动和目录定位。
-[POS]: 数据开发视图。只为当前进入的空闲文件自动申请锁。提交保留已打开文件的编辑锁。持久化由 session 完成。
+[POS]: 数据开发视图。进入空闲文件时申请锁。提交保留已打开文件的锁。右键释放前由 session 保存本地草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -11,6 +11,7 @@ import {
   doc,
   state,
   commit,
+  flush,
   changedIds,
   findDoc,
   hiddenLockTarget,
@@ -32,6 +33,7 @@ import InspectionDialog from './InspectionDialog.vue'
 import { inspectWorkspace } from '../workflow/inspection'
 import ContextMenu from '../../../components/base/ContextMenu.vue'
 import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
+import DropdownDivider from '../../../components/base/dropdown/DropdownDivider.vue'
 import TaskIcon from '../tasks/TaskIcon.vue'
 import { useTabs } from '../workspace/tabs'
 import { run, start, stop, busyRun, executionLabel, mode, refreshFlowRuns } from '../operations/run'
@@ -73,9 +75,22 @@ const unavailable = computed(
 )
 const menu = ref(),
   clicked = ref('')
+const releasing = ref(false)
 function tabMenu(e, id) {
   clicked.value = id
   menu.value.open(e.clientX, e.clientY)
+}
+async function releaseTab(id) {
+  if (!owns(id) || state.submitting || releasing.value) return
+  releasing.value = true
+  try {
+    await flush()
+    if (owns(id) && !state.submitting && findDoc(id)) await release([id])
+  } catch (e) {
+    notify(describe(e), true)
+  } finally {
+    releasing.value = false
+  }
 }
 async function enterEditor(id) {
   if (!id || !developer.value || owns(id) || claiming(id)) return
@@ -244,7 +259,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
             <button class="truncate" @click="open(t.id)" v-tip="t.name" @auxclick.middle.prevent="close(t.id)">
               <TaskIcon class="mr-2" :task="t" />{{ t.name }}
             </button>
-            <LockBar :compact="active !== t.id" :target="t" @open="open" />
+            <LockBar :target="t" @open="open" />
             <button :aria-label="'关闭 ' + t.name" class="close" @click="close(t.id)">
               <i class="fa-solid fa-xmark"></i>
             </button>
@@ -335,7 +350,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
       </header>
       <div v-if="hiddenLockTarget && developer && !owns(hiddenLockTarget.id)" class="draft-lock" role="group" aria-label="恢复草稿编辑锁">
         <span class="truncate" v-tip="hiddenLockTarget.name">「{{ hiddenLockTarget.name }}」已从目录移除，继续操作前请先占锁</span>
-        <LockBar :key="hiddenLockTarget.id" :target="hiddenLockTarget" @open="hiddenLockTarget = null" />
+        <LockBar recovery :key="hiddenLockTarget.id" :target="hiddenLockTarget" @open="hiddenLockTarget = null" />
         <button type="button" class="op-icon ml-auto" aria-label="关闭占锁提示"
           :disabled="claiming(hiddenLockTarget.id)" @click="hiddenLockTarget = null">
           <i class="fa-solid fa-xmark"></i>
@@ -388,6 +403,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
       >关闭左侧全部</DropdownItem
     >
     <DropdownItem @click="closeRange(clicked, 'all')">全部关闭</DropdownItem>
+    <template v-if="owns(clicked)">
+      <DropdownDivider />
+      <DropdownItem :disabled="state.submitting || releasing" @click="releaseTab(clicked)">释放编辑锁</DropdownItem>
+    </template>
   </ContextMenu>
   <InspectionDialog v-if="inspection" :readonly="!canChange" :report="inspection" @open="open" @close="inspection = null" />
   <EntryChange
