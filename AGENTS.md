@@ -1,11 +1,11 @@
 # pda-open-engine - 数据平台引擎
 
-Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
+Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 本机构建使用 Go 1.27.4、Node 22.22.0 和 pnpm 10.28.0。
 数据客户端使用 go-sql-driver/mysql 1.9.3、go-redis 9.17.2 和 franz-go 1.18.1。
 执行服务使用 go-sqlite3 0.26.3 和 cron/v3 3.0.1。
 腾讯云 Go SDK 的 common 和 dlc 为 1.3.240。oceanus 为 1.3.232。
-账号使用 x/crypto 0.39.0。终端设密使用 x/term 0.32.0。日志使用 zerolog 1.35.1。
+账号使用 x/crypto 0.56.0。终端设密使用 x/term 0.45.0。日志使用 zerolog 1.35.1。
 
 ## 目录
 
