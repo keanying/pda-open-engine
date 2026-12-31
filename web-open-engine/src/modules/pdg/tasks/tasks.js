@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 任务类型、执行引擎、创建人和平台文件头。
+ * [INPUT]: 任务类型、执行引擎、task-icons.svg 的符号编号、创建人和平台文件头。
  * [OUTPUT]: 将任务类型与 SQL 引擎映射到附件中的 SVG 标识。新建 Flink 固定实时。生成文件头和注释示例。自检时区分空正文和未完成的配置。
  * [POS]: 沿用案例的任务约定。由目录、编辑器和模拟运行共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -31,7 +31,13 @@ export function taskLabel(t) {
   if (!engine) return 'SQL'
   return engine.endsWith('SQL') ? engine : engine + ' SQL'
 }
-const sqlIcons = { hive: 'icon-Hive', spark: 'icon-sparkSQL', flink: 'icon-Flink' }
+const sqlIcons = {
+  spark: 'icon-sparkSQL',
+  hive: 'icon-Hive',
+  flink: 'icon-Flink',
+  presto: 'icon-Presto',
+  starrocks: 'icon-StarRocks'
+}
 export function taskIcon(task) {
   if (isJar(task)) return 'icon-jar-ract'
   if (task.type === 'python') return 'icon-python'

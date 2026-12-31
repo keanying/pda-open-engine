@@ -4,7 +4,7 @@
 tasks.js 为 SQL、Python 和 Shell 生成带文件头和注释示例的模板。区分空正文和未填全的程序包。映射任务类型与 SQL 引擎到图标。新建 Flink 固定实时。校验 JAR。
 taskPolicy.js 解析新建任务配置，计算可用选项和变更。PDS 与 PDG 共用。
 TaskIcon.vue 通过 entryIcon 选择同源 SVG 符号。新建入口用 workflow 显式指定工作流。
-task-icons.svg 收录 workflow_logo.zip 的工作流图标和 task_icon.zip 的七个任务图标。保留原始路径和颜色。
+task-icons.svg 汇集工作流与任务图标。Presto 和 StarRocks 使用 icon_data_ops.zip 的原始路径和颜色。
 TaskEditor.vue 在代码、元数据和调度依赖间切换。只读时忽略编辑回调。
 CodeEditor.vue 按锁切换编辑和只读。同步原文并显示快捷键。长行可横向滚动。格式化只提交正文，保留解释器声明和文件头。
 codeView.js 用共享 editorSetup 创建 CodeMirror 实例。按任务类型加载语言。

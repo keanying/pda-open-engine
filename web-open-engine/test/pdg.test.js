@@ -167,16 +167,16 @@ test('移动文件夹排除自身、子树和当前上级，查询目录保留�
     assert.throws(() => changeEntry({ folders }, spec, id), /有效的目标目录/)
 })
 
-test('开发目录区分工作流和七类任务图标，空工作流仍显示专属标识', () => {
+test('开发目录区分工作流和各引擎任务图标，空工作流仍显示专属标识', () => {
   const sprite = readFileSync(new URL('../src/modules/pdg/tasks/task-icons.svg', import.meta.url), 'utf8')
   const icons = new Set([...sprite.matchAll(/<symbol\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]))
   const engines = {
     spark: 'icon-sparkSQL',
     hive: 'icon-Hive',
     flink: 'icon-Flink',
-    presto: 'icon-SQL',
+    presto: 'icon-Presto',
     mysql: 'icon-SQL',
-    starrocks: 'icon-SQL',
+    starrocks: 'icon-StarRocks',
     sql: 'icon-SQL'
   }
   const types = {
