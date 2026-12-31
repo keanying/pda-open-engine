@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 两个工作区、关联对象、不同环境的调度和基线。
- * [OUTPUT]: 核对保留项、表标识和配置合并、运行历史与告警隔离。
+ * [OUTPUT]: 核对保留项、表标识和配置合并、不同来源基线的标识冲突、运行历史与告警隔离。
  * [POS]: 保证只读对比不把目标独有项算作删除或新增。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -53,5 +53,14 @@ func TestApplySelectedSettings(t *testing.T) {
 	rebound := domain.Project{Ops: json.RawMessage(`{"schedules":[{"id":"s","target":"excluded"}],"baselines":[],"instances":[]}`)}
 	if err := b.includeSettings(src, rebound, selected); err == nil {
 		t.Fatal("不允许覆盖选区外的同标识调度")
+	}
+}
+
+func TestRejectBaselineCollision(t *testing.T) {
+	src := domain.Project{Ops: json.RawMessage(`{"baselines":[{"id":"one","name":"基线","target":"t","originStage":"dev"}]}`)}
+	dst := domain.Project{Ops: json.RawMessage(`{"baselines":[{"id":"one","name":"本地","target":"t","originStage":"pre"}]}`)}
+	var b Bundle
+	if err := b.includeSettings(src, dst, func(string) bool { return true }); err == nil {
+		t.Fatal("目标自建基线被覆盖")
 	}
 }

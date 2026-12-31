@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离工作区、开发、预发、生产和三个不同账号。
- * [OUTPUT]: 验证相邻环境、版本与运行隔离、调度与基线、明细权限和打包差异。
+ * [OUTPUT]: 验证相邻环境、版本与运行隔离、调度、基线来源防伪、同名基线与目标自建规则、明细权限和打包差异。
  * [POS]: 核对 HTTP 打包快照、配置并发修改和目标环境写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -220,5 +220,118 @@ func TestPublishBoundSettings(t *testing.T) {
 	after := read(pre)
 	if !bytes.Contains(after.Ops, []byte("09:15")) || after.OpsRevision != dst.OpsRevision+1 || !domain.SameJSON(after.Workspace, first.Workspace) {
 		t.Fatal("基线变更未单独生效")
+	}
+}
+
+func TestLocalBaselinesSurvivePromotion(t *testing.T) {
+	s, h := sharedService(t, t.TempDir(), "dev", "pre", "prod")
+	dev := signed(h, "dev", "lin", "developer")
+	pre := signed(h, "pre", "chen", "admin")
+	read := func(who http.Handler) domain.Project {
+		t.Helper()
+		var p domain.Project
+		call(t, who, "GET", "/workspace", nil, 200, &p)
+		return p
+	}
+	put := func(who http.Handler, p domain.Project, data []byte, status int) {
+		t.Helper()
+		call(t, who, "PUT", "/workspace/"+p.ID+"/ops", request{Revision: p.OpsRevision, Data: data}, status, nil)
+	}
+	// 伪造来源字段应被服务端替换。告警确认只留在创建环境。
+	makeOps := func(p domain.Project, id, when string, appendLocal bool) []byte {
+		t.Helper()
+		var ops map[string]any
+		if err := json.Unmarshal(p.Ops, &ops); err != nil {
+			t.Fatal(err)
+		}
+		b := map[string]any{"id": id, "target": "flow_day", "name": "日报保障", "originStage": "prod", "time": when, "enabled": true, "events": []string{"late"}, "ack": "ack-" + id}
+		if appendLocal {
+			ops["baselines"] = append(ops["baselines"].([]any), b)
+		} else {
+			ops["baselines"] = []any{b}
+		}
+		data, err := json.Marshal(ops)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	p := read(dev)
+	created := makeOps(p, "upstream", "08:00", false)
+	put(dev, p, bytes.Replace(created, []byte(`"baselines":`), []byte(`"Baselines":[],"baselines":`), 1), 422)
+	put(dev, p, bytes.Replace(created, []byte(`"id":"upstream"`), []byte(`"id":"upstream","ID":"local"`), 1), 422)
+	put(dev, p, created, 200)
+	p = read(dev)
+	runForRelease(t, s, dev, p, "flow_day")
+	submit := func() string {
+		t.Helper()
+		source, target := read(dev), read(pre)
+		selection := release.Selection{Source: "dev", Target: "pre", Revision: source.Revision, OpsRevision: &source.OpsRevision, TargetRevision: &target.Revision, TargetOpsRevision: &target.OpsRevision, Flows: []string{"flow_day"}, Reason: "日结保障"}
+		var ticket release.Ticket
+		call(t, dev, "POST", "/releases", selection, 200, &ticket)
+		return "/releases/" + ticket.ID
+	}
+	deploy := func(addr string) {
+		t.Helper()
+		call(t, pre, "POST", addr+"/approve", map[string]string{}, 200, nil)
+		call(t, pre, "POST", addr+"/deploy", map[string]string{}, 200, nil)
+	}
+	deploy(submit())
+	first := read(pre)
+	if !bytes.Contains(first.Ops, []byte(`"originStage":"dev"`)) || bytes.Contains(first.Ops, []byte("ack-upstream")) {
+		t.Fatal("基线来源错误或传入源环境告警确认")
+	}
+	// 审批期间在预发新增同名规则，部署只更改冻结的源端配置。
+	put(dev, p, makeOps(p, "upstream", "08:30", false), 200)
+	addr := submit()
+	local := makeOps(first, "local", "09:30", true)
+	put(signed(h, "pre", "lin", "developer"), first, local, 403)
+	put(pre, first, local, 200)
+	deploy(addr)
+	after := read(pre)
+	var current struct {
+		Baselines []struct{ ID, OriginStage, Time, Ack string }
+	}
+	if json.Unmarshal(after.Ops, &current) != nil || len(current.Baselines) != 2 {
+		t.Fatal("同名规则未共存")
+	}
+	for _, v := range current.Baselines {
+		if v.ID == "upstream" && (v.OriginStage != "dev" || v.Time != "08:30" || v.Ack != "") ||
+			v.ID == "local" && (v.OriginStage != "pre" || v.Time != "09:30" || v.Ack != "ack-local") {
+			t.Fatal("发布串改了基线", v)
+		}
+	}
+	var summary release.Manifest
+	call(t, dev, "POST", "/releases/compare", comparisonRequest{Source: "dev", Target: "pre", Revision: p.Revision}, 200, &summary)
+	origins := map[string]string{}
+	for _, item := range summary.Items {
+		if item.Kind == "baseline" {
+			origins[item.ID] = item.OriginStage
+		}
+	}
+	if origins["upstream"] != "dev" || origins["local"] != "pre" {
+		t.Fatalf("对比摘要未区分同名规则来源 %v", origins)
+	}
+	put(pre, after, makeOps(after, "another", "09:40", true), 422)
+	if bytes.Contains(read(dev).Ops, []byte("ack-local")) || bytes.Contains(read(signed(h, "prod", "admin", "superadmin")).Ops, []byte("日报保障")) {
+		t.Fatal("基线越过相邻环境")
+	}
+	// 源端移除基线后，后续打包不得删除目标环境中任一条规则。
+	src := read(dev)
+	var ops map[string]any
+	if err := json.Unmarshal(src.Ops, &ops); err != nil {
+		t.Fatal(err)
+	}
+	ops["baselines"] = []any{}
+	data, _ := json.Marshal(ops)
+	put(dev, src, data, 200)
+	src = read(dev)
+	b, err := release.Pack(src, after, release.Selection{Source: "dev", Target: "pre", Revision: src.Revision, Flows: []string{"flow_day"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, _, err := b.ApplyOperations(after.Ops)
+	if err != nil || !domain.SameJSON(next, after.Ops) {
+		t.Fatal("移除源端基线误删了目标配置", err)
 	}
 }

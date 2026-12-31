@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 打包上线权限、相邻环境及两侧的开发和运维版本。
  * [OUTPUT]: 只读对比接口返回版本摘要或单项明细。版本过期要求刷新。
- * [POS]: 工作区读取与版本校验共用快照。仅摘要使用 Redis。
+ * [POS]: 工作区读取与版本校验共用快照。摘要只访问源环境 Redis 库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package api
@@ -66,10 +66,11 @@ func (s *Workspace) compare(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "源或目标版本已变化，请刷新后重新对比", 409)
 		return
 	}
+	cache := s.comparisons[in.Source]
 	var key string
 	if !detail {
-		key = s.comparisons.Key(in.Source, in.Target, src, dst)
-		if m, ok := s.comparisons.Load(r.Context(), key); ok && m.Revision == src.Revision && m.TargetRevision == dst.Revision &&
+		key = cache.Key(in.Source, in.Target, src, dst)
+		if m, ok := cache.Load(r.Context(), key); ok && m.Revision == src.Revision && m.TargetRevision == dst.Revision &&
 			m.OpsRevision == src.OpsRevision && m.TargetOpsRevision == dst.OpsRevision {
 			tx.Rollback()
 			common.WriteJSON(w, m)
@@ -98,7 +99,7 @@ func (s *Workspace) compare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !detail {
-		s.comparisons.Save(r.Context(), key, m)
+		cache.Save(r.Context(), key, m)
 	}
 	common.WriteJSON(w, m)
 }

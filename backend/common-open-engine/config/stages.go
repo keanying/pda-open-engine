@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 全站启用顺序、运行端、环境库名和独立连接引用。旧配置由服务入口转换。
- * [OUTPUT]: Resolve 校验启用列表，只展开已启用的库名和独立连接。Stages 统一约束开发端和运行端。
+ * [OUTPUT]: Resolve 校验启用列表，只展开已启用的库名和独立连接。Stages 统一约束开发端和默认运行端。StageIndex 固定环境序号。
  * [POS]: 全站配置与独立 PDG 共用一个环境顺序规则。库名只在后端使用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,6 +26,9 @@ type Connection struct {
 
 var supported = []string{"dev", "pre", "prod"}
 
+// 环境序号固定，关闭其他环境不会改变已启用环境的默认分库。
+func StageIndex(stage string) int { return slices.Index(supported, stage) }
+
 func Stages(enabled []string, runtime string) ([]string, string, error) {
 	if enabled == nil {
 		enabled = []string{"dev"}
@@ -35,7 +38,7 @@ func Stages(enabled []string, runtime string) ([]string, string, error) {
 	}
 	last := -1
 	for _, stage := range enabled {
-		n := slices.Index(supported, stage)
+		n := StageIndex(stage)
 		if n <= last || (last == -1 && stage == "prod") {
 			return nil, "", errors.New("需按 dev、pre、prod 顺序启用环境，开发端只能为 dev 或 pre")
 		}

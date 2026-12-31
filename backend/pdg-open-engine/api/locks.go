@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。repository 的事务和租约读写。平台编辑权限、环境运维授权、编辑器窗口标识、对象令牌和工作区快照。
- * [OUTPUT]: 上线锁拒绝领锁、续期、释放和抢占。普通租约只保护任务。工作流按版本共享。提交时复核任务令牌，阻止任务与工作流互换标识。检查运行与调度与基线所涉及的子工作流、任务和上游。
+ * [OUTPUT]: 按环境返回执行模式与时区。上线锁拒绝领锁、续期、释放和抢占。普通租约只保护任务。工作流按版本共享。提交时复核任务令牌，阻止任务与工作流互换标识。检查运行与调度与基线所涉及的子工作流、任务和上游。
  * [POS]: 开发端写入的统一入口。查看不领取锁。抢占保留旧窗口草稿但废止旧令牌。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -59,7 +59,12 @@ func decode(w http.ResponseWriter, r *http.Request, out any) bool {
 
 func (s *Workspace) collaborationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /environments", func(w http.ResponseWriter, r *http.Request) {
-		common.WriteJSON(w, map[string]any{"environment": s.stage(r), "stages": s.Stages, "runtime": s.Runtime, "editor": s.Stages[0], "mode": s.runner.Mode, "user": actor(r)})
+		runner, err := s.runner.ForStage(s.stage(r))
+		if err != nil {
+			http.Error(w, err.Error(), 404)
+			return
+		}
+		common.WriteJSON(w, map[string]any{"environment": s.stage(r), "stages": s.Stages, "runtime": s.Runtime, "editor": s.Stages[0], "mode": runner.Mode, "timezone": runner.Zone.String(), "scheduler": runner.Scheduled, "user": actor(r)})
 	})
 	mux.HandleFunc("GET /workspace/{id}/locks", s.locks)
 	mux.HandleFunc("POST /workspace/{id}/locks", s.locks)
@@ -81,6 +86,11 @@ func (s *Workspace) locks(w http.ResponseWriter, r *http.Request) {
 	stage := s.stage(r)
 	if stage != s.Stages[0] {
 		http.Error(w, "上线环境只读", 403)
+		return
+	}
+	runner, err := s.runner.ForStage(stage)
+	if err != nil {
+		http.Error(w, err.Error(), 404)
 		return
 	}
 	user := actor(r)
@@ -164,7 +174,7 @@ func (s *Workspace) locks(w http.ResponseWriter, r *http.Request) {
 				locks[k] = prior
 			default:
 				if exists && !held && in.Action != "take" {
-					http.Error(w, fmt.Sprintf("%s 已于 %s 占锁，当前只读", prior.Name, time.UnixMilli(prior.Since).In(s.runner.Zone).Format("01-02 15:04:05")), 423)
+					http.Error(w, fmt.Sprintf("%s 已于 %s 占锁，当前只读", prior.Name, time.UnixMilli(prior.Since).In(runner.Zone).Format("01-02 15:04:05")), 423)
 					return
 				}
 				if held {

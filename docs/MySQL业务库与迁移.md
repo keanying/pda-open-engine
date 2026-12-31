@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 顶层 environments、data.mysql、.env.example、两套 DDL 和旧数据。
-[OUTPUT]: 说明环境连接与公共库、按库迁移、跨实例提交、授权边界和恢复。
+[OUTPUT]: 说明环境连接与公共库、分库索引、按库迁移、跨实例提交、缓存隔离和恢复。
 [POS]: 主程序与独立模块遵守同一份分库约定。上线操作见 PDG 协作手册。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -99,7 +99,7 @@ environments:
 .\bin\pda-open-engine-app.exe -env .\.env.prod
 ```
 
-文件名只决定读取哪份配置。`APP_ENV` 选择本进程负责的定时调度和云执行环境。留空取 `environments.enabled` 首项。列表按 dev、pre、prod 的顺序选择，首项只能为 dev 或 pre。旧 YAML 未声明顶层 `environments` 时，沿用 `execution.pdg.environments` 和 `runtime`，环境库默认名为 `公共库名_环境编码`。请勿同时声明新旧两处配置。
+文件名只决定读取哪份配置。`APP_ENV` 选择默认云配置与探针的环境。调度默认覆盖所有启用环境。分进程负责时设 `PDA_PDG_SCHEDULER_SCOPE=runtime`。`APP_ENV` 留空取 `environments.enabled` 首项。列表按 dev、pre、prod 的顺序选择，首项只能为 dev 或 pre。旧 YAML 未声明顶层 `environments` 时，沿用 `execution.pdg.environments` 和 `runtime`，环境库默认名为 `公共库名_环境编码`。请勿同时声明新旧两处配置。
 
 用户在全局搜索旁选择环境。切换前保存个人记录及待提交的本地草稿，退出当前工作区，重新读取会话和目标环境权限。各标签页独立选择环境。请求头 `X-PDA-Environment` 只接受已启用的环境编码，未传时使用首项。空值、未启用的环境和重复请求头会被拒绝。服务端依据配置选择库。切换页面不改变调度进程和云凭据。部署前配置正式身份和执行模式，见 [PDG 协作发布与联调](PDG协作发布与联调.md)。
 
@@ -123,7 +123,7 @@ environments:
 
 ### 已分库，迁往独立实例
 
-1. 先用新版程序和原连接配置启动一次。核对公共库已应用 `0010_instances.sql`，各环境库已应用 `0006_instances.sql`。核对双方 `binding_id` 已补齐。
+1. 先用新版程序和原连接配置启动一次。核对公共库已应用 `0011_applicant_order.sql`，各环境库已应用 `0007_dispatch_indexes.sql`。核对双方 `binding_id` 已补齐。
 2. 停止所有服务和调度进程。执行下方只读查询，确认没有未完成的决定。备份公共库与环境库，记录工作区版本、授权和记录数。
 3. 将整个环境库备份还原到新实例。保留库名、历史版本、绑定行、数据和索引。新账号只需访问目标库。不要让新旧实例同时承接写入。
 4. 在所有进程的配置中补上对应环境的地址、用户名和密码。先用 `-check-data` 检查，再启动一个进程。切换各环境，核对迁移前后的版本、账号权限和个人记录。验证后再启动其余进程。
@@ -221,12 +221,41 @@ FROM pda_dev.src_opr_pdg_run_f ORDER BY run_no DESC LIMIT 20;
 
 上线核验合并最近 60 条运行记录与归档摘要。摘要保留版本、状态、任务标识和结束时间，不含脚本、参数或日志。升级前已移出运行记录的实例没有摘要，重新整体运行后再申请上线。
 
+## 按查询核对索引
+
+公共库保留全局身份、绑定、跨实例事务、发布和审计。分库后，新运行数据只写环境库。环境库的工作区按 `stage_code,workspace_id` 唯一，调度领取只锁当前环境的工作区行。相同工作区的 `plan_id` 对应一个触发分钟水位。跨环境的相同计划独立计数。
+
+| 查询 | 索引和取舍 |
+| --- | --- |
+| 本人上线单 | `idx_applicant_history` 先按提交人和来源过滤，再按创建时间降序、单号升序读取。跨环境审批仍用来源与目标索引 |
+| 活跃优先的最近 60 条、历史裁剪与并发计数 | `idx_workspace_history` 依次放工作区、活动状态降序、入库序号降序、计划。合并旧列表和活动计划索引。先限定工作区与活动状态，再统计计划 |
+| 失联回收 | `idx_workspace_heartbeat` 先限定工作区和活动状态，再范围查找心跳时间 |
+| 当日基线结果 | `idx_outcome_latest` 按工作区、模式、完成时间降序、目标升序读取。`idx_outcome_expiry` 按工作区和时间跨模式清理旧摘要 |
+| 会话复核有效授权 | `idx_grant_revision` 先按身份来源、账号、状态、授权版本等值过滤，再按有效期扫描。申请编号排序只针对命中的记录。保留原防重复申请唯一键 |
+
+调度、基线、任务参数随工作区版本整包读写。只在索引列中保存查询所需的键。线上若需跨工作区搜索规则或直接按保障时间分页，应按工作区和规则标识增加独立检索表，与运维版本同事务更新。
+
+升级前备份并预留重建二级索引的空间和时间。在测试库用代表性数据执行 `EXPLAIN`。以下两条分别验证列表排序与基线时间范围。按实际库名、工作区和当天起点替换示例值。
+
+```sql
+EXPLAIN SELECT run_body, lost_status, live_status, heartbeat_time
+FROM pda_dev.src_opr_pdg_run_f
+WHERE workspace_id = 'retail-mini'
+ORDER BY live_status DESC, run_no DESC LIMIT 60;
+
+EXPLAIN SELECT run_id, target_id, run_status, finished_time
+FROM pda_dev.src_opr_pdg_outcome_f
+WHERE workspace_id = 'retail-mini' AND engine_type = 'preview'
+  AND finished_time >= 1800000000000
+ORDER BY finished_time DESC, target_id;
+```
+
 ## 后续变更
 
 结构脚本随 Go 二进制发布。启动时在同一连接上获取库级锁，等待上限为 30 秒。启动迁移整体限时两分钟。按以下约定维护 [storage/ddl](../backend/common-open-engine/storage/ddl/)。
 
-- 公共库和环境库都用 `0000_history.sql` 引导独立的版本表。公共库 `0001` 至 `0008` 保留历史结构，`0009` 增加环境登记、基础角色与上线单索引。`0010` 增加绑定标识与事务决策表。环境库脚本在 [ddl/environment](../backend/common-open-engine/storage/ddl/environment/)。`0001` 至 `0005` 依次建立授权与申请、开发、运维、业务记录和检索列。`0006` 增加绑定标识和事务回执。
-- 已发布的文件名和内容保持不变。新增变更使用下一个连续编号，公共库从 `0011` 起，环境库从 `0007` 起。使用仓库脚本文件头，更新目录地图并重新编译。多条语句之间单独一行写 `-- +statement`。
+- 公共库和环境库都用 `0000_history.sql` 引导独立的版本表。公共库 `0001` 至 `0008` 保留历史结构，`0009` 增加环境登记、基础角色与上线单索引。`0010` 增加绑定标识与事务决策表。`0011` 对齐本人上线单索引。环境库脚本在 [ddl/environment](../backend/common-open-engine/storage/ddl/environment/)。`0001` 至 `0005` 依次建立授权与申请、开发、运维、业务记录和检索列。`0006` 增加绑定标识和事务回执。`0007` 调整调度、基线和授权复核索引。
+- 已发布的文件名和内容保持不变。新增变更使用下一个连续编号，公共库从 `0012` 起，环境库从 `0008` 起。使用仓库脚本文件头，更新目录地图并重新编译。多条语句之间单独一行写 `-- +statement`。
 - 执行前校验历史文件名、编号和 SHA-256 摘要。摘要统一去除 UTF-8 BOM 和 Windows 换行差异。版本跳号、历史改写、使用旧程序连接新库均会阻止启动。
 - 脚本执行前记为 `applying`，全部语句成功后记为 `applied`。MySQL 的 DDL 会隐式提交。中途失败时可能已有部分结构变化。保留日志和现场，核对失败脚本与实际表结构。优先恢复到变更前的整库备份，再使用匹配版本启动。不要直接删除版本记录或把未完成脚本标为成功。
 
@@ -240,7 +269,17 @@ ORDER BY version_no;
 
 ## 缓存与离线模式
 
-Redis 缓存相邻环境的对象差异摘要，保留五分钟。键包含实例标识、绑定、库、环境、工作区标识、版本与更新时间的摘要。任一侧版本变化都会换键。缓存不含脚本正文、配置、凭据或审批决定。Redis 不可用时，按 MySQL 中的同一份版本快照计算。预检、提交、审批和发布均读取业务库。
+在 `config.yaml` 设置 `data.redis.db` 为公共库，默认 0。`data.redis.databases` 为各环境指定逻辑库。默认映射如下。
+
+```dotenv
+REDIS_DB_DEV=1
+REDIS_DB_PRE=2
+REDIS_DB_PROD=3
+```
+
+启用环境和公共库的库号必须互不相同。配置映射时逐项指定启用环境的非负整数。未配置整个映射的旧 YAML 按公共库号加 1、2、3 分配给开发、预发、生产。停用开发环境不会改变预发和生产的默认库号。Redis 服务需要支持这些逻辑库号。`-check-data` 会检查每个启用的库。逻辑库共享同一服务的内存和可用性。
+
+相邻环境的差异摘要只写源环境的 Redis 逻辑库，保留五分钟。开发对比预发用开发库，预发对比生产用预发库。键包含实例标识、绑定、库、环境、工作区标识、版本与更新时间的摘要。任一侧版本变化都会换键。缓存不含脚本正文、配置、凭据或审批决定。Redis 不可用时，按 MySQL 中的同一份版本快照计算。预检、提交、审批和发布均读取业务库。
 
 仅本机离线演示可在 `.env` 设置 `DATA_BUSINESS=sqlite`。只允许回环监听，不能开启真实 DLC 或 Oceanus。此时会话在 `identity.storage`，元数据和实例在 `services.pdg.storage`。该模式不回写 MySQL。PDQ 的 `local` 仍在内存 SQLite 上只读查询脱敏样例，与业务库独立。
 
@@ -248,9 +287,11 @@ Redis 缓存相邻环境的对象差异摘要，保留五分钟。键包含实�
 
 常规 `go test ./...` 没有指定测试库时跳过 MySQL 集成项。单独准备三个可丢弃的空库，名称以 `pda_test_` 开头，分别赋给 `PDA_TEST_MYSQL_DATABASE`、`PDA_TEST_PDG_DATABASE` 和 `PDA_TEST_PDS_DATABASE`，依次用于版本迁移、运行日志和跨服务账号授权。测试账号固定为 `tester`。在测试进程设置 `PDA_TEST_MYSQL_ADDR` 为 `127.0.0.1:端口`，用 `PDA_TEST_MYSQL_PASSWORD` 注入测试密码。测试会写入数据和模拟失败版本，不可指向应用库。
 
-设置 `PDA_TEST_SCHEMA_PREFIX` 后同时测试分库。为每个用例预建 `前缀_用例_库标识` 四个空库。用例为 `access`、`assets`、`legacy`、`release`、`xa`。库标识为 `platform`、`dev`、`pre`、`prod`。例如 `pda_test_01_access_platform`。每次改用未使用的测试库。
+设置 `PDA_TEST_SCHEMA_PREFIX` 后同时测试分库。为每个用例预建 `前缀_用例_库标识` 四个空库。用例为 `access`、`assets`、`legacy`、`release`、`xa`、`schedule`。库标识为 `platform`、`dev`、`pre`、`prod`。例如 `pda_test_01_access_platform`。每次改用未使用的测试库。
 
-测试独立实例时，为每个独立环境设置 `PDA_TEST_MYSQL_ADDR_DEV` 和 `PDA_TEST_MYSQL_PASSWORD_DEV` 等成对变量，预发和生产用 `_PRE` 和 `_PROD`。各实例使用不同的本机端口。独立环境在各自实例上预建 `前缀_用例_business`，替代对应的环境库。此处故意使用同名库。未配置专属地址的环境继续共用公共连接。`legacy` 始终在公共实例准备四库。`xa` 验证回滚、提交回执和中断后的恢复。
+测试独立实例时，为每个独立环境设置 `PDA_TEST_MYSQL_ADDR_DEV` 和 `PDA_TEST_MYSQL_PASSWORD_DEV` 等成对变量，预发和生产用 `_PRE` 和 `_PROD`。各实例使用不同的本机端口。独立环境在各自实例上预建 `前缀_用例_business`，替代对应的环境库。此处故意使用同名库。未配置专属地址的环境继续共用公共连接。`legacy` 始终在公共实例准备四库。`xa` 验证回滚、提交回执和中断后的恢复。`schedule` 验证同分钟派发、旧计划拒绝和行锁隔离。
+
+提供 `PDA_TEST_REDIS_ADDR=127.0.0.1:端口` 与 `PDA_TEST_REDIS_PASSWORD` 可在本机临时 Redis 上验证同名键隔离。测试使用 5、6、7 号库和随机短期键，不清库。运行 `go test -count=1 -v ./...` 覆盖全部用例。
 
 ```powershell
 go test -overlay backend/test/overlay.json -count=1 -v -run TestMySQL ./backend/common-open-engine/auth ./backend/common-open-engine/storage ./backend/pdg-open-engine/scheduler ./backend/pdg-open-engine/api

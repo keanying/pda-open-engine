@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 每日保障时间、告警规则、当前执行模式的完整实例与服务端时区和时钟。
- * [OUTPUT]: 计算基线状态、告警内容和本次告警标识。
+ * [OUTPUT]: 按创建环境校验基线名称。计算基线状态、告警内容和本次告警标识。
  * [POS]: 基线列表与运维监控共用。局部运行不代表整个工作流已就绪。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@ export const events = { warning: '临近保障时间', late: '超时未就绪', 
 
 export function checkBaseline(row, rows) {
   if (!row.name.trim()) return '请填写基线名称'
-  if (rows.some((other) => other.id !== row.id && other.name === row.name.trim())) return '基线名称重复'
+  if (rows.some((other) => other.id !== row.id && other.originStage === row.originStage && other.name === row.name.trim())) return '基线名称重复'
   if (!row.target) return '请选择保障对象'
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(row.time)) return '请填写每日保障时间'
   if (row.events.includes('warning') && (!Number.isInteger(row.lead) || row.lead < 1 || row.lead > 1440))

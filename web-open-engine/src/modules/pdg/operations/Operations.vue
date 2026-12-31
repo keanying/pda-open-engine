@@ -1,11 +1,11 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。上线锁、当前环境的运维授权和 PDS 申请入口、工作区运维记录、开发文档、服务端实例与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
-[OUTPUT]: 上线锁定期间禁改调度。切入列表时刷新实例。显示运行人并支持按姓名和账号搜索。按实例打开只读依赖图、任务列表和独立日志。基线监控复用 Baselines。
+[OUTPUT]: 上线锁定期间禁改调度。显示本环境调度开关，切入列表时刷新实例。显示运行人并支持按姓名和账号搜索。按实例打开只读依赖图、任务列表和独立日志。基线监控复用 Baselines。
 [POS]: 只修改运维版本，不替换用户未提交的开发草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { operator, site } from '../../../store/pdgEnvironment.js'
+import { operator, site, stageName } from '../../../store/pdgEnvironment.js'
 import { can } from '../../../store/identity.js'
 import { go, ui } from '../../../store/workspace.js'
 import { computed, ref, shallowRef, watch } from 'vue'
@@ -97,7 +97,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
   <header class="dg-bar">
     <h2>数据运维</h2>
     <span class="dg-chip" :class="scheduler ? 'good' : 'warn'"
-      >{{ executionLabel }} · {{ scheduler ? '定时已开启' : '定时已关闭' }}</span
+      >{{ stageName[site.stage] }}环境 · {{ executionLabel }} · {{ scheduler ? '定时已开启' : '定时已关闭' }}</span
     >
     <button v-if="!operator && site.stage!==site.editor && can('requestOps')" class="minor"
       @click="ui.accessIntent={kind:'ops',asset:site.stage};go('apply')">申请运维权限</button>

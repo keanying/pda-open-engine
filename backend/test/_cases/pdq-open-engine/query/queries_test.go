@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 内嵌脱敏样例、内存 HTTP 服务、独立会话与可取消上下文。
- * [OUTPUT]: 覆盖聚合、关联、语句边界、超时、取消、跨环境快照与云端隔离、模型与字段授权、行过滤、撤权、过期和分页。
+ * [OUTPUT]: 覆盖聚合、关联、语句边界、超时、取消、跨环境并发、配额、快照与云端隔离、模型与字段授权、行过滤、撤权、过期和分页。
  * [POS]: PDQ 在无腾讯云凭据与外部数据库时的执行回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -275,5 +275,68 @@ func TestRevisionIsolatesResults(t *testing.T) {
 	queryRequest(t, h, "GET", "/queries/"+v.ID, "", nil, 200, &v)
 	if v.Status != "failed" || !strings.Contains(v.Error, "无权") {
 		t.Fatal(v)
+	}
+}
+
+func TestStageQueryPools(t *testing.T) {
+	var cfg execution.Config
+	cfg.PDG.Environments = []string{"pre", "prod"}
+	cfg.PDG.Runtime = "pre"
+	var prod execution.Stage
+	prod.PDG.Timezone = "UTC"
+	prod.PDQ.MaxRows = 7
+	prod.PDQ.Timeout = 19
+	prod.PDQ.Retention = 3
+	cfg.Stages = map[string]execution.Stage{"prod": prod}
+	ctx, cancel := context.WithCancel(context.Background())
+	s := New()
+	if err := s.Start(ctx, cfg); err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	defer func() { cancel(); s.Wait() }()
+	h := http.NewServeMux()
+	s.Register(h)
+	for _, stage := range []string{"", "dev", "pre", "prod"} {
+		r := httptest.NewRequest("GET", "/queries/options", nil)
+		r.Header.Set("X-PDA-Environment", stage)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if stage == "dev" {
+			if w.Code != 404 {
+				t.Error("未开启环境被放行")
+			}
+			continue
+		}
+		var out struct {
+			MaxRows, TTLMinutes int
+			Timezone            string
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil {
+			t.Fatal(stage, w.Code, w.Body.String())
+		}
+		if stage == "prod" && (out.MaxRows != 7 || out.TTLMinutes != 3 || out.Timezone != "UTC") || stage != "prod" && (out.MaxRows != 1000 || out.TTLMinutes != 10 || out.Timezone != "Asia/Shanghai") {
+			t.Fatal("查询配置串用", stage, out)
+		}
+	}
+	pre, live := s.stages["pre"], s.stages["prod"]
+	if pre == live || live.timeout != 19*time.Second {
+		t.Fatal("查询池未分离")
+	}
+	pre.mu.Lock()
+	for i := range 8 {
+		pre.jobs[string(rune('a'+i))] = &query{cancel: func() {}}
+	}
+	pre.mu.Unlock()
+	access := auth.DataAccess{AllModels: true}
+	if _, err := pre.submit("user", access, "SELECT 1"); err == nil {
+		t.Fatal("预发并发上限未生效")
+	}
+	q, err := live.submit("user", access, "SELECT 1")
+	if err != nil {
+		t.Fatal("生产被预发占用查询名额", err)
+	}
+	if _, _, ok := pre.get(q.ID, "user", false); ok {
+		t.Fatal("预发可见生产快照")
 	}
 }

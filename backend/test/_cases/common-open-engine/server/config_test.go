@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 根配置副本、临时变量文件与进程覆盖值。
- * [OUTPUT]: 核对主入口和独立服务的变量绑定、运行环境、独立实例与库名、客户端密码与离线启动。
+ * [OUTPUT]: 核对主入口和独立服务的变量绑定、运行环境、独立实例与库名、Redis 库、调度开关、客户端密码与离线启动。
  * [POS]: 覆盖配置到客户端的路径。用本地连接池做校验，不访问外部服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,7 +19,8 @@ import (
 func testConfigPath(t *testing.T, contents string) string {
 	t.Helper()
 	// 隔离开发者本机的环境和 .env。测试结束后恢复进程变量。
-	for _, key := range []string{"DATA_BUSINESS", "APP_ENV", "MYSQL_ADDRESS", "MYSQL_USERNAME", "MYSQL_DATABASE",
+	for _, key := range []string{"PDA_PDG_SCHEDULER_SCOPE", "PDA_PDG_SCHEDULER_DEV", "PDA_PDG_SCHEDULER_PRE", "PDA_PDG_SCHEDULER_PROD",
+		"REDIS_DB_DEV", "REDIS_DB_PRE", "REDIS_DB_PROD", "DATA_BUSINESS", "APP_ENV", "MYSQL_ADDRESS", "MYSQL_USERNAME", "MYSQL_DATABASE",
 		"MYSQL_DATABASE_DEV", "MYSQL_DATABASE_PRE", "MYSQL_DATABASE_PROD",
 		"MYSQL_ADDRESS_DEV", "MYSQL_ADDRESS_PRE", "MYSQL_ADDRESS_PROD",
 		"MYSQL_USERNAME_DEV", "MYSQL_USERNAME_PRE", "MYSQL_USERNAME_PROD",
@@ -205,5 +206,73 @@ func TestIndependentMySQLConnections(t *testing.T) {
 	_, cfg, err = load(path, "", "app")
 	if err != nil || len(cfg.Data.Stages) != 1 {
 		t.Fatal("停用环境不应初始化连接", err)
+	}
+}
+
+func TestIndependentStageSettings(t *testing.T) {
+	path := testConfigPath(t, "APP_ENV=pre\nDATA_BUSINESS=sqlite\nPDA_PDG_SCHEDULER_PRE=false\nREDIS_DB_DEV=7\nREDIS_DB_PRE=9\nREDIS_DB_PROD=11\n")
+	_, cfg, err := load(path, "", "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for stage, enabled := range map[string]bool{"dev": true, "pre": false, "prod": true} {
+		if cfg.Execution.ForStage(stage).PDG.Scheduler != enabled {
+			t.Fatalf("调度开关未隔离 %s", stage)
+		}
+	}
+	clients, err := data.Open(cfg.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clients.Close()
+	if clients.Redis.Options().DB != 0 || len(clients.RedisStages) != 3 || clients.RedisStages["unknown"] != nil {
+		t.Fatal("公共缓存库与环境映射不正确")
+	}
+	for stage, db := range map[string]int{"dev": 7, "pre": 9, "prod": 11} {
+		cache := clients.RedisStages[stage]
+		if cache == nil || cache.Options().DB != db || cache == clients.Redis {
+			t.Errorf("环境 %s 未独立选库", stage)
+		}
+	}
+	t.Setenv("PDA_PDG_SCHEDULER_SCOPE", "runtime")
+	t.Setenv("PDA_PDG_SCHEDULER_PRE", "true")
+	_, cfg, err = load(path, "", "pdg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stage := range cfg.Identity.Stages {
+		if cfg.Execution.ForStage(stage).PDG.Scheduler != (stage == "pre") {
+			t.Fatal("分进程调度范围错误", stage)
+		}
+	}
+	cfg.Execution.PDG.Scheduler = false
+	if cfg.Execution.ForStage("pre").PDG.Scheduler {
+		t.Fatal("总开关不能被环境开关绕开")
+	}
+	for key, values := range map[string][]string{"PDA_PDG_SCHEDULER_SCOPE": {"other"}, "PDA_PDG_SCHEDULER_PROD": {"ture"}, "REDIS_DB_DEV": {"0", "-1", "pre", "9", "11", "1.5"}} {
+		for _, v := range values {
+			t.Run(key+"_"+v, func(t *testing.T) {
+				t.Setenv(key, v)
+				if _, _, err := load(path, "", "pdg"); err == nil {
+					t.Errorf("未拒绝 %s 的无效值", key)
+				}
+			})
+		}
+	}
+}
+
+func TestDisabledStageNeedsNoRedisOrScheduler(t *testing.T) {
+	path := testConfigPath(t, "DATA_BUSINESS=sqlite\nREDIS_DB_DEV=bad\nPDA_PDG_SCHEDULER_DEV=bad\n")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := strings.Replace(string(raw), "enabled: [dev, pre, prod]", "enabled: [pre, prod]", 1)
+	if err = os.WriteFile(path, []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, cfg, err := load(path, "", "pdg")
+	if err != nil || len(cfg.Data.Redis.Stages) != 2 || cfg.Data.Redis.Stages["pre"] != 2 || cfg.Data.Redis.Stages["prod"] != 3 || !cfg.Execution.ForStage("prod").PDG.Scheduler {
+		t.Fatal("停用环境不应影响其他环境", err)
 	}
 }

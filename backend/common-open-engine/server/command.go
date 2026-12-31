@@ -1,6 +1,6 @@
 /**
  * [INPUT]: -config、-env 启动参数、服务列表、配置文件和可选的前端文件系统。
- * [OUTPUT]: Run 统一安装日志，再进入服务、数据连接检查或 DLC 探针。
+ * [OUTPUT]: Run 统一安装日志，再进入服务、各库连接检查或默认执行端的 DLC 探针。
  * [POS]: 所有进程使用相同的日志生命周期。仅在最外层退出进程。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -56,7 +56,7 @@ func start(path, envPath, id string, web fs.FS, services []common.Service, check
 		if check || (probe != "pdg" && probe != "pdq") {
 			return errors.New("请单独指定 -check-dlc pdg 或 -check-dlc pdq")
 		}
-		return checkDLC(c.Execution, probe, live)
+		return checkDLC(c.Execution.ForStage(c.Execution.PDG.Runtime), probe, live)
 	}
 	return run(path, addr, c, web, services, check)
 }

@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 工作流、任务、目录和关联配置的目标版本及源版本。
- * [OUTPUT]: 提供调度与基线计数、差异文字、对象搜索、配置格式化和逐行对比。
+ * [OUTPUT]: 提供调度与基线计数、差异文字、对象搜索、稳定的字段比较值和代码逐行对比。
  * [POS]: PDG 环境对比、上线预检和 PDS 冻结快照共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export const kinds = { folder: '目录', flow: '工作流', task: '任务', schedule: '调度', baseline: '数据基线' }
 export const changes = { added: '新增', modified: '内容变更', same: '未变更', retained: '沿用目标版本' }
 export const matches = (item, term) =>
-  [item.name, item.table ?? item.after?.table, item.id, item.binding].join(' ').toLowerCase().includes(term.trim().toLowerCase())
+  [item.name, item.table ?? item.after?.table, item.id, item.binding, kinds[item.kind]].join(' ').toLowerCase().includes(term.trim().toLowerCase())
 
 export function settingsSummary(manifest) {
   const totals = { schedule: 0, baseline: 0 }
@@ -21,9 +21,13 @@ export function textOf(entry, code) {
   if (!entry) return ''
   if (code) return entry.code || ''
   const { code: ignored, ...settings } = entry
-  // 对象键顺序不表示发布差异。保留数组、节点和依赖的原序。
+  return stableValue(settings, 2)
+}
+
+// 对象键顺序不表示发布差异。保留数组、节点和依赖的原序。
+export function stableValue(entry, spaces) {
   return JSON.stringify(
-    settings,
+    entry,
     (_, value) =>
       value && typeof value === 'object' && !Array.isArray(value)
         ? Object.fromEntries(
@@ -32,7 +36,7 @@ export function textOf(entry, code) {
               .map((key) => [key, value[key]])
           )
         : value,
-    2
+    spaces
   )
 }
 

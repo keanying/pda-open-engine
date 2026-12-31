@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 服务端工作区快照、依赖计划、进程上下文、持久化运行记录和可选 DLC 客户端。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
+ * [INPUT]: 本环境的并发名额、取消表、服务端工作区快照、依赖计划、进程上下文、持久化运行记录和可选 DLC 客户端。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
  * [OUTPUT]: 按节点标识记录开始、云端回执、重试、跳过与终态。只调度已就绪的节点。收集并发进度、停止、超时和可安全重试的查询失败。
  * [POS]: PDG 手动与定时入口共享。只有协调循环写实例。工作协程不直接修改节点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -27,17 +27,20 @@ func (r *Runner) Launch(p domain.Project, req Request, s domain.Schedule, at tim
 			return "", err
 		}
 		// 周期任务的预检失败也要有可追溯的实例，避免从运维列表消失。
-		v := Instance{zone: r.Zone, ID: domain.NewID(), Workspace: p.ID, Revision: p.Revision, Mode: r.Mode, Target: s.Target, Name: s.Name, Trigger: "schedule", Planned: at.Format(time.RFC3339), Schedule: s.ID, Start: time.Now().UnixMilli(), Order: []string{}, Nodes: map[string]*node{}}
+		v := Instance{zone: r.Zone, Environment: r.stage, ID: domain.NewID(), Workspace: p.ID, Revision: p.Revision, OpsRevision: p.OpsRevision, Mode: r.Mode, Target: s.Target, Name: s.Name, Trigger: "schedule", Planned: at.Format(time.RFC3339), Schedule: s.ID, Start: time.Now().UnixMilli(), Order: []string{}, Nodes: map[string]*node{}}
 		v.finishWaiting("failed", err.Error())
-		_, saveErr := r.journal.claim(r.ctx, &v, s.Concurrency)
+		claimed, saveErr := r.journal.claim(r.ctx, &v, s.Concurrency)
+		if !claimed {
+			return "", saveErr
+		}
 		return v.ID, saveErr
 	}
 	claimed, err := r.journal.claim(r.ctx, &plan.Instance, s.Concurrency)
 	if err != nil {
-		if errors.Is(err, errBusy) || errors.Is(err, errFull) {
+		if errors.Is(err, errBusy) || errors.Is(err, errFull) || errors.Is(err, errPlanChanged) {
 			return "", err
 		}
-		log.Error().Err(err).Str("run_id", plan.ID).Msg("PDG 无法保存实例")
+		log.Error().Err(err).Str("stage", r.stage).Str("run_id", plan.ID).Msg("PDG 无法保存实例")
 		return "", errors.New("运行记录写入失败，未派发任务")
 	}
 	if !claimed {
@@ -48,7 +51,7 @@ func (r *Runner) Launch(p domain.Project, req Request, s domain.Schedule, at tim
 		return key, nil
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
-	log.Info().Str("run_id", key).Str("workspace", p.ID).Int("revision", p.Revision).
+	log.Info().Str("stage", r.stage).Str("run_id", key).Str("workspace", p.ID).Int("revision", p.Revision).
 		Str("mode", r.Mode).Int("nodes", len(plan.Order)).Msg("PDG 开始实例")
 	r.cancels.Store(key, cancel)
 	r.wg.Add(1)
@@ -127,7 +130,7 @@ func (v *Instance) update(c change) {
 		return
 	}
 	defer func() {
-		logging.Outcome(n.Status).Str("run_id", v.ID).Str("node_id", n.ID).
+		logging.Outcome(n.Status).Str("stage", v.Environment).Str("run_id", v.ID).Str("node_id", n.ID).
 			Int("attempt", n.Attempt).Msg("PDG 节点进度")
 	}()
 	n.End = time.Now().UnixMilli()
@@ -166,7 +169,7 @@ func (r *Runner) run(parent context.Context, p *plan) {
 	failedStorage := false
 	abort := func(err error) {
 		if !failedStorage {
-			log.Error().Err(err).Str("run_id", v.ID).Msg("PDG 无法更新实例")
+			log.Error().Err(err).Str("stage", r.stage).Str("run_id", v.ID).Msg("PDG 无法更新实例")
 		}
 		failedStorage = true
 		cancel()
@@ -286,7 +289,7 @@ func (r *Runner) run(parent context.Context, p *plan) {
 	if v.Status != "success" {
 		level = "WARN"
 	}
-	logging.Outcome(v.Status).Str("run_id", v.ID).Int64("elapsed_ms", v.End-v.Start).Msg("PDG 结束实例")
+	logging.Outcome(v.Status).Str("stage", r.stage).Str("run_id", v.ID).Int64("elapsed_ms", v.End-v.Start).Msg("PDG 结束实例")
 	v.note(level, strings.Join([]string{"实例结束", status[v.Status]}, " · "))
 	if err := r.journal.write(v); err != nil {
 		abort(err)

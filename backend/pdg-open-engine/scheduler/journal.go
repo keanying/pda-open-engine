@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区业务库和不含脚本的实例快照。主入口和独立 PDG 共用 MySQL。
- * [OUTPUT]: 按逻辑分钟领取周期实例，串行检查并发策略，保存进度、取消意图和终态。裁剪日志时保留基线和上线预检摘要。
+ * [OUTPUT]: 在环境库锁定本工作区。复核派发版本，按逻辑分钟去重并核对并发策略，保存进度、取消意图和终态。裁剪日志时保留基线和上线预检摘要。
  * [POS]: 运行记录不修改运维版本。节点保留停止或心跳中断原因。失联实例转为待核对，永不自动重放。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -33,6 +33,7 @@ type Outcome struct {
 	End    int64  `json:"end"`
 }
 
+var errPlanChanged = errors.New("领取前工作区或调度配置已变更")
 var errBusy = errors.New("已有手动运行实例，请先查看运行日志")
 var errFull = errors.New("工作区运行队列已满")
 
@@ -74,16 +75,35 @@ func openJournal(dir string, zone *time.Location, business *storage.Database) (*
 }
 
 func (j *journal) claim(ctx context.Context, v *Instance, policy string) (bool, error) {
-	tx, err := repository.BeginWrite(ctx, j.db)
+	tx, err := j.db.BeginLocal(ctx, true)
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
+	if j.db.IsMySQL() {
+		// 只锁当前环境的工作区。旧单库部署沿用唯一初始化行。
+		if j.db.Partitioned() {
+			// 发布或停用计划在读取后、领取前提交时，不消耗这次触发分钟。
+			var revision, ops int
+			err = tx.QueryRow(tx.SQL(
+				"SELECT COALESCE(revision_no,0),COALESCE(ops_revision_no,0) FROM pda.src_opr_pdg_workspace_f WHERE stage_code=? AND workspace_id=? FOR UPDATE", "",
+			), j.db.Stage(), v.Workspace).Scan(&revision, &ops)
+			if err == nil && v.Trigger == "schedule" && (revision != v.Revision || ops != v.OpsRevision) {
+				return false, errPlanChanged
+			}
+		} else {
+			var row int64
+			err = tx.QueryRow(tx.SQL("SELECT seed_no FROM pda.src_opr_pdg_origin_f WHERE seed_no=1 FOR UPDATE", "")).Scan(&row)
+		}
+		if err != nil {
+			return false, err
+		}
+	}
 	now := time.Now()
 	if _, err = tx.Exec(tx.SQL(
-		"UPDATE pda.src_opr_pdg_run_f SET live_status=0,lost_status=1 WHERE live_status=1 AND heartbeat_time<?",
-		"UPDATE main.runs SET live=0,lost=1 WHERE live=1 AND beat<?",
-	), now.Add(-staleAfter).UnixMilli()); err != nil {
+		"UPDATE pda.src_opr_pdg_run_f SET live_status=0,lost_status=1 WHERE workspace_id=? AND live_status=1 AND heartbeat_time<?",
+		"UPDATE main.runs SET live=0,lost=1 WHERE space=? AND live=1 AND beat<?",
+	), v.Workspace, now.Add(-staleAfter).UnixMilli()); err != nil {
 		return false, err
 	}
 	if v.Trigger == "schedule" {

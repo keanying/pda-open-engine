@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已认证账号、会话使用的工作区标识、提交版本、周期配置或校验草稿。
- * [OUTPUT]: 手动运行从会话记录发起人。列表提供运行中节点日志，详情提供历史节点日志。按目标启动并按本地实例标识取消。拒绝跨环境运行、无权限和过期工作区。
+ * [OUTPUT]: 按请求环境选取调度器和时区。手动运行从会话记录发起人。列表提供运行中节点日志，详情提供历史节点日志。按目标启动并按本地实例标识取消。拒绝跨环境运行、无权限和过期工作区。
  * [POS]: zerolog 用 run_id 关联请求与异步执行。与开发和运维使用同一路由前缀。运行历史不允许前端重新写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -44,7 +44,7 @@ func (s *Workspace) workspace(w http.ResponseWriter, req *http.Request) (domain.
 		return domain.Project{}, false
 	}
 	if req.Method == "POST" {
-		if !s.operator(req, stage) || (s.runner.Cloud != nil && stage != s.Runtime) {
+		if !s.operator(req, stage) {
 			http.Error(w, "当前环境或身份未获执行权限", 403)
 			return domain.Project{}, false
 		}
@@ -66,6 +66,11 @@ func (s *Workspace) create(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
+	runner, err := s.runner.ForStage(s.stage(req))
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
 	var in scheduler.Request
 	dec := json.NewDecoder(http.MaxBytesReader(w, req.Body, 24<<20))
 	dec.DisallowUnknownFields()
@@ -73,10 +78,10 @@ func (s *Workspace) create(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "运行请求格式错误或超过 24 MB", 400)
 		return
 	}
-	if in.Mode == "" && s.runner.Cloud == nil {
+	if in.Mode == "" && runner.Cloud == nil {
 		in.Mode = "preview"
 	}
-	if in.Mode != s.runner.Mode {
+	if in.Mode != runner.Mode {
 		http.Error(w, "运行模式已变更，请刷新后确认执行方式", 409)
 		return
 	}
@@ -93,7 +98,7 @@ func (s *Workspace) create(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	var policy domain.Schedule
-	zone := s.runner.Zone
+	zone := runner.Zone
 	if in.ScheduleID != "" {
 		list, err := domain.ReadSchedules(p.Ops)
 		if err != nil {
@@ -106,7 +111,7 @@ func (s *Workspace) create(w http.ResponseWriter, req *http.Request) {
 				break
 			}
 		}
-		if policy.Target != in.Target || (policy.Execution == "dlc") != (s.runner.Cloud != nil) {
+		if policy.Target != in.Target || (policy.Execution == "dlc") != (runner.Cloud != nil) {
 			http.Error(w, "调度目标或运行模式已变更，请核对后重新保存调度", 409)
 			return
 		}
@@ -119,11 +124,6 @@ func (s *Workspace) create(w http.ResponseWriter, req *http.Request) {
 	}
 	user := actor(req)
 	in.Initiator = scheduler.Initiator{ID: user.ID, Name: user.Name}
-	runner, err := s.runner.ForStage(s.stage(req))
-	if err != nil {
-		http.Error(w, err.Error(), 400)
-		return
-	}
 	key, err := runner.Launch(p, in, policy, time.Now().In(zone), false)
 	if err != nil {
 		http.Error(w, err.Error(), 422)
@@ -172,7 +172,7 @@ func (s *Workspace) serve(w http.ResponseWriter, req *http.Request) {
 			http.Error(w, "基线结果读取失败", 500)
 			return
 		}
-		common.WriteJSON(w, map[string]any{"mode": s.runner.Mode, "scheduler": s.runner.Scheduled && s.stage(req) == s.Runtime, "timezone": s.runner.Zone.String(), "now": now.UnixMilli(), "runs": list, "earlier": earlier})
+		common.WriteJSON(w, map[string]any{"mode": runner.Mode, "scheduler": runner.Scheduled, "timezone": runner.Zone.String(), "now": now.UnixMilli(), "runs": list, "earlier": earlier})
 		return
 	}
 	if len(list) == 0 {

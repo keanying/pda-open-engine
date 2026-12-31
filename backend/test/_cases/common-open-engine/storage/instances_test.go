@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 单独预建的本机测试库、环境专属连接与公共库旧数据。
- * [OUTPUT]: 验证同名库隔离、连接误配、迁移原子性和 XA 准备后进程退出的恢复。
+ * [OUTPUT]: 验证同名库隔离、各库索引列序、连接误配、迁移原子性和 XA 准备后进程退出的恢复。
  * [POS]: 只针对 testdb 指定的空库。模拟应答丢失，验证重启和鉴权前两条恢复路径。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -46,6 +46,11 @@ func TestMySQLInstanceRecovery(t *testing.T) {
 	for _, stage := range stages {
 		env, err := db.In(stage)
 		must(err)
+		assertIndex(t, env, "pdg_run", "idx_workspace_history", "workspace_id:A,live_status:D,run_no:D,plan_id:A")
+		assertIndex(t, env, "pdg_run", "idx_workspace_heartbeat", "workspace_id:A,live_status:A,heartbeat_time:A")
+		assertIndex(t, env, "pdg_outcome", "idx_outcome_latest", "workspace_id:A,engine_type:A,finished_time:D,target_id:A")
+		assertIndex(t, env, "pdg_outcome", "idx_outcome_expiry", "workspace_id:A,finished_time:A")
+		assertIndex(t, env, "pds_request", "idx_grant_revision", "provider_type:A,account_id:A,request_state:A,revision_no:A,expire_time:A")
 		var space string
 		must(env.QueryRow(env.SQL("SELECT workspace_id FROM pda.src_opr_pdg_workspace_f", "")).Scan(&space))
 		if space != "workspace_"+stage {

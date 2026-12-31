@@ -1,6 +1,6 @@
 /**
  * [INPUT]: domain 的 Cron 规则、当前发布版本和服务端时钟。
- * [OUTPUT]: 在整分钟派发运行环境的周期任务。校验当前执行模式。
+ * [OUTPUT]: 按环境和执行模式派发。读取与领取之间发生发布时，重新核对一次本分钟计划。
  * [POS]: 周期与手动请求共用调度器。journal 按逻辑分钟去重。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,6 +17,8 @@ import (
 
 func (r *Runner) scheduleLoop() {
 	defer r.wg.Done()
+	logger := log.With().Str("stage", r.stage).Str("mode", r.Mode).Str("timezone", r.Zone.String()).Logger()
+	logger.Info().Msg("PDG 环境调度已启动")
 	for {
 		next := time.Now().Truncate(time.Minute).Add(time.Minute)
 		timer := time.NewTimer(time.Until(next))
@@ -27,7 +29,7 @@ func (r *Runner) scheduleLoop() {
 		case <-timer.C:
 			// 定时器的时间戳存在亚毫秒舍入。用预定分钟，避免把 00 秒误记到上一分钟。
 			if err := r.fire(next); err != nil {
-				log.Error().Err(err).Msg("PDG 定时派发失败")
+				logger.Error().Err(err).Msg("PDG 定时派发失败")
 			}
 		}
 	}
@@ -35,6 +37,15 @@ func (r *Runner) scheduleLoop() {
 
 func (r *Runner) fire(at time.Time) error {
 	at = at.Truncate(time.Minute)
+	err := r.dispatch(at)
+	if errors.Is(err, errPlanChanged) {
+		// 已领取的计划由分钟记录去重。持续发布时不无限重试。
+		return r.dispatch(at)
+	}
+	return err
+}
+
+func (r *Runner) dispatch(at time.Time) error {
 	p, err := r.Current()
 	if err != nil {
 		return err
@@ -57,6 +68,9 @@ func (r *Runner) fire(at time.Time) error {
 			continue
 		}
 		_, err = r.Launch(p, Request{Revision: p.Revision, Target: s.Target}, s, at.In(parsed.Zone), true)
+		if errors.Is(err, errPlanChanged) {
+			return err
+		}
 		if err != nil {
 			failed = append(failed, err)
 		}

@@ -1,11 +1,12 @@
 <!--
-[INPUT]: 上线锁、公共 FormDialog 提供弹窗。当前基线、服务时区、开发对象与运维快照。v-choice 筛选保障对象，DatePicker 选择保障时间。
+[INPUT]: 上线锁、公共 FormDialog 提供弹窗。当前环境和创建来源、服务时区、开发对象与运维快照。v-choice 筛选保障对象，DatePicker 选择保障时间。
 [OUTPUT]: 保存保障对象、每日截止时间、负责人和页面告警规则。
 [POS]: 只写运维版本。草稿中的新对象需先在数据开发提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { reactive, ref } from 'vue'
+import { site, stageName } from '../../../store/pdgEnvironment.js'
 import { releaseLocked, lockReason } from '../workspace/leases'
 import { doc, project, uid, describe, notify } from '../workspace/session'
 import { updateOps, timezone } from './run'
@@ -18,6 +19,7 @@ const busy = ref(false)
 const error = ref('')
 const form = reactive({
   id: uid(),
+  originStage: props.item ? props.item.originStage : site.stage,
   name: '',
   owner: '',
   target: '',
@@ -44,7 +46,7 @@ async function save() {
   busy.value = true
   try {
     await updateOps({ ...ops, baselines })
-    notify('基线与告警设置已保存')
+    notify(stageName[site.stage] + '环境的基线与告警设置已保存')
     emit('close', true)
   } catch (e) {
     error.value = describe(e)
@@ -55,6 +57,7 @@ async function save() {
 </script>
 <template>
   <Modal :title="item ? '编辑基线' : '新建基线'" :busy="busy" :error="error" @submit="save" @close="emit('close')">
+    <p class="hint">当前环境 · {{ stageName[site.stage] }}　仅监控本环境实例，随保障对象发布到下一环境。</p>
     <div class="dg-grid">
       <label
         >基线名称<input v-model.trim="form.name" maxlength="100" required autofocus placeholder="如 门店日报"

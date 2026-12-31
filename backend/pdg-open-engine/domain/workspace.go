@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区分区、目录、任务和工作流的 JSON 快照。
- * [OUTPUT]: 提供工作区读模型、标识生成、内容比较与含表标识和运维目标的对象索引。
+ * [OUTPUT]: 提供工作区读模型、标识生成、内容比较与含表标识、运维目标和基线创建环境的对象索引。
  * [POS]: 开发、发布和迁移共用对象标识。保留旧列表清空后的空工作区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -70,8 +70,8 @@ type Document struct {
 }
 
 type Item struct {
-	ID, Name, FolderID, ParentID, Type, Mode, Engine, Table, Target string
-	DependsOn                                                       []string
+	ID, Name, FolderID, ParentID, Type, Mode, Engine, Table, Target, OriginStage string
+	DependsOn                                                                    []string
 }
 
 func Describe(raw json.RawMessage) Item {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDQ 路由、统一登录会话与运行环境、授权版本或可信网关身份和本地查询标识、模式与可选开发参数。
- * [OUTPUT]: 按环境、会话和授权版本隔离查询、取消、分页和导出。云查询仅开放给配置的运行端。
+ * [OUTPUT]: 按环境、会话和授权版本隔离查询、取消、分页和导出。按环境选择独立查询池与云执行网关。
  * [POS]: zerolog 用 query_id 关联请求与异步执行。状态与行数据分开输出。执行配置只公开模式、预览上限和缓存时间。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,6 +21,16 @@ import (
 )
 
 func (s *Service) Register(parent *http.ServeMux) {
+	if len(s.stages) > 0 {
+		handlers := map[string]http.Handler{}
+		for stage, child := range s.stages {
+			mux := http.NewServeMux()
+			child.Register(mux)
+			handlers[stage] = mux
+		}
+		execution.RouteStages(parent, s.first, handlers)
+		return
+	}
 	mux := s.cloud.Routes(parent)
 	mux.HandleFunc("GET /queries/options", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

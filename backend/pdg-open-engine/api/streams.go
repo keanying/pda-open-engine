@@ -1,5 +1,5 @@
 /**
- * [INPUT]: repository 的提交快照和作业回执。当前环境的已提交 Flink 任务、服务端云作业绑定、编辑锁和上线锁。日志使用 zerolog。
+ * [INPUT]: repository 的提交快照和作业回执。当前环境的已提交 Flink 任务、分环境云作业绑定与时区、编辑锁和上线锁。日志使用 zerolog。
  * [OUTPUT]: 提供离线校验、启动、查态、停止、暂停和恢复，保存配置版本与回执。
  * [POS]: 先在元数据库中占用操作，再释放事务调用云端。中断后必须先核对状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -35,9 +35,9 @@ func (s *Workspace) streamRoutes(mux *http.ServeMux) {
 }
 
 func (s *Workspace) streamView(w http.ResponseWriter, stage string, t domain.Task, p domain.Project, v repository.StreamRecord, checked bool) {
-	client := s.oceanus
+	client := s.oceanus[stage]
 	common.WriteJSON(w, map[string]any{
-		"enabled": client != nil, "bound": client != nil && client.Bound(t.ID), "active": s.Runtime == stage,
+		"enabled": client != nil, "bound": client != nil && client.Bound(t.ID), "active": client != nil,
 		"revision": p.Revision, "checked": checked, "last": v,
 	})
 }
@@ -129,17 +129,22 @@ func (s *Workspace) stream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	client := s.oceanus
+	client := s.oceanus[stage]
 	spec := execution.Flink{Task: k, Jar: t.Type == "flink_jar"}
 	if in.Action == "start" || in.Action == "check" {
-		spec, err = specFor(t, time.Now().In(s.runner.Zone))
+		runner, err := s.runner.ForStage(stage)
+		if err != nil {
+			http.Error(w, err.Error(), 404)
+			return
+		}
+		spec, err = specFor(t, time.Now().In(runner.Zone))
 		if err != nil {
 			http.Error(w, err.Error(), 422)
 			return
 		}
 	}
 	if !live {
-		if client != nil && client.Bound(k) && stage == s.Runtime {
+		if client != nil && client.Bound(k) {
 			if _, err = client.Execute(r.Context(), spec, "check", prior.Receipt); err != nil {
 				http.Error(w, err.Error(), 422)
 				return
@@ -148,7 +153,7 @@ func (s *Workspace) stream(w http.ResponseWriter, r *http.Request) {
 		s.streamView(w, stage, t, p, prior, true)
 		return
 	}
-	if client == nil || !client.Bound(k) || stage != s.Runtime {
+	if client == nil || !client.Bound(k) {
 		http.Error(w, "当前环境未启用此任务的 Oceanus 执行", 403)
 		return
 	}

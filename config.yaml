@@ -1,5 +1,5 @@
 # [INPUT]: 后端优先读取进程变量，再读取 -env 指定文件或同目录 .env。前端只读取公开的地址配置。
-# [OUTPUT]: 定义地址、数据连接、登录、日志和运行环境。
+# [OUTPUT]: 定义地址、分环境连接、登录、日志和调度范围。
 # [POS]: 主入口、独立服务和前端代理共享此配置。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 # domain 同时指定本地监听主机和端口。API 使用同源路径。
@@ -47,7 +47,7 @@ services:
 # data.mysql 指向公共库。各环境可以使用不同的 MySQL 实例。
 environments:
   enabled: [dev, pre, prod]
-  # 每个进程只为一个环境开启定时调度及云执行。留空用首项。
+  # 默认云执行端和单环境部署时的调度端。留空用首项。
   runtime: "${APP_ENV:-}"
   databases:
     dev: "${MYSQL_DATABASE_DEV:-pda_dev}"
@@ -71,9 +71,22 @@ environments:
 # 服务端执行。默认只编排校验任务和查询内存样例，不创建云资源。
 # 开启 dlc 前请阅读 docs/PDG与PDQ运行手册.md。凭据项只配置环境变量名。
 execution:
+  # 各环境独立派发。按需增加 timezone、mode、dlc、oceanus 与 pdq，见运行手册。
+  stages:
+    dev:
+      pdg:
+        scheduler: "${PDA_PDG_SCHEDULER_DEV:-true}"
+    pre:
+      pdg:
+        scheduler: "${PDA_PDG_SCHEDULER_PRE:-true}"
+    prod:
+      pdg:
+        scheduler: "${PDA_PDG_SCHEDULER_PROD:-true}"
   pdg:
     mode: preview
     scheduler: true
+    # all 同时调度所有已启用环境。分进程部署时设为 runtime，仅调度 APP_ENV。
+    scheduler_scope: "${PDA_PDG_SCHEDULER_SCOPE:-all}"
     timezone: Asia/Shanghai
     dlc:
       region: "${PDA_PDG_DLC_REGION:-}"
@@ -141,6 +154,11 @@ data:
     username: "${REDIS_USERNAME:-}"
     password: "${REDIS_PASSWORD:-}"
     db: 0
+    # 公共库与所有启用环境的逻辑库号必须互不相同。
+    databases:
+      dev: "${REDIS_DB_DEV:-1}"
+      pre: "${REDIS_DB_PRE:-2}"
+      prod: "${REDIS_DB_PROD:-3}"
     pool_size: 10
   kafka:
     brokers: ["${KAFKA_BROKERS:-127.0.0.1:9092}"]

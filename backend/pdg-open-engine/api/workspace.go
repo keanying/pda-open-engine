@@ -1,6 +1,6 @@
 /**
  * [INPUT]: repository.Catalog、scheduler.Runner、Oceanus 客户端和公共连接池。
- * [OUTPUT]: Workspace 绑定路由、执行器和按数据库绑定隔离的 Redis 差异摘要缓存。按当前环境摘要验证元数据归属。按序关闭实例库和元数据库。
+ * [OUTPUT]: Workspace 绑定路由、执行器和按源环境选库的 Redis 差异摘要缓存。按当前环境摘要验证元数据归属。按序关闭实例库和元数据库。
  * [POS]: 模块挂载点。主服务注册按环境隔离的单工作区和 PDS 全局任务配置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,6 +8,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -21,18 +22,22 @@ import (
 
 type Workspace struct {
 	repository.Catalog
-	comparisons repository.ComparisonCache
+	comparisons map[string]repository.ComparisonCache
 	runner      *scheduler.Runner
-	oceanus     streamClient
+	oceanus     map[string]streamClient
 }
 
 func (s *Workspace) Start(ctx context.Context, c execution.Config) error {
-	if o := c.PDG.Oceanus; o.Enabled {
-		client, err := o.Connect(s.Runtime)
-		if err != nil {
-			return err
+	c.PDG.Environments, c.PDG.Runtime = s.Stages, s.Runtime
+	s.oceanus = map[string]streamClient{}
+	for _, stage := range s.Stages {
+		if o := c.ForStage(stage).PDG.Oceanus; o.Enabled {
+			client, err := o.Connect(stage)
+			if err != nil {
+				return fmt.Errorf("Oceanus %s: %w", stage, err)
+			}
+			s.oceanus[stage] = client
 		}
-		s.oceanus = client
 	}
 	r, err := scheduler.Start(ctx, c, &s.Catalog)
 	if err != nil {
@@ -64,12 +69,27 @@ func (s *Workspace) stage(r *http.Request) string {
 
 func (s *Workspace) Register(mux *http.ServeMux, clients *data.Clients) {
 	if s.runner != nil {
-		mux = s.runner.Cloud.Routes(mux)
+		routes := http.NewServeMux()
+		handlers := map[string]http.Handler{}
+		for _, stage := range s.Stages {
+			runner, err := s.runner.ForStage(stage)
+			if err != nil {
+				continue
+			}
+			guard := http.NewServeMux()
+			runner.Cloud.Routes(guard).Handle("/", routes)
+			handlers[stage] = guard
+		}
+		execution.RouteStages(mux, s.Stages[0], handlers)
+		mux = routes
 		s.registerRuns(mux)
 		s.collaborationRoutes(mux)
 		s.governanceRoutes(mux)
 		if clients != nil && s.DB.IsMySQL() {
-			s.comparisons = repository.ComparisonCache{Client: clients.Redis, Database: s.DB.CacheScope()}
+			s.comparisons = make(map[string]repository.ComparisonCache)
+			for stage, cache := range clients.RedisStages {
+				s.comparisons[stage] = repository.ComparisonCache{Client: cache, Database: s.DB.CacheScope()}
+			}
 		}
 		s.releaseRoutes(mux)
 		s.streamRoutes(mux)

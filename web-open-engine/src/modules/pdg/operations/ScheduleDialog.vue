@@ -1,16 +1,16 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。当前工作区、上线锁、排除实时依赖的工作流和任务、原调度记录。v-choice 展开选项。DatePicker 选择运行时间与有效期。
-[OUTPUT]: 检查新旧调度对象的上线锁。保存服务端执行模式、调度周期、重试策略、有效时间和并发策略。
+[OUTPUT]: 检查新旧调度对象的上线锁。新建采用当前环境时区，编辑沿用计划时区。保存服务端执行模式、调度周期、重试策略、有效时间和并发策略。
 [POS]: 开发和运维共用。先提交未保存的引用，再写入运维版本。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { computed, ref, reactive } from 'vue'
+import { computed, ref, reactive, watch } from 'vue'
 import { releaseLocked, lockReason } from '../workspace/leases'
 import { project, doc, uid, notify, state, commit, describe } from '../workspace/session'
 import { targets, cycles, zones, cron, validCron, scheduleError } from './schedule'
 import { isFlow } from '../development/design'
-import { updateOps, scheduler, mode, executionLabel } from './run'
+import { updateOps, scheduler, mode, executionLabel, timezone } from './run'
 import { invalidParameters } from '../tasks/parameters'
 import Modal from '../../../components/base/FormDialog.vue'
 
@@ -29,7 +29,7 @@ const form = reactive({
   weekday: 1,
   monthday: 1,
   cron: '30 0 * * *',
-  timezone: 'Asia/Shanghai',
+  timezone: timezone.value,
   start: '',
   end: '',
   retries: 2,
@@ -40,6 +40,12 @@ const form = reactive({
   sla: '',
   ...props.item
 })
+// 旧计划未写时区时，调度器沿用上海时间。新建时等候环境配置，避免误用浏览器时区。
+if (props.item && !props.item.timezone) form.timezone = 'Asia/Shanghai'
+watch(timezone, (zone) => {
+  if (!form.timezone && zone) form.timezone = zone
+})
+const zoneOptions = computed(() => [...new Set([...zones, timezone.value, props.item?.timezone].filter(Boolean))])
 if (!form.name) form.name = current.value?.name || ''
 const expression = computed(() => cron(form))
 function retarget() {
@@ -48,7 +54,7 @@ function retarget() {
 async function save() {
   const locked = [props.item?.target, form.target].find(releaseLocked)
   error.value = locked ? lockReason(locked) : scheduleError(form)
-  if (!mode.value) error.value = '尚未获取执行模式，请稍后重试'
+  if (!mode.value || !form.timezone) error.value = '尚未获取执行模式和时区，请稍后重试'
   if (!current.value) error.value = '请选择有效的工作流或离线任务'
   if (error.value || busy.value) return
   busy.value = true
@@ -139,8 +145,8 @@ async function save() {
         /></label>
       </div>
       <label
-        >时区<select v-choice v-model="form.timezone">
-          <option v-for="z in zones" :key="z">{{ z }}</option>
+        >时区<select v-choice v-model="form.timezone" :disabled="!form.timezone">
+          <option v-for="z in zoneOptions" :key="z">{{ z }}</option>
         </select></label
       >
       <label
@@ -173,7 +179,7 @@ async function save() {
     </div>
     <p class="hint">
       {{ executionLabel }} ·
-      {{ scheduler ? '启用后按所选时区触发，使用最新提交版本。' : '当前服务未启用定时触发。'
+      {{ scheduler ? '启用后按所选时区触发，使用最新提交版本。' : '本环境当前未启用定时触发。'
       }}{{
         mode === 'dlc' ? '仅自动重试已明确失败的只读查询，云执行可能产生费用。' : '只检查任务和依赖，不执行脚本。'
       }}
