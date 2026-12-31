@@ -1,15 +1,17 @@
 /**
  * [INPUT]: testdb 的 metric 四库、景区样例和各环境独立的指标目录。
- * [OUTPUT]: 核对 MySQL 保存的层级、版本、批次指针、订阅、凭据和审计隔离。核对同时写入和领取。
- * [POS]: 真实业务库集成用例。业务明细与聚合另由 SQLite 用例验证。
+ * [OUTPUT]: 核对 MySQL 保存的层级、版本、批次指针、订阅、凭据和审计隔离。核对同时领取、定点金额和跨语句分片读写。
+ * [POS]: 回环 MySQL 集成用例。验证通用协议路径。SQLite 单独核对分层聚合。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,6 +73,9 @@ func TestMySQLMetricMetadata(t *testing.T) {
 		}
 		r.record(time.Now(), 200, row{"code": 0})
 	}
+	for _, stage := range stages {
+		t.Run(stage+"_分片与数值", func(t *testing.T) { checkMetricProtocol(t, envs[stage], names[stage], plan.Definitions) })
+	}
 	dev := envs["dev"]
 	key, err := dev.rotate(ctx, u.ID, false)
 	must(err)
@@ -108,4 +113,51 @@ func TestMySQLMetricMetadata(t *testing.T) {
 		}
 	}
 	checkSimultaneousEdits(t, dev.store, u.ID, int64(len(plan.Definitions)+1))
+}
+
+// 共用 MySQL 协议的读写路径。只在 testdb 创建的空库运行，不把此测试当作 StarRocks 联调。
+func checkMetricProtocol(t *testing.T, r request, database string, defs map[string]Definition) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	w := warehouse{db: r.db.DB, name: database}
+	e := &environment{warehouse: w, store: r.store}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		_, err := w.db.ExecContext(ctx, query, args...)
+		must(err)
+	}
+	exec("CREATE TABLE " + w.table("ticket") + " (poi VARCHAR(80), buyer VARCHAR(80), cents DECIMAL(34,4))")
+	exec("CREATE TABLE " + e.cacheTable() + " (batch_id VARCHAR(64) NOT NULL, part_no INT NOT NULL, part_body TEXT CHARACTER SET ascii NOT NULL, PRIMARY KEY(batch_id,part_no))")
+	// 同一买家两次购票。分库使用同名表、相同批次编号，但分组和金额不同。
+	whole := map[string]string{"dev": "9007199254740993", "pre": "9107199254740995", "prod": "9207199254740997"}[r.stage]
+	exec("INSERT INTO "+w.table("ticket")+" VALUES(?, 'U1', ?),(?, 'U1', 0.0025),(?, 'U2', NULL)", r.stage, whole+".3100", r.stage, r.stage)
+	p, err := compile(r.catalog, r.user, Plan{Definitions: defs, Query: Query{Metrics: []string{"paid", "buyers"}, Group: []string{"site"}}})
+	must(err)
+	data, err := w.compute(ctx, p)
+	must(err)
+	if len(data.Rows) != 1 || data.Rows[0]["paid"] != json.Number(whole+".3125") || data.Rows[0]["buyers"] != json.Number("2") || data.Rows[0]["site"] != r.stage {
+		t.Fatal("聚合后金额、人数或分组有误", r.stage, data.Rows)
+	}
+	// 跨过每次插入的 16 片上限，核对多语句后顺序还原。
+	detail := strings.Repeat("演算", chunk*(partsPerInsert+1)/6)
+	data.Rows[0]["detail"] = detail
+	id := strings.Repeat("a", 64)
+	must(e.writeBatch(ctx, id, data))
+	state := refreshState{Batch: id, Ready: data.AsOf, Scope: e.signature(p)}
+	read, err := e.readBatch(ctx, state, p)
+	must(err)
+	if len(read.Rows) != 1 || read.Rows[0]["detail"] != detail || read.Rows[0]["site"] != r.stage || read.Rows[0]["paid"] != json.Number(whole+".3125") {
+		t.Fatal("分片回读丢失金额、内容或串库", r.stage)
+	}
+	exec("DELETE FROM "+e.cacheTable()+" WHERE batch_id=? AND part_no=1", id)
+	if _, err = e.readBatch(ctx, state, p); !errors.Is(err, notReady) {
+		t.Fatal("缺片后仍可读取", err)
+	}
 }

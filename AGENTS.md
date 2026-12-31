@@ -17,6 +17,7 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
   - pdt-open-engine/ 标签中心。登记共享指标、业务本体和计算任务。PDG 按环境刷新，PDQ 与 PDD 复用同一批次。
   - metrics 位于 common-open-engine/。跨模型分组和筛选固定 PDT 确认的概念版本。PDQ 与 PDD 共用映射及单位校验。见 docs/业务本体与指标语义.md。
   - PDT 可检查对照表，人工确认上下级单链。指标草稿可试算各层，预览与登记核对依赖版本。PDQ 与 PDD 只开放所有指标支持的层级。按各层分别聚合，固定批次一次切换。见 docs/本体关系画布与层级查询.md。
+  - 指标刷新在切换批次前，按片号回读结果并比对原文。校验失败保留上次成功批次。
   - pdq-open-engine/ editor 负责 SQL 词法与排版。query 按环境隔离只读执行、并发、取消与快照分页。
   - pdk-open-engine/ 知识服务。
   - pdg-open-engine/ api 接收请求。domain 校验工作区与嵌套依赖。按子工作流的入口和出口展开任务图。空节点保留前后依赖。repository 保存元数据。release 对比相邻环境，核对主流程覆盖并冻结上线单。scheduler 为每个环境独立派发计划并保留完整运行摘要。

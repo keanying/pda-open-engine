@@ -11,8 +11,9 @@ batch_scenarios_test.go 核对调度失败保留旧批次、授权变化、翻�
 inspection_test.go 校验画布对照、断链、可见行和指标草稿。按层级比对预览与 PDQ。
 versions_test.go 核对嵌套依赖、冻结口径和旧版请求。单位冲突时复核编辑权和依赖授权。
 snapshot_test.go 模拟另一连接在两层聚合间修正收入和城市归属，核对同一读取和下一次查询。
-mysql_metric_test.go 在同机和跨实例库核验并发改版与任务领取。核对层级、批次、订阅、凭据和审计隔离。
+mysql_metric_test.go 核对同库和跨实例 MySQL 元数据隔离、并发改版与任务领取。验证 DECIMAL 聚合和跨 16 片的顺序读写。
 service_scenarios_test.go 核对独立 API 预计算、手工刷新、调用密钥撤销、重新启用、版本重新授权与审计。
 concurrency_test.go 核对目录交叉改版、刷新互斥与硬链接指向同一来源时的启动保护。
 service_preview_test.go 使用真实订阅核对浏览器预览与正式调用。覆盖版本、密钥、审计、批次和权限变更。
+batch_integrity_test.go 模拟首次漏写、中间片与尾片缺失、等长替换和执行权转移。核对旧批次与故障恢复。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

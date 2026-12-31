@@ -1,30 +1,21 @@
 /**
  * [INPUT]: PDG 环境分钟、任务与服务计划、发布人实时范围、本体和层级版本和已验证的结果库。
- * [OUTPUT]: 领取到期计划，每层独立计算，全部分片写完后切换批次。失败保留上次成功的结果。
- * [POS]: 手工预计算和周期调度共用。读取前核对版本及全部来源行范围。
+ * [OUTPUT]: 领取到期计划，每层独立计算，校验全部分片后切换批次。领取失效时只清理本次未发布的分片。
+ * [POS]: 手工预计算和周期调度共用。由 batch.go 写入和回读。失败时保留上次成功批次。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
 
 import (
-	"bytes"
 	"context"
-	"database/sql"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/rs/zerolog/log"
 	"pda-open-engine/backend/common-open-engine/auth"
 )
-
-const batchTable = "src_opr_pdt_result_f"
-const chunk = 36 * 1024
-const partsPerInsert = 16
-const maxBatch = 8 << 20
 
 type refreshState struct {
 	Claim int64  `json:"claim"`
@@ -76,76 +67,6 @@ func (s store) claim(ctx context.Context, a asset, v refreshState, now int64) er
 		return conflict
 	}
 	return nil
-}
-
-func (e *environment) cacheDB() *sql.DB {
-	if e.warehouse.local {
-		return e.db.DB
-	}
-	return e.warehouse.db
-}
-func (e *environment) cacheTable() string {
-	if e.warehouse.local {
-		return "main." + batchTable
-	}
-	return e.warehouse.table(batchTable)
-}
-
-func (e *environment) writeBatch(ctx context.Context, batch string, data result) error {
-	raw, err := json.Marshal(data)
-	if err != nil || len(raw) > maxBatch {
-		return errors.New("结果超过 8 MiB，请缩小范围")
-	}
-	// 每次写入至多 16 片，避免大结果反复提交小事务。
-	for first := 0; first < len(raw); {
-		args := make([]any, 0, 3*partsPerInsert)
-		for first < len(raw) && len(args) < cap(args) {
-			end := min(len(raw), first+chunk)
-			part := base64.StdEncoding.EncodeToString(raw[first:end])
-			args = append(args, batch, first/chunk, part)
-			first = end
-		}
-		stmt := "INSERT INTO " + e.cacheTable() + " (batch_id,part_no,part_body) VALUES(?,?,?)" + strings.Repeat(",(?,?,?)", len(args)/3-1)
-		if _, err = e.cacheDB().ExecContext(ctx, stmt, args...); err != nil {
-			return unavailable
-		}
-	}
-	return nil
-}
-
-func (e *environment) signature(p compiled) string {
-	b, _ := json.Marshal([]any{e.stage, e.provider, e.warehouse.name, e.sourceID, p.Plan, p.scope})
-	return digest(string(b))
-}
-func (e *environment) readBatch(ctx context.Context, v refreshState, p compiled) (result, error) {
-	var out result
-	if v.Batch == "" || v.Scope != e.signature(p) {
-		return out, notReady
-	}
-	rows, err := e.cacheDB().QueryContext(ctx, "SELECT part_no,part_body FROM "+e.cacheTable()+" WHERE batch_id=? ORDER BY part_no", v.Batch)
-	if err != nil {
-		return out, unavailable
-	}
-	defer rows.Close()
-	var buf bytes.Buffer
-	for i := 0; rows.Next(); i++ {
-		var n int
-		var s string
-		if rows.Scan(&n, &s) != nil || n != i {
-			return out, notReady
-		}
-		part, err := base64.StdEncoding.DecodeString(s)
-		if err != nil || buf.Len()+len(part) > maxBatch {
-			return out, unavailable
-		}
-		buf.Write(part)
-	}
-	decoder := json.NewDecoder(bytes.NewReader(buf.Bytes()))
-	decoder.UseNumber()
-	if rows.Err() != nil || decoder.Decode(&out) != nil || out.AsOf != v.Ready || decoder.InputOffset() != int64(buf.Len()) {
-		return result{}, notReady
-	}
-	return out, nil
 }
 
 func (e *environment) refresh(ctx context.Context, a asset, pub Publication, at time.Time, manual bool) (err error) {
@@ -208,7 +129,15 @@ func (e *environment) refresh(ctx context.Context, a asset, pub Publication, at 
 	if err != nil {
 		return unavailable
 	}
-	if n, failure := res.RowsAffected(); failure != nil || n != 1 {
+	n, failure := res.RowsAffected()
+	if failure != nil {
+		return unavailable
+	}
+	if n != 1 {
+		// 没有命中领取记录，说明新批次未发布。回执不明时不能执行这一步。
+		if n == 0 {
+			cleanup = batch
+		}
 		return conflict
 	}
 	cleanup = old.Batch

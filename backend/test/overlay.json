@@ -9,6 +9,7 @@
     "backend/common-open-engine/metrics/service_scenarios_test.go": "backend/test/_cases/common-open-engine/metrics/service_scenarios_test.go",
     "backend/common-open-engine/metrics/concurrency_test.go": "backend/test/_cases/common-open-engine/metrics/concurrency_test.go",
     "backend/common-open-engine/metrics/service_preview_test.go": "backend/test/_cases/common-open-engine/metrics/service_preview_test.go",
+    "backend/common-open-engine/metrics/batch_integrity_test.go": "backend/test/_cases/common-open-engine/metrics/batch_integrity_test.go",
     "backend/common-open-engine/metrics/hierarchy_http_test.go": "backend/test/_cases/common-open-engine/metrics/hierarchy_http_test.go",
     "backend/common-open-engine/metrics/hierarchy_test.go": "backend/test/_cases/common-open-engine/metrics/hierarchy_test.go",
     "backend/common-open-engine/metrics/ontology_test.go": "backend/test/_cases/common-open-engine/metrics/ontology_test.go",
