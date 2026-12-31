@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 环境目录、PDS 当前账号、已保存的结构化指标和输出粒度。
+ * [INPUT]: 环境目录、PDS 当前账号、已保存的结构化指标、关系层级和输出粒度。
  * [OUTPUT]: 校验依赖图，收集必要的物理聚合和公式，按依赖顺序输出计划。
  * [POS]: PDT、PDQ 与 PDD 共用。不同模型只有已确认的本体映射可对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -52,15 +52,17 @@ type Definition struct {
 }
 
 type Query struct {
-	Concepts map[string]int64    `json:"concepts,omitempty"`
-	Versions map[string]int64    `json:"versions,omitempty"`
-	Metrics  []string            `json:"metrics"`
-	Group    []string            `json:"group"`
-	Periods  map[string]string   `json:"periods,omitempty"`
-	Where    map[string][]string `json:"where,omitempty"`
+	Hierarchy *HierarchyRef       `json:"hierarchy,omitempty"`
+	Concepts  map[string]int64    `json:"concepts,omitempty"`
+	Versions  map[string]int64    `json:"versions,omitempty"`
+	Metrics   []string            `json:"metrics"`
+	Group     []string            `json:"group"`
+	Periods   map[string]string   `json:"periods,omitempty"`
+	Where     map[string][]string `json:"where,omitempty"`
 }
 
 type Plan struct {
+	Hierarchy   *Hierarchy            `json:"hierarchy,omitempty"`
 	Concepts    map[string]Concept    `json:"concepts,omitempty"`
 	Query       Query                 `json:"query"`
 	Definitions map[string]Definition `json:"definitions"`
@@ -68,10 +70,13 @@ type Plan struct {
 
 type compiled struct {
 	Plan
-	bindings map[string]map[string]Binding
-	units    map[string]string
-	order    []string
-	scope    map[string]auth.RowScope
+	routes      map[string]route
+	levelFields map[[2]string]bool
+	finest      int
+	bindings    map[string]map[string]Binding
+	units       map[string]string
+	order       []string
+	scope       map[string]auth.RowScope
 }
 
 func validField(c auth.Catalog, u auth.Account, model, field string) bool {
@@ -120,7 +125,7 @@ func checkDefinition(c auth.Catalog, u auth.Account, d Definition) error {
 }
 
 func compile(c auth.Catalog, u auth.Account, p Plan) (compiled, error) {
-	out := compiled{Plan: Plan{Concepts: p.Concepts, Query: p.Query, Definitions: map[string]Definition{}}, scope: map[string]auth.RowScope{}}
+	out := compiled{Plan: Plan{Hierarchy: p.Hierarchy, Concepts: p.Concepts, Query: p.Query, Definitions: map[string]Definition{}}, scope: map[string]auth.RowScope{}}
 	q := p.Query
 	if len(q.Metrics) == 0 || len(q.Metrics) > maxMetrics || len(q.Group) > 12 || len(q.Where) > 24 {
 		return out, errors.New("请选择 1 至 32 个指标，最多 12 个分组和 24 个筛选字段")

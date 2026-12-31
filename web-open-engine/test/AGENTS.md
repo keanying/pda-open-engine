@@ -33,4 +33,5 @@ releaseConfiguration.test.js 验证调度字段、变量对齐、敏感值、未
 
 metric.test.js 对照 SQL 和可视化定义，覆盖多维预览、重算、过滤、分页与歧义关联。
 metricPlan.test.js 核对候选、冲突、依赖顺序、概念版本与可见来源。验证导入和任务回填。
+hierarchy.test.js 验证关系成链、推荐与排布。核对共同粒度、翻页路径、版本、发布范围和调用示例。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: MetricWorkbench 提供当前环境的本体映射。当前环境已配置的来源表目录。resources 提供模型列。按账号授权筛选模型；mock/catalog 提供业务域 / 数据域树、预划分规则与同步。v-choice 选择业务域和数据域。
+[INPUT]: MetricWorkbench 提供当前环境的本体映射和关系画布。当前环境已配置的来源表目录。resources 提供模型列。按账号授权筛选模型；mock/catalog 提供业务域 / 数据域树、预划分规则与同步。v-choice 选择业务域和数据域。
 [OUTPUT]: 字段数按授权投影。模型列表：只有物理表模型，即已登记数据源采集到的全部表。同步数据源表时按数据域的表名匹配预划分：命中的标为「待确认」并带建议的业务域 / 数据域，可逐个或批量「确认划分」，也可「划分域」改选；未命中的为「未划分」。同步同时比对来源：表被删标「来源已删除」可「归档」，字段被删或改类型标「来源已变更」可「确认变更」，新增字段自动同步；已归档的默认隐藏。按数据域 / 待确认 / 未划分筛选；点击模型打开字段、数据阅览与血缘；不提供手工新建模型。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供；业务域、数据域及表名匹配在「数据领域」中维护。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -71,7 +71,7 @@ function sync(){
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="模型管理" desc="数据源采集到的表在这里显示为物理表模型。同步时按数据域的表名匹配预划分，命中的标为「待确认」，确认后才进入标签目录；未命中的为「未划分」，需手动划分。"><MetricWorkbench module="pdt" label="业务本体" start="concepts"/></PageHeader>
+ <PageHeader title="模型管理" desc="数据源采集到的表在这里显示为物理表模型。同步时按数据域的表名匹配预划分，命中的标为「待确认」，确认后才进入标签目录；未命中的为「未划分」，需手动划分。"><div class="flex flex-wrap gap-2"><MetricWorkbench module="pdt" label="业务本体" start="concepts"/><MetricWorkbench module="pdt" label="关系画布" start="relations"/></div></PageHeader>
  <div v-if="pending.length" id="pending-bar" class="panel !py-2.5 flex flex-wrap items-center gap-3 text-sm" @click.stop>
   <i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-amber-500"></i>
   <span><b>{{pending.length}}</b> 个模型已按表名匹配预划分，确认后进入标签目录</span>

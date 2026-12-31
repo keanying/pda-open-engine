@@ -1,21 +1,23 @@
 <!--
 [INPUT]: 当前业务模块、服务端指标目录和本次打开的页签。
-[OUTPUT]: 打开业务本体、指标登记、任务、查询或发布弹窗，统一展示请求状态和错误。
+[OUTPUT]: 打开业务本体和层级画布、指标登记、任务、查询或发布弹窗，统一展示请求状态和错误。
 [POS]: PDT、PDQ、PDD 页面入口。关闭弹窗后销毁表单、结果和一次性密钥。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {ref,nextTick} from 'vue'
+import {computed,ref,nextTick} from 'vue'
 import {identity} from '../../store/identity.js'
 import {metricRequest} from '../../api/metrics.js'
 import MetricDefinition from './MetricDefinition.vue'
 import MetricOntology from './MetricOntology.vue'
+import MetricHierarchy from './MetricHierarchy.vue'
 import MetricRegistry from './MetricRegistry.vue'
 import MetricPlanner from './MetricPlanner.vue'
 
 const props=defineProps({module:String,label:String,start:String})
 const dialog=ref(),book=ref(),tab=ref(''),busy=ref(false),error=ref(''),notice=ref(''),transfer=ref()
 const titles={pdt:'共享指标',pdq:'指标查询',pdd:'指标 API'}
+const title=computed(()=>tab.value==='relations'?'本体关系画布':titles[props.module])
 async function reload(){
   book.value=await metricRequest(props.module)
 }
@@ -49,11 +51,11 @@ function clear(){
 }
 </script>
 <template>
- <button type="button" class="minor" @click.stop="open"><i aria-hidden="true" class="fa-solid fa-chart-column text-xs"></i>{{label||titles[module]}}</button>
- <dialog ref="dialog" class="semi-modal w-[900px]" :aria-label="titles[module]" @click.stop @close="clear" @cancel="busy&&$event.preventDefault()">
+ <button type="button" class="minor" @click.stop="open"><i aria-hidden="true" class="fa-solid text-xs" :class="start==='relations'?'fa-sitemap':'fa-chart-column'"></i>{{label||titles[module]}}</button>
+ <dialog ref="dialog" class="semi-modal" :class="tab==='relations'?'w-[1080px]':'w-[900px]'" :aria-label="title" @click.stop @close="clear" @cancel="busy&&$event.preventDefault()">
   <form @submit.prevent>
   <header class="semi-modal-h">
-   <h2 tabindex="-1" autofocus>{{titles[module]}}</h2>
+   <h2 tabindex="-1" autofocus>{{title}}</h2>
    <span class="text-xs text-slate-500">{{identity.environment}} · 服务端</span>
    <button type="button" class="op-icon ml-auto" :disabled="busy" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
   </header>
@@ -62,12 +64,14 @@ function clear(){
     <nav v-if="module==='pdt'" class="semi-tabs">
      <button type="button" :class="{on:tab==='pdt'}" @click="choose('pdt')">指标定义</button>
      <button type="button" :class="{on:tab==='concepts'}" @click="choose('concepts')">业务本体</button>
+     <button type="button" :class="{on:tab==='relations'}" @click="choose('relations')">关系画布</button>
      <button type="button" :class="{on:tab==='jobs'}" @click="choose('jobs')">计算任务</button>
     </nav>
     <button v-if="tab==='publish'" class="op" type="button" @click="choose('pdq')">← 返回指标查询</button>
     <p v-if="!book.ready" class="p-3 text-xs bg-amber-50 rounded-md text-amber-800">当前环境尚未连接指标数据源。请配置 metrics.{{identity.environment}} 后再查询、计算或发布。</p>
     <MetricDefinition v-if="tab==='pdt'" :book="book" :act="act" :reload="reload"/>
     <MetricOntology v-else-if="tab==='concepts'" :book="book" :act="act" :reload="reload"/>
+    <MetricHierarchy v-else-if="tab==='relations'" :book="book" :act="act" :reload="reload" @concepts="choose('concepts')"/>
     <MetricPlanner v-else-if="tab==='pdq'" module="pdq" :book="book" :act="act" :asset="transfer" @publish="publish"/>
     <MetricRegistry v-else :module="tab==='publish'?'pdd':module" :book="book" :act="act" :reload="reload" :source="transfer"/>
    </fieldset>

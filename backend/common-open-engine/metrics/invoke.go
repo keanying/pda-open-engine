@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDS 验证的应用身份、固定版本订阅及 GET 或 POST 参数。
- * [OUTPUT]: 返回分页结果、计算时间、结构版本和追踪编号。拒绝未发布筛选。
+ * [OUTPUT]: 返回层级导航、分页结果、计算时间、结构版本和追踪编号。拒绝未发布筛选。
  * [POS]: 执行前核对冻结的本体版本与 PDD 计划。权限校验与 PDQ 共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,6 +18,7 @@ import (
 )
 
 type invocation struct {
+	Navigation
 	Code   string              `json:"apiId"`
 	Page   int                 `json:"page"`
 	Size   int                 `json:"pageSize"`
@@ -48,6 +49,9 @@ func response(data result, page, size int, batch string) row {
 	out["data"] = data.Rows[start:end]
 	out["page"], out["pageSize"], out["total"] = page, size, n
 	out["asOf"] = data.AsOf
+	if data.View != nil {
+		out["hierarchy"] = data.View
+	}
 	if len(data.Units) > 0 {
 		out["units"] = data.Units
 	}
@@ -80,7 +84,16 @@ func (in *invocation) parse(r request) error {
 		if len(values) != 1 {
 			return invalid
 		}
+		if strings.HasPrefix(key, "path.") {
+			if in.Path == nil {
+				in.Path = map[string]string{}
+			}
+			in.Path[strings.TrimPrefix(key, "path.")] = values[0]
+			continue
+		}
 		switch key {
+		case "level":
+			in.Level = values[0]
 		case "apiId":
 			in.Code = values[0]
 		case "page":
@@ -145,7 +158,7 @@ func invoke(r request) (any, error) {
 		if in.Batch != "" {
 			return envelope(4002, "实时接口没有固定批次"), nil
 		}
-		data, err = r.run(r.Context(), p)
+		data, err = r.explore(r.Context(), p, in.Navigation)
 	} else {
 		var state refreshState
 		if pub.Job != nil {
@@ -160,7 +173,7 @@ func invoke(r request) (any, error) {
 			if in.Batch != "" && in.Batch != batch {
 				return envelope(4091, "批次已更新，请重新从第一页读取"), nil
 			}
-			data, err = r.readBatch(r.Context(), state, p)
+			data, err = r.readView(r.Context(), state, p, in.Navigation)
 		}
 	}
 	if err != nil {
@@ -175,6 +188,10 @@ func errResponse(err error) row {
 	switch {
 	case errors.Is(err, denied):
 		return envelope(4031, "未订阅此版本或当前授权不足")
+	case errors.Is(err, invalidView):
+		return envelope(4002, invalidView.Error())
+	case errors.Is(err, staleHierarchy):
+		return envelope(4091, staleHierarchy.Error())
 	case errors.Is(err, staleConcept):
 		return envelope(4091, staleConcept.Error())
 	case errors.Is(err, notReady):

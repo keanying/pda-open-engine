@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDS 鉴权后的模块路由、结构化定义、查询或发布请求。
- * [OUTPUT]: PDT 登记指标、业务本体和任务，PDQ 查询，PDD 发布、订阅、轮换密钥与调用。
+ * [OUTPUT]: PDT 登记指标、业务本体、关系层级和任务，PDQ 查询，PDD 发布、订阅、轮换密钥与调用。
  * [POS]: 三个模块只挂载各自操作。固定环境和身份来自中间件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -56,7 +56,7 @@ func handle(mux *http.ServeMux, route, operation string, fn action) {
 			switch {
 			case errors.Is(err, denied):
 				status = 403
-			case errors.Is(err, staleConcept), errors.Is(err, conflict), errors.Is(err, notReady):
+			case errors.Is(err, staleHierarchy), errors.Is(err, staleConcept), errors.Is(err, conflict), errors.Is(err, notReady):
 				status = 409
 			case errors.Is(err, invalid):
 				status = 400
@@ -88,6 +88,7 @@ func RegisterPDT(mux *http.ServeMux) {
 	handle(mux, "GET /metrics", "", catalog)
 	handle(mux, "POST /metrics", "metric.save", saveMetric)
 	handle(mux, "POST /metrics/concepts", "concept.save", saveConcept)
+	handle(mux, "POST /metrics/hierarchies", "hierarchy.save", saveHierarchy)
 	handle(mux, "POST /metrics/preview", "metric.preview", preview)
 	handle(mux, "POST /metrics/jobs", "job.save", saveJob)
 	handle(mux, "POST /metrics/jobs/refresh", "job.refresh", refreshJob)
@@ -135,19 +136,23 @@ func catalog(r request) (any, error) {
 			items = append(items, a)
 		}
 	}
-	services, err := r.publications("service")
-	if err != nil {
-		return nil, err
-	}
-	jobs, err := r.publications("job")
-	if err != nil {
-		return nil, err
-	}
 	visible, err := concepts(r)
 	if err != nil {
 		return nil, err
 	}
-	return row{"concepts": visible, "ready": r.warehouse.db != nil, "metrics": items, "jobs": jobs, "services": services}, nil
+	chains, index, err := hierarchies(r, visible)
+	if err != nil {
+		return nil, err
+	}
+	services, err := r.publications("service", index)
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := r.publications("job", index)
+	if err != nil {
+		return nil, err
+	}
+	return row{"hierarchies": chains, "concepts": visible, "ready": r.warehouse.db != nil, "metrics": items, "jobs": jobs, "services": services}, nil
 }
 
 func saveMetric(r request) (any, error) {
@@ -238,6 +243,7 @@ func query(r request) (any, error) {
 		return nil, denied
 	}
 	var in struct {
+		Navigation
 		Query Query `json:"query"`
 		Page  int   `json:"page"`
 		Size  int   `json:"pageSize"`
@@ -255,7 +261,7 @@ func query(r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := r.run(r.Context(), p)
+	data, err := r.explore(r.Context(), p, in.Navigation)
 	if err != nil {
 		return nil, err
 	}

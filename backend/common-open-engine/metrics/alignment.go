@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已展开的指标依赖、查询维度、概念版本与 PDS 行范围。
- * [OUTPUT]: 把每个概念解析到各来源的唯一字段。无映射时只允许同模型同字段。
+ * [OUTPUT]: 把每个概念解析到各来源的唯一字段。层级按共同粒度约束查询。
  * [POS]: 生成 SQL 前完成语义校验。共享名称和相同数据域都不能授权跨表对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -39,6 +39,9 @@ func (p compiled) rawField(key string) error {
 		if field == "" {
 			return fmt.Errorf("%s 不支持维度 %s，请调整分组或筛选", d.Code, key)
 		}
+		if p.levelFields[[2]string{d.Model, field}] {
+			return fmt.Errorf("%s 已参与层级归属，请用层级编码进行分组和筛选", key)
+		}
 		if origin != "" && origin != d.Model+"."+field {
 			return fmt.Errorf("%s 来自不同字段，请调整分组或在 PDT 确认本体映射", key)
 		}
@@ -49,20 +52,6 @@ func (p compiled) rawField(key string) error {
 
 func (p *compiled) bind(c auth.Catalog, u auth.Account) error {
 	q := p.Query
-	for _, k := range q.Group {
-		if _, ok := q.Concepts[k]; !ok {
-			if err := p.rawField(k); err != nil {
-				return err
-			}
-		}
-	}
-	for k := range q.Where {
-		if _, ok := q.Concepts[k]; !ok {
-			if err := p.rawField(k); err != nil {
-				return err
-			}
-		}
-	}
 	// 每次只冻结查询实际使用的来源。无关模型不参与授权校验。
 	required := map[string]bool{}
 	for _, d := range p.Definitions {
@@ -72,6 +61,23 @@ func (p *compiled) bind(c auth.Catalog, u auth.Account) error {
 	}
 	all := p.Concepts
 	p.Concepts = map[string]Concept{}
+	if err := p.bindHierarchy(c, u, all); err != nil {
+		return err
+	}
+	for _, k := range q.Group {
+		if _, ok := q.Concepts[k]; !ok && p.levelIndex(k) < 0 {
+			if err := p.rawField(k); err != nil {
+				return err
+			}
+		}
+	}
+	for k := range q.Where {
+		if _, ok := q.Concepts[k]; !ok && p.levelIndex(k) < 0 {
+			if err := p.rawField(k); err != nil {
+				return err
+			}
+		}
+	}
 	p.bindings = map[string]map[string]Binding{}
 	for key, version := range q.Concepts {
 		concept, ok := all[key]
@@ -106,6 +112,9 @@ func (p *compiled) bind(c auth.Catalog, u auth.Account) error {
 			b, ok := byModel[d.Model]
 			if !ok || !hasDimension(d, b.Field) {
 				return fmt.Errorf("%s 未声明 %s 对应的字段，请调整分组或补充本体映射", d.Code, key)
+			}
+			if p.levelFields[[2]string{d.Model, b.Field}] {
+				return fmt.Errorf("%s 重复使用层级来源，请调整分组或筛选", key)
 			}
 			if b.Via != nil {
 				if err := p.addScope(c, u, b.Via.Model); err != nil {

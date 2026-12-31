@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 已确认本体映射、共享指标目录、可用任务、已选择的版本和用户选择的查询。
-[OUTPUT]: 展示本次指标与编码路径。PDQ 查询，PDT 保存任务，PDD 发布接口。
+[OUTPUT]: 选择可用层级，按路径查询与翻页。保存分层任务，保留已选范围转为 API。
 [POS]: 三个模块使用同一查询结构。跨模块只传口径，不传结果行。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,6 +11,8 @@ import {metricRequest} from '../../api/metrics.js'
 import {queryDraft,queryBody,inspectMetrics,conceptVersions,modes} from './metricPlan.js'
 import MetricSelection from './MetricSelection.vue'
 import MetricRows from './MetricRows.vue'
+import HierarchySelect from './HierarchySelect.vue'
+import {hierarchyOptions,planHierarchy,hierarchyGrouping,hierarchyColumns,scopeForPublication,resultPage} from './hierarchyQuery.js'
 
 const props=defineProps({module:String,book:Object,asset:Object,act:Function,reload:Function})
 const emit=defineEmits(['done','publish'])
@@ -24,10 +26,14 @@ const jobCode=ref(old.job?.code||'')
 const job=computed(()=>jobs.value.find(j=>j.code===jobCode.value))
 const useJob=computed(()=>mode.value==='materialized')
 const options=computed(()=>Object.entries(modes).filter(([k])=>api || (analysis?['realtime','materialized']:['scheduled','precomputed']).includes(k)))
-const grouping=computed(()=>{
+const hierarchy=ref({...old.query?.hierarchy})
+const metrics=computed(()=>{
   try{return inspectMetrics(props.book.metrics,draft.value.metrics,props.book.concepts)}
   catch(e){return {keys:[],error:e.message}}
 })
+const hierarchies=computed(()=>hierarchyOptions(props.book,metrics.value.dependencies))
+const selection=computed(()=>planHierarchy(hierarchies.value.find(h=>h.code===hierarchy.value.code),hierarchy.value))
+const grouping=computed(()=>metrics.value.error?metrics.value:hierarchyGrouping(metrics.value,selection.value,props.book.concepts))
 const choices=computed(()=>grouping.value.keys.filter(k=>!draft.value.filters.some(f=>f.key===k)))
 const data=ref(null),columns=ref([]),confirmed=ref(false),pageSize=ref(50)
 const selectedKeys=computed(()=>[...new Set([
@@ -36,29 +42,33 @@ const selectedKeys=computed(()=>[...new Set([
 const selectedConcepts=computed(()=>selectedKeys.value
   .filter(k=>Object.hasOwn(grouping.value.concepts||{},k))
   .map(k=>grouping.value.concepts[k]))
-watch([draft,mode,jobCode,pageSize,parameters,method,interval,name],()=>{data.value=null;confirmed.value=false},{deep:true})
+watch([draft,hierarchy,mode,jobCode,pageSize,parameters,method,interval,name],()=>{data.value=null;confirmed.value=false},{deep:true})
 function source(){
   if(useJob.value){
     if(!job.value)throw Error('请选择可用的计算任务')
     return {job:{code:job.value.code,revision:job.value.revision}}
   }
   if(grouping.value.error)throw Error(grouping.value.error)
-  const query=queryBody(draft.value,grouping.value.keys)
+  if(selection.value?.error)throw Error(selection.value.error)
+  const query=queryBody(draft.value,grouping.value.keys,grouping.value.filterKeys)
+  if(selection.value)query.hierarchy=selection.value.query
   const selected=selectedKeys.value
   const concepts=conceptVersions(selected,grouping.value.concepts)
-  if(selected.some(k=>Object.hasOwn(old.query?.concepts||{},k)&&!Object.hasOwn(concepts,k)))throw Error('已选本体映射不可用，请移除该维度或在 PDT 重新确认')
+  if(selected.some(k=>Object.hasOwn(old.query?.concepts||{},k)&&!Object.hasOwn(concepts,k)&&!selection.value?.levels?.some(l=>l.code===k)))throw Error('已选本体映射不可用，请移除该维度或在 PDT 重新确认')
   return {query:{...query,concepts,versions:grouping.value.versions}}
 }
-function run(page=1){
+function run(page,position){
   props.act(async()=>{
     const spec=source(), q=spec.query||job.value.query
-    const batch=page===1?'':data.value?.batch
-    if(page===1)data.value=null
-    const request=spec.job?{...spec.job,batch}:{...spec}
-    const result=await metricRequest('pdq',spec.job?'/batch':'/query',{...request,page,pageSize:pageSize.value})
-    columns.value=[...(q.group||[]),...q.metrics]
+    const nav=resultPage(data.value,page,position)
+    if(page==null)data.value=null
+    const result=await metricRequest('pdq',spec.job?'/batch':'/query',{...(spec.job||spec),...nav,pageSize:pageSize.value})
+    columns.value=[...hierarchyColumns(result.hierarchy),...(q.group||[]),...q.metrics]
     data.value=result
   })
+}
+function transfer(){
+  props.act(async()=>emit('publish',scopeForPublication(source(),data.value.hierarchy)))
 }
 function submit(){
   props.act(async()=>{
@@ -108,6 +118,7 @@ function submit(){
    <div v-else-if="job" class="p-3 rounded-lg bg-slate-50 text-sm space-y-1 break-words">
     <p>分组 · {{job.query.group?.join(' × ')||'总计'}}　指标 · {{job.query.metrics.join('、')}}</p>
     <p class="text-slate-500">{{job.refresh?.ready?'最近计算 '+new Date(job.refresh.ready).toLocaleString():'尚无成功批次'}}</p>
+    <p v-if="job.query.hierarchy">关系层级 · {{job.query.hierarchy.code}} v{{job.query.hierarchy.revision}}　默认 {{job.query.hierarchy.level}}　最细 {{job.query.hierarchy.finest}}</p>
     <p v-if="old.job&&old.job.revision!==job.revision" class="text-amber-700">任务已更新。发布将绑定 v{{job.revision}}。</p>
    </div>
   </div>
@@ -115,7 +126,10 @@ function submit(){
    <p v-if="old.query?.versions && Object.entries(old.query.versions).some(([k,v])=>book.metrics.find(m=>m.code===k)?.revision!==v)" class="text-amber-800 bg-amber-50 rounded-md p-2">当前指标版本与原口径不同，请核对后再提交。</p>
    <p v-if="old.stale" class="text-amber-700">原本体或计算任务已更新，请先确认映射与口径。</p>
    <MetricSelection :book="book" :draft="draft" :keys="grouping.keys" :concepts="grouping.concepts" :conflicts="grouping.conflicts"
-    :dependencies="grouping.dependencies" :selected-concepts="selectedConcepts" :previous="old.query?.concepts"/>
+    :dependencies="grouping.dependencies" :selected-concepts="selectedConcepts" :previous="old.query?.concepts"
+    :selection="selection" :filter-keys="grouping.filterKeys">
+    <HierarchySelect :options="hierarchies" :choice="hierarchy" :selection="selection" :analysis="analysis" @change="hierarchy=$event"/>
+   </MetricSelection>
    <p v-if="grouping.error" class="text-rose-600">{{grouping.error}}</p>
    <section v-if="api&&mode==='realtime'">
     <strong>开放筛选参数</strong>
@@ -133,14 +147,15 @@ function submit(){
   <div class="flex flex-wrap gap-2 items-center justify-end border-t border-slate-100 pt-3">
    <template v-if="analysis">
     <select v-choice v-model.number="pageSize" class="field !w-32" aria-label="每页行数"><option v-for="n in [20,50,100,500]" :value="n" :key="n">{{n}} 行 / 页</option></select>
-    <button v-if="data && can('develop') && canModule('PDD')" type="button" class="minor" @click="emit('publish',source())">转为指标 API</button>
-    <button type="button" class="primary" :disabled="!book.ready || !can('query')" @click="run()">查询指标</button>
+    <button v-if="data && can('develop') && canModule('PDD')" type="button" class="minor" @click="transfer">转为指标 API</button>
+    <button type="button" class="primary" :disabled="!book.ready || !can('query') || (!useJob&&!!selection?.error)" @click="run()">查询指标</button>
    </template>
    <template v-else>
     <button type="button" class="minor" @click="emit('done')">取消</button>
-    <button type="button" class="primary" :disabled="!book.ready" @click="submit">{{confirmed?'确认':''}}{{api?'发布 API':'保存任务'}}</button>
+    <button type="button" class="primary" :disabled="!book.ready||(!useJob&&!!selection?.error)" @click="submit">{{confirmed?'确认':''}}{{api?'发布 API':'保存任务'}}</button>
    </template>
   </div>
-  <MetricRows v-if="analysis" :data="data" :columns="columns" @page="run"/>
+  <p v-if="analysis&&data?.hierarchy" class="text-xs text-slate-500">{{useJob?'转为接口时引用完整任务，需先返回全部范围。':'转为接口将保留当前层级，并把已下钻的范围加入固定筛选。'}}</p>
+  <MetricRows v-if="analysis" :data="data" :columns="columns" @page="run" @navigate="run(1,$event)"/>
  </section>
 </template>

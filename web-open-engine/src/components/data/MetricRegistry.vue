@@ -1,21 +1,28 @@
 <!--
 [INPUT]: 冻结的本体版本、当前环境的任务或服务版本、最近计算状态和 PDS 角色。
-[OUTPUT]: 搜索分页、刷新、改版、停用、版本订阅以及调用示例。
+[OUTPUT]: 搜索分页、刷新、改版、停用、版本订阅、可钻层级和按路径调用示例。区分层级分组与合计。
 [POS]: PDT 维护计算任务，PDD 维护接口。服务端密钥只在生成后显示一次。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,ref,watch,onUnmounted} from 'vue'
 import {can,identity} from '../../store/identity.js'
-import {metricRequest,invocationExample} from '../../api/metrics.js'
+import {metricRequest} from '../../api/metrics.js'
 import CopyButton from './CopyButton.vue'
 import {modes} from './metricPlan.js'
+import MetricCallExample from './MetricCallExample.vue'
+import {publishedLevels} from './hierarchyQuery.js'
 import MetricPlanner from './MetricPlanner.vue'
 
 const props=defineProps({module:String,book:Object,act:Function,reload:Function,source:Object})
 const api=props.module==='pdd',editor=ref(props.source||null)
 const label=api?'接口':'任务',mayEdit=can('develop')&&can('query')
-const keywords=ref(''),page=ref(1),selected=ref(''),confirm=ref(''),account=ref(''),key=ref(''),sample=ref('')
+const keywords=ref(''),page=ref(1),selected=ref(''),confirm=ref(''),account=ref(''),key=ref('')
+const groupingText=q=>[
+ q.hierarchy?.level,
+ ...(q.group||[]).map(k=>k+({day:'（日）',month:'（月）',year:'（年）'}[q.periods?.[k]]||''))
+].filter(Boolean).join(' × ')||'总计'
+const exposed=item=>publishedLevels(props.book,item.query?.hierarchy)
 const states={ready:'计算成功',running:'计算中',failed:'计算失败'}
 const filtered=computed(()=>(api?props.book.services:props.book.jobs).filter(i=>
   (i.name+' '+i.code+' '+i.owner).toLowerCase().includes(keywords.value.trim().toLowerCase())))
@@ -24,12 +31,11 @@ const visible=computed(()=>filtered.value.slice((page.value-1)*8,page.value*8))
 watch(keywords,()=>{page.value=1;selected.value=''})
 watch(pages,n=>{page.value=Math.min(n,page.value)})
 watch(page,()=>{selected.value=''})
-watch(selected,()=>{confirm.value='';account.value='';sample.value=''})
+watch(selected,()=>{confirm.value='';account.value=''})
 onUnmounted(()=>{key.value=''})
 const owner=item=>mayEdit&&(item.owner===identity.user.id||can('system'))
 function inspect(item){
   selected.value=selected.value===item.code?'':item.code
-  if(api&&selected.value)props.act(async()=>{sample.value=await invocationExample(item)})
 }
 function command(item,action) {
   const version=api?{apiId:item.code,revision:item.revision}:{jobId:item.code,revision:item.revision}
@@ -82,23 +88,21 @@ function credential(action){
    <div v-if="selected===item.code" class="space-y-2 bg-slate-50 p-3 rounded-md text-sm break-words">
     <p v-if="item.job">计算任务 · {{item.job.code}} v{{item.job.revision}}</p>
     <template v-if="item.query">
-     <p>指标 · {{item.query.metrics.join('、')}}　分组 · {{item.query.group?.map(k=>k+({day:'（日）',month:'（月）',year:'（年）'}[item.query.periods?.[k]]||'')).join(' × ')||'总计'}}</p>
+     <p>指标 · {{item.query.metrics.join('、')}}　分组 · {{groupingText(item.query)}}</p>
+     <p v-if="item.query.hierarchy">层级 · {{item.query.hierarchy.code}} v{{item.query.hierarchy.revision}}　{{exposed(item).map(l=>l.name).join(' → ')}}　默认 {{item.query.hierarchy.level}}</p>
      <p v-if="item.query.concepts" class="text-xs text-slate-500">本体版本 · {{Object.entries(item.query.concepts).map(([k,v])=>k+' v'+v).join('、')}}</p>
      <p v-if="item.query.versions" class="text-xs text-slate-500">冻结版本 · {{Object.entries(item.query.versions).map(([k,v])=>k+' v'+v).join('、')}}</p>
      <p v-for="(v,k) in item.query.where" :key="k">固定筛选 · {{k}} ∈ {{v.join('、')}}</p>
      <p v-if="item.refresh?.ready" class="text-slate-500 text-xs">最近成功批次 · {{new Date(item.refresh.ready).toLocaleString()}} · {{item.refresh.batch}}</p>
     </template>
     <template v-if="api&&!item.disabled">
-     <div v-if="sample" class="flex gap-2 items-center">
-      <pre class="min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-xs">{{sample}}</pre>
-      <CopyButton class="minor" :text="sample" hint="复制调用示例"/>
-     </div>
+     <MetricCallExample v-if="!item.stale" :key="item.code+':'+item.revision" :item="item" :levels="exposed(item)"/>
      <div v-if="can('grant')" class="flex flex-wrap items-center gap-2">
       <input v-model.trim="account" class="field flex-1 min-w-32" aria-label="订阅账号 ID" placeholder="输入订阅账号 ID" @input="confirm=''">
       <button type="button" class="minor" :disabled="!account" @click="confirm='grant'">授权订阅</button>
       <button type="button" class="op-danger" :disabled="!account" @click="confirm='remove'">撤销订阅</button>
      </div>
-     <p v-else class="text-xs text-slate-500">请由权限管理员为账号 {{identity.user.id}} 授权订阅此版本。</p>
+     <p v-else-if="!item.subscribed" class="text-xs text-slate-500">请由权限管理员为账号 {{identity.user.id}} 授权订阅此版本。</p>
     </template>
     <button v-if="owner(item)&&!item.disabled" type="button" class="op-danger" @click="confirm='disable'">停用{{label}}</button>
     <div v-if="['grant','remove','disable'].includes(confirm)" class="flex flex-wrap gap-2 items-center text-amber-800">

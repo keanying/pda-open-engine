@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 用户选择的输出列、分组、公开参数、任务引用和预期版本。
- * [OUTPUT]: 核验本体参数并冻结指标图，管理服务版本、手工批次与版本订阅。
+ * [OUTPUT]: 核验本体参数和下钻范围并冻结指标图，管理服务版本、手工批次与版本订阅。
  * [POS]: 发布不接受自行构造的依赖快照。调用端只能选择已发布接口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -106,6 +106,9 @@ func publish(r request) (any, error) {
 	}
 	seen := map[string]bool{}
 	for _, key := range in.Parameters {
+		if p.levelIndex(key) >= 0 {
+			return nil, errors.New("层级下钻请使用 level 与 path，不能重复开放为筛选参数")
+		}
 		if !identifier.MatchString(key) || seen[key] || len(in.Query.Where[key]) != 0 {
 			return nil, errors.New("参数与固定条件冲突或重复")
 		}

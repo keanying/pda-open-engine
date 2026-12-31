@@ -1,5 +1,5 @@
 /**
- * [INPUT]: PDT 编排的指标、概念版本、分组、固定筛选及计算周期。
+ * [INPUT]: PDT 编排的指标、概念与层级版本、分组、固定筛选及计算周期。
  * [OUTPUT]: 冻结口径，标记过期映射，向 PDQ 和 PDD 提供整批结果。
  * [POS]: 任务与接口各自维护版本。两端引用任务时共用一个批次指针。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,7 +13,7 @@ import (
 )
 
 func emptyQuery(q Query) bool {
-	return len(q.Metrics)+len(q.Group)+len(q.Periods)+len(q.Where)+len(q.Versions)+len(q.Concepts) == 0
+	return q.Hierarchy == nil && len(q.Metrics)+len(q.Group)+len(q.Periods)+len(q.Where)+len(q.Versions)+len(q.Concepts) == 0
 }
 
 func saveJob(r request) (any, error) {
@@ -87,6 +87,7 @@ func readJob(r request) (any, error) {
 	}
 	var in struct {
 		JobRef
+		Navigation
 		Page  int    `json:"page"`
 		Size  int    `json:"pageSize"`
 		Batch string `json:"batch"`
@@ -110,14 +111,14 @@ func readJob(r request) (any, error) {
 	if in.Batch != "" && in.Batch != state.Batch {
 		return nil, conflict
 	}
-	data, err := r.readBatch(r.Context(), state, p)
+	data, err := r.readView(r.Context(), state, p, in.Navigation)
 	if err != nil {
 		return nil, err
 	}
 	return response(data, in.Page, in.Size, state.Batch), nil
 }
 
-func (r request) publications(kind string) ([]row, error) {
+func (r request) publications(kind string, index ontologyIndex) ([]row, error) {
 	visible := []row{}
 	if kind == "service" && !r.user.HasModule("PDD") {
 		return visible, nil
@@ -132,18 +133,15 @@ func (r request) publications(kind string) ([]row, error) {
 			return nil, unavailable
 		}
 		item := row{"code": a.Code, "revision": a.Revision, "owner": a.Owner, "name": v.Name, "method": v.Method, "mode": v.Mode, "interval": v.Interval, "disabled": v.Disabled}
-		if _, err := compile(r.catalog, r.user, v.Plan); err != nil {
+		allowed, stale := index.status(v.Plan.Query)
+		if _, err := compile(r.catalog, r.user, v.Plan); err != nil || !allowed {
 			if a.Owner == r.user.ID || r.user.HasFeature("system") || (kind == "service" && r.user.HasFeature("grant")) {
 				visible = append(visible, item)
 			}
 			continue
 		}
-		if len(v.Plan.Query.Concepts) > 0 {
-			if _, err := r.currentPlan(r.Context(), r.user, v.Plan); errors.Is(err, staleConcept) {
-				item["stale"] = true
-			} else if err != nil {
-				return nil, err
-			}
+		if stale {
+			item["stale"] = true
 		}
 		item["query"] = v.Plan.Query
 		item["parameters"] = v.Parameters

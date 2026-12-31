@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 已确认本体、指标依赖、上次冻结的版本、当前查询草稿和共同维度。
-[OUTPUT]: 选择指标、分组与筛选。按需展开公式和映射路径，保留不兼容条件。
+[OUTPUT]: 选择指标、分组与筛选。区分层级筛选与普通分组。按需展开公式和映射路径，保留不兼容条件。
 [POS]: PDQ 查询、PDT 计算任务和 PDD 发布共用。只编辑当前弹窗草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,9 +8,10 @@
 import {computed,ref} from 'vue'
 import {labels} from '../../store/catalog.js'
 const props=defineProps({book:Object,draft:Object,keys:Array,concepts:{type:Object,default:()=>({})},conflicts:Array,
-  dependencies:Array,selectedConcepts:Array,previous:Object})
+  dependencies:Array,selectedConcepts:Array,previous:Object,selection:Object,filterKeys:Array})
 const concept=key=>Object.hasOwn(props.concepts,key)?props.concepts[key].body:null
-const display=key=>concept(key)?concept(key).name+' · '+key:key
+const filterable=computed(()=>props.filterKeys||props.keys)
+const display=key=>concept(key)?concept(key).name+' · '+key:props.selection?.levels?.find(l=>l.code===key)?.name||key
 const previousVersion=k=>Object.hasOwn(props.previous||{},k)?props.previous[k]:null
 const keywords=ref('')
 const name=k=>labels.find(([,c])=>c===k)?.[0]||k
@@ -18,7 +19,7 @@ const visible=computed(()=>props.book.metrics.filter(m=>(name(m.code)+' '+m.code
 const absent=computed(()=>props.draft.metrics.filter(code=>!props.book.metrics.some(m=>m.code===code)))
 const invalid=computed(()=>props.draft.group.filter(k=>!props.keys.includes(k)))
 function addFilter(){
-  const key=props.keys.find(k=>!props.draft.filters.some(f=>f.key===k))
+  const key=filterable.value.find(k=>!props.draft.filters.some(f=>f.key===k))
   if(key)props.draft.filters.push({key,value:''})
 }
 </script>
@@ -40,10 +41,12 @@ function addFilter(){
   </div>
   <button v-for="k in absent" :key="k" type="button" class="op-danger" @click="draft.metrics.splice(draft.metrics.indexOf(k),1)">移除不可用指标 {{k}}</button>
   <template v-if="draft.metrics.length">
+   <slot/>
+   <template v-if="!selection||keys.length||invalid.length||conflicts?.length">
    <div class="flex flex-wrap gap-2 items-center">
-    <strong>结果分组</strong>
-    <InfoTip text="仅显示所有指标均支持的维度。勾选顺序就是输出顺序。不选分组时从明细重算总值，去重计数和均值不会累加。"/>
-    <span class="text-xs text-slate-500">{{draft.group.length?'按 '+draft.group.join(' × ')+' 分组':'总计一行'}}</span>
+    <strong>{{selection?'附加分组':'结果分组'}}</strong>
+    <InfoTip text="仅显示所有指标均支持的额外维度。每层都从明细重算去重计数和均值。"/>
+    <span class="text-xs text-slate-500">{{draft.group.length?'按 '+draft.group.join(' × ')+' 分组':selection?'按所选层级汇总':'总计一行'}}</span>
    </div>
    <div class="flex flex-wrap gap-3 items-center">
     <div v-for="k in keys" :key="k" class="flex gap-2 items-center">
@@ -54,24 +57,25 @@ function addFilter(){
      </select>
      <button v-else-if="draft.group.includes(k)&&draft.periods[k]" type="button" class="op-danger" @click="delete draft.periods[k]">移除不兼容的时间粒度</button>
     </div>
-    <span v-if="!keys.length" class="text-xs text-amber-700">没有共同维度。仅可计算总值，或调整所选指标。</span>
+    <span v-if="!keys.length&&!selection" class="text-xs text-amber-700">没有共同维度。仅可计算总值，或调整所选指标。</span>
     <span v-if="conflicts?.length" class="text-xs text-amber-700">{{conflicts.join('、')}} 来自不同模型。请在 PDT 确认业务本体映射。</span>
     <button v-for="k in invalid" :key="k" type="button" class="op-danger" @click="draft.group.splice(draft.group.indexOf(k),1)">移除不兼容维度 {{k}}</button>
    </div>
+   </template>
    <div class="flex flex-wrap items-center gap-2">
     <strong>固定筛选</strong>
     <InfoTip text="按原始字段筛选后再聚合。每行输入一个可选值，不同维度需同时满足。"/>
-    <button type="button" class="minor ml-auto" :disabled="!keys.some(k=>!draft.filters.some(f=>f.key===k))" @click="addFilter">添加筛选</button>
+    <button type="button" class="minor ml-auto" :disabled="!filterable.some(k=>!draft.filters.some(f=>f.key===k))" @click="addFilter">添加筛选</button>
    </div>
    <div v-for="(f,i) in draft.filters" :key="i" class="flex flex-wrap gap-2 items-center">
     <div class="max-w-full min-w-32"><select v-model="f.key" v-choice class="field" aria-label="筛选维度">
-     <option v-if="!keys.includes(f.key)" :value="f.key">{{f.key}}（不兼容）</option>
-     <option v-for="k in keys" :key="k" :value="k">{{display(k)}}</option></select></div>
+     <option v-if="!filterable.includes(f.key)" :value="f.key">{{f.key}}（不兼容）</option>
+     <option v-for="k in filterable" :key="k" :value="k">{{display(k)}}</option></select></div>
     <textarea v-model="f.value" rows="2" class="field flex-1 min-w-36" aria-label="筛选值" placeholder="每行一个值"></textarea>
     <button type="button" class="op" @click="draft.filters.splice(i,1)">移除</button>
    </div>
    <details v-if="dependencies?.length" class="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-    <summary class="cursor-pointer font-medium text-brand-700">查看计算口径 · {{dependencies.length}} 个指标及依赖 · {{selectedConcepts.length}} 个业务概念</summary>
+    <summary class="cursor-pointer font-medium text-brand-700">查看计算口径 · {{dependencies.length}} 个指标及依赖 · {{selectedConcepts.length+(selection?.levels?.length||0)}} 个业务概念</summary>
     <div class="mt-2 divide-y divide-slate-200 break-all">
      <div v-for="m in dependencies" :key="m.code" class="py-2 space-y-1">
       <strong class="text-slate-800">{{name(m.code)}} · {{m.code}} v{{m.revision}}</strong>
@@ -83,6 +87,10 @@ function addFilter(){
        <p><code>{{m.body.aggregate}}({{m.body.model}}.{{m.body.field}})</code> {{m.body.unit||''}}</p>
        <p v-if="m.body.filters?.length">固定条件 · {{m.body.filters.map(f=>f.field+' '+f.op+' '+JSON.stringify(f.value)).join(' AND ')}}</p>
       </template>
+     </div>
+     <div v-if="selection?.levels" class="py-2 space-y-1">
+      <strong>{{selection.name}} · {{selection.code}} v{{selection.revision}}</strong>
+      <p v-for="(l,i) in selection.levels.slice(0,-1)" :key="l.code">{{l.name}} → {{selection.levels[i+1].name}}　<code>{{l.via.model}}（{{l.via.from}} → {{l.via.to}}）</code></p>
      </div>
      <div v-for="m in selectedConcepts" :key="'concept:'+m.code" class="py-2 space-y-1">
       <strong class="text-slate-800">{{m.body.name}} · {{m.code}}

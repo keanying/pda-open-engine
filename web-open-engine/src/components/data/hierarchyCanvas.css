@@ -1,0 +1,61 @@
+/**
+ * [INPUT]: HierarchyCanvas 的节点坐标、连线方向、待配置和选中状态。
+ * [OUTPUT]: 绘制点阵背景、端口、方向箭头、浮动工具和响应式画布。
+ * [POS]: 仅用于 PDT 关系画布。视口缩放保持节点与端口等比。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+.hc-frame{
+  --ink:#1c2c48;--muted:#596b85;--accent:#5559de;--hair:#d8dfec;
+  position:relative;isolation:isolate;overflow:hidden;color:var(--ink);
+  border:1px solid var(--hair);border-radius:10px;background:#f7f9fc;
+}
+.hc-stage{
+  position:relative;overflow:hidden;height:clamp(244px,36dvh,420px);touch-action:none;
+  background-image:radial-gradient(#d8dfec .85px,transparent 1px);background-size:16px 16px;
+  user-select:none;cursor:grab;
+}
+.hc-stage:active{cursor:grabbing}
+.hc-world,.hc-arcs,.hc-item{position:absolute;top:0;left:0;transform-origin:0 0}
+.hc-arcs{overflow:visible;pointer-events:none}
+.hc-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:7px;padding:24px;pointer-events:none;color:var(--muted);font-size:13px;text-align:center}
+.hc-empty strong{font-size:15px;color:var(--ink)}
+.hc-frame button:focus-visible{outline:3px solid #7d85f5;outline-offset:3px}
+.hc-line path,.hc-draft{fill:none}
+.hc-wire{stroke:#8895ab;stroke-width:1.8}
+.hc-hit{stroke:transparent;stroke-width:20;cursor:pointer;pointer-events:stroke}
+.hc-line.unbound .hc-wire{stroke:#bf791c;stroke-dasharray:5 4}
+.hc-line.chosen .hc-wire,.hc-line:hover .hc-wire,.hc-draft{stroke:var(--accent);stroke-width:2.3}
+.hc-draft{stroke-dasharray:6 4}
+.hc-edge{position:absolute;transform:translate(-50%,-50%);padding:2px 8px;line-height:17px;border-radius:12px;white-space:nowrap;background:#f1f9f7;color:#087562;border:1px solid #afd9cf;font-size:11px;font-weight:600}
+.hc-edge.unbound{background:#fff9eb;border-color:#ebd3a8;color:#915400}
+.hc-edge.chosen,.hc-edge:hover{background:var(--accent);color:white;border-color:var(--accent)}
+.hc-node{display:grid;width:100%;height:100%;grid-template-columns:32px 1fr;align-content:space-between;column-gap:10px;text-align:left;background:white;border:1.5px solid #bdcadd;border-radius:10px;box-shadow:0 3px 6px #354b6c0c;padding:12px 13px 8px;cursor:grab}
+.hc-node:active{cursor:grabbing}
+.hc-icon{display:grid;place-items:center;border-radius:8px;background:#e9ecff;color:var(--accent);height:32px;font-size:15px}
+.hc-name{min-width:0;line-height:17px}
+.hc-name>*{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.hc-name b{font-size:14px;font-weight:650}
+.hc-name span{font-size:12px;color:var(--muted)}
+.hc-foot{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:5px;border-top:1px solid #edf0f6;color:var(--muted);line-height:15px;font-size:11px}
+.hc-item.chosen .hc-node,.hc-item.source .hc-node,.hc-node:hover{border-color:var(--accent);box-shadow:0 0 0 3px #5357ca16}
+.hc-item.target .hc-node,.hc-item.candidate .hc-node:hover{background:#e9faf6;border-color:#0a826e;cursor:crosshair}
+.hc-port-in,.hc-port-out,.hc-port{position:absolute;top:50%;height:8px;width:8px;border-radius:50%;border:1.5px solid white;background:var(--accent)}
+.hc-port-in,.hc-port-out{pointer-events:none}
+.hc-item>.left{left:0;transform:translate(-50%,-50%)}
+.hc-item>.right{right:0;transform:translate(50%,-50%)}
+.hc-item>.top{left:50%;top:0;transform:translate(-50%,-50%)}
+.hc-item>.bottom{left:50%;top:100%;transform:translate(-50%,-50%)}
+.hc-port{display:grid;place-items:center;cursor:crosshair;color:white;width:22px;height:22px;line-height:16px;font-weight:700;font-size:14px;box-shadow:0 2px 5px #5255cd22}
+.hc-port::after{content:'';position:absolute;inset:-7px}
+.hc-port:hover,.hc-port[aria-pressed=true]{background:#0a826e}
+.hc-legend,.hc-tools{position:absolute;display:flex;align-items:center;border:1px solid var(--hair);border-radius:7px;background:#fffffff5;font-size:12px;color:#445574}
+.hc-legend{max-width:calc(100% - 24px);left:12px;top:12px;padding:5px 10px;overflow-wrap:anywhere}
+.hc-tools{right:12px;bottom:12px;box-shadow:0 1px 3px #2f435708}
+.hc-tools button{height:30px;min-width:30px;padding:0 8px;border-radius:6px;font-weight:500}
+.hc-tools button:hover{background:#edefef;color:var(--accent)}
+.hc-tools button:last-child{border-left:1px solid var(--hair);border-radius:0 6px 6px 0}
+.hc-tools button:nth-child(odd):not(:last-child){font-size:16px}
+.is-long:not(.is-vertical) .hc-stage{height:clamp(346px,45dvh,520px)}
+.is-vertical .hc-stage{height:clamp(416px,59dvh,520px);margin:38px 0 42px}
+.is-vertical .hc-legend{top:6px}
+.is-vertical .hc-tools{bottom:6px}

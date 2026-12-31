@@ -1,31 +1,15 @@
 /**
- * [INPUT]: 工作流的任务、子工作流、依赖和嵌套分组。references.js 统一标识。
+ * [INPUT]: 工作流的任务、子工作流、依赖和嵌套分组。references.js 统一标识。canvasGeometry.js 校验有向边。
  * [OUTPUT]: 校验连线，计算分层和泳道布局。每个标识只投影首个节点，保留原始草稿用于自检。
  * [POS]: 纯几何计算，供画布、目录删除与测试共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { nodeId } from './references.js'
 
-export function worldPoint(camera, p) {
-  return { x: (p.x - camera.x) / (camera.scale * (camera.aspect || 1)), y: (p.y - camera.y) / camera.scale }
-}
-export function zoomAt(camera, scale, point) {
-  const w = worldPoint(camera, point),
-    s = Math.min(2.5, Math.max(0.04, scale))
-  const aspect = Math.max(1, Math.min(camera.aspect || 1, 0.56 / s))
-  return { x: point.x - w.x * s * aspect, y: point.y - w.y * s, scale: s, aspect }
-}
-export function canLink(edges, from, to) {
-  if (from === to || edges.some((e) => e[0] === from && e[1] === to)) return false
-  const visited = new Set()
-  function reaches(id) {
-    if (id === from) return true
-    if (visited.has(id)) return false
-    visited.add(id)
-    return edges.filter((e) => e[0] === id).some((e) => reaches(e[1]))
-  }
-  return !reaches(to)
-}
+import { canLink } from '../../../components/base/canvasGeometry.js'
+export { canLink }
+export { worldPoint, zoomAt } from '../../../components/base/canvasGeometry.js'
+
 // 分组可以嵌套：子分组带 parent 字段；分组的 ids 始终包含全部后代任务（父分组 ids ⊇ 子分组 ids）
 export function groupParent(flow, g) {
   return g?.parent ? flow.groups.find((x) => x.id === g.parent) || null : null

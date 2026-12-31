@@ -67,10 +67,10 @@ export function conceptVersions(keys,concepts){
   return Object.fromEntries([...new Set(keys)].filter(k=>Object.hasOwn(concepts,k)).map(k=>[k,concepts[k].revision]))
 }
 
-export function queryBody(draft, keys) {
+export function queryBody(draft, keys, filterKeys=keys) {
   const {metrics,group,filters,periods} = draft
   if (!metrics.length) throw Error('请至少选择一个指标')
-  const invalid = [...group,...filters.map(f=>f.key)].filter(k=>!keys.includes(k))
+  const invalid = [...group.filter(k=>!keys.includes(k)),...filters.map(f=>f.key).filter(k=>!filterKeys.includes(k))]
   if (invalid.length) throw Error('请调整分组或筛选，当前组合不支持 '+invalid.join('、'))
   const pairs = filters.map(({key,value})=>[key,[...new Set(value.split('\n').map(s=>s.trim()).filter(Boolean))]])
   if (pairs.some(p=>!p[1].length)) throw Error('请填写筛选值，每行一个')

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前环境的授权目录、模型字段和人工确认的业务概念。
- * [OUTPUT]: 登记和停用带版本的字段映射。查询时只加载指定的有效版本。
+ * [OUTPUT]: 登记和停用带版本的字段映射。查询时核对指定的概念、层级及其来源版本。
  * [POS]: 属于 PDT 共享指标。PDS 控制映射、对照表和来源字段的访问。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -173,25 +173,24 @@ func (e *environment) currentPlan(ctx context.Context, u auth.Account, p Plan) (
 	if len(p.Query.Concepts) > 24 {
 		return compiled{}, errors.New("一次查询最多引用 24 个业务概念")
 	}
-	if len(p.Query.Concepts) > 0 {
-		p.Concepts = map[string]Concept{}
-		for code, rev := range p.Query.Concepts {
-			a, err := e.latest(ctx, "concept", code)
-			if err != nil {
-				return compiled{}, err
-			}
-			var v Concept
-			if rev <= 0 || rev != a.Revision {
-				return compiled{}, staleConcept
-			}
-			if json.Unmarshal(a.Body, &v) != nil || v.Code != code {
-				return compiled{}, unavailable
-			}
-			if v.Disabled {
-				return compiled{}, staleConcept
-			}
-			p.Concepts[code] = v
+	p.Concepts = map[string]Concept{}
+	p.Hierarchy = nil
+	if ref := p.Query.Hierarchy; ref != nil {
+		h, err := e.hierarchyAt(ctx, u, *ref, p.Concepts)
+		if err != nil {
+			return compiled{}, err
 		}
+		p.Hierarchy = h
+	}
+	for code, rev := range p.Query.Concepts {
+		if _, duplicate := p.Concepts[code]; duplicate {
+			return compiled{}, invalidView
+		}
+		v, err := e.conceptAt(ctx, code, rev)
+		if err != nil {
+			return compiled{}, err
+		}
+		p.Concepts[code] = v
 	}
 	return compile(e.catalog, u, p)
 }

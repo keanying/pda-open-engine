@@ -1,5 +1,5 @@
 /**
- * [INPUT]: statement.go 的分组查询、映射校验结果、已校验计划、环境物理库和 PDS 行范围。
+ * [INPUT]: statement.go 的分组查询、编码和层级校验结果、已校验计划、环境物理库和 PDS 行范围。
  * [OUTPUT]: 对每个事实来源下推过滤与聚合，合并完整键，用有理数计算衍生指标，输出时统一舍入。
  * [POS]: 所有在线查询及 PDG 刷新共用，禁止拼入用户 SQL 和参数值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -28,9 +28,11 @@ type warehouse struct {
 }
 type row map[string]any
 type result struct {
-	Units map[string]string `json:"units,omitempty"`
-	Rows  []row             `json:"rows"`
-	AsOf  int64             `json:"asOf"`
+	View   *viewInfo         `json:"-"`
+	Layers map[string][]row  `json:"layers,omitempty"`
+	Units  map[string]string `json:"units,omitempty"`
+	Rows   []row             `json:"rows"`
+	AsOf   int64             `json:"asOf"`
 }
 
 func quote(s string) string                   { return "`" + s + "`" }
@@ -57,7 +59,7 @@ func (w warehouse) read(ctx context.Context, p compiled, d Definition, groups ma
 			return unavailable
 		}
 		if invalidKey.Valid && invalidKey.Int64 != 0 {
-			return fmt.Errorf("%s 的本体编码为空、对照缺失或重复，请复核映射与行范围", d.Code)
+			return fmt.Errorf("%s 的本体编码为空、对照缺失或归属不唯一，请复核映射与行范围", d.Code)
 		}
 		keys := make([]any, len(p.Query.Group))
 		for i, k := range p.Query.Group {

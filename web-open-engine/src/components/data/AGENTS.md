@@ -8,14 +8,21 @@ Conditions.vue 共享模型、标签和可视化查询的条件组。
 CopyButton.vue 用 hint 展示复制范围。text 接收文本或取值函数。日志、DDL、API ID、密钥和请求示例共用。
 resultCopy.js 将表格数据转为 TSV。writeClipboard 写入剪贴板。useCopyFeedback 只显示最近一次操作的结果，切页或卸载时清除。
 
-MetricWorkbench.vue 从模型或指标入口打开业务本体。切换视图时隔离结果与密钥。
+MetricWorkbench.vue 从模型或指标入口打开业务本体和关系画布。切换视图时隔离结果与密钥。
 MetricDefinition.vue 登记聚合单位和组合公式。按已确认的概念版本预览。
-MetricPlanner.vue 组装查询、任务与服务，标出本体版本变化。禁止隐式回退到同名字段。
-MetricSelection.vue 选择分组和筛选。按需展开公式、聚合条件和本次实际使用的映射路径。
-MetricRows.vue 按请求列顺序展示结果、指标单位、批次与分页。
-MetricRegistry.vue 标记失效任务与服务。维护版本、批次、订阅及一次性密钥。
-MetricHistory.vue 按账号和操作检索指标、概念变更及服务调用记录。
-metricPlan.js 按依赖顺序收集口径，筛出共同维度和本次使用的来源。构造带版本的查询。
-MetricOntology.vue 展示可见来源与任务引用。确认直连或对照表，编辑与停用映射。
+MetricPlanner.vue 组装查询、任务与服务。校验层级及本体版本。切换结果层级并保留批次。转 API 固定下钻范围。
+MetricSelection.vue 选择层级、分组和筛选。展开当前指标依赖、聚合条件与映射路径。
+MetricRows.vue 展示分页数据和单位。按结果行下钻，按祖先路径上卷。
+MetricRegistry.vue 标记失效任务与接口。维护版本、批次、订阅和密钥。将可用层级交给调用示例。
+MetricHistory.vue 按账号和操作检索指标、概念、关系层级及服务调用记录。
+metricPlan.js 收集指标依赖与共同维度。构造带概念和层级版本的查询，回填任务与 API。
+MetricOntology.vue 展示可见来源与层级引用。确认直连或对照表，编辑与停用映射。
 ontology.js 根据字段与维度名推荐候选项。校验绑定，筛出覆盖全部指标的概念。
+MetricHierarchy.vue 选择概念、确认连线对照和版本。新增、编辑和停用关系层级。
+HierarchyCanvas.vue 在画布上拖动、连线、定位及选中上级。每个账号与环境单独保留布局。
+hierarchyCanvas.css 定义节点、端口、连线和状态，适配窄屏与折返布局。
+hierarchy.js 校验单链，推荐对照字段。生成节点排布、端口和曲线。提交时按从细到粗排列。
+HierarchySelect.vue 选择关系、起始层级和最细开放层级。提示不兼容指标和失效版本。
+hierarchyQuery.js 求共同粒度、可用分组和路径。保留翻页批次和发布范围，校验示例中的上级编码。
+MetricCallExample.vue 从服务版本读取可用上级，填写路径并切换层级，展示 cURL 和高亮的 JSON 请求体。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

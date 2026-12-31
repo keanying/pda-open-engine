@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 已授权的模型、概念绑定、行范围与分组条件。
+ * [INPUT]: 已授权的模型、层级路径、概念绑定、行范围与分组条件。
  * [OUTPUT]: 为每个物理指标生成带参数的独立聚合。额外检查映射缺失或重复。
- * [POS]: 跨编码只允许一个对照表。先按来源编码归并，避免扇出放大金额。
+ * [POS]: 先按下级编码归并再逐层对齐。每个对照只返回一行，阻止重复计算。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
@@ -34,36 +34,56 @@ type sources struct {
 	args           []any
 }
 
+// 概念异码对照要求唯一一行。层级宽表可重复同一对值，但同一下级只允许一个非空上级。
+func (w warehouse) lookup(refs *sources, p compiled, raw string, m *Mapping, hierarchy bool) string {
+	refs.invalid = append(refs.invalid, raw+" IS NULL OR TRIM("+raw+") = ''")
+	alias := fmt.Sprintf("lk%d", len(refs.joins))
+	from, to := w.asCode(quote(m.From)), w.asCode(quote(m.To))
+	invalid := "COUNT(*) <> 1"
+	if hierarchy {
+		invalid = "COUNT(" + to + ") <> COUNT(*) OR MIN(" + to + ") <> MAX(" + to + ")"
+	}
+	join := " LEFT JOIN (SELECT " + from + " AS raw_key,MIN(" + to + ") AS standard_key,CASE WHEN " + invalid + " THEN 1 ELSE 0 END AS bad_key FROM " + w.table(m.Model)
+	if scope, ok := p.scope[m.Model]; ok {
+		join += " WHERE " + membership(quote(scope.Field), scope.Values, &refs.args)
+	}
+	join += " GROUP BY " + from + ") " + alias + " ON " + raw + "=" + alias + ".raw_key"
+	refs.joins = append(refs.joins, join)
+	refs.invalid = append(refs.invalid, alias+".bad_key <> 0")
+	return alias + ".standard_key"
+}
+
+func (w warehouse) binding(refs *sources, p compiled, b Binding) string {
+	col := w.asCode("src." + quote(b.Field))
+	if b.Via != nil {
+		col = w.lookup(refs, p, col, b.Via, false)
+	}
+	refs.invalid = append(refs.invalid, col+" IS NULL OR TRIM("+col+") = ''")
+	return col
+}
+
 func (w warehouse) sources(p compiled, d Definition) sources {
-	var refs = sources{fields: map[string]string{}}
+	refs := sources{fields: map[string]string{}}
+	if r, ok := p.routes[d.Code]; ok {
+		col := w.binding(&refs, p, r.binding)
+		for _, level := range p.Hierarchy.Levels[r.start:] {
+			refs.fields[level.Code] = col
+			if level.Via != nil {
+				col = w.lookup(&refs, p, col, level.Via, true)
+				refs.invalid = append(refs.invalid, col+" IS NULL OR TRIM("+col+") = ''")
+			}
+		}
+	}
 	keys := append(slices.Clone(p.Query.Group), slices.Sorted(maps.Keys(p.Query.Where))...)
 	for _, key := range keys {
 		if refs.fields[key] != "" {
 			continue
 		}
-		b, ok := p.bindings[key][d.Model]
-		if !ok {
+		if b, ok := p.bindings[key][d.Model]; ok {
+			refs.fields[key] = w.binding(&refs, p, b)
+		} else {
 			refs.fields[key] = "src." + quote(d.Dimensions[key])
-			continue
 		}
-		raw := w.asCode("src." + quote(b.Field))
-		col := raw
-		if m := b.Via; m != nil {
-			refs.invalid = append(refs.invalid, raw+" IS NULL OR TRIM("+raw+") = ''")
-			alias := fmt.Sprintf("lk%d", len(refs.joins))
-			from := w.asCode(quote(m.From))
-			to := w.asCode(quote(m.To))
-			join := " LEFT JOIN (SELECT " + from + " AS raw_key,MIN(" + to + ") AS standard_key,COUNT(*) AS match_count FROM " + w.table(m.Model)
-			if scope, ok := p.scope[m.Model]; ok {
-				join += " WHERE " + membership(quote(scope.Field), scope.Values, &refs.args)
-			}
-			join += " GROUP BY " + from + ") " + alias + " ON " + raw + "=" + alias + ".raw_key"
-			refs.joins = append(refs.joins, join)
-			refs.invalid = append(refs.invalid, alias+".match_count <> 1")
-			col = alias + ".standard_key"
-		}
-		refs.fields[key] = col
-		refs.invalid = append(refs.invalid, col+" IS NULL OR TRIM("+col+") = ''")
 	}
 	return refs
 }

@@ -20,4 +20,6 @@ dropdown/ Dropdown 在顶层展开菜单。响应窗口缩放、方向键、焦�
 ContextMenu.vue 在鼠标位置展开右键菜单。窗口缩放时重新定位。复用 DropdownItem。
 SearchSelect.vue 为字符串列表启用 v-choice 搜索。支持人员头像和清除。
 
+canvasGeometry.js 换算视口与画布坐标，按焦点缩放。为 PDG 与 PDT 检查重复连线和环路。
+canvasViewport.js 提供平移、缩放、适配和定位。画布各自决定布局与坐标存储。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

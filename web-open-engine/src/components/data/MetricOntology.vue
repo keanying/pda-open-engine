@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前环境可见的模型字段、已登记指标、概念版本及引用它们的任务与接口。
+[INPUT]: 当前环境可见的模型字段、已登记指标、概念版本及引用它们的关系层级、任务与接口。
 [OUTPUT]: 推荐候选字段，人工确认直连或经对照表映射，展示变更影响。
 [POS]: PDT 模型管理和共享指标共用。只读元数据，不展示业务行和密钥。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -26,7 +26,10 @@ const visible=computed(()=>filtered.value.slice((page.value-1)*5,page.value*5))
 watch(search,()=>{page.value=1})
 watch(draft,()=>{confirmed.value=false},{deep:true})
 function dependencies(item) {
-  return [...props.book.jobs,...props.book.services].filter(x=>!x.disabled && x.query?.concepts?.[item.code]===item.revision)
+  const related=(props.book.hierarchies||[]).filter(h=>!h.body.disabled&&h.body.levels.some(l=>l.code===item.code&&l.revision===item.revision))
+  const uses=[...props.book.jobs,...props.book.services].filter(x=>!x.disabled && (
+    x.query?.concepts?.[item.code]===item.revision || related.some(h=>x.query?.hierarchy?.code===h.code&&x.query.hierarchy.revision===h.revision)))
+  return [...related.map(h=>({name:'层级 '+h.body.name,revision:h.revision})),...uses]
 }
 function open(asset) {
   skip.value=[]
@@ -82,7 +85,7 @@ function save(asset){
    </div>
    <p class="text-xs text-slate-500">可见引用 · {{dependencies(item).map(d=>d.name+' v'+d.revision).join('、')||'暂无'}}</p>
    <div v-if="disable===item.code" class="flex flex-wrap items-center gap-3 text-amber-800">
-    停用后关联的任务和 API 需要重新配置。
+    停用后关联的层级、任务和 API 需要重新配置。
     <button type="button" class="minor" @click="disable=''">取消</button>
     <button type="button" class="op-danger" @click="save(item)">确认停用</button>
    </div>
@@ -141,7 +144,7 @@ function save(asset){
     <button class="op-muted" type="button" @click="skip.push(b.model+'.'+b.field)">忽略</button>
    </div>
   </div>
-  <p v-if="edit" class="text-amber-800 text-xs">保存新版本后，引用旧版本的任务和接口需要重新确认。当前可见引用 {{dependencies(edit).length}} 项。</p>
+  <p v-if="edit" class="text-amber-800 text-xs">保存新版本后，引用旧版本的层级、任务和接口需要重新确认。当前可见引用 {{dependencies(edit).length}} 项。</p>
   <div class="border-t border-slate-100 pt-3 flex flex-wrap gap-3 items-center">
    <label class="flex gap-2 items-center mr-auto"><input type="checkbox" v-model="confirmed">已核对业务含义、来源字段和编码关系</label>
    <button type="button" class="minor" @click="draft=null">取消</button>

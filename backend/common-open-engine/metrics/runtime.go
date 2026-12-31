@@ -1,6 +1,6 @@
 /**
  * [INPUT]: config.yaml 的按环境数仓配置、平台身份和共享连接。
- * [OUTPUT]: 为指标路由与调度绑定同一运行环境，隔离离线文件、查询额度和元数据。
+ * [OUTPUT]: 为指标路由与调度绑定同一运行环境，隔离离线文件、查询额度和元数据。层级批次共用一次执行额度。
  * [POS]: 由 server 在监听前装配。未配置来源时保持空库，不使用样例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -140,6 +140,10 @@ func (rt Runtime) Wrap(next http.Handler) http.Handler {
 }
 
 func (e *environment) run(ctx context.Context, p compiled) (result, error) {
+	return e.withSlot(ctx, func(ctx context.Context) (result, error) { return e.warehouse.compute(ctx, p) })
+}
+
+func (e *environment) withSlot(ctx context.Context, fn func(context.Context) (result, error)) (result, error) {
 	select {
 	case e.slots <- struct{}{}:
 		defer func() { <-e.slots }()
@@ -148,5 +152,5 @@ func (e *environment) run(ctx context.Context, p compiled) (result, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return e.warehouse.compute(ctx, p)
+	return fn(ctx)
 }
