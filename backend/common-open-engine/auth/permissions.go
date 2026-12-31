@@ -49,8 +49,10 @@ func (a Account) HasModule(id string) bool { return slices.Contains(a.Modules, i
 // PDS 功能独立鉴权。运维审批不授予任何上线权限。
 func (a Account) allows(module, rest, method string) bool {
 	read := method == http.MethodGet || method == http.MethodHead
-	if module=="pdd" && rest=="metrics/history" && read && a.HasFeature("audit"){return true}
- if module == "pdk" {
+	if module == "pdd" && rest == "metrics/history" && read && a.HasFeature("audit") {
+		return true
+	}
+	if module == "pdk" {
 		return false
 	}
 	if module == "pdq" && (rest == "queries" || strings.HasPrefix(rest, "queries/")) && rest != "queries/options" && !a.HasFeature("query") {

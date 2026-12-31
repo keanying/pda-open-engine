@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 已校验计划、环境物理库和 PDS 行范围。
+ * [INPUT]: statement.go 的分组查询、映射校验结果、已校验计划、环境物理库和 PDS 行范围。
  * [OUTPUT]: 对每个事实来源下推过滤与聚合，合并完整键，用有理数计算衍生指标，输出时统一舍入。
  * [POS]: 所有在线查询及 PDG 刷新共用，禁止拼入用户 SQL 和参数值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -28,54 +28,13 @@ type warehouse struct {
 }
 type row map[string]any
 type result struct {
-	Rows []row `json:"rows"`
-	AsOf int64 `json:"asOf"`
+	Units map[string]string `json:"units,omitempty"`
+	Rows  []row             `json:"rows"`
+	AsOf  int64             `json:"asOf"`
 }
 
 func quote(s string) string                   { return "`" + s + "`" }
 func (w warehouse) table(table string) string { return quote(w.name) + "." + quote(table) }
-
-func (w warehouse) statement(p compiled, d Definition) (string, []any) {
-	q := p.Query
-	var args []any
-	var clauses, keys []string
-	for _, key := range q.Group {
-		col := quote(d.Dimensions[key])
-		if period := q.Periods[key]; period != "" {
-			size := map[string]int{"day": 10, "month": 7, "year": 4}[period]
-			col = fmt.Sprintf("SUBSTR(%s,1,%d)", col, size)
-		}
-		keys = append(keys, col)
-	}
-	add := func(field string, values []string) {
-		clauses = append(clauses, quote(field)+" IN (?"+strings.Repeat(",?", len(values)-1)+")")
-		for _, v := range values {
-			args = append(args, v)
-		}
-	}
-	if scope, ok := p.scope[d.Model]; ok {
-		add(scope.Field, scope.Values)
-	}
-	for _, f := range d.Filters {
-		clauses = append(clauses, quote(f.Field)+" "+f.Op+" ?")
-		args = append(args, f.Value)
-	}
-	for _, k := range slices.Sorted(maps.Keys(q.Where)) {
-		add(d.Dimensions[k], q.Where[k])
-	}
-	agg := d.Aggregate + "(" + quote(d.Field) + ")"
-	if d.Aggregate == "COUNT_DISTINCT" {
-		agg = "COUNT(DISTINCT " + quote(d.Field) + ")"
-	}
-	text := "SELECT " + strings.Join(append(slices.Clone(keys), agg), ",") + " FROM " + w.table(d.Model)
-	if len(clauses) > 0 {
-		text += " WHERE " + strings.Join(clauses, " AND ")
-	}
-	if len(keys) > 0 {
-		text += " GROUP BY " + strings.Join(keys, ",")
-	}
-	return fmt.Sprintf("%s LIMIT %d", text, maxGroups+1), args
-}
 
 func (w warehouse) read(ctx context.Context, p compiled, d Definition, groups map[string]row) error {
 	text, args := w.statement(p, d)
@@ -90,10 +49,15 @@ func (w warehouse) read(ctx context.Context, p compiled, d Definition, groups ma
 	for i := range cols {
 		dest[i] = &cols[i]
 	}
+	var invalidKey sql.NullInt64
+	dest = append(dest, &invalidKey)
 	var bytes int
 	for rows.Next() {
 		if rows.Scan(dest...) != nil {
 			return unavailable
+		}
+		if invalidKey.Valid && invalidKey.Int64 != 0 {
+			return fmt.Errorf("%s 的本体编码为空、对照缺失或重复，请复核映射与行范围", d.Code)
 		}
 		keys := make([]any, len(p.Query.Group))
 		for i, k := range p.Query.Group {
@@ -219,6 +183,12 @@ func (w warehouse) compute(ctx context.Context, p compiled) (result, error) {
 	}
 	groups := map[string]row{}
 	out := result{Rows: []row{}, AsOf: time.Now().UnixMilli()}
+	out.Units = map[string]string{}
+	for _, code := range p.Query.Metrics {
+		if unit := p.units[code]; unit != "" {
+			out.Units[code] = unit
+		}
+	}
 	for _, code := range p.order {
 		d := p.Definitions[code]
 		if d.Formula == nil {

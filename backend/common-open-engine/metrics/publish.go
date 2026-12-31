@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 用户选择的输出列、分组、公开参数、任务引用和预期版本。
- * [OUTPUT]: 冻结指标图，管理服务版本、手工批次与版本订阅。
+ * [OUTPUT]: 核验本体参数并冻结指标图，管理服务版本、手工批次与版本订阅。
  * [POS]: 发布不接受自行构造的依赖快照。调用端只能选择已发布接口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -77,7 +77,7 @@ func publish(r request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		plan, err := compile(r.catalog, r.user, job.Plan)
+		plan, err := r.currentPlan(r.Context(), r.user, job.Plan)
 		if err != nil {
 			return nil, err
 		}
@@ -109,9 +109,9 @@ func publish(r request) (any, error) {
 		if !identifier.MatchString(key) || seen[key] || len(in.Query.Where[key]) != 0 {
 			return nil, errors.New("参数与固定条件冲突或重复")
 		}
-		for _, d := range p.Definitions {
-			if d.Formula == nil && d.Dimensions[key] == "" {
-				return nil, errors.New("参数必须是所有来源均支持的维度")
+		if _, ok := p.bindings[key]; !ok {
+			if err := p.rawField(key); err != nil {
+				return nil, err
 			}
 		}
 		seen[key] = true
@@ -148,7 +148,7 @@ func (r request) refreshVersion(kind string) (any, error) {
 	if !canEdit(r.user) || (a.Owner != r.user.ID && !r.user.HasFeature("system")) {
 		return nil, denied
 	}
-	if _, err := compile(r.catalog, r.user, pub.Plan); err != nil {
+	if _, err := r.currentPlan(r.Context(), r.user, pub.Plan); err != nil {
 		return nil, err
 	}
 	if err := r.refresh(r.Context(), a, pub, time.Now(), true); err != nil {
@@ -210,7 +210,7 @@ func subscribe(r request) (any, error) {
 		if u.ID == "" || !u.HasModule("PDD") || !u.HasFeature("query") {
 			return nil, denied
 		}
-		if _, err := compile(r.catalog, u, pub.Plan); err != nil {
+		if _, err := r.currentPlan(r.Context(), u, pub.Plan); err != nil {
 			return nil, err
 		}
 	}

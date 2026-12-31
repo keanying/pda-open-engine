@@ -1,13 +1,17 @@
 <!--
-[INPUT]: 已登记指标、当前查询草稿、各模型的共同维度。
-[OUTPUT]: 选择输出列、时间粒度与固定筛选。切换指标时保留不兼容条件供用户确认。
+[INPUT]: 已确认本体、指标依赖、上次冻结的版本、当前查询草稿和共同维度。
+[OUTPUT]: 选择指标、分组与筛选。按需展开公式和映射路径，保留不兼容条件。
 [POS]: PDQ 查询、PDT 计算任务和 PDD 发布共用。只编辑当前弹窗草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,ref} from 'vue'
 import {labels} from '../../store/catalog.js'
-const props=defineProps({book:Object,draft:Object,keys:Array})
+const props=defineProps({book:Object,draft:Object,keys:Array,concepts:{type:Object,default:()=>({})},conflicts:Array,
+  dependencies:Array,selectedConcepts:Array,previous:Object})
+const concept=key=>Object.hasOwn(props.concepts,key)?props.concepts[key].body:null
+const display=key=>concept(key)?concept(key).name+' · '+key:key
+const previousVersion=k=>Object.hasOwn(props.previous||{},k)?props.previous[k]:null
 const keywords=ref('')
 const name=k=>labels.find(([,c])=>c===k)?.[0]||k
 const visible=computed(()=>props.book.metrics.filter(m=>(name(m.code)+' '+m.code+' '+(m.body.model||'')).toLowerCase().includes(keywords.value.trim().toLowerCase())))
@@ -29,7 +33,7 @@ function addFilter(){
     <input v-model="draft.metrics" type="checkbox" :value="m.code" :aria-label="name(m.code)">
     <span class="min-w-0">
      <span class="block truncate" :title="name(m.code)">{{name(m.code)}} <span class="text-xs text-slate-400">v{{m.revision}}</span></span>
-     <code class="block text-xs truncate text-slate-500" :title="m.code">{{m.code}} · {{m.body.model||'组合公式'}}</code>
+     <code class="block text-xs truncate text-slate-500" :title="m.code">{{m.code}} · {{m.body.model||'组合公式'}} {{m.body.unit||''}}</code>
     </span>
    </label>
    <span v-if="!visible.length" class="col-span-full text-slate-500 text-center py-3">{{book.metrics.length?'未找到匹配的指标':'暂无指标，请先在标签中心登记并申请权限。'}}</span>
@@ -43,12 +47,15 @@ function addFilter(){
    </div>
    <div class="flex flex-wrap gap-3 items-center">
     <div v-for="k in keys" :key="k" class="flex gap-2 items-center">
-     <label class="inline-flex gap-1.5 items-center break-all"><input v-model="draft.group" type="checkbox" :value="k">{{k}}</label>
-     <select v-if="draft.group.includes(k)" v-choice class="field !w-28" :aria-label="k+' 时间粒度'" :value="draft.periods[k]||''" @change="draft.periods[k]=$event.target.value">
+     <label class="inline-flex gap-1.5 items-center break-all"><input v-model="draft.group" type="checkbox" :value="k">{{display(k)}}</label>
+     <InfoTip v-if="concept(k)" :text="concept(k).meaning+' · '+concept(k).space+' · v'+concepts[k].revision"/>
+     <select v-if="draft.group.includes(k)&&(!concept(k)||concept(k).kind==='time')" v-choice class="field !w-28" :aria-label="k+' 时间粒度'" :value="draft.periods[k]||''" @change="draft.periods[k]=$event.target.value">
       <option value="">原值</option><option value="day">按日</option><option value="month">按月</option><option value="year">按年</option>
      </select>
+     <button v-else-if="draft.group.includes(k)&&draft.periods[k]" type="button" class="op-danger" @click="delete draft.periods[k]">移除不兼容的时间粒度</button>
     </div>
     <span v-if="!keys.length" class="text-xs text-amber-700">没有共同维度。仅可计算总值，或调整所选指标。</span>
+    <span v-if="conflicts?.length" class="text-xs text-amber-700">{{conflicts.join('、')}} 来自不同模型。请在 PDT 确认业务本体映射。</span>
     <button v-for="k in invalid" :key="k" type="button" class="op-danger" @click="draft.group.splice(draft.group.indexOf(k),1)">移除不兼容维度 {{k}}</button>
    </div>
    <div class="flex flex-wrap items-center gap-2">
@@ -59,10 +66,37 @@ function addFilter(){
    <div v-for="(f,i) in draft.filters" :key="i" class="flex flex-wrap gap-2 items-center">
     <div class="max-w-full min-w-32"><select v-model="f.key" v-choice class="field" aria-label="筛选维度">
      <option v-if="!keys.includes(f.key)" :value="f.key">{{f.key}}（不兼容）</option>
-     <option v-for="k in keys" :key="k">{{k}}</option></select></div>
+     <option v-for="k in keys" :key="k" :value="k">{{display(k)}}</option></select></div>
     <textarea v-model="f.value" rows="2" class="field flex-1 min-w-36" aria-label="筛选值" placeholder="每行一个值"></textarea>
     <button type="button" class="op" @click="draft.filters.splice(i,1)">移除</button>
    </div>
+   <details v-if="dependencies?.length" class="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+    <summary class="cursor-pointer font-medium text-brand-700">查看计算口径 · {{dependencies.length}} 个指标及依赖 · {{selectedConcepts.length}} 个业务概念</summary>
+    <div class="mt-2 divide-y divide-slate-200 break-all">
+     <div v-for="m in dependencies" :key="m.code" class="py-2 space-y-1">
+      <strong class="text-slate-800">{{name(m.code)}} · {{m.code}} v{{m.revision}}</strong>
+      <p v-if="m.body.formula">
+       <code>{{m.body.formula.left}} {{m.body.formula.op}} {{m.body.formula.right}}</code>
+       <span v-if="m.body.formula.zeroMissing"> · 缺少分组按零计算</span>
+      </p>
+      <template v-else>
+       <p><code>{{m.body.aggregate}}({{m.body.model}}.{{m.body.field}})</code> {{m.body.unit||''}}</p>
+       <p v-if="m.body.filters?.length">固定条件 · {{m.body.filters.map(f=>f.field+' '+f.op+' '+JSON.stringify(f.value)).join(' AND ')}}</p>
+      </template>
+     </div>
+     <div v-for="m in selectedConcepts" :key="'concept:'+m.code" class="py-2 space-y-1">
+      <strong class="text-slate-800">{{m.body.name}} · {{m.code}}
+       <span v-if="previousVersion(m.code)&&previousVersion(m.code)!==m.revision" class="text-amber-700">v{{previousVersion(m.code)}} → </span>v{{m.revision}}
+      </strong>
+      <p>{{m.body.meaning}}</p>
+      <p v-for="b in m.body.bindings" :key="b.model">
+       <code>{{b.model}}.{{b.field}}</code>
+       <span v-if="b.via"> → {{b.via.model}}（{{b.via.from}} → {{b.via.to}}）</span>
+       → {{m.body.space}}
+      </p>
+     </div>
+    </div>
+   </details>
   </template>
  </div>
 </template>

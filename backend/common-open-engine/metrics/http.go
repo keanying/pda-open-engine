@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDS 鉴权后的模块路由、结构化定义、查询或发布请求。
- * [OUTPUT]: PDT 登记指标和任务，PDQ 查询，PDD 发布、订阅、轮换密钥与调用。
+ * [OUTPUT]: PDT 登记指标、业务本体和任务，PDQ 查询，PDD 发布、订阅、轮换密钥与调用。
  * [POS]: 三个模块只挂载各自操作。固定环境和身份来自中间件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -56,7 +56,7 @@ func handle(mux *http.ServeMux, route, operation string, fn action) {
 			switch {
 			case errors.Is(err, denied):
 				status = 403
-			case errors.Is(err, conflict), errors.Is(err, notReady):
+			case errors.Is(err, staleConcept), errors.Is(err, conflict), errors.Is(err, notReady):
 				status = 409
 			case errors.Is(err, invalid):
 				status = 400
@@ -87,6 +87,7 @@ func (r request) decode(value any) error {
 func RegisterPDT(mux *http.ServeMux) {
 	handle(mux, "GET /metrics", "", catalog)
 	handle(mux, "POST /metrics", "metric.save", saveMetric)
+	handle(mux, "POST /metrics/concepts", "concept.save", saveConcept)
 	handle(mux, "POST /metrics/preview", "metric.preview", preview)
 	handle(mux, "POST /metrics/jobs", "job.save", saveJob)
 	handle(mux, "POST /metrics/jobs/refresh", "job.refresh", refreshJob)
@@ -130,7 +131,7 @@ func catalog(r request) (any, error) {
 	}
 	items := []asset{}
 	for _, a := range assets {
-		if _, err := compile(r.catalog, r.user, Plan{Query{Metrics: []string{a.Code}}, defs}); err == nil {
+		if _, err := compile(r.catalog, r.user, Plan{Query: Query{Metrics: []string{a.Code}}, Definitions: defs}); err == nil {
 			items = append(items, a)
 		}
 	}
@@ -142,7 +143,11 @@ func catalog(r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return row{"ready": r.warehouse.db != nil, "metrics": items, "jobs": jobs, "services": services}, nil
+	visible, err := concepts(r)
+	if err != nil {
+		return nil, err
+	}
+	return row{"concepts": visible, "ready": r.warehouse.db != nil, "metrics": items, "jobs": jobs, "services": services}, nil
 }
 
 func saveMetric(r request) (any, error) {
@@ -163,7 +168,7 @@ func saveMetric(r request) (any, error) {
 	code := in.Definition.Code
 	r.audit.Subject = code
 	defs[code] = in.Definition
-	if _, err := compile(r.catalog, r.user, Plan{Query{Metrics: []string{code}}, defs}); err != nil {
+	if _, err := compile(r.catalog, r.user, Plan{Query: Query{Metrics: []string{code}}, Definitions: defs}); err != nil {
 		return nil, err
 	}
 	// 指标版本只追加。所有编码的最新版本之和就是当前目录序号。
@@ -180,8 +185,9 @@ func preview(r request) (any, error) {
 		return nil, denied
 	}
 	var in struct {
-		Definition Definition `json:"definition"`
-		Group      []string   `json:"group"`
+		Definition Definition       `json:"definition"`
+		Group      []string         `json:"group"`
+		Concepts   map[string]int64 `json:"concepts"`
 	}
 	if err := r.decode(&in); err != nil {
 		return nil, err
@@ -193,7 +199,7 @@ func preview(r request) (any, error) {
 	d := in.Definition
 	r.audit.Subject = d.Code
 	defs[d.Code] = d
-	p, err := compile(r.catalog, r.user, Plan{Query{Metrics: []string{d.Code}, Group: in.Group}, defs})
+	p, err := r.currentPlan(r.Context(), r.user, Plan{Query: Query{Metrics: []string{d.Code}, Group: in.Group, Concepts: in.Concepts}, Definitions: defs})
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +216,7 @@ func (r request) resolve(q Query) (compiled, error) {
 	if err != nil {
 		return compiled{}, err
 	}
-	p, err := compile(r.catalog, r.user, Plan{q, defs})
+	p, err := r.currentPlan(r.Context(), r.user, Plan{Query: q, Definitions: defs})
 	if err != nil {
 		return compiled{}, err
 	}

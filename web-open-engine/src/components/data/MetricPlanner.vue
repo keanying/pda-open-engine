@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 共享指标目录、可用任务、已选择的版本和用户选择的查询。
-[OUTPUT]: PDQ 读取明细聚合或批次。PDT 保存任务。PDD 发布冻结口径或复用任务。
+[INPUT]: 已确认本体映射、共享指标目录、可用任务、已选择的版本和用户选择的查询。
+[OUTPUT]: 展示本次指标与编码路径。PDQ 查询，PDT 保存任务，PDD 发布接口。
 [POS]: 三个模块使用同一查询结构。跨模块只传口径，不传结果行。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,7 +8,7 @@
 import {computed,ref,watch} from 'vue'
 import {can,canModule} from '../../store/identity.js'
 import {metricRequest} from '../../api/metrics.js'
-import {queryDraft,queryBody,inspectMetrics,modes} from './metricPlan.js'
+import {queryDraft,queryBody,inspectMetrics,conceptVersions,modes} from './metricPlan.js'
 import MetricSelection from './MetricSelection.vue'
 import MetricRows from './MetricRows.vue'
 
@@ -19,25 +19,35 @@ const draft=ref(queryDraft(old.query))
 const method=ref(old.method||'POST'),mode=ref(old.job?'materialized':(old.mode||(analysis?'realtime':'scheduled')))
 const name=ref(old.name||''),code=ref(old.code||''),interval=ref(old.interval||60)
 const parameters=ref(old.parameters?[...old.parameters]:[])
-const jobs=computed(()=>props.book.jobs.filter(j=>!j.disabled&&j.query))
+const jobs=computed(()=>props.book.jobs.filter(j=>!j.disabled&&!j.stale&&j.query))
 const jobCode=ref(old.job?.code||'')
 const job=computed(()=>jobs.value.find(j=>j.code===jobCode.value))
 const useJob=computed(()=>mode.value==='materialized')
 const options=computed(()=>Object.entries(modes).filter(([k])=>api || (analysis?['realtime','materialized']:['scheduled','precomputed']).includes(k)))
 const grouping=computed(()=>{
-  try{return inspectMetrics(props.book.metrics,draft.value.metrics)}
+  try{return inspectMetrics(props.book.metrics,draft.value.metrics,props.book.concepts)}
   catch(e){return {keys:[],error:e.message}}
 })
 const choices=computed(()=>grouping.value.keys.filter(k=>!draft.value.filters.some(f=>f.key===k)))
 const data=ref(null),columns=ref([]),confirmed=ref(false),pageSize=ref(50)
-watch([draft,mode,jobCode,pageSize],()=>{data.value=null;confirmed.value=false},{deep:true})
+const selectedKeys=computed(()=>[...new Set([
+  ...draft.value.group,...draft.value.filters.map(f=>f.key),...(mode.value==='realtime'?parameters.value:[])
+])])
+const selectedConcepts=computed(()=>selectedKeys.value
+  .filter(k=>Object.hasOwn(grouping.value.concepts||{},k))
+  .map(k=>grouping.value.concepts[k]))
+watch([draft,mode,jobCode,pageSize,parameters,method,interval,name],()=>{data.value=null;confirmed.value=false},{deep:true})
 function source(){
   if(useJob.value){
     if(!job.value)throw Error('请选择可用的计算任务')
     return {job:{code:job.value.code,revision:job.value.revision}}
   }
   if(grouping.value.error)throw Error(grouping.value.error)
-  return {query:{...queryBody(draft.value,grouping.value.keys),versions:grouping.value.versions}}
+  const query=queryBody(draft.value,grouping.value.keys)
+  const selected=selectedKeys.value
+  const concepts=conceptVersions(selected,grouping.value.concepts)
+  if(selected.some(k=>Object.hasOwn(old.query?.concepts||{},k)&&!Object.hasOwn(concepts,k)))throw Error('已选本体映射不可用，请移除该维度或在 PDT 重新确认')
+  return {query:{...query,concepts,versions:grouping.value.versions}}
 }
 function run(page=1){
   props.act(async()=>{
@@ -103,7 +113,9 @@ function submit(){
   </div>
   <template v-else>
    <p v-if="old.query?.versions && Object.entries(old.query.versions).some(([k,v])=>book.metrics.find(m=>m.code===k)?.revision!==v)" class="text-amber-800 bg-amber-50 rounded-md p-2">当前指标版本与原口径不同，请核对后再提交。</p>
-   <MetricSelection :book="book" :draft="draft" :keys="grouping.keys"/>
+   <p v-if="old.stale" class="text-amber-700">原本体或计算任务已更新，请先确认映射与口径。</p>
+   <MetricSelection :book="book" :draft="draft" :keys="grouping.keys" :concepts="grouping.concepts" :conflicts="grouping.conflicts"
+    :dependencies="grouping.dependencies" :selected-concepts="selectedConcepts" :previous="old.query?.concepts"/>
    <p v-if="grouping.error" class="text-rose-600">{{grouping.error}}</p>
    <section v-if="api&&mode==='realtime'">
     <strong>开放筛选参数</strong>

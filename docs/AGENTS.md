@@ -20,6 +20,7 @@ PDG与PDQ运行手册.md 说明空工作区、只读查询、各环境数据范�
 腾讯云DLC接口索引.html 提供调度调研配套的离线接口检索。
 prototype.html 保存早期交互原型，不作为当前产品规范。
 
-指标执行与发布.md 说明真实指标的部署、授权、计算、服务调用与验收。
+指标执行与发布.md 说明指标的部署、授权、本体绑定、计算、服务调用和验收。
 指标结果表.sql 创建每个 StarRocks 环境专用的批次分片表。
+业务本体与指标语义.md 说明从物理字段到业务概念的映射。验算景区净支付及服务版本失效。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

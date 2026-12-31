@@ -1,5 +1,5 @@
 /**
- * [INPUT]: PDG 环境分钟、任务与服务计划、发布人实时范围和已验证的结果库。
+ * [INPUT]: PDG 环境分钟、任务与服务计划、发布人实时范围、本体版本和已验证的结果库。
  * [OUTPUT]: 领取到期计划，分片写完后切换批次。失败保留上次成功的结果。
  * [POS]: 手工预计算和周期调度共用。读取前核对版本及全部来源行范围。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -190,7 +190,7 @@ func (e *environment) refresh(ctx context.Context, a asset, pub Publication, at 
 	if !owner.HasModule(module) || !canEdit(owner) {
 		return denied
 	}
-	plan, err := compile(e.catalog, owner, pub.Plan)
+	plan, err := e.currentPlan(ctx, owner, pub.Plan)
 	if err != nil {
 		return err
 	}

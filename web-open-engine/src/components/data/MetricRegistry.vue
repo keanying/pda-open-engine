@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前环境的任务或服务版本、最近计算状态和 PDS 角色。
+[INPUT]: 冻结的本体版本、当前环境的任务或服务版本、最近计算状态和 PDS 角色。
 [OUTPUT]: 搜索分页、刷新、改版、停用、版本订阅以及调用示例。
 [POS]: PDT 维护计算任务，PDD 维护接口。服务端密钥只在生成后显示一次。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -71,10 +71,10 @@ function credential(action){
     </div>
     <span v-if="api&&item.subscribed" class="text-xs text-emerald-700">已订阅</span>
     <span class="text-xs" :class="item.disabled||item.stale||item.refresh?.state==='failed'?'text-rose-600':'text-slate-600'">
-     {{item.disabled?'已停用':item.stale?'需重新绑定任务':!item.query?'无数据权限':item.mode==='realtime'?'已上线':states[item.refresh?.state]||'待计算'}}
+     {{item.disabled?'已停用':item.stale?'需复核映射或任务':!item.query?'无数据权限':item.mode==='realtime'?'已上线':states[item.refresh?.state]||'待计算'}}
     </span>
     <div class="flex items-center flex-wrap gap-3">
-     <button v-if="owner(item)&&item.query&&!item.disabled&&!item.job&&item.mode!=='realtime'" type="button" class="op" :disabled="!book.ready" @click="command(item,'refresh')">立即计算</button>
+     <button v-if="owner(item)&&item.query&&!item.disabled&&!item.stale&&!item.job&&item.mode!=='realtime'" type="button" class="op" :disabled="!book.ready" @click="command(item,'refresh')">立即计算</button>
      <button v-if="owner(item)&&item.query" type="button" class="op" @click="editor=item;key='';confirm=''">{{item.disabled?'重新启用':'编辑'}}</button>
      <button type="button" class="op" @click="inspect(item)">{{selected===item.code?'收起':api?'调用与订阅':'详情'}}</button>
     </div>
@@ -83,6 +83,7 @@ function credential(action){
     <p v-if="item.job">计算任务 · {{item.job.code}} v{{item.job.revision}}</p>
     <template v-if="item.query">
      <p>指标 · {{item.query.metrics.join('、')}}　分组 · {{item.query.group?.map(k=>k+({day:'（日）',month:'（月）',year:'（年）'}[item.query.periods?.[k]]||'')).join(' × ')||'总计'}}</p>
+     <p v-if="item.query.concepts" class="text-xs text-slate-500">本体版本 · {{Object.entries(item.query.concepts).map(([k,v])=>k+' v'+v).join('、')}}</p>
      <p v-if="item.query.versions" class="text-xs text-slate-500">冻结版本 · {{Object.entries(item.query.versions).map(([k,v])=>k+' v'+v).join('、')}}</p>
      <p v-for="(v,k) in item.query.where" :key="k">固定筛选 · {{k}} ∈ {{v.join('、')}}</p>
      <p v-if="item.refresh?.ready" class="text-slate-500 text-xs">最近成功批次 · {{new Date(item.refresh.ready).toLocaleString()}} · {{item.refresh.batch}}</p>

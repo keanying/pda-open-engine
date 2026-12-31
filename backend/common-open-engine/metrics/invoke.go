@@ -1,7 +1,7 @@
 /**
  * [INPUT]: PDS 验证的应用身份、固定版本订阅及 GET 或 POST 参数。
  * [OUTPUT]: 返回分页结果、计算时间、结构版本和追踪编号。拒绝未发布筛选。
- * [POS]: 只执行 PDD 冻结计划。权限校验与 PDQ 共用。
+ * [POS]: 执行前核对冻结的本体版本与 PDD 计划。权限校验与 PDQ 共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
@@ -48,6 +48,9 @@ func response(data result, page, size int, batch string) row {
 	out["data"] = data.Rows[start:end]
 	out["page"], out["pageSize"], out["total"] = page, size, n
 	out["asOf"] = data.AsOf
+	if len(data.Units) > 0 {
+		out["units"] = data.Units
+	}
 	if batch != "" {
 		out["batch"] = batch
 	}
@@ -132,7 +135,7 @@ func invoke(r request) (any, error) {
 		}
 		pub.Plan.Query.Where[k] = v
 	}
-	p, err := compile(r.catalog, r.user, pub.Plan)
+	p, err := r.currentPlan(r.Context(), r.user, pub.Plan)
 	if err != nil {
 		return errResponse(err), nil
 	}
@@ -172,6 +175,8 @@ func errResponse(err error) row {
 	switch {
 	case errors.Is(err, denied):
 		return envelope(4031, "未订阅此版本或当前授权不足")
+	case errors.Is(err, staleConcept):
+		return envelope(4091, staleConcept.Error())
 	case errors.Is(err, notReady):
 		return envelope(4091, notReady.Error())
 	default:

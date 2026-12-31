@@ -1,6 +1,6 @@
 /**
- * [INPUT]: PDT 编排的指标、分组、固定筛选及计算周期。
- * [OUTPUT]: 冻结任务口径，向 PDQ 和 PDD 提供指定任务版本的完整批次。
+ * [INPUT]: PDT 编排的指标、概念版本、分组、固定筛选及计算周期。
+ * [OUTPUT]: 冻结口径，标记过期映射，向 PDQ 和 PDD 提供整批结果。
  * [POS]: 任务与接口各自维护版本。两端引用任务时共用一个批次指针。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,7 +13,7 @@ import (
 )
 
 func emptyQuery(q Query) bool {
-	return len(q.Metrics)+len(q.Group)+len(q.Periods)+len(q.Where)+len(q.Versions) == 0
+	return len(q.Metrics)+len(q.Group)+len(q.Periods)+len(q.Where)+len(q.Versions)+len(q.Concepts) == 0
 }
 
 func saveJob(r request) (any, error) {
@@ -99,7 +99,7 @@ func readJob(r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := compile(r.catalog, r.user, pub.Plan)
+	p, err := r.currentPlan(r.Context(), r.user, pub.Plan)
 	if err != nil {
 		return nil, err
 	}
@@ -137,6 +137,13 @@ func (r request) publications(kind string) ([]row, error) {
 				visible = append(visible, item)
 			}
 			continue
+		}
+		if len(v.Plan.Query.Concepts) > 0 {
+			if _, err := r.currentPlan(r.Context(), r.user, v.Plan); errors.Is(err, staleConcept) {
+				item["stale"] = true
+			} else if err != nil {
+				return nil, err
+			}
 		}
 		item["query"] = v.Plan.Query
 		item["parameters"] = v.Parameters

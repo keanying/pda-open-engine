@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时只读数据文件、分环境账号、真实认证中间件和三模块路由。
- * [OUTPUT]: 验证审计隔离、任务共用批次、发布快照、订阅、调度去重、批次更新、撤销与跨环境隔离。
+ * [OUTPUT]: 验证本体变更、审计隔离、任务共用批次、发布快照、订阅、调度去重、批次更新、撤销与跨环境隔离。
  * [POS]: 从 HTTP 登录进入，不绕过 PDS，不需要外部数仓。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -100,7 +100,10 @@ func TestServiceLifecycle(t *testing.T) {
 	if initial["total"] != float64(2) {
 		t.Fatal(initial)
 	}
-	job := `{"code":"daily","name":"门店汇总","mode":"precomputed","query":{"metrics":["paid"],"group":["store"]}}`
+	concept := `{"confirmed":true,"definition":{"code":"outlet","kind":"entity","name":"门店","space":"门店码","meaning":"统一门店编码","bindings":[{"model":"payment","field":"store","space":"门店码"}]}}`
+	call("POST", "pdt/metrics/concepts", strings.Replace(concept, "true", "false", 1), 422)
+	call("POST", "pdt/metrics/concepts", concept, 200)
+	job := `{"code":"daily","name":"门店汇总","mode":"precomputed","query":{"metrics":["paid"],"group":["outlet"],"concepts":{"outlet":1}}}`
 	call("POST", "pdt/metrics/jobs", job, 200)
 	call("POST", "pdt/metrics/jobs/refresh", `{"jobId":"daily","revision":1}`, 200)
 	batchResult := call("POST", "pdq/metrics/batch", `{"code":"daily","revision":1}`, 200)
@@ -139,6 +142,14 @@ func TestServiceLifecycle(t *testing.T) {
 	replay := call("GET", "pdd/invoke?apiId=daily", "", 200)
 	if replay["batch"] != batchResult["batch"] || replay["data"].([]any)[0].(map[string]any)["paid"] != float64(154800) {
 		t.Fatal(replay)
+	}
+	cookie = alice
+	call("POST", "pdt/metrics/concepts", `{"confirmed":true,"revision":1,"definition":{"code":"outlet","disabled":true}}`, 200)
+	call("POST", "pdq/metrics/batch", `{"code":"daily","revision":1}`, 409)
+	call("POST", "pdt/metrics/jobs/refresh", `{"jobId":"daily","revision":1}`, 409)
+	cookie = nil
+	if x := call("GET", "pdd/invoke?apiId=daily", "", 200); x["code"] != float64(4091) {
+		t.Fatal("停用映射后应暂停服务", x)
 	}
 	cookie = alice
 	call("POST", "pdt/metrics/jobs", `{"code":"daily","revision":1,"disabled":true}`, 200)

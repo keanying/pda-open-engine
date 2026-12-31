@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 环境目录、PDS 当前账号、已保存的结构化指标和输出粒度。
  * [OUTPUT]: 校验依赖图，收集必要的物理聚合和公式，按依赖顺序输出计划。
- * [POS]: PDT、PDQ 与 PDD 共用。一组维度名只在当前查询内对齐。
+ * [POS]: PDT、PDQ 与 PDD 共用。不同模型只有已确认的本体映射可对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
@@ -41,6 +41,7 @@ type Formula struct {
 }
 
 type Definition struct {
+	Unit       string            `json:"unit,omitempty"`
 	Code       string            `json:"code"`
 	Model      string            `json:"model,omitempty"`
 	Field      string            `json:"field,omitempty"`
@@ -51,6 +52,7 @@ type Definition struct {
 }
 
 type Query struct {
+	Concepts map[string]int64    `json:"concepts,omitempty"`
 	Versions map[string]int64    `json:"versions,omitempty"`
 	Metrics  []string            `json:"metrics"`
 	Group    []string            `json:"group"`
@@ -59,14 +61,17 @@ type Query struct {
 }
 
 type Plan struct {
+	Concepts    map[string]Concept    `json:"concepts,omitempty"`
 	Query       Query                 `json:"query"`
 	Definitions map[string]Definition `json:"definitions"`
 }
 
 type compiled struct {
 	Plan
-	order []string
-	scope map[string]auth.RowScope
+	bindings map[string]map[string]Binding
+	units    map[string]string
+	order    []string
+	scope    map[string]auth.RowScope
 }
 
 func validField(c auth.Catalog, u auth.Account, model, field string) bool {
@@ -78,7 +83,7 @@ func checkDefinition(c auth.Catalog, u auth.Account, d Definition) error {
 		return denied
 	}
 	if f := d.Formula; f != nil {
-		if d.Model != "" || d.Field != "" || d.Aggregate != "" || len(d.Dimensions)+len(d.Filters) != 0 ||
+		if d.Unit != "" || d.Model != "" || d.Field != "" || d.Aggregate != "" || len(d.Dimensions)+len(d.Filters) != 0 ||
 			(f.ZeroMissing && f.Op != "+" && f.Op != "-") || !slices.Contains([]string{"+", "-", "*", "/"}, f.Op) || !identifier.MatchString(f.Left) || !identifier.MatchString(f.Right) {
 			return errors.New("组合标签需指定两个指标和一个四则运算符")
 		}
@@ -115,7 +120,7 @@ func checkDefinition(c auth.Catalog, u auth.Account, d Definition) error {
 }
 
 func compile(c auth.Catalog, u auth.Account, p Plan) (compiled, error) {
-	out := compiled{Plan: Plan{Query: p.Query, Definitions: map[string]Definition{}}, scope: map[string]auth.RowScope{}}
+	out := compiled{Plan: Plan{Concepts: p.Concepts, Query: p.Query, Definitions: map[string]Definition{}}, scope: map[string]auth.RowScope{}}
 	q := p.Query
 	if len(q.Metrics) == 0 || len(q.Metrics) > maxMetrics || len(q.Group) > 12 || len(q.Where) > 24 {
 		return out, errors.New("请选择 1 至 32 个指标，最多 12 个分组和 24 个筛选字段")
@@ -174,24 +179,8 @@ func compile(c auth.Catalog, u auth.Account, p Plan) (compiled, error) {
 			}
 			path = path[:len(path)-1]
 		} else {
-			for _, k := range q.Group {
-				if d.Dimensions[k] == "" {
-					return fmt.Errorf("%s 不支持维度 %s，请调整分组或移除该指标", code, k)
-				}
-			}
-			for k := range q.Where {
-				if d.Dimensions[k] == "" {
-					return fmt.Errorf("%s 不支持筛选 %s，请调整条件", code, k)
-				}
-			}
-			if rule, ok := u.Data.Rows[d.Model]; ok {
-				if !identifier.MatchString(rule.Field) || !slices.Contains(c.Models[d.Model].Fields, rule.Field) || len(rule.Values) == 0 {
-					return denied
-				}
-				rule.Values = slices.Clone(rule.Values)
-				slices.Sort(rule.Values)
-				rule.Values = slices.Compact(rule.Values)
-				out.scope[d.Model] = rule
+			if err := out.addScope(c, u, d.Model); err != nil {
+				return err
 			}
 		}
 		out.Definitions[code] = d
@@ -203,5 +192,8 @@ func compile(c auth.Catalog, u auth.Account, p Plan) (compiled, error) {
 			return out, err
 		}
 	}
-	return out, nil
+	if err := out.bind(c, u); err != nil {
+		return out, err
+	}
+	return out, out.deriveUnits()
 }

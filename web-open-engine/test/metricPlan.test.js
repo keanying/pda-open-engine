@@ -1,23 +1,64 @@
 /**
- * [INPUT]: 独立物理字段、组合公式、筛选和查询草稿。
- * [OUTPUT]: 验证维度交集、别名约束、任务回填和独立查询参数。
+ * [INPUT]: 受信概念版本、独立物理字段、组合公式、筛选和查询草稿。
+ * [OUTPUT]: 验证维度交集、依赖顺序、映射范围、任务回填和独立查询参数。
  * [POS]: 只验证浏览器组装的请求。服务端使用 Go 测试核对结果。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {baseDefinition,commonKeys,inspectMetrics,dimensionMap,queryBody,queryDraft} from '../src/components/data/metricPlan.js'
+import {candidates,conceptBody,conceptDraft} from '../src/components/data/ontology.js'
+import {conceptVersions,baseDefinition,commonKeys,inspectMetrics,dimensionMap,queryBody,queryDraft} from '../src/components/data/metricPlan.js'
 
 const catalog=[
-  {code:'paid',body:{dimensions:{store:'store_id',day:'payment_dt',channel:'channel'}}},
-  {code:'refund',body:{dimensions:{store:'shop',day:'refund_dt'}}},
+  {code:'paid',body:{model:'payment',dimensions:{store:'store_id',day:'payment_dt',channel:'channel'}}},
+  {code:'refund',body:{model:'refund',dimensions:{store:'shop',day:'refund_dt'}}},
   {code:'net',body:{formula:{left:'paid',right:'refund',op:'-'}}},
   {code:'ratio',body:{formula:{left:'net',right:'paid',op:'/'}}}
 ]
 
+const concepts=[['store','store_id','shop'],['day','payment_dt','refund_dt']].map(([code,pay,refund])=>({
+  code,revision:2,body:{bindings:[{model:'payment',field:pay},{model:'refund',field:refund}]}
+}))
+
+test('跨模型同名不能自动对齐，只有已确认的映射参与查询',()=>{
+  const before=inspectMetrics(catalog,['paid','refund'])
+  assert.deepEqual(before.keys,[])
+  assert.deepEqual(before.conflicts,['store','day'])
+  const after=inspectMetrics(catalog,['ratio'],concepts)
+  assert.deepEqual(conceptVersions(['store'],after.concepts),{store:2})
+  const disabled=concepts.map(c=>({...c,body:{...c.body,disabled:true}}))
+  assert.deepEqual(commonKeys(catalog,['ratio'],disabled),[])
+})
+
+test('计算口径按先基础后公式展示依赖，映射只列本次使用的模型',()=>{
+  const store=concepts[0]
+  const all={...store,body:{...store.body,bindings:[...store.body.bindings,{model:'traffic',field:'outlet'}]}}
+  const query=inspectMetrics(catalog,['ratio','paid'],[all])
+  assert.deepEqual(query.dependencies.map(m=>m.code),['paid','refund','net','ratio'])
+  assert.deepEqual(query.concepts.store.body.bindings.map(b=>b.model),['payment','refund'])
+  assert.equal(all.body.bindings.length,3)
+  assert.deepEqual(conceptVersions(['channel','store','store'],query.concepts),{store:2})
+})
+
+test('候选字段只推荐，异码需指定对照，回填不会修改已发布版本',()=>{
+  const d=conceptDraft()
+  Object.assign(d,{code:'store',name:'门店',space:'门店码',meaning:'每家门店唯一编码'})
+  const found=candidates({payment:['store_id','buyer'],refund:['shop'],other:['store']},catalog,d)
+  assert.deepEqual(found.map(b=>b.field),['store_id','shop','store'])
+  assert.deepEqual(d.bindings,[])
+  d.bindings.push({...found[0],mode:'direct'},{...found[1],mode:'map',space:'商铺码'})
+  assert.throws(()=>conceptBody(d),/对照表/)
+  d.bindings[1].via={model:'codes',from:'shop',to:'store_id'}
+  const body=conceptBody(d)
+  const copy=conceptDraft({body})
+  copy.bindings[1].via.from='changed'
+  assert.equal(body.bindings[1].via.from,'shop')
+  assert.equal(body.bindings[0].space,'门店码')
+})
+
 test('按逻辑维度名求交集，组合公式递归展开，缺少依赖或循环时拒绝',()=>{
   assert.deepEqual(commonKeys(catalog,['paid']),['store','day','channel'])
-  assert.deepEqual(commonKeys(catalog,['ratio','paid']),['store','day'])
+  assert.deepEqual(commonKeys(catalog,['ratio','paid'],concepts),['store','day'])
   assert.deepEqual(inspectMetrics(catalog.map((m,i)=>({...m,revision:i+1})),['net']).versions,{paid:1,refund:2,net:3})
   assert.throws(()=>commonKeys(catalog.slice(1),['ratio']),/依赖/)
   assert.throws(()=>commonKeys([...catalog,{code:'paid',body:{formula:{left:'ratio',right:'refund'}}}],['net']),/循环/)
@@ -35,7 +76,7 @@ test('只从单表个人标签导入结构化常量与维度，拒绝自动合�
 test('切换指标后保留冲突以提示调整，不丢弃原分组和条件',()=>{
   const query={metrics:['net'],group:['day','channel'],periods:{day:'month'},where:{store:['A','B']}}
   const draft=queryDraft(query)
-  const keys=commonKeys(catalog,draft.metrics)
+  const keys=commonKeys(catalog,draft.metrics,concepts)
   assert.throws(()=>queryBody(draft,keys),/channel/)
   draft.group.pop()
   draft.filters[0].value+='\nA'

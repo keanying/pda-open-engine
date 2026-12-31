@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 授权后的查询分页、请求确定的列顺序。
-[OUTPUT]: 结果表、计算时间、批次和翻页事件，区分零值与空值。
+[OUTPUT]: 指标单位、结果表、计算时间、批次和翻页事件，区分零值与空值。
 [POS]: PDT 展示最多 20 条预览。PDQ 按当前查询或固定批次翻页。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -19,7 +19,7 @@ defineEmits(['page'])
   </header>
   <div v-if="data.data.length" class="overflow-auto max-h-80 rounded-md border border-slate-200">
    <table class="w-full text-sm text-left whitespace-nowrap">
-    <thead class="sticky top-0 bg-slate-50 text-slate-500"><tr><th v-for="k in columns" :key="k" class="font-medium px-3 py-2">{{k}}</th></tr></thead>
+    <thead class="sticky top-0 bg-slate-50 text-slate-500"><tr><th v-for="k in columns" :key="k" class="font-medium px-3 py-2">{{k}}<span v-if="Object.hasOwn(data.units||{},k)">（{{data.units[k]}}）</span></th></tr></thead>
     <tbody><tr v-for="(row,i) in data.data" :key="i" class="border-t border-slate-100">
      <td v-for="k in columns" :key="k" class="px-3 py-2 font-mono" :class="{'text-slate-400':row[k]==null}">{{row[k]??'NULL'}}</td>
     </tr></tbody>

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前业务模块、服务端指标目录和本次打开的页签。
-[OUTPUT]: 打开指标登记、任务、查询或发布弹窗，统一展示请求状态和错误。
+[OUTPUT]: 打开业务本体、指标登记、任务、查询或发布弹窗，统一展示请求状态和错误。
 [POS]: PDT、PDQ、PDD 页面入口。关闭弹窗后销毁表单、结果和一次性密钥。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,6 +9,7 @@ import {ref,nextTick} from 'vue'
 import {identity} from '../../store/identity.js'
 import {metricRequest} from '../../api/metrics.js'
 import MetricDefinition from './MetricDefinition.vue'
+import MetricOntology from './MetricOntology.vue'
 import MetricRegistry from './MetricRegistry.vue'
 import MetricPlanner from './MetricPlanner.vue'
 
@@ -60,11 +61,13 @@ function clear(){
    <fieldset v-if="book" class="min-w-0 space-y-4" :disabled="busy" :inert="busy">
     <nav v-if="module==='pdt'" class="semi-tabs">
      <button type="button" :class="{on:tab==='pdt'}" @click="choose('pdt')">指标定义</button>
+     <button type="button" :class="{on:tab==='concepts'}" @click="choose('concepts')">业务本体</button>
      <button type="button" :class="{on:tab==='jobs'}" @click="choose('jobs')">计算任务</button>
     </nav>
     <button v-if="tab==='publish'" class="op" type="button" @click="choose('pdq')">← 返回指标查询</button>
     <p v-if="!book.ready" class="p-3 text-xs bg-amber-50 rounded-md text-amber-800">当前环境尚未连接指标数据源。请配置 metrics.{{identity.environment}} 后再查询、计算或发布。</p>
     <MetricDefinition v-if="tab==='pdt'" :book="book" :act="act" :reload="reload"/>
+    <MetricOntology v-else-if="tab==='concepts'" :book="book" :act="act" :reload="reload"/>
     <MetricPlanner v-else-if="tab==='pdq'" module="pdq" :book="book" :act="act" :asset="transfer" @publish="publish"/>
     <MetricRegistry v-else :module="tab==='publish'?'pdd':module" :book="book" :act="act" :reload="reload" :source="transfer"/>
    </fieldset>

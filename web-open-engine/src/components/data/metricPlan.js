@@ -1,31 +1,34 @@
 /**
- * [INPUT]: 本环境已授权的指标依赖和本地单表标签口径。
- * [OUTPUT]: 找出全部来源可用的分组，保留顺序，校验别名和多值条件。
+ * [INPUT]: ontology.js 的有效映射、本环境已授权的指标依赖和本地单表标签口径。
+ * [OUTPUT]: 按依赖顺序列出计算口径和所用映射。校验共同分组和多值条件。
  * [POS]: 指标编辑、即席查询和服务发布共用。最终校验在 Go 端执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import {relevantConcepts} from './ontology.js'
 import {dimensions,predicates} from '../../mock/metric.js'
 
 const valid = name => /^[A-Za-z_]\w{0,127}$/.test(name)
 export const aggregates = {SUM:'求和',COUNT:'计数',COUNT_DISTINCT:'去重计数',AVG:'平均值',MAX:'最大值',MIN:'最小值'}
 export const modes = {scheduled:'定时计算',precomputed:'手动预计算',realtime:'实时计算',materialized:'引用计算任务'}
 
-export function commonKeys(assets,selected){return inspectMetrics(assets,selected).keys}
+export function commonKeys(assets,selected,concepts){return inspectMetrics(assets,selected,concepts).keys}
 
-export function inspectMetrics(assets, selected) {
-  const index = new Map(assets.map(x=>[x.code,x.body]))
+export function inspectMetrics(assets, selected, concepts=[]) {
+  const index = new Map(assets.map(x=>[x.code,x]))
   const active = new Set(), seen = new Set()
+  const leaves=[]
   let keys
   function visit(code) {
     if (active.has(code)) throw Error('组合指标存在循环引用，请重新选择')
     if (seen.has(code)) return
-    const d = index.get(code)
+    const d = index.get(code)?.body
     if (!d) throw Error('请先在标签中心登记并获得所有依赖指标的权限')
     active.add(code)
     if (d.formula) {
       visit(d.formula.left)
       visit(d.formula.right)
     } else {
+      leaves.push(d)
       const available = Object.keys(d.dimensions || {})
       keys = keys ? keys.filter(k=>available.includes(k)) : available
     }
@@ -33,7 +36,16 @@ export function inspectMetrics(assets, selected) {
     seen.add(code)
   }
   selected.forEach(visit)
-  return {keys:(keys || []).filter(k=>!seen.has(k)),versions:Object.fromEntries(assets.filter(m=>seen.has(m.code)).map(m=>[m.code,m.revision]))}
+  const raw=(keys||[]).filter(k=>new Set(leaves.map(d=>d.model+'.'+d.dimensions[k])).size===1)
+  const mapped=relevantConcepts(leaves,concepts).filter(m=>!seen.has(m.code))
+  const models=new Set(leaves.map(d=>d.model))
+  const byCode=Object.fromEntries(mapped.map(m=>[m.code,{
+    ...m,body:{...m.body,bindings:m.body.bindings.filter(b=>models.has(b.model))}
+  }]))
+  const supported=[...new Set([...raw,...mapped.map(m=>m.code)])].filter(k=>!seen.has(k))
+  const conflicts=(keys||[]).filter(k=>!supported.includes(k))
+  const dependencies=[...seen].map(code=>index.get(code))
+  return {keys:supported,concepts:byCode,conflicts,dependencies,versions:Object.fromEntries(dependencies.map(m=>[m.code,m.revision]))}
 }
 
 export function baseDefinition(code,model,spec) {
@@ -49,6 +61,10 @@ export function dimensionMap(entries) {
   const names = entries.map(r=>r.name.trim())
   if (new Set(names).size!==names.length || !names.every(valid)) throw Error('维度名需唯一，使用字母、数字或下划线，首位不能是数字')
   return Object.fromEntries(entries.map(({field},i)=>[names[i],field]))
+}
+
+export function conceptVersions(keys,concepts){
+  return Object.fromEntries([...new Set(keys)].filter(k=>Object.hasOwn(concepts,k)).map(k=>[k,concepts[k].revision]))
 }
 
 export function queryBody(draft, keys) {

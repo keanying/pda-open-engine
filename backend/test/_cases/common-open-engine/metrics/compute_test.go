@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 独立内存库中的支付、退款、渠道与买家，模拟两个模型的不同日期字段。
- * [OUTPUT]: 核验多片结果、行范围和公式精度。核对多维分组、组合、权限、过滤顺序、空值和回算。
+ * [OUTPUT]: 显式登记标准门店码及统计日。核验多片结果、行范围和公式精度。核对多维分组、组合、权限、过滤顺序、空值和回算。
  * [POS]: 直接验证 PDQ、PDD、PDG 共用的计划和 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -55,6 +55,11 @@ func scene(t *testing.T) (warehouse, auth.Catalog, auth.Account, Plan) {
 		p.Definitions[d.Code] = d
 		c.Tags[d.Code] = d.Code
 	}
+	p.Concepts = map[string]Concept{
+		"store": {Code: "store", Name: "门店", Kind: "entity", Space: "店号", Meaning: "统一店号", Bindings: []Binding{{Model: "payment", Field: "store", Space: "店号"}, {Model: "refund", Field: "shop", Space: "店号"}}},
+		"date":  {Code: "date", Name: "业务日", Kind: "time", Space: "ISO", Meaning: "各自发生日", Bindings: []Binding{{Model: "payment", Field: "dt", Space: "ISO"}, {Model: "refund", Field: "ref_date", Space: "ISO"}}},
+	}
+	p.Query.Concepts = map[string]int64{"store": 1, "date": 1}
 	return warehouse{db, "main", true}, c, u, p
 }
 

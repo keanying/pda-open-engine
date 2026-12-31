@@ -1,5 +1,5 @@
 <!--
-[INPUT]: PDS 的指标和字段目录、PDT 已登记版本及个人标签。
+[INPUT]: 已确认的本体映射、PDS 的指标和字段目录、PDT 已登记版本及个人标签。
 [OUTPUT]: 编辑物理字段映射或组合公式。提交前可按共同维度预览。
 [POS]: 从个人标签显式导入单表口径。不会把原始 SQL 送到共享执行器。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,7 +10,7 @@ import {tables,labels,specs} from '../../store/catalog.js'
 import {identity,canTag,canModel,canField,can} from '../../store/identity.js'
 import {M,metricDefinition,modelRow,tags} from '../../mock/catalog.js'
 import {metricRequest} from '../../api/metrics.js'
-import {aggregates,baseDefinition,commonKeys,dimensionMap} from './metricPlan.js'
+import {aggregates,baseDefinition,commonKeys,conceptVersions,inspectMetrics,dimensionMap} from './metricPlan.js'
 import MetricRows from './MetricRows.vue'
 
 const props=defineProps({book:Object,act:Function,reload:Function})
@@ -29,7 +29,7 @@ const formulaGrain=computed(()=>{
   if(!f?.left||!f?.right)return ''
   try{
     const body={code:code.value,formula:f}
-    const group=commonKeys([...props.book.metrics,{code:body.code,body}],[body.code])
+    const group=commonKeys([...props.book.metrics,{code:body.code,body}],[body.code],props.book.concepts)
     return group.length?'共同维度 · '+group.join(' × '):'无共同维度，组合后仅能计算总值'
   }catch(e){return e.message}
 })
@@ -67,18 +67,20 @@ function definition(){
     return {code:code.value,formula:{...f.formula,zeroMissing:['+','-'].includes(f.formula.op)&&!!f.formula.zeroMissing}}
   }
   if(!fields.value.includes(f.field))throw Error('请选择已授权的模型字段')
-  return {code:code.value,model:f.model,field:f.field,aggregate:f.aggregate,
+  return {code:code.value,model:f.model,field:f.field,aggregate:f.aggregate,unit:f.unit||'',
     dimensions:dimensionMap(entries.value),filters:f.filters}
 }
 function submit(save){
   props.act(async()=>{
     const body=definition()
     const all=[...props.book.metrics,{code:code.value,body}]
-    const group=commonKeys(all,[code.value])
+    const info=inspectMetrics(all,[code.value],props.book.concepts)
+    const group=(body.formula?info.keys:Object.keys(body.dimensions)).slice(0,12)
+    const concepts=body.formula?conceptVersions(group,info.concepts):{}
     if(!save){
       preview.value=null
       columns.value=[...group,code.value]
-      preview.value=await metricRequest('pdt','/preview',{definition:body,group})
+      preview.value=await metricRequest('pdt','/preview',{definition:body,group,concepts})
       return
     }
     await metricRequest('pdt','',{definition:body,revision:stored.value?.revision||0})
@@ -102,16 +104,17 @@ function submit(save){
    <button v-for="[id,name] in [['field','模型聚合'],['formula','组合公式']]" :key="id" type="button" :aria-pressed="form.kind===id" :class="form.kind===id?'primary':'minor'" @click="form.kind=id">{{name}}</button>
   </div>
   <template v-if="form.kind==='field'">
-   <div class="grid gap-3 md:grid-cols-3">
+   <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
     <label>物理模型<select v-model="form.model" v-choice class="field" aria-label="物理模型" @change="changeModel">
      <option v-for="[name,k] in models" :key="k" :value="k">{{name}} · {{k}}</option>
     </select></label>
     <label>字段<select v-model="form.field" v-choice class="field" aria-label="聚合字段"><option v-for="k in fields" :key="k">{{k}}</option></select></label>
     <label>聚合方式<select v-model="form.aggregate" v-choice class="field" aria-label="聚合方式"><option v-for="(name,k) in aggregates" :key="k" :value="k">{{name}}</option></select></label>
+    <label>单位<input v-model.trim="form.unit" class="field" maxlength="16" placeholder="如 分、元、人"></label>
    </div>
    <div class="flex items-center flex-wrap gap-2">
     <strong>可用维度</strong>
-    <InfoTip text="同一含义的不同来源字段请填相同维度名。例如门店编码与店铺编号都填 store。未添加维度时只计算总值。"/>
+    <InfoTip text="维度名用于当前来源。跨模型时在「业务本体」确认同码或对照关系。未添加维度时只计算总值。"/>
     <div v-if="pendingFields.length" class="ml-auto flex items-center gap-2">
      <select v-model="nextField" v-choice class="field" aria-label="待添加的维度"><option v-for="k in pendingFields" :key="k">{{k}}</option></select>
      <button type="button" class="minor" @click="entries.push({field:nextField,name:nextField})">添加维度</button>
