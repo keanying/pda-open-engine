@@ -8,5 +8,6 @@
 0003_operations.sql 持久化实例、运行凭据、基线和调度去重记录。
 0004_collections.sql 按模块和账号保存业务集合版本与每条记录。不承载审批和鉴权。
 0005_inspection.sql 增加只读检索列。提取授权角色、申请对象、工作区版本、运行状态与发起人。
+0006_instances.sql 保存与平台共享的绑定标识和最后一次跨实例提交回执。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -44,7 +44,7 @@ services:
     storage: .pda-data/pdg-demo
 
 # 全站环境按上线顺序启用。首项负责开发，也可只开 [pre, prod]。
-# 同一 MySQL 实例，data.mysql.database 为公共库。只连接已启用的环境库。
+# data.mysql 指向公共库。各环境可以使用不同的 MySQL 实例。
 environments:
   enabled: [dev, pre, prod]
   # 每个进程只为一个环境开启定时调度及云执行。留空用首项。
@@ -53,6 +53,20 @@ environments:
     dev: "${MYSQL_DATABASE_DEV:-pda_dev}"
     pre: "${MYSQL_DATABASE_PRE:-pda_pre}"
     prod: "${MYSQL_DATABASE_PROD:-pda_prod}"
+  # 地址、用户名、密码整组留空时复用公共连接。独立连接沿用公共连接池参数。
+  connections:
+    dev:
+      address: "${MYSQL_ADDRESS_DEV:-}"
+      username: "${MYSQL_USERNAME_DEV:-}"
+      password: "${MYSQL_PASSWORD_DEV:-}"
+    pre:
+      address: "${MYSQL_ADDRESS_PRE:-}"
+      username: "${MYSQL_USERNAME_PRE:-}"
+      password: "${MYSQL_PASSWORD_PRE:-}"
+    prod:
+      address: "${MYSQL_ADDRESS_PROD:-}"
+      username: "${MYSQL_USERNAME_PROD:-}"
+      password: "${MYSQL_PASSWORD_PROD:-}"
 
 # 服务端执行。默认只编排校验任务和查询内存样例，不创建云资源。
 # 开启 dlc 前请阅读 docs/PDG与PDQ运行手册.md。凭据项只配置环境变量名。

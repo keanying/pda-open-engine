@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 经过认证的 MySQL 连接池和配置库名，或本机离线连接。
- * [OUTPUT]: Open 初始化公共库。SQL 固定库名。ForStage 返回同一连接上的环境方言。
+ * [OUTPUT]: Open 初始化公共库。SQL 固定库名。In 选择方言和连接池。CacheScope 标识实例与绑定。
  * [POS]: 不接收外部表名。多个模块复用 MySQL 连接池，各自持有离线文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -17,12 +18,17 @@ import (
 
 type Dialect struct {
 	database string
+	stage    string
 	routes   *routing
 }
 
 type routing struct {
-	platform string
-	names    map[string]string
+	platform  string
+	names     map[string]string
+	public    *sql.DB
+	pools     map[string]*sql.DB
+	instances map[string]string
+	bindings  map[string]string
 }
 
 // ForStage 只从启动时验证的映射选库。离线库沿用数据行中的环境条件。
@@ -34,15 +40,24 @@ func (d Dialect) ForStage(stage string) (Dialect, error) {
 	if !ok {
 		return Dialect{}, errors.New("环境未启用")
 	}
-	d.database = name
+	d.database, d.stage = name, stage
 	return d, nil
 }
 
 func (d Dialect) Platform() Dialect {
 	if d.routes != nil {
-		d.database = d.routes.platform
+		d.database, d.stage = d.routes.platform, ""
 	}
 	return d
+}
+
+// 比较缓存会再对整个键做摘要。这里不包含地址、用户名或密码。
+func (d Dialect) CacheScope() string {
+	if d.routes == nil {
+		return d.Name()
+	}
+	key, _ := json.Marshal([]any{d.routes.platform, d.routes.instances, d.routes.bindings})
+	return string(key)
 }
 
 func (d Dialect) Partitioned() bool { return d.routes != nil }
@@ -52,17 +67,29 @@ func (db *Database) In(stage string) (*Database, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Database{db.DB, d}, nil
+	if d.routes == nil {
+		return db, nil
+	}
+	return &Database{d.pool(), d}, nil
 }
 
-// In 不开始新事务，也不改变原事务的默认库。发布需要同时访问源库、目标库和公共库。
-func (tx *Tx) In(stage string) (*Tx, error) {
-	d, err := tx.ForStage(stage)
-	if err != nil {
-		return nil, err
+func (d Dialect) pool() *sql.DB {
+	if pool := d.routes.pools[d.stage]; pool != nil {
+		return pool
 	}
-	return &Tx{tx.Tx, d}, nil
+	return d.routes.public
 }
+
+func (db *Database) Stage() string { return db.stage }
+
+func (db *Database) Root() *Database {
+	if db.routes == nil || db.stage == "" {
+		return db
+	}
+	return &Database{db.routes.public, db.Platform()}
+}
+
+func (d Dialect) Remote() bool { return d.routes != nil && d.routes.pools[d.stage] != nil }
 
 func (d Dialect) IsMySQL() bool { return d.database != "" }
 
@@ -79,11 +106,6 @@ func (d Dialect) SQL(mysql, local string) string {
 
 type Database struct {
 	*sql.DB
-	Dialect
-}
-
-type Tx struct {
-	*sql.Tx
 	Dialect
 }
 
@@ -111,6 +133,14 @@ func (db *Database) Close() error {
 }
 
 func (db *Database) Begin(ctx context.Context, write bool) (*Tx, error) {
+	if db.routes != nil && db.stage == "" && len(db.routes.pools) > 0 {
+		return db.beginGroup(ctx, write)
+	}
+	return db.BeginLocal(ctx, write)
+}
+
+// BeginLocal 限于当前连接。会话、个人记录和实例心跳不参与跨实例协调。
+func (db *Database) BeginLocal(ctx context.Context, write bool) (*Tx, error) {
 	opt := &sql.TxOptions{}
 	if db.IsMySQL() {
 		opt.Isolation = sql.LevelRepeatableRead
@@ -124,5 +154,5 @@ func (db *Database) Begin(ctx context.Context, write bool) (*Tx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tx{tx, db.Dialect}, nil
+	return &Tx{executor: tx, Dialect: db.Dialect, ctx: ctx, root: tx}, nil
 }

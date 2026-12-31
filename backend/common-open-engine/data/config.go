@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 根配置的 data 节点和公共环境变量读取器。
- * [OUTPUT]: Config.Bind 展开连接参数，保留密码引用。校验连接与业务库选项。
+ * [OUTPUT]: Config.Bind 展开连接参数，保留密码引用。BindStages 将独立连接绑定到目标环境，复用池参数。
  * [POS]: 主服务和独立服务共用业务库类型与连接参数。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -29,8 +29,9 @@ type SQLConfig struct {
 type Config struct {
 	Business  string `yaml:"business"`
 	Timeout   time.Duration
-	MySQL     SQLConfig `yaml:"mysql"`
-	StarRocks SQLConfig `yaml:"starrocks"`
+	Stages    map[string]SQLConfig `yaml:"-" json:"-"`
+	MySQL     SQLConfig            `yaml:"mysql"`
+	StarRocks SQLConfig            `yaml:"starrocks"`
 	Redis     struct {
 		env               config.Environment
 		Password          string `yaml:"password" json:"-"`
@@ -66,11 +67,27 @@ func (c *Config) Bind(env config.Environment) error {
 	return nil
 }
 
+// 独立实例必须显式提供凭据，避免将公共库密码发送至其他主机。
+func (c *Config) BindStages(e *config.Environments) (map[string]string, error) {
+	c.Stages = make(map[string]SQLConfig)
+	endpoints := map[string]string{"": c.MySQL.Address}
+	for stage, v := range e.Connections {
+		if err := validateAddress("environments.connections."+stage+".address", v.Address); err != nil {
+			return nil, err
+		}
+		opt := c.MySQL
+		opt.Address, opt.Username, opt.Password, opt.PasswordEnv, opt.Database = v.Address, v.Username, v.Password, "", e.Databases[stage]
+		c.Stages[stage] = opt
+		endpoints[stage] = v.Address
+	}
+	return endpoints, nil
+}
+
 func validateAddress(name, address string) error {
 	host, port, err := net.SplitHostPort(address)
 	n, parseErr := strconv.Atoi(port)
 	if err != nil || host == "" || parseErr != nil || n < 1 || n > 65535 {
-		return fmt.Errorf("data.%s 需要有效的主机和端口", name)
+		return fmt.Errorf("%s 需要有效的主机和端口", name)
 	}
 	return nil
 }
@@ -83,7 +100,7 @@ func (c Config) validate() error {
 		return fmt.Errorf("data.timeout 必须大于零")
 	}
 	for name, db := range map[string]SQLConfig{"mysql": c.MySQL, "starrocks": c.StarRocks} {
-		if err := validateAddress(name+".address", db.Address); err != nil {
+		if err := validateAddress("data."+name+".address", db.Address); err != nil {
 			return err
 		}
 		if db.Username == "" || db.Database == "" {
@@ -93,7 +110,7 @@ func (c Config) validate() error {
 			return fmt.Errorf("data.%s 连接池配置无效", name)
 		}
 	}
-	if err := validateAddress("redis.address", c.Redis.Address); err != nil {
+	if err := validateAddress("data.redis.address", c.Redis.Address); err != nil {
 		return err
 	}
 	if c.Redis.DB < 0 || c.Redis.PoolSize < 1 {
@@ -103,7 +120,7 @@ func (c Config) validate() error {
 		return fmt.Errorf("data.kafka 缺少 brokers 或 client_id")
 	}
 	for _, address := range c.Kafka.Brokers {
-		if err := validateAddress("kafka.brokers", address); err != nil {
+		if err := validateAddress("data.kafka.brokers", address); err != nil {
 			return err
 		}
 	}

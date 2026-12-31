@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 统一账号目录、平台角色与环境授权库。离线使用会话所在的 SQLite 文件。
- * [OUTPUT]: 全站读取账号与角色，仅从当前环境还原永久授权。建号与初始授权同事务提交。
+ * [OUTPUT]: 分两次批量查询账号角色和环境授权。建号与初始授权同事务提交。
  * [POS]: 账号存储层。配置提供预置账号，PDS 维护新增账号与授权历史。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,6 @@ package auth
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -51,95 +50,112 @@ func (s *Identity) effective(id, name string, revision int64, body []byte) (Acco
 	return u, nil
 }
 
-// 角色变更是全站撤权边界。当前环境没有新授权时，只使用角色模板，不继承其他库的业务权限。
-func (s *Identity) readPolicy(id string) (string, []any) {
-	q := `SELECT p.account_id AS account_id,COALESCE(a.display_name,''),p.revision_no,p.policy_body,COALESCE(g.role_code,'')
-    FROM pda.src_opr_pds_access_f p
-    LEFT JOIN pda.src_opr_pds_account_f a ON a.provider_type=p.provider_type AND a.account_id=p.account_id
-    LEFT JOIN pda.src_opr_pds_role_f g ON g.provider_type=p.provider_type AND g.account_id=p.account_id
-    WHERE p.provider_type=? AND p.revision_no>=COALESCE(g.role_revision,0) AND p.revision_no=(
-        SELECT MAX(v.revision_no) FROM pda.src_opr_pds_access_f v
-        WHERE v.provider_type=p.provider_type AND v.account_id=p.account_id)`
+// 环境快照先读，随后按公共库的角色版本排除旧授权。全量目录也只查两次。
+type snapshot struct {
+	revision int64
+	body     []byte
+}
+
+func (s *Identity) policies(ctx context.Context, id string) (map[string]snapshot, error) {
+	q := `SELECT p.account_id,p.revision_no,p.policy_body FROM pda.src_opr_pds_access_f p
+ WHERE p.provider_type=? AND p.revision_no=(SELECT MAX(v.revision_no) FROM pda.src_opr_pds_access_f v
+ WHERE v.provider_type=p.provider_type AND v.account_id=p.account_id)`
 	args := []any{s.config.Mode}
 	if id != "" {
 		q += " AND p.account_id=?"
 		args = append(args, id)
 	}
-	q += ` UNION ALL SELECT g.account_id,a.display_name,g.role_revision,NULL,g.role_code
-    FROM pda.src_opr_pds_role_f g JOIN pda.src_opr_pds_account_f a
-    ON g.provider_type=a.provider_type AND g.account_id=a.account_id
-    WHERE g.provider_type=? AND NOT EXISTS(
-        SELECT 1 FROM pda.src_opr_pds_access_f v WHERE v.provider_type=g.provider_type
-        AND v.account_id=g.account_id AND v.revision_no>=g.role_revision)`
-	args = append(args, s.config.Mode)
+	rows, err := s.policyDB.QueryContext(ctx, s.accountSQL(q), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]snapshot{}
+	for rows.Next() {
+		var key string
+		var p snapshot
+		if err = rows.Scan(&key, &p.revision, &p.body); err != nil {
+			return nil, err
+		}
+		out[key] = p
+	}
+	return out, rows.Err()
+}
+
+func (s *Identity) readAccounts(ctx context.Context, id string) ([]Account, error) {
+	policies, err := s.policies(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	users := make([]Account, 0)
+	for _, base := range s.config.Users {
+		if id != "" && id != base.ID {
+			continue
+		}
+		user := s.users[base.ID]
+		if p, ok := policies[base.ID]; ok {
+			user, err = s.effective(base.ID, "", p.revision, p.body)
+			if err != nil {
+				return nil, err
+			}
+		}
+		users = append(users, user)
+	}
+	if id != "" && len(users) > 0 {
+		return users, nil
+	}
+	q := `SELECT g.account_id,a.display_name,g.role_code,g.role_revision,g.last_revision
+ FROM pda.src_opr_pds_role_f g JOIN pda.src_opr_pds_account_f a
+ ON a.provider_type=g.provider_type AND a.account_id=g.account_id WHERE g.provider_type=?`
+	args := []any{s.config.Mode}
 	if id != "" {
 		q += " AND g.account_id=?"
 		args = append(args, id)
-	} else {
-		q += " ORDER BY account_id"
 	}
-	return s.accountSQL(q), args
-}
-
-func (s *Identity) readAccount(row interface{ Scan(...any) error }) (Account, error) {
-	var id, name, role string
-	var revision int64
-	var body []byte
-	if err := row.Scan(&id, &name, &revision, &body, &role); err != nil {
-		return Account{}, err
+	rows, err := s.db.QueryContext(ctx, s.accountSQL(q+" ORDER BY g.account_id"), args...)
+	if err != nil {
+		return nil, err
 	}
-	if body != nil {
-		return s.effective(id, name, revision, body)
+	defer rows.Close()
+	for rows.Next() {
+		var key, name, role string
+		var revision, last int64
+		if err = rows.Scan(&key, &name, &role, &revision, &last); err != nil {
+			return nil, err
+		}
+		if _, ok := s.users[key]; ok {
+			continue
+		}
+		if _, _, ok := profile([]string{role}); !ok {
+			return nil, errors.New("平台账号基础角色无效")
+		}
+		user := configured(Account{ID: key, Name: name, Managed: true, Revision: revision, Roles: []string{role}})
+		if p, ok := policies[key]; ok && p.revision >= revision {
+			user, err = s.effective(key, name, p.revision, p.body)
+			if err != nil {
+				return nil, err
+			}
+			if p.revision > last || !slices.Equal(user.Roles, []string{role}) {
+				return nil, errors.New("环境授权与公共库角色版本不一致")
+			}
+		}
+		users = append(users, user)
 	}
-	if u, ok := s.users[id]; ok {
-		u.Revision = revision
-		return u, nil
-	}
-	if _, _, ok := profile([]string{role}); !ok {
-		return Account{}, errors.New("平台账号基础角色无效")
-	}
-	return configured(Account{ID: id, Name: name, Managed: true, Revision: revision, Roles: []string{role}}), nil
+	return users, rows.Err()
 }
 
 func (s *Identity) lookup(ctx context.Context, id string) (Account, error) {
 	if !accountID.MatchString(id) {
 		return Account{}, nil
 	}
-	q, args := s.readPolicy(id)
-	u, err := s.readAccount(s.db.QueryRowContext(ctx, q, args...))
-	if errors.Is(err, sql.ErrNoRows) {
-		return s.users[id], nil
+	users, err := s.readAccounts(ctx, id)
+	if err != nil || len(users) == 0 {
+		return Account{}, err
 	}
-	return u, err
+	return users[0], nil
 }
 
-// 清单只取每个账号的最新授权。口令哈希仅在校验密码时读取。
-func (s *Identity) directory(ctx context.Context) ([]Account, error) {
-	q, args := s.readPolicy("")
-	rows, err := s.db.QueryContext(ctx, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	users := make([]Account, 0, len(s.users))
-	index := map[string]int{}
-	for _, base := range s.config.Users {
-		index[base.ID] = len(users)
-		users = append(users, s.users[base.ID])
-	}
-	for rows.Next() {
-		u, err := s.readAccount(rows)
-		if err != nil {
-			return nil, err
-		}
-		if i, ok := index[u.ID]; ok {
-			users[i] = u
-		} else if u.ID != "" {
-			users = append(users, u)
-		}
-	}
-	return users, rows.Err()
-}
+func (s *Identity) directory(ctx context.Context) ([]Account, error) { return s.readAccounts(ctx, "") }
 
 func (s *Identity) passwordHash(ctx context.Context, u Account) ([]byte, error) {
 	if !u.Managed || s.config.Mode != "platform" {
@@ -151,7 +167,7 @@ func (s *Identity) passwordHash(ctx context.Context, u Account) ([]byte, error) 
 }
 
 // 公共库按账号分配版本。同角色的其他环境不需要刷新，变更基础角色则全站失效。
-func (s *Identity) allocate(ctx context.Context, tx *storage.Tx, actor string, u *Account) (bool, error) {
+func (s *Identity) allocate(ctx context.Context, tx, localTx *storage.Tx, actor string, u *Account) (bool, error) {
 	q := s.accountSQL("SELECT role_code,role_revision,last_revision FROM pda.src_opr_pds_role_f WHERE provider_type=? AND account_id=?")
 	if tx.IsMySQL() {
 		q += " FOR UPDATE"
@@ -161,7 +177,7 @@ func (s *Identity) allocate(ctx context.Context, tx *storage.Tx, actor string, u
 	if err := tx.QueryRowContext(ctx, q, s.config.Mode, u.ID).Scan(&role, &base, &last); err != nil {
 		return false, err
 	}
-	err := tx.QueryRowContext(ctx, s.accountSQL("SELECT COALESCE(MAX(revision_no),0) FROM pda.src_opr_pds_access_f WHERE provider_type=? AND account_id=?"), s.config.Mode, u.ID).Scan(&local)
+	err := localTx.QueryRowContext(ctx, s.accountSQL("SELECT COALESCE(MAX(revision_no),0) FROM pda.src_opr_pds_access_f WHERE provider_type=? AND account_id=?"), s.config.Mode, u.ID).Scan(&local)
 	if err != nil {
 		return false, err
 	}
@@ -188,6 +204,10 @@ func (s *Identity) savePolicy(ctx context.Context, actor string, u *Account, cre
 		return err
 	}
 	defer tx.Rollback()
+	localTx, err := tx.In(s.stage)
+	if err != nil {
+		return err
+	}
 	changed := false
 	if create {
 		_, err = tx.ExecContext(ctx, s.accountSQL(`INSERT INTO pda.src_opr_pds_account_f
@@ -196,10 +216,10 @@ func (s *Identity) savePolicy(ctx context.Context, actor string, u *Account, cre
 			_, err = tx.ExecContext(ctx, s.accountSQL(`INSERT INTO pda.src_opr_pds_role_f(provider_type,account_id,role_code,role_revision,last_revision,actor_id) VALUES(?,?,?,1,1,?)`), s.config.Mode, u.ID, u.Roles[0], actor)
 		}
 	} else if u.Managed {
-		changed, err = s.allocate(ctx, tx, actor, u)
+		changed, err = s.allocate(ctx, tx, localTx, actor, u)
 	}
 	if err == nil {
-		_, err = tx.ExecContext(ctx, s.accountSQL(`INSERT INTO pda.src_opr_pds_access_f
+		_, err = localTx.ExecContext(ctx, s.accountSQL(`INSERT INTO pda.src_opr_pds_access_f
             (provider_type,account_id,revision_no,policy_body,actor_id,updated_time) VALUES(?,?,?,?,?,?)`),
 			s.config.Mode, u.ID, u.Revision, body, actor, time.Now().UnixMilli())
 	}
@@ -217,7 +237,11 @@ func (s *Identity) savePolicy(ctx context.Context, actor string, u *Account, cre
 				continue
 			}
 			env := s.environments[stage]
-			if _, err = tx.ExecContext(ctx, env.accountSQL("UPDATE "+requestTable+" SET export_body=NULL WHERE provider_type=? AND account_id=? AND revision_no<? AND export_body IS NOT NULL"), s.config.Mode, u.ID, u.Revision); err != nil {
+			target, err := tx.In(stage)
+			if err != nil {
+				return err
+			}
+			if _, err = target.ExecContext(ctx, env.accountSQL("UPDATE "+requestTable+" SET export_body=NULL WHERE provider_type=? AND account_id=? AND revision_no<? AND export_body IS NOT NULL"), s.config.Mode, u.ID, u.Revision); err != nil {
 				return err
 			}
 		}

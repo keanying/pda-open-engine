@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已启用的服务器环境、同源请求头及全局登录目录。
- * [OUTPUT]: 为每个环境绑定不可变授权库视图，拒绝多值、空值、库名和未启用的环境。
+ * [OUTPUT]: 为每个环境绑定独立的授权库连接，拒绝多值、空值、库名和未启用的环境。
  * [POS]: 会话、账号、角色和密码失败计数全站共享。授权、审批和导出清理按环境独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,7 +19,7 @@ const stageHeader = "X-PDA-Environment"
 func (root *Identity) bindEnvironments() (*Identity, error) {
 	root.environments = make(map[string]*Identity)
 	for i, stage := range root.config.Stages {
-		d, err := root.db.ForStage(stage)
+		d, err := root.db.In(stage)
 		if err != nil {
 			root.Close()
 			return nil, err

@@ -56,10 +56,12 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 - config.yaml 声明地址、API 前缀、前端代理、连接、日志和身份来源。默认仅本机演示。
 - .env.example 是后端变量模板。config/ 优先读进程变量，再读 YAML 同目录的 .env。-env 指定的文件取代默认文件。MySQL 模式要求 MYSQL_PASSWORD，兼容 PDA_MYSQL_PASSWORD。
-- data.business 默认 mysql。同一实例中，data.mysql.database 为公共库。账号、基础角色、会话、全局配置、审计和跨环境上线单共用。业务授权、申请、数据和执行记录按环境分库。Redis 仅缓存环境差异摘要。
+- data.business 默认 mysql。data.mysql 指向平台公共库。各环境独立分库，可跨实例部署。账号、基础角色、会话、全局配置、审计和跨环境上线单共用。业务授权、申请、数据和执行记录按环境分库。Redis 仅缓存环境差异摘要。
 - backend/common-open-engine/storage/ddl/ 定义公共库。ddl/environment/ 定义各环境库。两套脚本各自按编号追加。表名用 src_opr_实体_f，SQL 使用库名限定表名。读 docs/MySQL业务库与迁移.md。
 - identity.storage 仅供离线 sqlite 使用。services.pdg.storage 保存程序包和旧数据。协作规则见 docs/PDG协作发布与联调.md。
-- environments.enabled 控制全站可用环境和上线顺序。首项承担开发。environments.databases 指定各环境库名。environments.runtime 指定调度与云执行环境。Oceanus 默认关闭。
+- environments.enabled 控制全站可用环境和上线顺序。首项承担开发。environments.databases 指定各环境库名。environments.connections 按环境指定独立地址、账号和密码引用。整组留空沿用公共池。
+- 同连接写入使用本地事务。跨实例写入由公共库记录决策，环境库使用 XA 分支。独立连接要求 MySQL 8.0.29+ 且开启 xa_detach_on_prepare。
+- environments.runtime 指定调度与云执行环境。Oceanus 默认关闭。
 - execution.pdg 默认 preview，按分钟编排与校验。execution.pdq 默认 local。两个服务按需独立启用 dlc。见 docs/PDG与PDQ运行手册.md。
 - go.mod 声明唯一 Go 模块 `pda-open-engine`。内部导入统一使用 `pda-open-engine/backend/...` 和 `pda-open-engine/shared/...`。go.sum 校验第三方依赖。
 - build.ps1 调用 `pnpm run build` 同步锁定的依赖并构建前端，再编译六个程序。

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: _cases 下的 Go 用例、overlay.json、根配置、环境模板和仓库内的被测包。
+ * [INPUT]: _cases 下的 Go 用例、overlay.json、根配置、各测试实例地址、环境模板和仓库内的被测包。
  * [OUTPUT]: go test ./... 校验目录映射，再用 Go 原生测试工具执行包内用例。
  * [POS]: 仅测试进程使用。映射隐藏本入口，保证子进程只执行一次。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -66,7 +66,9 @@ func TestBackend(t *testing.T) {
 		t.Fatal("请按 _cases 下的实际用例更新 backend/test/overlay.json")
 	}
 
-	for _, name := range []string{"PDA_TEST_MYSQL_ADDR", "PDA_TEST_MYSQL_DATABASE", "PDA_TEST_PDG_DATABASE", "PDA_TEST_PDS_DATABASE", "PDA_TEST_SCHEMA_PREFIX", "PDA_TEST_MYSQL_PASSWORD"} {
+	for _, name := range []string{"PDA_TEST_MYSQL_ADDR", "PDA_TEST_MYSQL_DATABASE", "PDA_TEST_PDG_DATABASE", "PDA_TEST_PDS_DATABASE", "PDA_TEST_SCHEMA_PREFIX", "PDA_TEST_MYSQL_PASSWORD",
+		"PDA_TEST_MYSQL_ADDR_DEV", "PDA_TEST_MYSQL_ADDR_PRE", "PDA_TEST_MYSQL_ADDR_PROD",
+		"PDA_TEST_MYSQL_PASSWORD_DEV", "PDA_TEST_MYSQL_PASSWORD_PRE", "PDA_TEST_MYSQL_PASSWORD_PROD"} {
 		os.LookupEnv(name)
 	}
 

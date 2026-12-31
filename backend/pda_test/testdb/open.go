@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 显式指定的回环地址、tester 账号和空测试库。
- * [OUTPUT]: Open 和 Schemas 返回独立测试库的连接池，测试结束后自动关闭。
+ * [OUTPUT]: Open、Schemas 和 Topology 返回同实例或跨实例的空测试库，测试结束后自动关闭。
  * [POS]: 仅供集成测试使用。拒绝应用配置和非空库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,7 +46,12 @@ func Schemas(t *testing.T, suite string) (*sql.DB, string, map[string]string) {
 
 func openEmpty(t *testing.T, name string) *sql.DB {
 	t.Helper()
-	address := os.Getenv("PDA_TEST_MYSQL_ADDR")
+	return openAt(t, name, "")
+}
+
+func openAt(t *testing.T, name, suffix string) *sql.DB {
+	t.Helper()
+	address := os.Getenv("PDA_TEST_MYSQL_ADDR" + suffix)
 	if address == "" || name == "" {
 		t.Skip("未指定隔离 MySQL 实例和空测试库")
 	}
@@ -54,7 +60,7 @@ func openEmpty(t *testing.T, name string) *sql.DB {
 		t.Fatal("仅可使用本机临时测试库")
 	}
 	cfg := mysql.NewConfig()
-	cfg.Net, cfg.Addr, cfg.DBName, cfg.User, cfg.Passwd = "tcp", address, name, "tester", os.Getenv("PDA_TEST_MYSQL_PASSWORD")
+	cfg.Net, cfg.Addr, cfg.DBName, cfg.User, cfg.Passwd = "tcp", address, name, "tester", os.Getenv("PDA_TEST_MYSQL_PASSWORD"+suffix)
 	pool, err := sql.Open("mysql", cfg.FormatDSN())
 	if err != nil {
 		t.Fatal(err)
@@ -67,4 +73,29 @@ func openEmpty(t *testing.T, name string) *sql.DB {
 		t.Fatal("必须使用空库", err)
 	}
 	return pool
+}
+
+// Topology 允许部分环境独立部署。独立实例使用相同的库名以检测仅按库名路由的错误。
+func Topology(t *testing.T, suite string) (*sql.DB, string, map[string]string, map[string]*sql.DB) {
+	t.Helper()
+	prefix := os.Getenv("PDA_TEST_SCHEMA_PREFIX")
+	if prefix == "" {
+		t.Skip("未指定分库测试前缀")
+	}
+	base := prefix + "_" + suite + "_"
+	platform := base + "platform"
+	pool := openEmpty(t, platform)
+	names := map[string]string{}
+	pools := map[string]*sql.DB{}
+	for _, stage := range []string{"dev", "pre", "prod"} {
+		suffix := "_" + strings.ToUpper(stage)
+		if os.Getenv("PDA_TEST_MYSQL_ADDR"+suffix) == "" {
+			names[stage] = base + stage
+			openEmpty(t, names[stage])
+		} else {
+			names[stage] = base + "business"
+			pools[stage] = openAt(t, names[stage], suffix)
+		}
+	}
+	return pool, platform, names, pools
 }

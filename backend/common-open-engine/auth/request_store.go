@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 当前环境的 MySQL 授权库或 SQLite 申请分表、身份来源与申请范围。
+ * [INPUT]: 当前环境的 MySQL 连接池或 SQLite 申请分表、身份来源与申请范围。
  * [OUTPUT]: 读取本人和分类待办，按唯一键防重，用旧状态保护审批与回收。限频清理过期导出。
  * [POS]: 首次分表时保留旧库，按运维目标分配历史申请。查询结果与单据信息分列，只有下载路径读取内容。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -22,7 +22,7 @@ func (s *Identity) localRequestTable() string {
 }
 
 func (s *Identity) initLocalRequests() error {
-	tx, err := s.db.Begin(context.Background(), true)
+	tx, err := s.policyDB.Begin(context.Background(), true)
 	if err != nil {
 		return err
 	}
@@ -60,7 +60,7 @@ const requestTable = "pda.src_opr_pds_request_f"
 const requestWhere = " FROM " + requestTable + " WHERE provider_type=? "
 
 func (s *Identity) readRequests(ctx context.Context, filter string, args ...any) ([]application, error) {
-	rows, err := s.db.QueryContext(ctx, s.accountSQL("SELECT request_body"+requestWhere+filter), append([]any{s.config.Mode}, args...)...)
+	rows, err := s.policyDB.QueryContext(ctx, s.accountSQL("SELECT request_body"+requestWhere+filter), append([]any{s.config.Mode}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +121,7 @@ func (s *Identity) submitRequest(ctx context.Context, u Account, a application, 
 	}
 	claim := a.Kind + ":" + a.Asset
 	mode := s.config.Mode
-	tx, err := s.db.Begin(ctx, true)
+	tx, err := s.policyDB.Begin(ctx, true)
 	if err != nil {
 		return a, err
 	}
@@ -138,7 +138,7 @@ func (s *Identity) submitRequest(ctx context.Context, u Account, a application, 
 	if err != nil {
 		tx.Rollback()
 		var exists int
-		if check := s.db.QueryRowContext(ctx, s.accountSQL("SELECT 1"+requestWhere+"AND account_id=? AND revision_no=? AND claim_key=?"), mode, u.ID, u.Revision, claim).Scan(&exists); check == nil {
+		if check := s.policyDB.QueryRowContext(ctx, s.accountSQL("SELECT 1"+requestWhere+"AND account_id=? AND revision_no=? AND claim_key=?"), mode, u.ID, u.Revision, claim).Scan(&exists); check == nil {
 			return a, errDuplicate
 		}
 		return a, err
@@ -155,7 +155,7 @@ func (s *Identity) writeDecision(ctx context.Context, a application, prior strin
 	if a.State != "approved" {
 		clear = ",claim_key=NULL,export_body=NULL"
 	}
-	res, err := s.db.ExecContext(ctx, s.accountSQL("UPDATE "+requestTable+" SET request_state=?,request_body=?,expire_time=?"+clear+
+	res, err := s.policyDB.ExecContext(ctx, s.accountSQL("UPDATE "+requestTable+" SET request_state=?,request_body=?,expire_time=?"+clear+
 		" WHERE provider_type=? AND request_id=? AND request_state=? AND (expire_time=0 OR expire_time>?)"), a.State, raw, a.Until, s.config.Mode, a.ID, prior, time.Now().UnixMilli())
 	if err != nil {
 		return err
@@ -172,7 +172,7 @@ func (s *Identity) clearExpiredFiles(ctx context.Context) error {
 	if now < next || !s.nextFileCleanup.CompareAndSwap(next, now+time.Minute.Milliseconds()) {
 		return nil
 	}
-	_, err := s.db.ExecContext(ctx, s.accountSQL("UPDATE "+requestTable+` SET export_body=NULL,claim_key=NULL
+	_, err := s.policyDB.ExecContext(ctx, s.accountSQL("UPDATE "+requestTable+` SET export_body=NULL,claim_key=NULL
  WHERE provider_type=? AND expire_time>0 AND expire_time<=? AND export_body IS NOT NULL`), s.config.Mode, now)
 	if err != nil {
 		s.nextFileCleanup.Store(0)

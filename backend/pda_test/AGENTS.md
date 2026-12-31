@@ -2,8 +2,8 @@
 > L2 | Parent: ../AGENTS.md
 
 _cases/ 按 backend 下的模块和包放置 Go 用例。目录名前缀让 Go 跳过独立编译。
-testdb/ 约束 MySQL 集成测试的地址、账号和分库空库组。
-overlay.json 将用例映射到原包。移除测试入口的虚拟路径，防止递归。
-suite_test.go 保留 go test ./... 入口，校验映射和目录一致性。测试缓存跟踪配置、环境模板和分库测试变量。
+testdb/ 限制 MySQL 集成测试使用回环地址、专用账号与空库。支持共享、混合和独立实例。
+overlay.json 将用例映射到原包，包含跨实例恢复用例。移除测试入口的虚拟路径，防止递归。
+suite_test.go 保留 go test ./... 入口。校验映射与目录一致。缓存跟踪配置模板和每个测试实例的地址与密码变量。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

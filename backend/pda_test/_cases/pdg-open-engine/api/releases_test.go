@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 隔离的多环境工作区与角色授权的审批和发布请求。
  * [OUTPUT]: 核对源环境整体运行、上线锁、冻结版本、调度、程序包、本人可见范围、审批与发布权限。使用登录会话验证元数据、本人申请、同名账号和管理员隔离。
- * [POS]: 用 SQLite 与 MySQL 分库事务检查发布后目标版本与历史事件。
+ * [POS]: 用 SQLite 与 MySQL 同实例或跨实例事务检查发布后目标版本与历史事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package api
@@ -53,14 +53,14 @@ func TestApplicantDeployment(t *testing.T) {
 }
 
 func TestMySQLSplitRelease(t *testing.T) {
-	pool, platform, names := testdb.Schemas(t, "release")
+	pool, platform, names, pools := testdb.Topology(t, "release")
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	var cfg execution.Config
 	cfg.PDG.Environments = []string{"dev", "pre", "prod"}
 	// 执行端为生产。开发、预发的手动校验不能写入生产实例表。
 	cfg.PDG.Runtime = "prod"
-	db, err := storage.OpenPlatform(ctx, pool, platform, cfg.PDG.Environments, names)
+	db, err := storage.OpenInstances(ctx, pool, platform, cfg.PDG.Environments, names, pools)
 	if err != nil {
 		t.Fatal(err)
 	}

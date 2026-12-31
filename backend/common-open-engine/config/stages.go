@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 全站启用顺序、运行端与各环境库名。旧配置由服务入口转换。
- * [OUTPUT]: Resolve 校验启用列表，只展开已启用的库名。Stages 统一约束开发端和运行端。
+ * [INPUT]: 全站启用顺序、运行端、环境库名和独立连接引用。旧配置由服务入口转换。
+ * [OUTPUT]: Resolve 校验启用列表，只展开已启用的库名和独立连接。Stages 统一约束开发端和运行端。
  * [POS]: 全站配置与独立 PDG 共用一个环境顺序规则。库名只在后端使用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,9 +13,15 @@ import (
 )
 
 type Environments struct {
-	Enabled   []string
-	Runtime   string
-	Databases map[string]string
+	Enabled     []string
+	Runtime     string
+	Databases   map[string]string
+	Connections map[string]Connection
+}
+
+type Connection struct {
+	Address, Username string
+	Password          string `json:"-"`
 }
 
 var supported = []string{"dev", "pre", "prod"}
@@ -58,6 +64,12 @@ func (e *Environments) Resolve(env Environment) error {
 			return fmt.Errorf("未知的环境库标识 %q", k)
 		}
 	}
+	for k := range e.Connections {
+		if !slices.Contains(supported, k) {
+			return fmt.Errorf("未知的环境连接标识 %q", k)
+		}
+	}
+	connections := make(map[string]Connection)
 	names := make(map[string]string, len(e.Enabled))
 	for _, stage := range e.Enabled {
 		name := e.Databases[stage]
@@ -68,7 +80,23 @@ func (e *Environments) Resolve(env Environment) error {
 			return fmt.Errorf("缺少 environments.databases.%s", stage)
 		}
 		names[stage] = name
+		c := e.Connections[stage]
+		if err := env.Expand(&c.Address, &c.Username); err != nil {
+			return fmt.Errorf("connections.%s: %w", stage, err)
+		}
+		secret, err := env.Password(c.Password, "", true)
+		if err != nil {
+			return fmt.Errorf("connections.%s.password: %w", stage, err)
+		}
+		if c.Address == "" && c.Username == "" && secret == "" {
+			continue
+		}
+		if c.Address == "" || c.Username == "" || secret == "" {
+			return fmt.Errorf("connections.%s 独立连接需要同时配置地址、用户名和密码", stage)
+		}
+		connections[stage] = c
 	}
+	e.Connections = connections
 	e.Databases = names
 	return nil
 }
