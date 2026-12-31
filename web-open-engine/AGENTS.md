@@ -2,7 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 ## 根目录与构建
-package.json 通过 packageManager 指定 pnpm 10.28.0。`pnpm run build` 按锁文件同步依赖，再执行 Vite 构建。优先使用本地缓存。仅允许 esbuild 运行依赖构建脚本。PDG 和 PDQ 共用 CodeMirror 和多选快捷键。PDG 通过独立线程格式化脚本。PDQ 用后端词表补全并调用 SQL 格式化接口。两模块共用服务端只读查询和快照分页。运营概览使用当前账号可见记录，无图表数据依赖。
+package.json 通过 packageManager 指定 pnpm 10.28.0。`pnpm run build` 按锁文件同步依赖，再执行 Vite 构建。优先使用本地缓存。仅允许 esbuild 运行依赖构建脚本。PDG 和 PDQ 共用 CodeMirror 和多选快捷键。PDG 通过独立线程格式化脚本。PDQ 用后端词表补全并调用 SQL 格式化接口。两模块共用服务端只读查询和快照分页。运营概览使用当前账号可见记录，无图表数据依赖。playwright-core 仅用于浏览器测试。
 pnpm-lock.yaml 锁定前端依赖。安装时用 `pnpm install --frozen-lockfile`。变更依赖时同步提交此文件。
 vite.config.js 从根配置生成代理和运行时配置。生产构建将字体和 Semi 插画许可写入 licenses/。
 tailwind.config.js 定义扫描范围、圆角、颜色和字号。界面与代码首选 JetBrains Mono，中文使用系统字体。
@@ -13,7 +13,7 @@ build/ 将生产构建产物同步到主应用的静态资源目录。Go 代码�
 
 ## 目录
 src/ 统一登录后按账号恢复环境和授权。全站环境入口放在搜索旁。按 api、store、components、modules 和 pages 分层。PDG 按环境对比与打包。PDS 使用共享角色表逐页判权。PDA、PDQ、PDG 共用 PDS 申请记录。本人上线申请按来源环境显示。上线审批与发布在目标环境校验。
-test/ 使用 Node 内置测试框架。执行 `pnpm test` 运行全部用例。覆盖多模块环境切换、草稿隔离、记录保存冲突、本地数据、审批、API、查询和脚本文件头、多选、SQL 编辑、AI小数追问与纠错、自动保存与草稿恢复、结果复制、浮层定位、查询取消、快照分页、PDG 工作流、基线、草稿合并、打包差异和 PDS 上线分权。用例见 test/AGENTS.md。
+test/ 使用 Node 内置测试框架。执行 `pnpm test` 运行单元用例。执行 `pnpm test:metrics` 单独验证指标浏览器场景。覆盖多模块环境切换、草稿隔离、记录保存冲突、本地数据、审批、API、查询和脚本文件头、多选、SQL 编辑、AI小数追问与纠错、自动保存与草稿恢复、结果复制、浮层定位、查询取消、快照分页、PDG 工作流、基线、草稿合并、打包差异和 PDS 上线分权。用例见 test/AGENTS.md。
 public/ 保存构建产物。
 
 ## 数据资产用语

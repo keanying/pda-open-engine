@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 授权范围内的概念、层级版本、对照字段和任务与服务引用。
-[OUTPUT]: 通过画布编排上下级，确认每条连线的标准码来源，保存和停用层级。
+[OUTPUT]: 通过画布编排上下级，按可见数据检查归属，确认每条连线的标准码来源，保存和停用层级。
 [POS]: PDT 的本体关系入口。复用共享指标的目录和请求状态，草稿不改动已保存的定义。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,7 @@ import {ref,computed,watch,nextTick} from 'vue'
 import {tables,specs} from '../../store/catalog.js'
 import {identity,can,canField,canModel} from '../../store/identity.js'
 import {metricRequest} from '../../api/metrics.js'
-import {layerDraft,newEdge,hierarchyBody,suggestEdges,maxLevels} from './hierarchy.js'
+import {layerDraft,newEdge,hierarchyBody,suggestEdges,maxLevels,edgeIssues} from './hierarchy.js'
 import HierarchyCanvas from './HierarchyCanvas.vue'
 
 const props=defineProps({book:Object,act:Function,reload:Function})
@@ -35,7 +35,26 @@ const dependencies=computed(()=>[...props.book.jobs,...props.book.services].filt
   !x.disabled&&item.value&&x.query?.hierarchy?.code===item.value.code&&x.query.hierarchy.revision===item.value.revision))
 const ready=e=>e.via.model&&e.via.from&&e.via.to&&e.via.from!==e.via.to
 const missing=computed(()=>links.value.filter(e=>!ready(e)))
-watch(draft,()=>{confirmed.value=false;problem.value=''},{deep:true})
+const report=ref([])
+const issues=computed(()=>Object.fromEntries(report.value.map(row=>[row.from,edgeIssues(row)])))
+const canCheck=computed(()=>mayEdit&&props.book.ready&&(editing.value||item.value&&!item.value.stale&&!item.value.body.disabled)
+  &&draft.value.nodes.length>=2&&links.value.length===draft.value.nodes.length-1&&!missing.value.length)
+watch(draft,()=>{confirmed.value=false;problem.value='';report.value=[]},{deep:true})
+
+function locate(from){
+  selectEdge(from)
+  canvas.value?.focusEdge(from)
+}
+function inspect(){
+  props.act(async()=>{
+    report.value=[]
+    const definition=hierarchyBody(draft.value,concepts.value)
+    const {edges}=await metricRequest('pdt','/hierarchies/check',{definition})
+    report.value=edges
+    const issue=edges.find(row=>issues.value[row.from])
+    if(issue){confirmed.value=false;locate(issue.from)}
+  })
+}
 
 function selectNode(code){picked.value=code;edge.value='';problem.value=''}
 function selectEdge(from){edge.value=from;picked.value='';problem.value=''}
@@ -131,7 +150,17 @@ function save(disabled=false){
     <button type="button" class="op" @click="emit('concepts')">去配置业务本体</button>
    </template>
   </div>
-  <HierarchyCanvas ref="canvas" :view-key="layoutKey(item)" :nodes="draft.nodes" :edges="links" :concepts="concepts" :selected="picked" :edge="edge" :editable="editing"
+  <div v-if="canCheck" class="flex flex-wrap gap-2 items-center">
+   <button type="button" class="minor" @click="inspect">检查归属</button>
+   <InfoTip text="只检查当前可见的对照表。相同的重复归属按一个计算。检查不保存草稿，事实表是否缺少映射请通过指标预览核实。"/>
+   <div aria-live="polite" class="flex flex-wrap items-center gap-2 text-xs min-w-0">
+    <button v-for="r in report" :key="r.from" type="button" class="text-left rounded-md px-2 py-1.5 break-all"
+     :class="issues[r.from]?'bg-amber-50 text-amber-900':'bg-emerald-50 text-emerald-800'" @click="locate(r.from)">
+     {{name(r.from)}} → {{name(r.to)}} · {{issues[r.from]||('已检查 '+r.children+' → '+r.parents+' 个编码')}}
+    </button>
+   </div>
+  </div>
+  <HierarchyCanvas ref="canvas" :issues="issues" :view-key="layoutKey(item)" :nodes="draft.nodes" :edges="links" :concepts="concepts" :selected="picked" :edge="edge" :editable="editing"
     @connect="connect" @node="selectNode" @edge="selectEdge"/>
   <nav v-if="draft.nodes.length>3" class="flex flex-wrap gap-2 items-center text-xs" aria-label="定位概念">
    <span class="text-slate-500">快速定位</span>
@@ -142,6 +171,7 @@ function save(disabled=false){
    <div class="flex gap-2 flex-wrap items-center">
     <strong class="break-all">{{name(focusEdge.from)}} 归属 {{name(focusEdge.to)}}</strong>
     <span class="text-xs text-slate-500">多个下级可归到同一个上级</span>
+    <span v-if="issues[focusEdge.from]" class="text-xs text-amber-800" role="alert">{{issues[focusEdge.from]}}</span>
     <button v-if="editing" type="button" class="op-danger ml-auto" @click="unlink">移除连线</button>
    </div>
    <template v-if="editing">

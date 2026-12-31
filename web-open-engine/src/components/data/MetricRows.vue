@@ -1,12 +1,13 @@
 <!--
 [INPUT]: 授权后的查询分页、当前层级、上级路径和请求确定的列顺序。
-[OUTPUT]: 按行下钻，按祖先路径上卷。展示指标单位、批次与分页。
+[OUTPUT]: 按行下钻，按祖先路径上卷。展示指标单位、批次状态与分页。
 [POS]: PDT 展示最多 20 条预览。PDQ 按当前查询或固定批次翻页。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,ref,watch} from 'vue'
 import {labels} from '../../store/catalog.js'
+import {batchNotice} from './metricPlan.js'
 import {goToLevel} from './hierarchyQuery.js'
 const props=defineProps({data:Object,columns:Array,preview:Boolean})
 const emit=defineEmits(['page','navigate'])
@@ -14,6 +15,7 @@ const view=computed(()=>props.data?.hierarchy)
 const levelName=k=>view.value?.levels.find(l=>l.code===k)?.name||k
 const column=k=>view.value?(view.value.levels.find(l=>l.code===k)?.name||labels.find(([,code])=>code===k)?.[0]||k):k
 const unit=k=>props.data.units[k].replace(/^\((.*)\)$/,'$1')
+const batchWarning=computed(()=>batchNotice(props.data?.batchState,props.data?.batch))
 const tableArea=ref()
 watch(()=>props.data,()=>tableArea.value?.scrollTo(0,0),{flush:'post'})
 const ancestors=computed(()=>view.value?.levels.flatMap((l,i,levels)=>
@@ -31,6 +33,7 @@ function visit(level,row){
    <span v-else-if="!preview">实时读取，翻页会重新计算</span>
    <span v-if="preview && data.total>data.pageSize">仅显示前 {{data.pageSize}} 行</span>
   </header>
+  <p v-if="batchWarning" role="status" class="text-xs text-amber-800">{{batchWarning}}</p>
   <div v-if="view" class="flex flex-wrap items-center gap-2 py-2 text-sm">
    <button v-if="view.up" type="button" class="minor" @click="visit(view.up)"><i aria-hidden="true" class="fa-solid fa-arrow-up"></i> 上卷到{{levelName(view.up)}}</button>
    <nav class="flex flex-wrap items-center gap-2 min-w-0" aria-label="下钻路径">

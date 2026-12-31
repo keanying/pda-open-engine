@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 冻结的本体版本、当前环境的任务或服务版本、最近计算状态和 PDS 角色。
-[OUTPUT]: 搜索分页、刷新、改版、停用、版本订阅、可钻层级和按路径调用示例。区分层级分组与合计。
+[OUTPUT]: 搜索分页、刷新、改版、停用、版本订阅、可钻层级和按路径调用示例。显示行范围差异与失败后保留的批次。
 [POS]: PDT 维护计算任务，PDD 维护接口。服务端密钥只在生成后显示一次。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,7 @@ import {computed,ref,watch,onUnmounted} from 'vue'
 import {can,identity} from '../../store/identity.js'
 import {metricRequest} from '../../api/metrics.js'
 import CopyButton from './CopyButton.vue'
-import {modes} from './metricPlan.js'
+import {modes,groupingText,batchNotice} from './metricPlan.js'
 import MetricCallExample from './MetricCallExample.vue'
 import {publishedLevels} from './hierarchyQuery.js'
 import MetricPlanner from './MetricPlanner.vue'
@@ -18,12 +18,8 @@ const props=defineProps({module:String,book:Object,act:Function,reload:Function,
 const api=props.module==='pdd',editor=ref(props.source||null)
 const label=api?'接口':'任务',mayEdit=can('develop')&&can('query')
 const keywords=ref(''),page=ref(1),selected=ref(''),confirm=ref(''),account=ref(''),key=ref('')
-const groupingText=q=>[
- q.hierarchy?.level,
- ...(q.group||[]).map(k=>k+({day:'（日）',month:'（月）',year:'（年）'}[q.periods?.[k]]||''))
-].filter(Boolean).join(' × ')||'总计'
 const exposed=item=>publishedLevels(props.book,item.query?.hierarchy)
-const states={ready:'计算成功',running:'计算中',failed:'计算失败'}
+const states={ready:'计算成功',running:'计算中',failed:'计算失败',scope_changed:'批次范围不匹配'}
 const filtered=computed(()=>(api?props.book.services:props.book.jobs).filter(i=>
   (i.name+' '+i.code+' '+i.owner).toLowerCase().includes(keywords.value.trim().toLowerCase())))
 const pages=computed(()=>Math.max(1,Math.ceil(filtered.value.length/8)))
@@ -41,8 +37,10 @@ function command(item,action) {
   const version=api?{apiId:item.code,revision:item.revision}:{jobId:item.code,revision:item.revision}
   const path=api?'/refresh':'/jobs/refresh'
   props.act(async()=>{
-    if(action==='refresh')await metricRequest(props.module,path,version)
-    else if(action==='disable')await metricRequest(props.module,api?'/publish':'/jobs',{...(api?version:{code:item.code,revision:item.revision}),disabled:true})
+    if(action==='refresh'){
+      try{await metricRequest(props.module,path,version)}
+      catch(e){await props.reload();throw e}
+    }else if(action==='disable')await metricRequest(props.module,api?'/publish':'/jobs',{...(api?version:{code:item.code,revision:item.revision}),disabled:true})
     else{
       if(!account.value)throw Error('请填写订阅账号 ID')
       await metricRequest('pdd','/subscription',{...version,account:account.value,remove:action==='remove'})
@@ -76,7 +74,7 @@ function credential(action){
      <p class="mt-1 text-xs text-slate-500 break-all">{{item.code}} · v{{item.revision}} · {{item.owner}} · {{item.method}} {{modes[item.mode]}}{{item.mode==='scheduled'?' / '+item.interval+' 分钟':''}}</p>
     </div>
     <span v-if="api&&item.subscribed" class="text-xs text-emerald-700">已订阅</span>
-    <span class="text-xs" :class="item.disabled||item.stale||item.refresh?.state==='failed'?'text-rose-600':'text-slate-600'">
+    <span class="text-xs" :class="item.disabled||item.stale||['failed','scope_changed'].includes(item.refresh?.state)?'text-rose-600':'text-slate-600'">
      {{item.disabled?'已停用':item.stale?'需复核映射或任务':!item.query?'无数据权限':item.mode==='realtime'?'已上线':states[item.refresh?.state]||'待计算'}}
     </span>
     <div class="flex items-center flex-wrap gap-3">
@@ -85,6 +83,7 @@ function credential(action){
      <button type="button" class="op" @click="inspect(item)">{{selected===item.code?'收起':api?'调用与订阅':'详情'}}</button>
     </div>
    </div>
+   <p v-if="item.query&&batchNotice(item.refresh?.state,item.refresh?.batch)" class="text-xs text-amber-800" role="status">{{batchNotice(item.refresh.state,item.refresh.batch)}}</p>
    <div v-if="selected===item.code" class="space-y-2 bg-slate-50 p-3 rounded-md text-sm break-words">
     <p v-if="item.job">计算任务 · {{item.job.code}} v{{item.job.revision}}</p>
     <template v-if="item.query">
@@ -96,10 +95,10 @@ function credential(action){
      <p v-if="item.refresh?.ready" class="text-slate-500 text-xs">最近成功批次 · {{new Date(item.refresh.ready).toLocaleString()}} · {{item.refresh.batch}}</p>
     </template>
     <template v-if="api&&!item.disabled">
-     <MetricCallExample v-if="!item.stale" :key="item.code+':'+item.revision" :item="item" :levels="exposed(item)"/>
+     <MetricCallExample v-if="item.query&&!item.stale" :key="item.code+':'+item.revision" :item="item" :levels="exposed(item)"/>
      <div v-if="can('grant')" class="flex flex-wrap items-center gap-2">
       <input v-model.trim="account" class="field flex-1 min-w-32" aria-label="订阅账号 ID" placeholder="输入订阅账号 ID" @input="confirm=''">
-      <button type="button" class="minor" :disabled="!account" @click="confirm='grant'">授权订阅</button>
+      <button type="button" class="minor" :disabled="!account||!!item.stale" @click="confirm='grant'">授权订阅</button>
       <button type="button" class="op-danger" :disabled="!account" @click="confirm='remove'">撤销订阅</button>
      </div>
      <p v-else-if="!item.subscribed" class="text-xs text-slate-500">请由权限管理员为账号 {{identity.user.id}} 授权订阅此版本。</p>

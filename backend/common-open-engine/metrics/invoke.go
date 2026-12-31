@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDS 验证的应用身份、固定版本订阅及 GET 或 POST 参数。
- * [OUTPUT]: 返回层级导航、分页结果、计算时间、结构版本和追踪编号。拒绝未发布筛选。
+ * [OUTPUT]: 返回层级导航、批次状态及追踪编号。校验明细筛选和翻页批次。
  * [POS]: 执行前核对冻结的本体版本与 PDD 计划。权限校验与 PDQ 共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -38,7 +38,7 @@ func pagination(page, size *int) bool {
 func envelope(code int, msg string) row {
 	return row{"code": code, "msg": msg, "data": []row{}, "traceId": randomID()[:24], "schemaVersion": "1.0.0"}
 }
-func response(data result, page, size int, batch string) row {
+func response(data result, page, size int, state *refreshState) row {
 	n := len(data.Rows)
 	start := min((page-1)*size, n)
 	end := min(start+size, n)
@@ -55,8 +55,9 @@ func response(data result, page, size int, batch string) row {
 	if len(data.Units) > 0 {
 		out["units"] = data.Units
 	}
-	if batch != "" {
-		out["batch"] = batch
+	if state != nil {
+		out["batch"] = state.Batch
+		out["batchState"] = state.State
 	}
 	return out
 }
@@ -142,9 +143,15 @@ func invoke(r request) (any, error) {
 	if pub.Plan.Query.Where == nil {
 		pub.Plan.Query.Where = map[string][]string{}
 	}
+	if len(in.Params)+len(pub.Plan.Query.Where) > maxFilterFields {
+		return envelope(4002, "固定和动态筛选合计不能超过 24 个字段"), nil
+	}
 	for k, v := range in.Params {
-		if !slices.Contains(pub.Parameters, k) || len(v) == 0 || len(v) > 100 {
+		if !slices.Contains(pub.Parameters, k) {
 			return envelope(4002, "请核对可用筛选参数及取值数量"), nil
+		}
+		if err := validateFilter(v); err != nil {
+			return envelope(4002, err.Error()), nil
 		}
 		pub.Plan.Query.Where[k] = v
 	}
@@ -153,13 +160,16 @@ func invoke(r request) (any, error) {
 		return errResponse(err), nil
 	}
 	var data result
-	var batch string
+	var current *refreshState
 	if pub.Mode == "realtime" {
 		if in.Batch != "" {
 			return envelope(4002, "实时接口没有固定批次"), nil
 		}
 		data, err = r.explore(r.Context(), p, in.Navigation)
 	} else {
+		if in.Page > 1 && in.Batch == "" {
+			return envelope(4002, "固定批次翻页需传回第一页的 batch"), nil
+		}
 		var state refreshState
 		if pub.Job != nil {
 			a, _, err = r.linked(*pub.Job)
@@ -169,17 +179,14 @@ func invoke(r request) (any, error) {
 		}
 		state, err = r.state(r.Context(), a)
 		if err == nil {
-			batch = state.Batch
-			if in.Batch != "" && in.Batch != batch {
-				return envelope(4091, "批次已更新，请重新从第一页读取"), nil
-			}
-			data, err = r.readView(r.Context(), state, p, in.Navigation)
+			current = &state
+			data, err = r.readView(r.Context(), state, p, in.Navigation, in.Batch)
 		}
 	}
 	if err != nil {
 		return errResponse(err), nil
 	}
-	out := response(data, in.Page, in.Size, batch)
+	out := response(data, in.Page, in.Size, current)
 	out["revision"] = version
 	log.Ctx(r.Context()).Info().Str("trace_id", out["traceId"].(string)).Str("api", in.Code).Int64("revision", version).Str("stage", r.stage).Str("account", r.user.ID).Int("groups", len(data.Rows)).Msg("数据服务调用")
 	return out, nil
@@ -190,6 +197,10 @@ func errResponse(err error) row {
 		return envelope(4031, "未订阅此版本或当前授权不足")
 	case errors.Is(err, invalidView):
 		return envelope(4002, invalidView.Error())
+	case errors.Is(err, staleBatch):
+		return envelope(4091, staleBatch.Error())
+	case errors.Is(err, staleJob):
+		return envelope(4091, staleJob.Error())
 	case errors.Is(err, staleHierarchy):
 		return envelope(4091, staleHierarchy.Error())
 	case errors.Is(err, staleConcept):

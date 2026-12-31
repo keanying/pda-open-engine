@@ -1,6 +1,6 @@
 /**
  * [INPUT]: ontology.js 的有效映射、本环境已授权的指标依赖和本地单表标签口径。
- * [OUTPUT]: 按依赖顺序列出计算口径和所用映射。校验共同分组和多值条件。
+ * [OUTPUT]: 比较调用口径，查找引用链，按依赖顺序列出计算口径和所用映射。校验共同分组和多值条件，统一任务粒度和批次提示。
  * [POS]: 指标编辑、即席查询和服务发布共用。最终校验在 Go 端执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,62 @@ import {dimensions,predicates} from '../../mock/metric.js'
 const valid = name => /^[A-Za-z_]\w{0,127}$/.test(name)
 export const aggregates = {SUM:'求和',COUNT:'计数',COUNT_DISTINCT:'去重计数',AVG:'平均值',MAX:'最大值',MIN:'最小值'}
 export const modes = {scheduled:'定时计算',precomputed:'手动预计算',realtime:'实时计算',materialized:'引用计算任务'}
+
+// 已执行的查询和已冻结的服务都只对比实际引用。任务版本冻结了其指标，不跟随最新指标变更。
+export function planChanges(plan,book){
+  const changes=[]
+  function compare(items,versions,label){
+    if(!versions)return
+    const index=new Map((items||[]).map(item=>[item.code,item]))
+    for(const [code,revision] of Object.entries(versions)){
+      const item=index.get(code)
+      const active=item&&!item.stale&&!item.disabled&&!item.body?.disabled
+      if(!active||item.revision!==revision){
+        changes.push(label+code+' v'+revision+' → '+(active?'v'+item.revision:'不可用'))
+      }
+    }
+  }
+  const {job,query}=plan
+  if(job){
+    compare(book.jobs,{[job.code]:job.revision},'任务 ')
+    return changes
+  }
+  compare(book.metrics,query?.versions,'')
+  compare(book.concepts,query?.concepts,'概念 ')
+  const ref=query?.hierarchy
+  if(ref)compare(book.hierarchies,{[ref.code]:ref.revision},'层级 ')
+  return changes
+}
+
+export function groupingText(q){
+  return [q.hierarchy?.level,...(q.group||[]).map(k=>
+    k+({day:'（日）',month:'（月）',year:'（年）'}[q.periods?.[k]]||'')
+  )].filter(Boolean).join(' × ')||'总计'
+}
+
+export function batchNotice(state,hasBatch){
+  if(state==='scope_changed')return '当前行范围与批次不一致。请核对授权范围，再由负责人重新计算。'
+  if(state==='failed')return hasBatch?'最近一次计算失败，当前沿用上次成功批次。':'计算失败，尚无可读批次。请核对来源和映射后重试。'
+  if(state==='running')return hasBatch?'正在计算，当前沿用上次成功批次。':'正在首次计算，请稍后刷新。'
+  return ''
+}
+
+// 从当前可见公式逆向查找直接与间接引用。编辑时排除会形成环的操作数。
+export function dependentMetrics(assets,code){
+  const users=new Map()
+  for(const m of assets){
+    const f=m.body.formula
+    if(!f)continue
+    for(const input of [f.left,f.right]){
+      if(!users.has(input))users.set(input,[])
+      users.get(input).push(m.code)
+    }
+  }
+  const found=new Set([code])
+  for(const k of found)for(const parent of users.get(k)||[])found.add(parent)
+  found.delete(code)
+  return found
+}
 
 export function commonKeys(assets,selected,concepts){return inspectMetrics(assets,selected,concepts).keys}
 

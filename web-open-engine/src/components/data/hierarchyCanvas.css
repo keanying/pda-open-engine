@@ -1,5 +1,5 @@
 /**
- * [INPUT]: HierarchyCanvas 的节点坐标、连线方向、待配置和选中状态。
+ * [INPUT]: HierarchyCanvas 的节点坐标、连线方向、待配置、需复核和选中状态。
  * [OUTPUT]: 绘制点阵背景、端口、方向箭头、浮动工具和响应式画布。
  * [POS]: 仅用于 PDT 关系画布。视口缩放保持节点与端口等比。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -23,12 +23,14 @@
 .hc-line path,.hc-draft{fill:none}
 .hc-wire{stroke:#8895ab;stroke-width:1.8}
 .hc-hit{stroke:transparent;stroke-width:20;cursor:pointer;pointer-events:stroke}
-.hc-line.unbound .hc-wire{stroke:#bf791c;stroke-dasharray:5 4}
+.hc-line.unbound .hc-wire,.hc-line.issue .hc-wire{stroke:#bf791c;stroke-dasharray:5 4}
 .hc-line.chosen .hc-wire,.hc-line:hover .hc-wire,.hc-draft{stroke:var(--accent);stroke-width:2.3}
 .hc-draft{stroke-dasharray:6 4}
 .hc-edge{position:absolute;transform:translate(-50%,-50%);padding:2px 8px;line-height:17px;border-radius:12px;white-space:nowrap;background:#f1f9f7;color:#087562;border:1px solid #afd9cf;font-size:11px;font-weight:600}
-.hc-edge.unbound{background:#fff9eb;border-color:#ebd3a8;color:#915400}
+.hc-edge.unbound,.hc-edge.issue{background:#fff9eb;border-color:#ebd3a8;color:#915400}
 .hc-edge.chosen,.hc-edge:hover{background:var(--accent);color:white;border-color:var(--accent)}
+.hc-edge.chosen.issue{background:#994800;border-color:#994800}
+.hc-line.chosen.issue .hc-wire{stroke:#994800}
 .hc-node{display:grid;width:100%;height:100%;grid-template-columns:32px 1fr;align-content:space-between;column-gap:10px;text-align:left;background:white;border:1.5px solid #bdcadd;border-radius:10px;box-shadow:0 3px 6px #354b6c0c;padding:12px 13px 8px;cursor:grab}
 .hc-node:active{cursor:grabbing}
 .hc-icon{display:grid;place-items:center;border-radius:8px;background:#e9ecff;color:var(--accent);height:32px;font-size:15px}

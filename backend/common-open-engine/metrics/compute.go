@@ -1,6 +1,6 @@
 /**
  * [INPUT]: statement.go 的分组查询、编码和层级校验结果、已校验计划、环境物理库和 PDS 行范围。
- * [OUTPUT]: 对每个事实来源下推过滤与聚合，合并完整键，用有理数计算衍生指标，输出时统一舍入。
+ * [OUTPUT]: 同一离线快照内按事实来源下推过滤与聚合，合并完整键，区分缺行与空值，用有理数计算衍生指标，输出时统一舍入。
  * [POS]: 所有在线查询及 PDG 刷新共用，禁止拼入用户 SQL 和参数值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,6 +26,34 @@ type warehouse struct {
 	name  string
 	local bool
 }
+
+// 一次计算的所有来源共用读取入口。离线库在首条 SELECT 锁定快照。
+// StarRocks 仍逐条执行聚合，不能套用 SQLite 的多语句读事务。
+type sourceView struct {
+	warehouse
+	reader interface {
+		QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+		QueryRowContext(context.Context, string, ...any) *sql.Row
+	}
+}
+
+func withSource[T any](ctx context.Context, w warehouse, read func(sourceView) (T, error)) (T, error) {
+	var zero T
+	if w.db == nil {
+		return zero, unavailable
+	}
+	if !w.local {
+		return read(sourceView{w, w.db})
+	}
+	// 只读由打开来源时的 mode=ro 和 query_only 保证。避免在复用连接上切换 PRAGMA。
+	tx, err := w.db.BeginTx(ctx, nil)
+	if err != nil {
+		return zero, unavailable
+	}
+	defer tx.Rollback()
+	return read(sourceView{w, tx})
+}
+
 type row map[string]any
 type result struct {
 	View   *viewInfo         `json:"-"`
@@ -38,9 +66,9 @@ type result struct {
 func quote(s string) string                   { return "`" + s + "`" }
 func (w warehouse) table(table string) string { return quote(w.name) + "." + quote(table) }
 
-func (w warehouse) read(ctx context.Context, p compiled, d Definition, groups map[string]row) error {
+func (w sourceView) read(ctx context.Context, p compiled, d Definition, groups map[string]row) error {
 	text, args := w.statement(p, d)
-	rows, err := w.db.QueryContext(ctx, text, args...)
+	rows, err := w.reader.QueryContext(ctx, text, args...)
 	if err != nil {
 		log.Ctx(ctx).Warn().Str("metric", d.Code).Msg("指标来源读取失败")
 		return unavailable
@@ -52,7 +80,8 @@ func (w warehouse) read(ctx context.Context, p compiled, d Definition, groups ma
 		dest[i] = &cols[i]
 	}
 	var invalidKey sql.NullInt64
-	dest = append(dest, &invalidKey)
+	var facts int64
+	dest = append(dest, &invalidKey, &facts)
 	var bytes int
 	for rows.Next() {
 		if rows.Scan(dest...) != nil {
@@ -99,6 +128,10 @@ func (w warehouse) read(ctx context.Context, p compiled, d Definition, groups ma
 		}
 		value := cols[len(keys)]
 		if !value.Valid {
+			// 无分组时即使无明细也有一行。仅将真实存在的空值保留为 NULL。
+			if facts == 0 {
+				continue
+			}
 			r[d.Code] = nil
 			continue
 		}
@@ -180,9 +213,9 @@ func outputNumber(value any) (any, error) {
 }
 
 func (w warehouse) compute(ctx context.Context, p compiled) (result, error) {
-	if w.db == nil {
-		return result{}, unavailable
-	}
+	return withSource(ctx, w, func(s sourceView) (result, error) { return s.aggregate(ctx, p) })
+}
+func (w sourceView) aggregate(ctx context.Context, p compiled) (result, error) {
 	groups := map[string]row{}
 	out := result{Rows: []row{}, AsOf: time.Now().UnixMilli()}
 	out.Units = map[string]string{}
@@ -206,6 +239,12 @@ func (w warehouse) compute(ctx context.Context, p compiled) (result, error) {
 		r := groups[id]
 		for _, code := range p.order {
 			if f := p.Definitions[code].Formula; f != nil {
+				// 其他指标可能引入独有的维度键，不能在两项均缺行时生成零值。
+				_, left := r[f.Left]
+				_, right := r[f.Right]
+				if !left && !right {
+					continue
+				}
 				value, err := calculate(r, f)
 				if err != nil {
 					return result{}, err

@@ -1,44 +1,71 @@
 /**
- * [INPUT]: 地理层级、真实登录中间件、按环境隔离的计算任务、实时与固定批次的发布版本。
- * [OUTPUT]: 从画布确认到查询、订阅、上下钻取、授权收窄、改版和停用的 HTTP 回归。
+ * [INPUT]: samples.GeographySQL、真实登录中间件、按环境隔离的计算任务、实时与固定批次的发布版本。
+ * [OUTPUT]: 从画布确认到查询、订阅、上下钻取、授权收窄、改版和停用的 HTTP 回归。提供多场景测试共用的区域样例。
  * [POS]: 复用 lifecycle_test.go 的隔离服务。覆盖用户构造的非法路径和过期版本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
 
 import (
+	"database/sql"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"strconv"
 	"testing"
+
+	"pda-open-engine/shared/samples"
 )
 
-func TestHierarchyService(t *testing.T) {
+type hierarchyFixture struct {
+	*metricClient
+	source  *sql.DB
+	runtime Runtime
+	plan    Plan
+	admin   *http.Cookie
+}
+
+func (c *metricClient) post(path string, data any, code int) row {
+	c.t.Helper()
+	raw, err := json.Marshal(data)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return c.call("POST", path, string(raw), code)
+}
+
+func (c *metricClient) login(name string) {
+	c.t.Helper()
+	c.cookie = nil
+	c.post("pdg/session", row{"id": name}, 200)
+}
+
+func (h *hierarchyFixture) grant(revision int, fields string) {
+	h.t.Helper()
+	h.call("PUT", "pdg/session/accounts/alice", `{"revision":`+strconv.Itoa(revision)+`,"roles":["developer"],"modules":["PDD","PDT","PDQ"],"data":{"allModels":true,"allTags":true`+fields+`}}`, 200)
+}
+
+func newHierarchyFixture(t *testing.T) *hierarchyFixture {
+	t.Helper()
 	c, p := geography()
-	client, source, _ := setupMetrics(t, geographySQL, c)
-	call := client.call
-	post := func(path string, data any, code int) row {
-		t.Helper()
-		raw, err := json.Marshal(data)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return call("POST", path, string(raw), code)
-	}
-	login := func(name string) { client.cookie = nil; post("pdg/session", row{"id": name}, 200) }
-	login("admin")
-	admin := client.cookie
-	grant := func(revision int, fields string) {
-		call("PUT", "pdg/session/accounts/alice", `{"revision":`+strconv.Itoa(revision)+`,"roles":["developer"],"modules":["PDD","PDT","PDQ"],"data":{"allModels":true,"allTags":true`+fields+`}}`, 200)
-	}
-	grant(0, "")
-	login("alice")
-	for _, code := range []string{"paid", "buyers", "refund", "net", "per"} {
-		post("pdt/metrics", row{"definition": p.Definitions[code]}, 200)
+	client, source, runtime := setupMetrics(t, samples.GeographySQL, c)
+	client.login("admin")
+	h := &hierarchyFixture{client, source, runtime, p, client.cookie}
+	h.grant(0, "")
+	h.login("alice")
+	for _, code := range []string{"paid", "buyers", "refund", "net", "per", "goal"} {
+		h.post("pdt/metrics", row{"definition": p.Definitions[code]}, 200)
 	}
 	for _, v := range p.Concepts {
-		post("pdt/metrics/concepts", row{"confirmed": true, "definition": v}, 200)
+		h.post("pdt/metrics/concepts", row{"confirmed": true, "definition": v}, 200)
 	}
+	return h
+}
+
+func TestHierarchyService(t *testing.T) {
+	client := newHierarchyFixture(t)
+	p, source, admin := client.plan, client.source, client.admin
+	call, post, grant, login := client.call, client.post, client.grant, client.login
 	save := func(def any, rev, want int) {
 		t.Helper()
 		post("pdt/metrics/hierarchies", row{"confirmed": true, "revision": rev, "definition": def}, want)

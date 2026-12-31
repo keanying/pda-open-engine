@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前环境 PDD 的审计摘要与游标，PDS 的审计权限。
-[OUTPUT]: 展示本体、层级的确认与停用。按操作人、操作类型和对象查询。调用监控仅列接口调用。
+[OUTPUT]: 展示本体、层级的检查、确认与停用。按操作人、操作类型和对象查询。调用监控仅列接口调用。
 [POS]: PDS 与 PDD 通过同一页查看摘要。服务端限制账号范围。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,7 +11,7 @@ import {metricRequest} from '../../api/metrics.js'
 import CopyButton from './CopyButton.vue'
 
 const props=defineProps({calls:Boolean})
-const actions={'hierarchy.save':'确认层级','hierarchy.disable':'停用层级','concept.save':'本体确认','concept.disable':'停用本体','metric.save':'指标登记','metric.preview':'指标预览','metric.query':'实时查询',
+const actions={'hierarchy.check':'检查归属','hierarchy.save':'确认层级','hierarchy.disable':'停用层级','concept.save':'本体确认','concept.disable':'停用本体','metric.save':'指标登记','metric.preview':'指标预览','metric.query':'实时查询',
  'job.save':'保存任务','job.disable':'停用任务','job.refresh':'计算任务','job.read':'读取批次',
  'service.publish':'接口发布','service.disable':'接口停用','service.refresh':'刷新接口',
  'subscription.grant':'授权订阅','subscription.revoke':'撤销订阅','key.rotate':'生成密钥','key.revoke':'撤销密钥',invoke:'接口调用'}

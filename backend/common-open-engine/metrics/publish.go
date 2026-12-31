@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 用户选择的输出列、分组、公开参数、任务引用和预期版本。
- * [OUTPUT]: 核验本体参数和下钻范围并冻结指标图，管理服务版本、手工批次与版本订阅。
+ * [OUTPUT]: 核验本体参数和下钻范围并冻结指标图。区分手动刷新目标，授权前复核任务版本。
  * [POS]: 发布不接受自行构造的依赖快照。调用端只能选择已发布接口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -137,19 +137,31 @@ func (r request) refreshVersion(kind string) (any, error) {
 	if err := r.decode(&in); err != nil {
 		return nil, err
 	}
+	if in.Revision < 1 || (kind == "job" && in.Code != "") || (kind == "service" && in.Job != "") {
+		return nil, invalid
+	}
 	if kind == "job" {
 		in.Code = in.Job
+	}
+	if !identifier.MatchString(in.Code) {
+		return nil, invalid
 	}
 	r.audit.Subject, r.audit.Revision = in.Code, in.Revision
 	a, pub, err := r.publication(kind, in.Code)
 	if err != nil {
 		return nil, err
 	}
-	if in.Revision != a.Revision {
+	if in.Revision != a.Revision || pub.Disabled {
 		return nil, conflict
 	}
 	if !canEdit(r.user) || (a.Owner != r.user.ID && !r.user.HasFeature("system")) {
 		return nil, denied
+	}
+	if pub.Job != nil {
+		return nil, errors.New("接口引用计算任务，请在 PDT 刷新来源任务")
+	}
+	if pub.Mode == "realtime" {
+		return nil, errors.New("实时接口按请求计算，无需手动刷新")
 	}
 	if _, err := r.currentPlan(r.Context(), r.user, pub.Plan); err != nil {
 		return nil, err
@@ -206,6 +218,11 @@ func subscribe(r request) (any, error) {
 		return nil, invalid
 	}
 	if !in.Remove {
+		if pub.Job != nil {
+			if _, _, err := r.linked(*pub.Job); err != nil {
+				return nil, err
+			}
+		}
 		u, err := r.lookup(r.Context(), r.stage, in.Account)
 		if err != nil {
 			return nil, unavailable

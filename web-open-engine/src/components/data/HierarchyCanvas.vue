@@ -1,15 +1,15 @@
 <!--
-[INPUT]: 概念、草稿连线、选中对象与通用画布视口。
+[INPUT]: 概念、草稿连线、归属检查提示、选中对象与通用画布视口。
 [OUTPUT]: 显示上卷方向与关系状态。支持拖动、端口连线、键盘选点、定位、缩放及平移。
 [POS]: PDT 的层级绘图层。按账号、环境、层级版本和方向记忆本标签页的坐标。由 MetricHierarchy 校验连线。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,ref,watch,onMounted,onBeforeUnmount,nextTick,useId} from 'vue'
-import {useCanvasViewport} from '../base/canvasViewport.js'
+import {useCanvasViewport,bounds} from '../base/canvasViewport.js'
 import {layoutNodes,edgeCurve,orderNodes,endpoints,port} from './hierarchy.js'
 
-const props=defineProps({nodes:Array,edges:Array,concepts:Map,selected:String,edge:String,editable:Boolean,viewKey:String})
+const props=defineProps({nodes:Array,edges:Array,issues:Object,concepts:Map,selected:String,edge:String,editable:Boolean,viewKey:String})
 const emit=defineEmits(['node','edge','connect'])
 const vertical=ref(false),items=ref([]),pending=ref(''),target=ref(''),pointer=ref(null)
 const marker=useId()
@@ -25,7 +25,7 @@ const links=computed(()=>props.edges.flatMap(e=>{
   if(!a||!b)return []
   const [exit,entry]=endpoints(a,b,vertical.value)
   const curve=edgeCurve(port(a,exit),port(b,entry,7),exit==='bottom'||exit==='top')
-  return [{...e,...curve,exit,entry,ready:e.via.model&&e.via.from&&e.via.to&&e.via.from!==e.via.to}]
+  return [{...e,...curve,exit,entry,issue:props.issues?.[e.from],ready:e.via.model&&e.via.from&&e.via.to&&e.via.from!==e.via.to}]
 }))
 const preview=computed(()=>pointer.value&&node(pending.value)
   ? edgeCurve(port(node(pending.value),freePort.value),node(target.value)?port(node(target.value),vertical.value?'top':'left'):pointer.value,vertical.value).d
@@ -131,7 +131,15 @@ function scroll(event){
   if(event.ctrlKey||event.metaKey||event.shiftKey){event.preventDefault();wheel(event)}
 }
 function focusNode(k){if(node(k))focus(node(k))}
-defineExpose({reset,remember,focusNode})
+function focusEdge(from){
+  const to=props.edges.find(e=>e.from===from)?.to
+  const pair=[node(from),node(to)]
+  if(!host.value||!pair.every(Boolean))return
+  const all=bounds(items.value)
+  if(all.w<=host.value.clientWidth-56&&all.h<=host.value.clientHeight-46)fit()
+  else focus(bounds(pair))
+}
+defineExpose({reset,remember,focusNode,focusEdge})
 </script>
 <template>
  <div class="hc-frame" :class="{'is-vertical':vertical,'is-long':nodes.length>4}" @keydown.esc="pending&&($event.preventDefault(),$event.stopPropagation(),cancelLink())">
@@ -151,16 +159,16 @@ defineExpose({reset,remember,focusNode})
        <path d="M0 0L10 5 0 10Z" :fill="color"/>
       </marker>
      </defs>
-     <g v-for="l in links" :key="l.from" class="hc-line" :class="{chosen:edge===l.from,unbound:!l.ready}">
+     <g v-for="l in links" :key="l.from" class="hc-line" :class="{chosen:edge===l.from,unbound:!l.ready,issue:!!l.issue}">
       <path class="hc-hit" :d="l.d" @pointerdown.stop @click.stop="pickEdge(l.from)"/>
-      <path class="hc-wire" :d="l.d" :marker-end="'url(#'+marker+'-'+(edge===l.from?1:l.ready?0:2)+')'"/>
+      <path class="hc-wire" :d="l.d" :marker-end="'url(#'+marker+'-'+(l.issue?2:edge===l.from?1:l.ready?0:2)+')'"/>
      </g>
      <path v-if="preview" :d="preview" class="hc-draft"/>
     </svg>
-    <button v-for="l in links" :key="'edge:'+l.from" type="button" class="hc-edge" :class="{chosen:edge===l.from,unbound:!l.ready}"
-      :style="{left:l.x+'px',top:l.y+'px'}" :aria-label="label(l.from)+' 归属 '+label(l.to)" :aria-pressed="edge===l.from"
-      :title="l.ready?l.via.model+' · '+l.via.from+' → '+l.via.to:'选择对照字段'" @pointerdown.stop @click.stop="pickEdge(l.from)">
-      {{l.ready?'多对一':'待配置'}}
+    <button v-for="l in links" :key="'edge:'+l.from" type="button" class="hc-edge" :class="{chosen:edge===l.from,unbound:!l.ready,issue:!!l.issue}"
+      :style="{left:l.x+'px',top:l.y+'px'}" :aria-label="label(l.from)+' 归属 '+label(l.to)" :aria-description="l.issue||undefined" :aria-pressed="edge===l.from"
+      :title="l.issue||(l.ready?l.via.model+' · '+l.via.from+' → '+l.via.to:'选择对照字段')" @pointerdown.stop @click.stop="pickEdge(l.from)">
+      {{l.issue?'需复核':l.ready?'多对一':'待配置'}}
     </button>
     <div v-for="n in items" :key="n.code" class="hc-item" :class="{chosen:selected(n.code),candidate:pending&&pending!==n.code,target:target===n.code,source:pending===n.code}"
       :style="{left:n.x+'px',top:n.y+'px',width:n.w+'px',height:n.h+'px'}" :data-concept="n.code">

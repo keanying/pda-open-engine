@@ -1,13 +1,38 @@
 /**
  * [INPUT]: 受信概念版本、独立物理字段、组合公式、筛选和查询草稿。
- * [OUTPUT]: 验证维度交集、依赖顺序、映射范围、任务回填和独立查询参数。
+ * [OUTPUT]: 验证目录改版、下游引用、维度交集、依赖顺序、映射范围、任务回填和独立查询参数、批次提示和层级分组。
  * [POS]: 只验证浏览器组装的请求。服务端使用 Go 测试核对结果。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {candidates,conceptBody,conceptDraft} from '../src/components/data/ontology.js'
-import {conceptVersions,baseDefinition,commonKeys,inspectMetrics,dimensionMap,queryBody,queryDraft} from '../src/components/data/metricPlan.js'
+import {planChanges,batchNotice,dependentMetrics,groupingText,conceptVersions,baseDefinition,commonKeys,inspectMetrics,dimensionMap,queryBody,queryDraft} from '../src/components/data/metricPlan.js'
+
+test('相同批次在任务目录和查询结果显示一致，层级结果不显示总计',()=>{
+  assert.equal(groupingText({group:[]}), '总计')
+  assert.equal(groupingText({hierarchy:{level:'city'},group:['dt'],periods:{dt:'month'}}),'city × dt（月）')
+  assert.match(batchNotice('scope_changed','old'),/范围与批次不一致/)
+  assert.match(batchNotice('running','old'),/上次成功/)
+  assert.match(batchNotice('failed','old'),/上次成功/)
+  assert.match(batchNotice('failed',''),/尚无可读/)
+  assert.equal(batchNotice('ready','new'),'')
+})
+
+test('刷新仅报告已引用的版本，任务独立冻结，失效或隐藏的映射不可用',()=>{
+  const book={
+    metrics:[{code:'paid',revision:3},{code:'other',revision:5}],
+    concepts:[{code:'day',revision:2,body:{disabled:true}}],
+    hierarchies:[{code:'geo',revision:1,stale:true}],
+    jobs:[{code:'daily',revision:3}]
+  }
+  const query={versions:{paid:2,net:1},concepts:{day:1},hierarchy:{code:'geo',revision:1}}
+  assert.deepEqual(planChanges({query},book),['paid v2 → v3','net v1 → 不可用','概念 day v1 → 不可用','层级 geo v1 → 不可用'])
+  assert.deepEqual(planChanges({job:{code:'daily',revision:3},query},book),[])
+  assert.deepEqual(planChanges({job:{code:'daily',revision:1}},book),['任务 daily v1 → v3'])
+  assert.deepEqual(planChanges({query:{versions:{paid:3}}},book),[])
+  assert.deepEqual(planChanges({},book),[])
+})
 
 const catalog=[
   {code:'paid',body:{model:'payment',dimensions:{store:'store_id',day:'payment_dt',channel:'channel'}}},
@@ -15,6 +40,14 @@ const catalog=[
   {code:'net',body:{formula:{left:'paid',right:'refund',op:'-'}}},
   {code:'ratio',body:{formula:{left:'net',right:'paid',op:'/'}}}
 ]
+
+test('上游改版列出直接与间接引用，重复路径只显示一次',()=>{
+  assert.deepEqual([...dependentMetrics(catalog,'refund')],['net','ratio'])
+  assert.deepEqual([...dependentMetrics(catalog,'paid')],['net','ratio'])
+  assert.deepEqual([...dependentMetrics(catalog,'ratio')],[])
+  const loop=[...catalog,{code:'paid',body:{formula:{left:'ratio',right:'net'}}}]
+  assert.deepEqual([...dependentMetrics(loop,'paid')],['net','ratio'])
+})
 
 const concepts=[['store','store_id','shop'],['day','payment_dt','refund_dt']].map(([code,pay,refund])=>({
   code,revision:2,body:{bindings:[{model:'payment',field:pay},{model:'refund',field:refund}]}

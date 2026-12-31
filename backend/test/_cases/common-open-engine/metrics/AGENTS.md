@@ -4,6 +4,14 @@
 compute_test.go 验证跨表统计日、门店、多粒度去重、公式精度、行权限和分片。
 lifecycle_test.go 为 HTTP 回归配置隔离服务。核对概念变更、计算、发布、调度、跨环境密钥和审计。
 ontology_test.go 核对景区异码归并、授权裁剪、无效映射和单位冲突。
-hierarchy_test.go 用景区售票与退款验算跨市去重、时间分组、混合粒度、归属冲突及行权限。
-hierarchy_http_test.go 通过登录中间件核对层级登记、实时与批次路径、GET 和 POST 订阅、权限与版本失效。
+hierarchy_test.go 用共享景区样本验证跨市去重、时间分组、混合粒度、归属冲突及行权限。
+hierarchy_http_test.go 提供共享样例的认证夹具。核对登记、查询、批次、订阅、权限和版本。
+grain_scenarios_test.go 对照无明细、全空、缺少来源、除零、跨层去重及多重分组的业务结果。
+batch_scenarios_test.go 核对调度失败保留旧批次、授权变化、翻页、订阅重绑和参数错误。
+inspection_test.go 校验画布对照、断链、可见行和指标草稿。按层级比对预览与 PDQ。
+versions_test.go 核对嵌套依赖、冻结口径和旧版请求。单位冲突时复核编辑权和依赖授权。
+snapshot_test.go 模拟另一连接在两层聚合间修正收入和城市归属，核对同一读取和下一次查询。
+mysql_metric_test.go 在同机和跨实例库核验并发改版与任务领取。核对层级、批次、订阅、凭据和审计隔离。
+service_scenarios_test.go 核对独立 API 预计算、手工刷新、调用密钥撤销、重新启用、版本重新授权与审计。
+concurrency_test.go 核对目录交叉改版、刷新互斥与硬链接指向同一来源时的启动保护。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

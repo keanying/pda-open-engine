@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前业务模块、服务端指标目录和本次打开的页签。
-[OUTPUT]: 打开业务本体和层级画布、指标登记、任务、查询或发布弹窗，统一展示请求状态和错误。
+[OUTPUT]: 打开业务本体和层级画布、指标登记、任务、查询或发布弹窗，转 API 时保留查询视图，统一展示请求状态和错误。
 [POS]: PDT、PDQ、PDD 页面入口。关闭弹窗后销毁表单、结果和一次性密钥。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -17,7 +17,7 @@ import MetricPlanner from './MetricPlanner.vue'
 const props=defineProps({module:String,label:String,start:String})
 const dialog=ref(),book=ref(),tab=ref(''),busy=ref(false),error=ref(''),notice=ref(''),transfer=ref()
 const titles={pdt:'共享指标',pdq:'指标查询',pdd:'指标 API'}
-const title=computed(()=>tab.value==='relations'?'本体关系画布':titles[props.module])
+const title=computed(()=>tab.value==='relations'?'本体关系画布':tab.value==='publish'?titles.pdd:titles[props.module])
 async function reload(){
   book.value=await metricRequest(props.module)
 }
@@ -67,13 +67,15 @@ function clear(){
      <button type="button" :class="{on:tab==='relations'}" @click="choose('relations')">关系画布</button>
      <button type="button" :class="{on:tab==='jobs'}" @click="choose('jobs')">计算任务</button>
     </nav>
-    <button v-if="tab==='publish'" class="op" type="button" @click="choose('pdq')">← 返回指标查询</button>
+    <button v-if="tab==='publish'" class="op" type="button" @click="choose('pdq')"><span aria-hidden="true">← </span>返回指标查询</button>
     <p v-if="!book.ready" class="p-3 text-xs bg-amber-50 rounded-md text-amber-800">当前环境尚未连接指标数据源。请配置 metrics.{{identity.environment}} 后再查询、计算或发布。</p>
     <MetricDefinition v-if="tab==='pdt'" :book="book" :act="act" :reload="reload"/>
     <MetricOntology v-else-if="tab==='concepts'" :book="book" :act="act" :reload="reload"/>
     <MetricHierarchy v-else-if="tab==='relations'" :book="book" :act="act" :reload="reload" @concepts="choose('concepts')"/>
-    <MetricPlanner v-else-if="tab==='pdq'" module="pdq" :book="book" :act="act" :asset="transfer" @publish="publish"/>
-    <MetricRegistry v-else :module="tab==='publish'?'pdd':module" :book="book" :act="act" :reload="reload" :source="transfer"/>
+    <KeepAlive v-if="module==='pdq'">
+     <MetricPlanner v-if="tab==='pdq'" module="pdq" :book="book" :act="act" :reload="reload" @publish="publish"/>
+    </KeepAlive>
+    <MetricRegistry v-if="['jobs','pdd','publish'].includes(tab)" :module="tab==='publish'?'pdd':module" :book="book" :act="act" :reload="reload" :source="transfer"/>
    </fieldset>
    <button v-else-if="!busy" type="button" class="minor" @click="act(reload)">重新加载</button>
   </div>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已校验的层级计划、目标层级和祖先路径，或指定版本的分片批次。
- * [OUTPUT]: 实时按目标键重算。定时和手动刷新分别保存每一层。读取时先限定路径再分页。
+ * [OUTPUT]: 预览与实时查询按目标键重算。定时和手动刷新在一次读取内分别保存每一层。读取时核对批次、限定路径再分页。
  * [POS]: PDQ、PDD 和 PDG 复用同一计算入口。不从子级结果累加去重数或均值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -30,16 +30,20 @@ func (e *environment) materialize(ctx context.Context, p compiled) (result, erro
 	if p.Hierarchy == nil {
 		return e.run(ctx, p)
 	}
-	return e.withSlot(ctx, func(ctx context.Context) (result, error) {
+	return withSlot(ctx, e, func(ctx context.Context) (result, error) {
 		return e.warehouse.rollup(ctx, p)
 	})
 }
 
 func (w warehouse) rollup(ctx context.Context, p compiled) (result, error) {
+	return withSource(ctx, w, func(s sourceView) (result, error) { return s.layers(ctx, p) })
+}
+
+func (w sourceView) layers(ctx context.Context, p compiled) (result, error) {
 	out := result{AsOf: time.Now().UnixMilli(), Layers: map[string][]row{}}
 	total := 0
 	for i := p.finest; i < len(p.Hierarchy.Levels); i++ {
-		data, err := w.compute(ctx, p.atLevel(i, nil))
+		data, err := w.aggregate(ctx, p.atLevel(i, nil))
 		if err != nil {
 			return result{}, err
 		}
@@ -57,7 +61,12 @@ func (w warehouse) rollup(ctx context.Context, p compiled) (result, error) {
 	return out, nil
 }
 
-func (e *environment) readView(ctx context.Context, state refreshState, p compiled, n Navigation) (result, error) {
+var staleBatch = errors.New("批次已更新，请重新从第一页读取")
+
+func (e *environment) readView(ctx context.Context, state refreshState, p compiled, n Navigation, expected string) (result, error) {
+	if expected != "" && expected != state.Batch {
+		return result{}, staleBatch
+	}
 	view, err := p.view(n)
 	if err != nil {
 		return result{}, err

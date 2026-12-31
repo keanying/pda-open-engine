@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 已确认本体、指标依赖、上次冻结的版本、当前查询草稿和共同维度。
-[OUTPUT]: 选择指标、分组与筛选。区分层级筛选与普通分组。按需展开公式和映射路径，保留不兼容条件。
+[OUTPUT]: 选择指标、分组与筛选。提示可用层级，区分层级筛选与普通分组。按需展开公式和映射路径，保留不兼容条件。
 [POS]: PDQ 查询、PDT 计算任务和 PDD 发布共用。只编辑当前弹窗草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,7 +8,7 @@
 import {computed,ref} from 'vue'
 import {labels} from '../../store/catalog.js'
 const props=defineProps({book:Object,draft:Object,keys:Array,concepts:{type:Object,default:()=>({})},conflicts:Array,
-  dependencies:Array,selectedConcepts:Array,previous:Object,selection:Object,filterKeys:Array})
+  dependencies:Array,selectedConcepts:Array,previous:Object,hasHierarchy:Boolean,selection:Object,filterKeys:Array})
 const concept=key=>Object.hasOwn(props.concepts,key)?props.concepts[key].body:null
 const filterable=computed(()=>props.filterKeys||props.keys)
 const display=key=>concept(key)?concept(key).name+' · '+key:props.selection?.levels?.find(l=>l.code===key)?.name||key
@@ -57,7 +57,7 @@ function addFilter(){
      </select>
      <button v-else-if="draft.group.includes(k)&&draft.periods[k]" type="button" class="op-danger" @click="delete draft.periods[k]">移除不兼容的时间粒度</button>
     </div>
-    <span v-if="!keys.length&&!selection" class="text-xs text-amber-700">没有共同维度。仅可计算总值，或调整所选指标。</span>
+    <span v-if="!keys.length&&!selection" class="text-xs text-amber-700">{{hasHierarchy?'可选择关系层级汇总，留空则计算总值。':'没有共同维度。仅可计算总值，或调整所选指标。'}}</span>
     <span v-if="conflicts?.length" class="text-xs text-amber-700">{{conflicts.join('、')}} 来自不同模型。请在 PDT 确认业务本体映射。</span>
     <button v-for="k in invalid" :key="k" type="button" class="op-danger" @click="draft.group.splice(draft.group.indexOf(k),1)">移除不兼容维度 {{k}}</button>
    </div>
@@ -81,7 +81,7 @@ function addFilter(){
       <strong class="text-slate-800">{{name(m.code)}} · {{m.code}} v{{m.revision}}</strong>
       <p v-if="m.body.formula">
        <code>{{m.body.formula.left}} {{m.body.formula.op}} {{m.body.formula.right}}</code>
-       <span v-if="m.body.formula.zeroMissing"> · 缺少分组按零计算</span>
+       <span v-if="m.body.formula.zeroMissing"> · 仅一侧缺行时按零计算</span>
       </p>
       <template v-else>
        <p><code>{{m.body.aggregate}}({{m.body.model}}.{{m.body.field}})</code> {{m.body.unit||''}}</p>

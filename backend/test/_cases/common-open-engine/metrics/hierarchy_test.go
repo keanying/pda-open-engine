@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 景区、售票点、行政区宽表、退款和跨城市买家，使用独立 SQLite 连接。
+ * [INPUT]: samples.GeographySQL 中的景区、售票点、行政区宽表、退款和跨城市买家，使用独立 SQLite 连接。
  * [OUTPUT]: 对账每一层的去重和公式，验证口径、粒度、权限、坏码和固定批次。
  * [POS]: 执行 PDQ 与 PDD 共用的生产查询计划。HTTP 与版本检查见层级集成用例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -15,18 +15,8 @@ import (
 	"testing"
 
 	"pda-open-engine/backend/common-open-engine/auth"
+	"pda-open-engine/shared/samples"
 )
-
-const geographySQL = `CREATE TABLE ticket(poi TEXT,buyer TEXT,cents INTEGER);
-CREATE TABLE returned(scenic TEXT,cents INTEGER);
-CREATE TABLE codes(poi TEXT,scenic TEXT);
-CREATE TABLE region(scenic TEXT,city TEXT,province TEXT);
-CREATE TABLE target(city TEXT,amount INTEGER);
-INSERT INTO region VALUES('A','贵阳','贵州'),('B','贵阳','贵州'),('C','安顺','贵州'),('D','昆明','云南');
-INSERT INTO codes VALUES('001','A'),('002','A'),('003','B'),('004','C'),('005','D');
-INSERT INTO ticket VALUES('001','U1',10000),('002','U2',5000),('003','U1',7000),('004','U1',3000),('004','U3',5000),('005','U1',4000);
-INSERT INTO returned VALUES('A',2000),('C',500),('D',1000);
-INSERT INTO target VALUES('贵阳',30000),('安顺',20000),('昆明',9000);`
 
 func geography() (auth.Catalog, Plan) {
 	c := auth.Catalog{Models: map[string]auth.CatalogModel{
@@ -62,7 +52,7 @@ func geography() (auth.Catalog, Plan) {
 func geoScene(t *testing.T) (warehouse, auth.Catalog, auth.Account, Plan) {
 	t.Helper()
 	w, _, u, _ := scene(t)
-	if _, err := w.db.Exec(geographySQL); err != nil {
+	if _, err := w.db.Exec(samples.GeographySQL); err != nil {
 		t.Fatal(err)
 	}
 	c, p := geography()

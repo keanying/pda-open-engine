@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已展开的指标、可见的概念和层级、当前层级选择及结果路径。
- * [OUTPUT]: 取所有来源都能达到的层级，过滤重复维度，组装翻页、上下钻取、转接口和调用示例的参数。
+ * [OUTPUT]: 取所有来源都能达到的层级，过滤重复维度，组装翻页、上下钻取、转接口及分页调用示例的参数。
  * [POS]: PDT、PDQ 和 PDD 共用。后端独立检查层级版本、方向和字段权限。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -100,6 +100,18 @@ export function publishedLevels(book,ref) {
   const floor=levels.findIndex(l=>l.code===ref.finest)
   if(floor<0)return []
   return levels.slice(floor).reverse().map(({code})=>({code,name:book.concepts.find(c=>c.code===code)?.body.name||code}))
+}
+
+// 翻页示例复用当前可读批次。调用方以第一页实际返回的 batch 为准。
+export function examplePage(service,page,size) {
+  if(!Number.isInteger(page)||page<1||page>10000)throw Error('页码须为 1 至 10000 的整数')
+  if(!Number.isInteger(size)||size<1||size>500)throw Error('每页行数须为 1 至 500 的整数')
+  const result={page,pageSize:size}
+  if(service.mode!=='realtime'&&page>1){
+    if(!service.refresh?.batch)throw Error('暂无可用批次，请刷新状态后重试')
+    result.batch=service.refresh.batch
+  }
+  return result
 }
 
 export function examplePosition(query,levels,level,values={}) {

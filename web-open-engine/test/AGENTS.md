@@ -1,7 +1,7 @@
 # test/
 > L2 | Parent: ../AGENTS.md
 
-使用 Node 内置测试框架。执行 `pnpm test` 运行全部用例。
+使用 Node 内置测试框架。执行 `pnpm test` 运行单元用例。`pnpm test:metrics` 单独构建并运行浏览器场景。
 
 - emptyStart.test.js 验证空库不回填数据。仅显式创建文件。授权目录无业务行，切换后清空。
 - fixtures.js 为测试显式装载字段、标签、服务和授权场景。生产入口不引用。
@@ -32,6 +32,9 @@
 releaseConfiguration.test.js 验证调度字段、变量对齐、敏感值、未知配置和同名基线来源。
 
 metric.test.js 对照 SQL 和可视化定义，覆盖多维预览、重算、过滤、分页与歧义关联。
-metricPlan.test.js 核对候选、冲突、依赖顺序、概念版本与可见来源。验证导入和任务回填。
-hierarchy.test.js 验证关系成链、推荐与排布。核对共同粒度、翻页路径、版本、发布范围和调用示例。
+metricPlan.test.js 对比已用口径的版本，验证上下游依赖、有效映射、任务回填和批次提示。
+hierarchy.test.js 验证连线、检查提示和排布。核对共同粒度、路径、发布范围与分页调用参数。
+metricBrowser.js 编译主程序，启动独立回环实例。载入共享样本，建立开发与授权会话。退出清除临时目录。
+metricScenarios.js 用真实页面验证连线、钻取、改版和跨三页批次切换。复核指南与实际调用。
+metricGuide.js 读取手册中的 JSON 和 GET 参数，将四种接口的九行结果与独立 SQL 对照。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

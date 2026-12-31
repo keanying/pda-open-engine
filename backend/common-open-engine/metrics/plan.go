@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 环境目录、PDS 当前账号、已保存的结构化指标、关系层级和输出粒度。
- * [OUTPUT]: 校验依赖图，收集必要的物理聚合和公式，按依赖顺序输出计划。
+ * [OUTPUT]: 校验依赖图、筛选和单位。区分授权不足与单位冲突，按依赖顺序输出计划。
  * [POS]: PDT、PDQ 与 PDD 共用。不同模型只有已确认的本体映射可对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,6 +26,8 @@ var (
 
 const maxGroups = 10000
 const maxMetrics = 32
+const maxFilterFields = 24
+const maxFilterBytes = 512
 
 type Filter struct {
 	Field string `json:"field"`
@@ -117,17 +119,32 @@ func checkDefinition(c auth.Catalog, u auth.Account, d Definition) error {
 		if !validField(c, u, d.Model, f.Field) {
 			return denied
 		}
-		if len(f.Value) > 512 || !slices.Contains([]string{"=", "!=", ">", ">=", "<", "<="}, f.Op) {
+		if len(f.Value) > maxFilterBytes || !slices.Contains([]string{"=", "!=", ">", ">=", "<", "<="}, f.Op) {
 			return errors.New("筛选条件不合法")
 		}
 	}
 	return nil
 }
 
+func validateFilter(values []string) error {
+	if len(values) == 0 || len(values) > 100 {
+		return errors.New("每个筛选字段需提供 1 至 100 个值")
+	}
+	for _, v := range values {
+		if len(v) > maxFilterBytes {
+			return errors.New("筛选值超过 512 字节")
+		}
+	}
+	return nil
+}
+
+// 只有全部依赖均通过权限检查后，才允许 PDT 展示可修复的单位问题。
+type unitProblem struct{ error }
+
 func compile(c auth.Catalog, u auth.Account, p Plan) (compiled, error) {
 	out := compiled{Plan: Plan{Hierarchy: p.Hierarchy, Concepts: p.Concepts, Query: p.Query, Definitions: map[string]Definition{}}, scope: map[string]auth.RowScope{}}
 	q := p.Query
-	if len(q.Metrics) == 0 || len(q.Metrics) > maxMetrics || len(q.Group) > 12 || len(q.Where) > 24 {
+	if len(q.Metrics) == 0 || len(q.Metrics) > maxMetrics || len(q.Group) > 12 || len(q.Where) > maxFilterFields {
 		return out, errors.New("请选择 1 至 32 个指标，最多 12 个分组和 24 个筛选字段")
 	}
 	used := map[string]bool{}
@@ -143,13 +160,11 @@ func compile(c auth.Catalog, u auth.Account, p Plan) (compiled, error) {
 		}
 	}
 	for k, values := range q.Where {
-		if !identifier.MatchString(k) || len(values) == 0 || len(values) > 100 {
-			return out, errors.New("每个筛选字段需提供 1 至 100 个值")
+		if !identifier.MatchString(k) {
+			return out, errors.New("筛选字段名无效")
 		}
-		for _, v := range values {
-			if len(v) > 512 {
-				return out, errors.New("筛选值过长")
-			}
+		if err := validateFilter(values); err != nil {
+			return out, err
 		}
 	}
 	var path []string
@@ -200,5 +215,8 @@ func compile(c auth.Catalog, u auth.Account, p Plan) (compiled, error) {
 	if err := out.bind(c, u); err != nil {
 		return out, err
 	}
-	return out, out.deriveUnits()
+	if err := out.deriveUnits(); err != nil {
+		return out, unitProblem{err}
+	}
+	return out, nil
 }

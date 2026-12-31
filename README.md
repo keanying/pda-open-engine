@@ -15,7 +15,7 @@ Go 主入口组合数据服务、标签中心、即席分析、数据开发、�
 
 - [backend](backend/) 包含 Go 主程序、公共组件和五个独立服务。
 - [web-open-engine](web-open-engine/) 是 Vue 和 pnpm 的工作目录。
-- [后端测试](backend/test/) 和 [前端测试](web-open-engine/test/) 单独存放。运行方式见[开发验证](docs/开发指南.md#开发验证)。
+- [后端测试](backend/test/) 和 [前端测试](web-open-engine/test/) 单独存放。运行方式见[开发验证](docs/开发指南.md#开发验证)。画布、层级查询、固定批次与 API 的浏览器验证见[指标场景回归](docs/指标场景回归.md)。
 - [shared/samples](shared/samples/) 只供自动化测试显式载入，不随主程序或网页构建。
 
 在仓库根目录运行 Go 命令。主程序的包路径为 `./backend/pda-open-engine-app`。各服务与前端沿用根目录的 `config.yaml`。后端通过 zerolog 向控制台和按日文件写入日志，详见[日志查询](docs/PDG协作发布与联调.md#运行日志和验证)。

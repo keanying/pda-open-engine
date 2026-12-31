@@ -1,13 +1,13 @@
 <!--
-[INPUT]: 服务版本、可下钻的层级、固定筛选和调用方填写的上级编码。
-[OUTPUT]: 展示当前层级的 cURL 与 POST 请求体。只生成示例，不调用数据服务。
+[INPUT]: 服务版本、可下钻的层级、固定筛选和调用方填写的上级编码、分页和可用批次。
+[OUTPUT]: 展示当前层级与页码的 cURL 和 POST 请求体。只生成示例，不调用数据服务。
 [POS]: PDD 指标 API 详情。复用运行时前缀、复制控件和 JSON 高亮。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,ref,watch} from 'vue'
 import {invocationExample} from '../../api/metrics.js'
-import {examplePosition} from './hierarchyQuery.js'
+import {examplePosition,examplePage} from './hierarchyQuery.js'
 import CopyButton from './CopyButton.vue'
 import CodeBlock from '../editor/CodeBlock.vue'
 
@@ -23,12 +23,15 @@ const parents=computed(()=>{
 const position=computed(()=>level.value&&!scoped.value?{level:level.value}
   :examplePosition(props.item.query,props.levels,level.value,values.value))
 
-watch(position,async(nav,_,cleanup)=>{
+const page=ref(1),size=ref(50)
+watch([position,size,()=>props.item.refresh?.batch],()=>{page.value=1})
+watch([position,page,size,()=>props.item],async([nav],_,cleanup)=>{
   let active=true
   cleanup(()=>{active=false})
   error.value=''
   try{
-    const example=await invocationExample(props.item,nav)
+    const paging=examplePage(props.item,page.value,size.value)
+    const example=await invocationExample(props.item,{...nav,...paging})
     if(active)sample.value=example
   }catch(e){
     if(active){error.value=e.message||'调用地址不可用';sample.value=null}
@@ -59,6 +62,15 @@ watch(position,async(nav,_,cleanup)=>{
    </template>
    <span v-else class="text-slate-500">查询授权范围内的全部分组，保留固定筛选。</span>
   </div>
+  <details class="text-xs text-slate-600">
+   <summary class="cursor-pointer">分页参数 · 第 {{page||'—'}} 页，每页 {{size||'—'}} 行</summary>
+   <div class="mt-2 flex flex-wrap gap-3 items-center">
+    <label>每页行数 <input v-model.number="size" type="number" min="1" max="500" class="field !w-24" aria-label="示例每页行数"></label>
+    <label>页码 <input v-model.number="page" type="number" min="1" max="10000" class="field !w-24" aria-label="示例页码"></label>
+    <span v-if="item.mode!=='realtime'">翻页时传回第一页的 batch。批次已更新时，从第一页重查。</span>
+    <span v-else>实时接口每页重新计算。</span>
+   </div>
+  </details>
   <p v-if="error" role="alert" class="text-rose-600">{{error}}</p>
   <div v-else-if="sample" class="flex gap-2 items-start">
    <div class="min-w-0 flex-1">

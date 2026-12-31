@@ -1,15 +1,22 @@
 /**
  * [INPUT]: 授权后的节点与维度、方向边、版本、层级返回值和 PDD 调用字段。
- * [OUTPUT]: 验证连线编排、粒度限制、上卷路径、下钻范围、发布参数和旧版隔离。
+ * [OUTPUT]: 验证归属提示、连线编排、粒度限制、上卷路径、下钻范围、发布参数和旧版隔离。
  * [POS]: 纯函数覆盖画布和查询表单，真实数据库与 HTTP 路径由 Go 回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {computed,reactive} from 'vue'
-import {layerDraft,newEdge,orderNodes,hierarchyBody,suggestEdges,layoutNodes,edgeCurve,endpoints,port} from '../src/components/data/hierarchy.js'
-import {hierarchyOptions,planHierarchy,hierarchyGrouping,hierarchyColumns,goToLevel,resultPage,scopeForPublication,publishedLevels,examplePosition} from '../src/components/data/hierarchyQuery.js'
+import {edgeIssues,layerDraft,newEdge,orderNodes,hierarchyBody,suggestEdges,layoutNodes,edgeCurve,endpoints,port} from '../src/components/data/hierarchy.js'
+import {hierarchyOptions,planHierarchy,hierarchyGrouping,hierarchyColumns,goToLevel,resultPage,scopeForPublication,publishedLevels,examplePage,examplePosition} from '../src/components/data/hierarchyQuery.js'
 import {inspectMetrics,queryBody} from '../src/components/data/metricPlan.js'
+
+test('归属检查区分空目录、空码行、冲突下级和相邻层缺口',()=>{
+  assert.equal(edgeIssues({rows:0}), '对照表无可见记录')
+  assert.equal(edgeIssues({rows:5,emptyRows:0,invalidParents:0,missingNext:0}), '')
+  assert.equal(edgeIssues({rows:10,emptyRows:2,invalidParents:3,missingNext:1}),
+    '下级码为空 2 行，上级为空或不唯一 3 个，未衔接下一层 1 个')
+})
 
 const concepts=[
   ['site','景区',[['ticket','site_id'],['refund','scenic_id']]],
@@ -140,6 +147,16 @@ test('下钻后翻回第一页保留路径和批次，主动重新查询才清�
   assert.deepEqual(resultPage({batch:'batch2'},1),{page:1,batch:'batch2'})
   const up={level:'city',path:{province:'贵州'}}
   assert.deepEqual(resultPage(data,1,up),{page:1,...up,batch:'batch1'})
+})
+
+test('调用示例只给固定批次的续页附带当前批次号',()=>{
+  const service={mode:'materialized',refresh:{batch:'fixed-1'}}
+  assert.deepEqual(examplePage(service,1,20),{page:1,pageSize:20})
+  assert.deepEqual(examplePage(service,2,20),{page:2,pageSize:20,batch:'fixed-1'})
+  assert.deepEqual(examplePage({mode:'realtime'},2,20),{page:2,pageSize:20})
+  assert.throws(()=>examplePage({mode:'precomputed'},2,20),/暂无可用批次/)
+  for(const n of [0,1.5,10001,''])assert.throws(()=>examplePage(service,n,50),/页码/)
+  for(const n of [0,1.5,501,''])assert.throws(()=>examplePage(service,1,n),/行数/)
 })
 
 test('首次输入上级编码与清空时同步更新调用示例',()=>{

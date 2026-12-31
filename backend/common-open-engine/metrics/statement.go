@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 已授权的模型、层级路径、概念绑定、行范围与分组条件。
- * [OUTPUT]: 为每个物理指标生成带参数的独立聚合。额外检查映射缺失或重复。
- * [POS]: 先按下级编码归并再逐层对齐。每个对照只返回一行，阻止重复计算。
+ * [OUTPUT]: 为每个物理指标生成带参数的独立聚合。区分无明细和全空值，检查映射缺失或重复。
+ * [POS]: 先按下级编码归并再逐层对齐。层级检查与查询复用同一份归属 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
@@ -35,20 +35,24 @@ type sources struct {
 }
 
 // 概念异码对照要求唯一一行。层级宽表可重复同一对值，但同一下级只允许一个非空上级。
-func (w warehouse) lookup(refs *sources, p compiled, raw string, m *Mapping, hierarchy bool) string {
-	refs.invalid = append(refs.invalid, raw+" IS NULL OR TRIM("+raw+") = ''")
-	alias := fmt.Sprintf("lk%d", len(refs.joins))
+func (w warehouse) mappingSQL(p compiled, m *Mapping, hierarchy bool, args *[]any) string {
 	from, to := w.asCode(quote(m.From)), w.asCode(quote(m.To))
 	invalid := "COUNT(*) <> 1"
 	if hierarchy {
 		invalid = "COUNT(" + to + ") <> COUNT(*) OR MIN(" + to + ") <> MAX(" + to + ")"
 	}
-	join := " LEFT JOIN (SELECT " + from + " AS raw_key,MIN(" + to + ") AS standard_key,CASE WHEN " + invalid + " THEN 1 ELSE 0 END AS bad_key FROM " + w.table(m.Model)
+	query := "SELECT " + from + " AS raw_key, MIN(" + to + ") AS standard_key, COUNT(*) AS source_rows, CASE WHEN " + invalid + " THEN 1 ELSE 0 END AS bad_key FROM " + w.table(m.Model)
 	if scope, ok := p.scope[m.Model]; ok {
-		join += " WHERE " + membership(quote(scope.Field), scope.Values, &refs.args)
+		query += " WHERE " + membership(quote(scope.Field), scope.Values, args)
 	}
-	join += " GROUP BY " + from + ") " + alias + " ON " + raw + "=" + alias + ".raw_key"
-	refs.joins = append(refs.joins, join)
+	return query + " GROUP BY " + from
+}
+
+func (w warehouse) lookup(refs *sources, p compiled, raw string, m *Mapping, hierarchy bool) string {
+	refs.invalid = append(refs.invalid, raw+" IS NULL OR TRIM("+raw+") = ''")
+	alias := fmt.Sprintf("lk%d", len(refs.joins))
+	inner := w.mappingSQL(p, m, hierarchy, &refs.args)
+	refs.joins = append(refs.joins, " LEFT JOIN ("+inner+") "+alias+" ON "+raw+"="+alias+".raw_key")
 	refs.invalid = append(refs.invalid, alias+".bad_key <> 0")
 	return alias + ".standard_key"
 }
@@ -128,7 +132,7 @@ func (w warehouse) statement(p compiled, d Definition) (string, []any) {
 	if invalid != "" {
 		check = "MAX(CASE WHEN " + invalid + " THEN 1 ELSE 0 END)"
 	}
-	text := "SELECT " + strings.Join(append(slices.Clone(keys), agg, check), ",") + " FROM " + w.table(d.Model) + " src" + strings.Join(refs.joins, "")
+	text := "SELECT " + strings.Join(append(slices.Clone(keys), agg, check, "COUNT(*)"), ",") + " FROM " + w.table(d.Model) + " src" + strings.Join(refs.joins, "")
 	if len(clauses) > 0 {
 		text += " WHERE " + strings.Join(clauses, " AND ")
 	}

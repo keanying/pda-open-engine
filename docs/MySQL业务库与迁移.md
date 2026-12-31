@@ -289,9 +289,9 @@ REDIS_DB_PROD=3
 
 常规 `go test ./...` 没有指定测试库时跳过 MySQL 集成项。单独准备三个可丢弃的空库，名称以 `pda_test_` 开头，分别赋给 `PDA_TEST_MYSQL_DATABASE`、`PDA_TEST_PDG_DATABASE` 和 `PDA_TEST_PDS_DATABASE`，依次用于版本迁移、运行日志和跨服务账号授权。测试账号固定为 `tester`。在测试进程设置 `PDA_TEST_MYSQL_ADDR` 为 `127.0.0.1:端口`，用 `PDA_TEST_MYSQL_PASSWORD` 注入测试密码。测试会写入数据和模拟失败版本，不可指向应用库。
 
-设置 `PDA_TEST_SCHEMA_PREFIX` 后同时测试分库。为每个用例预建 `前缀_用例_库标识` 四个空库。用例为 `access`、`assets`、`legacy`、`release`、`xa`、`schedule`。库标识为 `platform`、`dev`、`pre`、`prod`。例如 `pda_test_01_access_platform`。每次改用未使用的测试库。
+设置 `PDA_TEST_SCHEMA_PREFIX` 后同时测试分库。为每个用例预建 `前缀_用例_库标识` 四个空库。用例为 `access`、`assets`、`legacy`、`release`、`xa`、`schedule` 和 `metric`。库标识为 `platform`、`dev`、`pre`、`prod`。例如 `pda_test_01_access_platform`。每次改用未使用的测试库。
 
-测试独立实例时，为每个独立环境设置 `PDA_TEST_MYSQL_ADDR_DEV` 和 `PDA_TEST_MYSQL_PASSWORD_DEV` 等成对变量，预发和生产用 `_PRE` 和 `_PROD`。各实例使用不同的本机端口。独立环境在各自实例上预建 `前缀_用例_business`，替代对应的环境库。此处故意使用同名库。未配置专属地址的环境继续共用公共连接。`legacy` 始终在公共实例准备四库。`xa` 验证回滚、提交回执和中断后的恢复。`schedule` 验证同分钟派发、旧计划拒绝和行锁隔离。
+测试独立实例时，为每个独立环境设置 `PDA_TEST_MYSQL_ADDR_DEV` 和 `PDA_TEST_MYSQL_PASSWORD_DEV` 等成对变量，预发和生产用 `_PRE` 和 `_PROD`。各实例使用不同的本机端口。独立环境在各自实例上预建 `前缀_用例_business`，替代对应的环境库。此处故意使用同名库。未配置专属地址的环境继续共用公共连接。`legacy` 始终在公共实例准备四库。`xa` 验证回滚、提交回执和中断后的恢复。`schedule` 验证同分钟派发、旧计划拒绝和行锁隔离。`metric` 验证层级和服务的版本、批次、凭据、订阅与审计隔离。
 
 提供 `PDA_TEST_REDIS_ADDR=127.0.0.1:端口` 与 `PDA_TEST_REDIS_PASSWORD` 可在本机临时 Redis 上验证同名键隔离。测试使用 5、6、7 号库和随机短期键，不清库。运行 `go test -count=1 -v ./...` 覆盖全部用例。
 

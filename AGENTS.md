@@ -16,18 +16,18 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
   - pdd-open-engine/ 数据服务。发布指标 API，按环境密钥和版本订阅调用。
   - pdt-open-engine/ 标签中心。登记共享指标、业务本体和计算任务。PDG 按环境刷新，PDQ 与 PDD 复用同一批次。
   - metrics 位于 common-open-engine/。跨模型分组和筛选固定 PDT 确认的概念版本。PDQ 与 PDD 共用映射及单位校验。见 docs/业务本体与指标语义.md。
-  - PDT 确认从下级到上级的单链。PDQ 与 PDD 只开放所有指标支持的层级。按各层分别聚合，固定批次一次切换。见 docs/本体关系画布与层级查询.md。
+  - PDT 可检查对照表，人工确认上下级单链。指标草稿可试算各层，预览与登记核对依赖版本。PDQ 与 PDD 只开放所有指标支持的层级。按各层分别聚合，固定批次一次切换。见 docs/本体关系画布与层级查询.md。
   - pdq-open-engine/ editor 负责 SQL 词法与排版。query 按环境隔离只读执行、并发、取消与快照分页。
   - pdk-open-engine/ 知识服务。
   - pdg-open-engine/ api 接收请求。domain 校验工作区与嵌套依赖。按子工作流的入口和出口展开任务图。空节点保留前后依赖。repository 保存元数据。release 对比相邻环境，核对主流程覆盖并冻结上线单。scheduler 为每个环境独立派发计划并保留完整运行摘要。
 - shared/permissions.json 定义八类角色的业务模块和功能上限。Go 嵌入同一份定义，Vue 直接引用。
-- shared/samples/ 只供测试显式载入脱敏工作流、查询表和标签。应用不嵌入样例。
+- shared/samples/ 只供测试显式载入脱敏工作流、查询表、标签与景区指标 SQL。应用不嵌入样例。
 - web-open-engine/ 构建 43 个 Vue 页面（源码在 src/，页面按模块分目录），提供统一登录、跨环境上线审批、只读查询和独立代理。
   全局搜索旁统一选择环境。前端按账号和标签页记住环境。所有业务请求携带 X-PDA-Environment。切换前保存原工作区，重载后按目标环境鉴权。
-  test/ 集中放置前端测试。执行 `pnpm --dir web-open-engine test`。
+  test/ 集中放置前端测试。执行 `pnpm --dir web-open-engine test`。`pnpm --dir web-open-engine test:metrics` 另用 playwright-core 1.55.1 与隔离实例跑浏览器场景。
   路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
   PDT 与 PDD 共用本机多维预览。按完整分组键对齐。
-  PDT 本体关系画布与 PDG 工作流共用坐标、缩放和环路检测。PDQ 与 PDD 共用层级选择和结果导航。
+  PDT 本体关系画布与 PDG 工作流共用坐标、缩放和环路检测。PDQ 与 PDD 共用层级选择和结果导航。刷新目录保留表单，固定批次翻页核对批次号。
   PDT 标签目录和 PDQ 查询页的即席目录、PDD 服务目录收起时对齐 PDG 开发目录。
   PDG 数据开发、数据查询与 PDQ 即席查询共用 CodeMirror 编辑快捷键。
   PDG 新建 SQL、Python 和 Shell 与 PDQ 新建 SQL 共用文件头。
@@ -58,7 +58,7 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 ## 配置与构建
 
-- metrics 按环境绑定 StarRocks 库或只读离线文件。默认不注入数据。指标执行与发布见 docs/指标执行与发布.md。
+- metrics 按环境绑定 StarRocks 库或只读离线文件。离线来源按文件身份排重。默认不注入数据。指标执行与发布见 docs/指标执行与发布.md。
 - config.yaml 声明地址、API 前缀、前端代理、连接、日志和身份来源。默认平台密码登录。
 - 首次在终端执行 `go run ./backend/pda-open-engine-app -init-admin`。只向指定变量文件追加 admin 的 bcrypt 哈希。未设置密码时拒绝启动。
 - identity.catalogs 按环境声明授权元数据。缺省为空，不提供数据行。前端不为服务端空集合补记录。

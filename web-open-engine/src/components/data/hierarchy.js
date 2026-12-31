@@ -1,12 +1,21 @@
 /**
  * [INPUT]: 已授权的业务概念、可见字段、画布节点与下级到上级的有向边。
- * [OUTPUT]: 生成连线建议，校验路径，按层级顺序保存定义，计算折返布局和端口方向。
+ * [OUTPUT]: 解释归属检查，生成连线建议，校验路径，按层级顺序保存定义，计算折返布局和端口方向。
  * [POS]: 画布的编辑草稿与服务端定义互相转换。坐标和选择状态不改变业务版本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { canLink } from '../base/canvasGeometry.js'
 
 export const maxLevels = 8
+export function edgeIssues(edge) {
+  if(!edge.rows)return '对照表无可见记录'
+  return [
+    edge.emptyRows&&'下级码为空 '+edge.emptyRows+' 行',
+    edge.invalidParents&&'上级为空或不唯一 '+edge.invalidParents+' 个',
+    edge.missingNext&&'未衔接下一层 '+edge.missingNext+' 个'
+  ].filter(Boolean).join('，')
+}
+
 export function layerDraft(asset) {
   const levels=asset?.body.levels || []
   return {

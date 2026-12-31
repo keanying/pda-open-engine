@@ -1,6 +1,6 @@
 /**
  * [INPUT]: config.yaml 的按环境数仓配置、平台身份和共享连接。
- * [OUTPUT]: 为指标路由与调度绑定同一运行环境，隔离离线文件、查询额度和元数据。层级批次共用一次执行额度。
+ * [OUTPUT]: 为指标路由与调度绑定同一运行环境，按文件身份隔离离线来源，按环境隔离查询额度和元数据。层级批次和归属检查各占一次执行额度。
  * [POS]: 由 server 在监听前装配。未配置来源时保持空库，不使用样例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -52,6 +52,7 @@ func Open(base string, sources map[string]Source, config auth.Config, identity *
 		}
 	}
 	occupied := map[string]bool{}
+	var files []os.FileInfo
 	for _, stage := range config.Stages {
 		db := identity.BusinessStore(stage)
 		if db == nil {
@@ -95,10 +96,11 @@ func Open(base string, sources map[string]Source, config auth.Config, identity *
 			return nil, fmt.Errorf("metrics.%s.file 无法读取", stage)
 		}
 		info, err := os.Stat(abs)
-		if err != nil || !info.Mode().IsRegular() || occupied[strings.ToLower(abs)] {
+		// 不同绝对路径也可能通过硬链接访问同一数据文件。
+		if err != nil || !info.Mode().IsRegular() || slices.ContainsFunc(files, func(other os.FileInfo) bool { return os.SameFile(info, other) }) {
 			return nil, errors.New("各环境必须使用独立数据文件")
 		}
-		occupied[strings.ToLower(abs)] = true
+		files = append(files, info)
 		e.sourceID = abs
 		file := filepath.ToSlash(abs)
 		uri := url.URL{Path: file}
@@ -140,15 +142,16 @@ func (rt Runtime) Wrap(next http.Handler) http.Handler {
 }
 
 func (e *environment) run(ctx context.Context, p compiled) (result, error) {
-	return e.withSlot(ctx, func(ctx context.Context) (result, error) { return e.warehouse.compute(ctx, p) })
+	return withSlot(ctx, e, func(ctx context.Context) (result, error) { return e.warehouse.compute(ctx, p) })
 }
 
-func (e *environment) withSlot(ctx context.Context, fn func(context.Context) (result, error)) (result, error) {
+func withSlot[T any](ctx context.Context, e *environment, fn func(context.Context) (T, error)) (T, error) {
 	select {
 	case e.slots <- struct{}{}:
 		defer func() { <-e.slots }()
 	default:
-		return result{}, errors.New("当前环境指标计算繁忙，请稍后重试")
+		var zero T
+		return zero, errors.New("当前环境指标计算繁忙，请稍后重试")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

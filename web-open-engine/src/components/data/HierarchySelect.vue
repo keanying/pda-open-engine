@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 层级目录、兼容的最细层级、选择草稿和查询或发布模式。
 [OUTPUT]: 选择关系、默认层级和最细下钻范围。指出限制钻取的指标和版本变更。
-[POS]: 由 MetricPlanner 放在指标与附加分组之间。预计算和 API 只开放选定范围。
+[POS]: 指标预览与查询共用。预计算和 API 只开放选定范围。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>

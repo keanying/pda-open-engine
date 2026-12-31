@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDS 鉴权后的模块路由、结构化定义、查询或发布请求。
- * [OUTPUT]: PDT 登记指标、业务本体、关系层级和任务，PDQ 查询，PDD 发布、订阅、轮换密钥与调用。
+ * [OUTPUT]: PDT 展示待复核公式，校验草稿依赖，登记指标、本体与任务，检查归属及分层预览，PDQ 查询，PDD 发布、订阅、轮换密钥与调用。
  * [POS]: 三个模块只挂载各自操作。固定环境和身份来自中间件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -56,7 +56,7 @@ func handle(mux *http.ServeMux, route, operation string, fn action) {
 			switch {
 			case errors.Is(err, denied):
 				status = 403
-			case errors.Is(err, staleHierarchy), errors.Is(err, staleConcept), errors.Is(err, conflict), errors.Is(err, notReady):
+			case errors.Is(err, staleBatch), errors.Is(err, staleJob), errors.Is(err, staleHierarchy), errors.Is(err, staleConcept), errors.Is(err, conflict), errors.Is(err, notReady):
 				status = 409
 			case errors.Is(err, invalid):
 				status = 400
@@ -85,10 +85,11 @@ func (r request) decode(value any) error {
 }
 
 func RegisterPDT(mux *http.ServeMux) {
-	handle(mux, "GET /metrics", "", catalog)
+	handle(mux, "GET /metrics", "", func(r request) (any, error) { return directory(r, canEdit(r.user)) })
 	handle(mux, "POST /metrics", "metric.save", saveMetric)
 	handle(mux, "POST /metrics/concepts", "concept.save", saveConcept)
 	handle(mux, "POST /metrics/hierarchies", "hierarchy.save", saveHierarchy)
+	handle(mux, "POST /metrics/hierarchies/check", "hierarchy.check", inspectHierarchy)
 	handle(mux, "POST /metrics/preview", "metric.preview", preview)
 	handle(mux, "POST /metrics/jobs", "job.save", saveJob)
 	handle(mux, "POST /metrics/jobs/refresh", "job.refresh", refreshJob)
@@ -125,15 +126,26 @@ func (e *environment) definitions(ctx context.Context) ([]asset, map[string]Defi
 	return saved, defs, nil
 }
 
-func catalog(r request) (any, error) {
+func catalog(r request) (any, error) { return directory(r, false) }
+
+type reviewMetric struct {
+	asset
+	Problem string `json:"problem"`
+}
+
+func directory(r request, review bool) (any, error) {
 	assets, defs, err := r.definitions(r.Context())
 	if err != nil {
 		return nil, err
 	}
 	items := []asset{}
+	pending := []reviewMetric{}
 	for _, a := range assets {
-		if _, err := compile(r.catalog, r.user, Plan{Query: Query{Metrics: []string{a.Code}}, Definitions: defs}); err == nil {
+		_, err := compile(r.catalog, r.user, Plan{Query: Query{Metrics: []string{a.Code}}, Definitions: defs})
+		if err == nil {
 			items = append(items, a)
+		} else if _, ok := err.(unitProblem); ok && review && defs[a.Code].Formula != nil && (a.Owner == r.user.ID || r.user.HasFeature("system")) {
+			pending = append(pending, reviewMetric{a, err.Error()})
 		}
 	}
 	visible, err := concepts(r)
@@ -152,7 +164,22 @@ func catalog(r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return row{"hierarchies": chains, "concepts": visible, "ready": r.warehouse.db != nil, "metrics": items, "jobs": jobs, "services": services}, nil
+	out := row{"hierarchies": chains, "concepts": visible, "ready": r.warehouse.db != nil, "metrics": items, "jobs": jobs, "services": services}
+	if review {
+		out["reviewMetrics"] = pending
+	}
+	return out, nil
+}
+
+// 草稿自身由 revision 校验。预览和保存核对展开后的依赖，PDQ 与 PDD 还需核对输出指标。
+func (p compiled) versions(assets []asset, draft string) map[string]int64 {
+	versions := map[string]int64{}
+	for _, a := range assets {
+		if _, used := p.Definitions[a.Code]; used && a.Code != draft {
+			versions[a.Code] = a.Revision
+		}
+	}
+	return versions
 }
 
 func saveMetric(r request) (any, error) {
@@ -160,8 +187,9 @@ func saveMetric(r request) (any, error) {
 		return nil, denied
 	}
 	var in struct {
-		Definition Definition `json:"definition"`
-		Revision   int64      `json:"revision"`
+		Definition Definition       `json:"definition"`
+		Versions   map[string]int64 `json:"versions"`
+		Revision   int64            `json:"revision"`
 	}
 	if err := r.decode(&in); err != nil {
 		return nil, err
@@ -173,8 +201,12 @@ func saveMetric(r request) (any, error) {
 	code := in.Definition.Code
 	r.audit.Subject = code
 	defs[code] = in.Definition
-	if _, err := compile(r.catalog, r.user, Plan{Query: Query{Metrics: []string{code}}, Definitions: defs}); err != nil {
+	p, err := compile(r.catalog, r.user, Plan{Query: Query{Metrics: []string{code}}, Definitions: defs})
+	if err != nil {
 		return nil, err
+	}
+	if in.Versions != nil && !maps.Equal(in.Versions, p.versions(saved, code)) {
+		return nil, conflict
 	}
 	// 指标版本只追加。所有编码的最新版本之和就是当前目录序号。
 	// 两个进程基于同一张依赖图登记时，唯一键只允许一个成功。
@@ -190,29 +222,35 @@ func preview(r request) (any, error) {
 		return nil, denied
 	}
 	var in struct {
+		Navigation
+		Hierarchy  *HierarchyRef    `json:"hierarchy"`
 		Definition Definition       `json:"definition"`
+		Versions   map[string]int64 `json:"versions"`
 		Group      []string         `json:"group"`
 		Concepts   map[string]int64 `json:"concepts"`
 	}
 	if err := r.decode(&in); err != nil {
 		return nil, err
 	}
-	_, defs, err := r.definitions(r.Context())
+	assets, defs, err := r.definitions(r.Context())
 	if err != nil {
 		return nil, err
 	}
 	d := in.Definition
 	r.audit.Subject = d.Code
 	defs[d.Code] = d
-	p, err := r.currentPlan(r.Context(), r.user, Plan{Query: Query{Metrics: []string{d.Code}, Group: in.Group, Concepts: in.Concepts}, Definitions: defs})
+	p, err := r.currentPlan(r.Context(), r.user, Plan{Query: Query{Metrics: []string{d.Code}, Group: in.Group, Concepts: in.Concepts, Hierarchy: in.Hierarchy}, Definitions: defs})
 	if err != nil {
 		return nil, err
 	}
-	data, err := r.run(r.Context(), p)
+	if in.Versions != nil && !maps.Equal(in.Versions, p.versions(assets, d.Code)) {
+		return nil, conflict
+	}
+	data, err := r.explore(r.Context(), p, in.Navigation)
 	if err != nil {
 		return nil, err
 	}
-	return response(data, 1, 20, ""), nil
+	return response(data, 1, 20, nil), nil
 }
 
 // 只冻结实际依赖的版本。可选版本声明用于识别页面打开后的口径变更。
@@ -225,12 +263,7 @@ func (r request) resolve(q Query) (compiled, error) {
 	if err != nil {
 		return compiled{}, err
 	}
-	versions := map[string]int64{}
-	for _, a := range assets {
-		if _, used := p.Definitions[a.Code]; used {
-			versions[a.Code] = a.Revision
-		}
-	}
+	versions := p.versions(assets, "")
 	if q.Versions != nil && !maps.Equal(q.Versions, versions) {
 		return compiled{}, conflict
 	}
@@ -265,5 +298,5 @@ func query(r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return response(data, in.Page, in.Size, ""), nil
+	return response(data, in.Page, in.Size, nil), nil
 }
