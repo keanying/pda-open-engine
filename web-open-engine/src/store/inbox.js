@@ -1,14 +1,14 @@
 /**
- * [INPUT]: 已登录账号的 PDS 本人申请列表。浏览器只保存该账号已读的事件标识。
+ * [INPUT]: 已登录账号的 PDS 本人申请列表。浏览器只保存当前环境与该账号已读的事件标识。
  * [OUTPUT]: 顶栏未读数、本人申请状态和按事件时间排列的通知。
  * [POS]: PDA 消息与工作台共用状态。PDS 读取本人申请时同步更新。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { computed, ref, shallowRef } from 'vue'
-import { identity } from './identity.js'
+import { identity, environmentKey } from './identity.js'
 import { loadRequests } from '../api/pds.js'
 
-const key = () => 'pda.notice.' + identity.mode + ':' + identity.user.id
+const key = () => environmentKey('pda.notice.' + identity.mode + ':' + identity.user.id)
 function saved() {
   try {
     const data = JSON.parse(localStorage.getItem(key()) || '[]')

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 账号当前授权、初始页签和管理员编辑资格。
+[INPUT]: 平台角色与当前环境授权、初始页签和管理员编辑资格。
 [OUTPUT]: 按角色上限编辑模块、功能、模型、字段、行、标签及查询能力。按版本保存。
 [POS]: 组织管理和各权限入口共用同一份草稿。取消不影响已生效的权限。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -9,6 +9,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import FormDialog from '../../components/base/FormDialog.vue'
 import { applyRole, assignable } from './governance.js'
 import { roleLabels, featureLabels, profiles, identity } from '../../store/identity.js'
+import { site, stageName } from '../../store/environment.js'
 import { saveAccess } from '../../api/pds.js'
 import { editPolicy, toPolicy, sections, products, tables, labels, fieldsOf } from './access.js'
 
@@ -66,6 +67,7 @@ async function submit() {
   <FormDialog wide :title="(editable ? '配置权限' : '查看权限') + ' · ' + account.name + '（' + account.id + '）'"
     :ok="editable ? '保存权限' : '关闭'" :dismiss="!editable" :disabled="conflict" :busy="busy" :error="error"
     @submit="submit" @close="emit('close')">
+    <p class="text-slate-500">平台角色在所有环境生效。模块、功能和数据授权仅在{{ stageName[site.stage] }}环境生效。</p>
     <nav class="flex flex-wrap gap-1 border-b border-slate-100" aria-label="权限类别">
       <button v-for="(title, key) of sections" :key="key" type="button" :aria-pressed="page === key"
         class="scope-tab" @click="page = key">{{ title }}</button>
@@ -80,7 +82,7 @@ async function submit() {
           <button v-if="editable && !fixed" type="button" class="op" @click="applyRole(draft,role)">恢复角色默认权限</button>
         </div>
         <p v-if="!account.managed">预置账号的角色由统一身份配置维护。</p>
-        <p v-else-if="canChange">切换角色将恢复该角色的模块和功能。改为普通会清空业务数据权限。</p>
+        <p v-else-if="canChange">切换角色会重置其他环境的授权。改为普通会清空业务数据权限。</p>
         <template v-if="page === 'modules'">
           <h3>模块访问</h3>
           <p>工作台始终开放。PDA 包含其他平台页面。PDS 入口按功能授权。</p>

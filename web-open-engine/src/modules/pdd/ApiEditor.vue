@@ -4,7 +4,7 @@
  ① 数据来源：多模型和跨模型标签共用 ON 条件列表，条件以 AND 组合。自定义 SQL 支持识别占位符。
  ② 请求参数：GET 采用简单类型，POST 支持对象、基础类型数组和对象数组。ApiParamRows 递归编辑子参数，按配置展示 JSON 示例。
  ③ 返回与分页：分页开关、返回字段，按标准输出结构 {traceId, code, msg, schemaVersion, data, page, pageSize} 预览。
- 自定义 SQL 写入本地草稿。底部按钮校验并写入接口。窄屏和低矮窗口保留底部操作栏。
+ 自定义 SQL 写入本地草稿。底部按钮校验并写入当前环境的接口。窄屏和低矮窗口保留底部操作栏。
 [POS]: PDD API 目录的新建 / 编辑入口；其他页面的「创建 API」经 startFlow 进到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -237,7 +237,7 @@ onMounted(()=>dialog.value.showModal())
   </div>
   <footer class="semi-modal-f !justify-between border-t border-slate-100">
    <p v-if="tried&&error" class="text-xs text-rose-600" role="alert">{{error}}</p>
-   <InfoTip v-else text="API Key 创建后对全部 API 生效。上线并订阅后即可用 API ID 调用。"/>
+   <InfoTip v-else text="API Key 仅在当前环境生效。上线并订阅后即可用 API ID 调用。"/>
     <div class="flex gap-2 flex-wrap justify-end">
     <button v-if="tab!=='source'" type="button" class="minor" @click="tab=TABS[TABS.findIndex(t=>t[0]===tab)-1][0]">上一步</button>
     <button v-if="tab!=='response'" type="button" class="minor" @click="tab=TABS[TABS.findIndex(t=>t[0]===tab)+1][0]">下一步</button>

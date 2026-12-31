@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 现有 PDG 审计表、服务端授权的账号范围、动作和游标。
- * [OUTPUT]: 按流水号倒序返回操作摘要。仅任务配置允许显示变更内容。
+ * [OUTPUT]: 按流水号倒序返回当前环境及全局操作摘要。仅任务配置允许显示变更内容。
  * [POS]: PDS 访问审计的数据边界。禁止读取云端回执或脚本正文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,7 +23,7 @@ type AuditPage struct {
 	Next    string       `json:"next,omitempty"`
 }
 
-func ReadAudit(db Reader, actor, action string, before int64) (AuditPage, error) {
+func ReadAudit(db Reader, actor, action string, before int64, stage ...string) (AuditPage, error) {
 	const size = 50
 	out := AuditPage{Entries: []AuditEntry{}}
 	seq := db.SQL("audit_no", "seq")
@@ -32,6 +32,10 @@ func ReadAudit(db Reader, actor, action string, before int64) (AuditPage, error)
 		"SELECT seq,at,actor,stage,subject,action,CASE WHEN action='taskPolicy.update' THEN detail ELSE '' END FROM main.audit WHERE 1=1",
 	)
 	var args []any
+	if len(stage) > 0 {
+		query += " AND " + db.SQL("stage_code", "stage") + " IN (?, 'global')"
+		args = append(args, stage[0])
+	}
 	if actor != "" {
 		query += " AND " + db.SQL("actor_id", "actor") + "=?"
 		args = append(args, actor)

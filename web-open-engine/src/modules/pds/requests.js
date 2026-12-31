@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDS 申请单、PDG 本人上线单、模型与标签目录、PDQ 批准下载的查询预览。
- * [OUTPUT]: 按提交时间合并个人申请。区分授权已通过和上线待发布。按单据生成范围与可读名称。清理申请输入，生成 CSV 或电子表格。
+ * [OUTPUT]: 仅合并当前账号在当前环境提交的申请。区分授权已通过和上线待发布。按单据生成范围与可读名称。清理申请输入，生成 CSV 或电子表格。
  * [POS]: 本人申请、运维审批、授权回收与导出记录共享展示逻辑。服务端决定操作资格。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,8 +16,8 @@ export function requestStates(includeReleases, kind) {
 }
 
 // 只有个人列表使用这份投影。详情和操作仍走原上线单接口。
-export function personalRequests(requests, tickets, account) {
-  const rows = tickets.filter(t => account && t.applicant === account).map(t => ({
+export function personalRequests(requests, tickets, account, stage) {
+  const rows = tickets.filter(t => account && stage && t.applicant === account && t.source === stage).map(t => ({
     id:t.id, kind:'release', asset:stageName[t.source] + ' → ' + stageName[t.target],
     name:t.name, owner:t.applicant, reason:t.reason, created:t.created, source:t.source, changed:t.changed,
     state:t.status === 'approved' ? 'ready' : t.status,

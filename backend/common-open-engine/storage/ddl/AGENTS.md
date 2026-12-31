@@ -10,5 +10,7 @@
 0006_run_check.sql 保存裁剪后的最近完整运行摘要，供打包核验。
 0007_account_access.sql 分登录方式持久化平台账号与授权版本。
 0008_permission_requests.sql 按登录方式保存权限单。独立索引限制同范围并发申请。
+0009_platform.sql 绑定环境库。提取全局账号角色和上线单提交人。补充审批和审计索引。
+environment/ 独立维护环境库授权、工作区、个人业务记录和运行记录的版本序列。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

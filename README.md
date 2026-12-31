@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 根配置、.env.example、构建脚本和后端命令行。
-[OUTPUT]: 提供本机启动、共享画布、实例详情和个人发布入口。
+[OUTPUT]: 提供分库启动、全站环境切换、共享画布、实例详情和个人发布入口。
 [POS]: 仓库入口。部署和故障排查见 docs/。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -24,13 +24,13 @@ Go 主入口组合数据服务、标签中心、即席分析、数据开发、�
 
 前端使用 pnpm 10.28.0。准备 Go、Node.js 和 pnpm，在仓库根目录使用 PowerShell。
 
-默认使用 MySQL 8，本机验证版本为 8.0.29。先准备业务库和账号。首次启动前，在仓库根目录复制[配置模板](.env.example)。
+默认使用 MySQL 8，本机验证版本为 8.0.29。在同一实例预建公共库 `pda` 和已启用的环境库 `pda_dev`、`pda_pre`、`pda_prod`，为同一账号授权。首次启动前，在仓库根目录复制[配置模板](.env.example)。
 
 ```powershell
 if (-not (Test-Path -LiteralPath .\.env)) { Copy-Item -LiteralPath .\.env.example -Destination .\.env }
 ```
 
-在 `.env` 填写 `MYSQL_ADDRESS`、`MYSQL_USERNAME`、`MYSQL_DATABASE` 和 `MYSQL_PASSWORD`。启动时自动建表并执行后续变更。首次升级先停止旧服务并备份原目录，详见 [MySQL 业务库与迁移](docs/MySQL业务库与迁移.md)。
+在 `.env` 填写 `MYSQL_ADDRESS`、`MYSQL_USERNAME` 和 `MYSQL_PASSWORD`。`MYSQL_DATABASE` 指向公共库，`MYSQL_DATABASE_DEV`、`MYSQL_DATABASE_PRE`、`MYSQL_DATABASE_PROD` 分别指定环境库。`config.yaml` 顶层 `environments.enabled` 控制启用顺序，`[pre, prod]` 让预发承担开发。程序启动时按库升级。升级旧库前停止写入并备份，详见 [MySQL 业务库与迁移](docs/MySQL业务库与迁移.md)。
 
 后端默认读取 `config.yaml` 同目录的 `.env`。可加 `-env .\.env.pre` 选择另一份完整配置。进程环境变量优先。修改后重启，无需重新打包。真实密码只放在部署环境或本地变量文件里。
 
@@ -41,9 +41,11 @@ if (-not (Test-Path -LiteralPath .\.env)) { Copy-Item -LiteralPath .\.env.exampl
 .\bin\pda-open-engine-app.exe
 ```
 
+登录后在全局搜索旁选择环境。平台账号、基础角色和登录会话共用，业务授权、申请和数据按环境隔离。`APP_ENV` 仅指定该进程的调度与云执行环境。
+
 访问 [本地工作台](http://127.0.0.1:8089/) 或 [数据开发](http://127.0.0.1:8089/#/development)。本机用「林晓」进入开发。工作流支持多人添加任务。新节点自动同步，任务代码仍需持锁编辑和提交。点[数据运维](http://127.0.0.1:8089/#/operations)的「运行实例 → 详情」，选择任务查看该次日志。
 
-在 PDG 点「打包上线」对比相邻环境。核对任务参数和关联调度、数据基线。提交后到 [我的申请](http://127.0.0.1:8089/#/review) 按「上线申请」筛选。用「陈辰」进入 [PDS 上线单](http://127.0.0.1:8089/#/releases) 审批。通过后，「林晓」「陈辰」或「平台管理员」任选一人点「发布到预发」，无需再填意见。「周敏」仅处理运维审批。默认在服务端编排并校验任务。[即席查询](http://127.0.0.1:8089/#/query)与 PDG 数据查询使用本地只读样例。请勿输入真实凭证或敏感数据。
+在 PDG 点「打包上线」对比相邻环境。核对任务参数和关联调度、数据基线。提交后在源环境到 [我的申请](http://127.0.0.1:8089/#/review) 按「上线申请」筛选。用「陈辰」切到目标环境，进入 [PDS 上线单](http://127.0.0.1:8089/#/releases) 审批。通过后，「林晓」「陈辰」或「平台管理员」任选一人点「发布到预发」，无需再填意见。「周敏」仅处理运维审批。默认在服务端编排并校验任务。[即席查询](http://127.0.0.1:8089/#/query)与 PDG 数据查询使用本地只读样例。请勿输入真实凭证或敏感数据。
 
 [协作、上线与联调](docs/PDG协作发布与联调.md) 说明统一登录、抢锁、预发代开发、变更对比、审批发布、日志和 Oceanus 作业绑定。默认不调用真实云服务。运行 `.\bin\pda-open-engine-app.exe -check-dlc pdg` 或把 `pdg` 换成 `pdq` 验证离线链路。
 

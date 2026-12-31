@@ -1,6 +1,6 @@
 /**
  * [INPUT]: api/http.js 同源请求与 store/pdgEnvironment.js 的当前环境。
- * [OUTPUT]: 封装工作区、环境对比和发布请求。PDS 按当前账号查询本人上线申请，审批台使用独立的操作环境。
+ * [OUTPUT]: 封装工作区、环境对比和发布请求。本人申请限定来源环境。审批和部署显式指定目标环境。
  * [POS]: PDG 接口层只组装请求。工作区负责状态和交互。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */

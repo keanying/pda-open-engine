@@ -1,17 +1,17 @@
 /**
- * [INPUT]: 当前账号、ledger 的 API 和订阅、catalog 的模型与标签、sqlrun 的只读查询和 apiParams 的请求参数树。
+ * [INPUT]: 当前环境和账号、ledger 的 API 和订阅、catalog 的模型与标签、sqlrun 的只读查询和 apiParams 的请求参数树。
  * [OUTPUT]: API 规格与模拟调用：
  *   apiSpecOf 读取模型、标签或 SQL 来源，兼容旧的单键关联。每个 LEFT JOIN 的 conditions 全部命中才算匹配；
  *   addSqlParams 和 fillSql 共用嵌套路径，支持对象子字段和 IN 列表；
  *   默认请求参数 apiId / page / pageSize。POST 参数可嵌套，调试按字段路径校验和过滤，示例按相同结构生成。
- *   saveApi 新建或更新。apiKey、createApiKey 和 revokeApiKey 隔离账号的本地调试 Key。subscribed 和 subscribe 维护订阅。
+ *   saveApi 新建或更新。apiKey、createApiKey 和 revokeApiKey 按环境和账号隔离本地调试 Key。subscribed 和 subscribe 维护订阅。
  *   API_KEY_HEADER 统一模拟请求、curl 和 OpenAPI 的请求头名。API_KEY_HINT 供弹窗和订阅页使用。
  *   callApi 校验请求头、订阅与参数并返回标准输出。curlOf 生成 GET 和 POST 示例。
  * [POS]: PDD 新建 API 弹窗、API 详情、调试弹窗共用；只在浏览器里模拟。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {list,commit} from '../store/ledger.js'
-import {identity} from '../store/identity.js'
+import {identity,environmentKey} from '../store/identity.js'
 import {resources} from './resources.js'
 import {modelSpec,tags,tagValues} from './catalog.js'
 import {copyParams,newParam,paramFilter,paramRows,sampleParams,validateArgs} from './apiParams.js'
@@ -100,10 +100,10 @@ export function saveApi({name,path,method,dir,spec,status},id){
 }
 export const newApiId=()=>'API'+String(Date.now()).slice(-6)
 
-// ---------- 全局 API Key 与订阅 ----------
+// ---------- 当前环境的 API Key 与订阅 ----------
 export const API_KEY_HEADER='xpftkey'
-export const API_KEY_HINT=`一个 API Key 对全部 API 生效。调用时放在请求头 ${API_KEY_HEADER}，再在参数里带上 API ID。`
-const keyName=()=>identity.user ? 'pda.user.'+identity.mode+':'+identity.user.id+':pda.apiKey' : 'pda.apiKey'
+export const API_KEY_HINT=`一个 API Key 适用于当前环境内已订阅的 API。调用时放在请求头 ${API_KEY_HEADER}，再在参数里带上 API ID。`
+const keyName=()=>environmentKey(identity.user ? 'pda.user.'+identity.mode+':'+identity.user.id+':pda.apiKey' : 'pda.apiKey')
 export const apiKey=()=>localStorage.getItem(keyName())||''
 export function createApiKey(){
  const bytes=crypto.getRandomValues(new Uint8Array(16))
@@ -217,7 +217,7 @@ function dataOf(spec,args){
  if(src.kind==='tag'){const k=spec.fields[0]?.name,seen=new Set();return shaped.filter(r=>!seen.has(r[k])&&seen.add(r[k]))}
  return shaped
 }
-// 从请求头读取全局 Key。GET 从 query 读取 apiId，POST 从 JSON 正文读取。
+// 从请求头读取当前环境的 Key。GET 从 query 读取 apiId，POST 从 JSON 正文读取。
 export function callApi(req){
  const env=(code,msg,extra={})=>({traceId:trace(),code,msg:msg||CODES[code],schemaVersion:SCHEMA_VERSION,data:[],...extra})
  const args=req.method==='GET'?{...req.query}:{...(req.body||{})}

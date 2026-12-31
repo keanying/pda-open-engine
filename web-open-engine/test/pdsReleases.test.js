@@ -1,5 +1,5 @@
 /**
- * [INPUT]: PDS 上线单的环境和个人申请列表、单据状态、冻结或补验凭据和测试账号。
+ * [INPUT]: PDS 上线单的来源环境和个人申请列表、单据状态、冻结或补验凭据和测试账号。
  * [OUTPUT]: 核对禁止自审、本人和管理员发布、授权回收、源环境确认、阻断提示、候选人、解锁和筛选。
  * [POS]: 与后端 Ticket.Transition 的校验保持一致。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -202,18 +202,22 @@ test('驳回时审批链路终止，保留意见且不再显示撤回操作', ()
   assert(!steps.some((step) => step.state === 'current'))
 })
 
-test('本人申请跨环境按提交时间排序，同名他人单不进入列表，权限通过和待发布分开筛选', () => {
+test('本人申请只合并当前来源环境并按提交时间排序，同名他人单不进入列表，权限通过和待发布分开筛选', () => {
   const access = { id:'REL01', kind:'model', owner:'author', created:20, state:'approved', asset:'订单', actions:[] }
   const tickets = [
     { ...ticket, status:'approved', created:30, handlers:[{ name:'李审批' }] },
-    { ...ticket, id:'REL02', source:'dev', target:'pre', status:'deployed', created:10 },
+    { ...ticket, id:'REL02', status:'deployed', created:10 },
+    { ...ticket, id:'FROM_DEV', source:'dev', target:'pre', status:'approved', created:50 },
     { ...ticket, id:'OTHER', applicant:'other', created:40 }
   ]
-  const rows = personalRequests([access], tickets, 'author')
+  const rows = personalRequests([access], tickets, 'author', 'pre')
+  assert.deepEqual(personalRequests([], tickets, 'author', 'dev').map(r => r.id), ['FROM_DEV'])
+  assert.deepEqual(personalRequests([], tickets, 'author', 'prod'), [])
   assert.deepEqual(rows.map(r => [r.kind,r.state]), [['release','ready'],['model','approved'],['release','deployed']])
   assert.deepEqual(filterRequests(rows,'李审批','ready','release'), [rows[0]])
   assert.deepEqual(filterRequests(rows,'门店指标','deployed',''), [rows[2]])
-  assert.deepEqual(filterRequests(rows,'开发 → 预发','',''), [rows[2]])
+  assert.deepEqual(filterRequests(rows,'开发 → 预发','',''), [])
+  assert.deepEqual(filterRequests(rows,'预发 → 生产','',''), [rows[0],rows[2]])
   assert.deepEqual(filterRequests(rows,'rel01','','release'), [rows[0]])
   assert.deepEqual(filterRequests(rows,'','approved',''), [access])
   assert.equal(filterRequests(rows,'上线申请','','').length,2)
@@ -223,5 +227,5 @@ test('本人申请跨环境按提交时间排序，同名他人单不进入列�
   assert.equal(requestStates(true,'').deployed,'已发布')
   assert.equal(requestStates(false,'').ready,undefined)
   assert.equal(requestStates(true,'export').deployed,undefined)
-  assert.deepEqual(personalRequests([], tickets, ''),[])
+  assert.deepEqual(personalRequests([], tickets, '', 'pre'),[])
 })

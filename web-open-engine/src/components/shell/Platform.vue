@@ -1,12 +1,14 @@
 <!--
 [INPUT]: 同源统一会话、授权联系人与登录模式。浏览器凭据由 HTTP Cookie 承载。
 [OUTPUT]: 主入口和独立模块复用平台身份，提供本机账号选择、平台密码登录与网关身份提示。
-[POS]: 首次登录后再加载 App。授权或临时范围变更时重新加载。过期时卸载旧账号页面，重新加载时保留原路由。
+[POS]: 按标签页恢复环境、对应授权和个人记录后再加载 App。授权或临时范围变更时重新加载。过期时卸载旧账号页面，重新加载时保留原路由。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { ref, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { identity, rolesOf, leaveWorkspace } from '../../store/identity'
+import { openRecords, flushRecords, warnUnsaved } from '../../store/records.js'
+import { restoreEnvironment } from '../../store/environment.js'
 import { serviceRequest, serviceJSON } from '../../api/http'
 
 const App = defineAsyncComponent(() => import('../../App.vue'))
@@ -47,9 +49,14 @@ async function authenticate(login = false) {
     users.value = response.users || []
     if (!account.value) account.value = users.value[0]?.id || ''
     if (response.user) {
-      identity.user = response.user
-      identity.accessContacts = response.accessContacts || []
-      identity.mode = response.mode
+      const current = await restoreEnvironment(response)
+      try {
+        await openRecords(current)
+      } catch (error) {
+        identity.user = null
+        identity.environment = ''
+        throw error
+      }
       allowed.value = true
       scheduleExpiry()
     }
@@ -103,7 +110,12 @@ async function reloadAccess() {
     refresh()
   }
 }
+function saveCollections(event) {
+  event.detail.push(flushRecords())
+}
 onMounted(() => {
+  window.addEventListener('pda-leave', saveCollections)
+  window.addEventListener('beforeunload', warnUnsaved)
   window.addEventListener('pda-unauthorized', expire)
   window.addEventListener('focus', checkAccess)
   window.addEventListener('hashchange', checkAccess)
@@ -112,6 +124,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   clearTimeout(expiryTimer)
+  window.removeEventListener('pda-leave', saveCollections)
+  window.removeEventListener('beforeunload', warnUnsaved)
   window.removeEventListener('pda-unauthorized', expire)
   window.removeEventListener('focus', checkAccess)
   window.removeEventListener('hashchange', checkAccess)

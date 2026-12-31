@@ -119,7 +119,12 @@ func (s *Workspace) create(w http.ResponseWriter, req *http.Request) {
 	}
 	user := actor(req)
 	in.Initiator = scheduler.Initiator{ID: user.ID, Name: user.Name}
-	key, err := s.runner.Launch(p, in, policy, time.Now().In(zone), false)
+	runner, err := s.runner.ForStage(s.stage(req))
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	key, err := runner.Launch(p, in, policy, time.Now().In(zone), false)
 	if err != nil {
 		http.Error(w, err.Error(), 422)
 		return
@@ -135,14 +140,19 @@ func (s *Workspace) serve(w http.ResponseWriter, req *http.Request) {
 	if !ok {
 		return
 	}
+	runner, err := s.runner.ForStage(s.stage(req))
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
 	key := req.PathValue("run")
 	if req.Method == "POST" {
-		if err := s.runner.Cancel(p.ID, key); err != nil {
+		if err := runner.Cancel(p.ID, key); err != nil {
 			http.Error(w, "停止请求未保存", 503)
 			return
 		}
 	}
-	list, err := s.runner.List(p.ID, key)
+	list, err := runner.List(p.ID, key)
 	if err != nil {
 		http.Error(w, "运行记录读取失败", 500)
 		return
@@ -157,7 +167,7 @@ func (s *Workspace) serve(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		now := time.Now()
-		earlier, err := s.runner.Earlier(p.ID, now)
+		earlier, err := runner.Earlier(p.ID, now)
 		if err != nil {
 			http.Error(w, "基线结果读取失败", 500)
 			return

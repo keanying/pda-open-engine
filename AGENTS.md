@@ -11,7 +11,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 - backend/ 存放 Go 服务。业务模块通过 common.Service 声明接口。公共 server 负责进程启动。
   - test/ 集中放置 Go 用例和测试辅助包。用例按 `_cases/模块/包/` 分目录，新增文件须登记 `overlay.json`。保留 `go test ./...` 入口。
-  - common-open-engine/ 分为 auth、config、data、execution、logging、server 和 storage。storage 在监听前按版本执行 MySQL DDL。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
+  - common-open-engine/ 分为 auth、config、data、execution、logging、records、server 和 storage。storage 在监听前按库迁移。records 分环境保存账号的业务记录。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
   - pda-open-engine-app/ 组合五个服务，编译时嵌入 Vue 构建产物。
   - pdd-open-engine/ 数据服务。
   - pdt-open-engine/ 标签中心。
@@ -21,6 +21,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 - shared/permissions.json 定义八类角色的业务模块和功能上限。Go 嵌入同一份定义，Vue 直接引用。
 - shared/samples/ 保存开发、查询和标签三份脱敏 JSON。此处不放业务逻辑。
 - web-open-engine/ 构建 43 个 Vue 页面（源码在 src/，页面按模块分目录），提供统一登录、跨环境上线审批、只读查询和独立代理。
+  全局搜索旁统一选择环境。前端按账号和标签页记住环境。所有业务请求携带 X-PDA-Environment。切换前保存原工作区，重载后按目标环境鉴权。
   test/ 集中放置前端测试。执行 `pnpm --dir web-open-engine test`。
   路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
   PDT 标签目录和 PDQ 查询页的即席目录、PDD 服务目录收起时对齐 PDG 开发目录。
@@ -39,7 +40,7 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
   PDG 直达数据开发。开发者进入空闲任务时自动加锁。持锁窗口隐藏自己的锁，右键页签可释放。其他窗口显示闭合锁，只读查看，确认抢锁后才能编辑。工作流允许多人协作，仅受上线锁限制。
   PDG 单独同步新文件和新增画布成员。目录与画布约每 2 秒检查版本。工作流按成员合并，任务以云端更新为准，保留独立草稿。
   提交多页签草稿时，仅为新增或修改的空闲任务批量补锁。主动释放后须重新进入。提交不会抢占他人的锁。
-  打包时预选新增和变更任务，支持逐项勾选与按搜索结果全选。核验来源版本的完整运行。PDS 的 releases 面向审批或发布人员。独立选择操作环境，展示审批链路和当前处理人，审核和发布上线单。Ctrl+S 提交开发或查询草稿。数据基线与数据运维共用运维版本。
+  打包时预选新增和变更任务，支持逐项勾选与按搜索结果全选。核验来源版本的完整运行。PDS 的 releases 面向审批或发布人员。沿用全站环境，展示审批链路和当前处理人，审核和发布上线单。Ctrl+S 提交开发或查询草稿。数据基线与数据运维共用运维版本。
   打包冻结任务和工作流参数、绑定调度与数据基线。发布按单据清单合并目标配置。实例、查询、告警确认按环境隔离。
   提单成功后，源环境锁定所属主流程、子流程和任务。提交人和管理员都不能抢锁或解锁。审批驳回、发布成功或提交人撤回后自动解锁。
   上线单禁止自审。审批通过后，保留 PDG 与打包权限的开发可发布本人单据。有发布权限的管理员和超级管理员也可发布，包括审批人本人。审批通过后直接点击目标环境发布按钮。
@@ -55,10 +56,10 @@ Go 1.23.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 - config.yaml 声明地址、API 前缀、前端代理、连接、日志和身份来源。默认仅本机演示。
 - .env.example 是后端变量模板。config/ 优先读进程变量，再读 YAML 同目录的 .env。-env 指定的文件取代默认文件。MySQL 模式要求 MYSQL_PASSWORD，兼容 PDA_MYSQL_PASSWORD。
-- data.business 默认 mysql。统一会话和 PDG 共享业务库。Redis 仅缓存环境差异摘要。
-- 后端 DDL 存放在 backend/common-open-engine/storage/ddl/。按编号追加脚本。表名用 src_opr_实体_f，SQL 使用库名限定表名。读 docs/MySQL业务库与迁移.md。
+- data.business 默认 mysql。同一实例中，data.mysql.database 为公共库。账号、基础角色、会话、全局配置、审计和跨环境上线单共用。业务授权、申请、数据和执行记录按环境分库。Redis 仅缓存环境差异摘要。
+- backend/common-open-engine/storage/ddl/ 定义公共库。ddl/environment/ 定义各环境库。两套脚本各自按编号追加。表名用 src_opr_实体_f，SQL 使用库名限定表名。读 docs/MySQL业务库与迁移.md。
 - identity.storage 仅供离线 sqlite 使用。services.pdg.storage 保存程序包和旧数据。协作规则见 docs/PDG协作发布与联调.md。
-- execution.pdg.environments 决定上线顺序。首个环境负责开发。runtime 指定运行环境。Oceanus 默认关闭。
+- environments.enabled 控制全站可用环境和上线顺序。首项承担开发。environments.databases 指定各环境库名。environments.runtime 指定调度与云执行环境。Oceanus 默认关闭。
 - execution.pdg 默认 preview，按分钟编排与校验。execution.pdq 默认 local。两个服务按需独立启用 dlc。见 docs/PDG与PDQ运行手册.md。
 - go.mod 声明唯一 Go 模块 `pda-open-engine`。内部导入统一使用 `pda-open-engine/backend/...` 和 `pda-open-engine/shared/...`。go.sum 校验第三方依赖。
 - build.ps1 调用 `pnpm run build` 同步锁定的依赖并构建前端，再编译六个程序。

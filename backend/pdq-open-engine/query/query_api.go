@@ -1,6 +1,6 @@
 /**
- * [INPUT]: PDQ 路由、统一登录会话、授权版本或可信网关身份和本地查询标识、模式与可选开发参数。
- * [OUTPUT]: POST /queries、按标识查状态、取消、分页和选择列提交导出申请。跨会话、过期与未知标识统一返回 404。
+ * [INPUT]: PDQ 路由、统一登录会话与运行环境、授权版本或可信网关身份和本地查询标识、模式与可选开发参数。
+ * [OUTPUT]: 按环境、会话和授权版本隔离查询、取消、分页和导出。云查询仅开放给配置的运行端。
  * [POS]: zerolog 用 query_id 关联请求与异步执行。状态与行数据分开输出。执行配置只公开模式、预览上限和缓存时间。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -24,6 +24,9 @@ func (s *Service) Register(parent *http.ServeMux) {
 	mux := s.cloud.Routes(parent)
 	mux.HandleFunc("GET /queries/options", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		if !s.acceptsEnvironment(w, r) {
+			return
+		}
 		s.owner(w, r, true)
 		kind := "SQLite"
 		if s.cloud != nil {
@@ -47,25 +50,37 @@ func (s *Service) Register(parent *http.ServeMux) {
 }
 
 func (s *Service) owner(w http.ResponseWriter, r *http.Request, create bool) string {
+	prefix := r.Header.Get("X-PDA-Environment") + ":"
 	if u := auth.Current(r); u.ID != "" {
-		return u.ID + ":" + u.Session + ":" + strconv.FormatInt(u.Revision, 10) + ":" + u.Scope
+		return prefix + u.ID + ":" + u.Session + ":" + strconv.FormatInt(u.Revision, 10) + ":" + u.Scope
 	}
 	if s.cloud != nil {
-		return r.Header.Get("X-PDA-User")
+		return prefix + r.Header.Get("X-PDA-User")
 	}
 	const name = "pda_pdq_session"
 	if cookie, err := r.Cookie(name); err == nil && len(cookie.Value) == 32 {
-		return cookie.Value
+		return prefix + cookie.Value
 	}
 	if !create {
 		return ""
 	}
 	id := randomID()
 	http.SetCookie(w, &http.Cookie{Name: name, Value: id, Path: "/", SameSite: http.SameSiteStrictMode, HttpOnly: true, Secure: r.TLS != nil})
-	return id
+	return prefix + id
+}
+
+func (s *Service) acceptsEnvironment(w http.ResponseWriter, r *http.Request) bool {
+	if s.cloud != nil && s.runtime != "" && r.Header.Get("X-PDA-Environment") != s.runtime {
+		http.Error(w, "当前环境未配置 DLC 执行端，请切换至运行环境", http.StatusForbidden)
+		return false
+	}
+	return true
 }
 
 func (s *Service) create(w http.ResponseWriter, r *http.Request) {
+	if !s.acceptsEnvironment(w, r) {
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	var body struct {
 		SQL        string                `json:"sql"`

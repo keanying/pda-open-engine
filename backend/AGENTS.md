@@ -2,7 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 test/ 集中放置 Go 测试、包路径映射和临时库辅助包。
-common-open-engine/ 公共服务契约、启动变量、数据连接、MySQL 迁移、身份、日志、执行器和 HTTP 宿主。
+common-open-engine/ 公共服务契约、启动变量、同一实例的公共库与环境库、分库迁移、统一身份、环境授权及个人业务记录、日志、执行器和 HTTP 宿主。
 pda-open-engine-app/ 挂载五个模块和前端产物。
 pdd-open-engine/ 数据服务。
 pdt-open-engine/ 标签中心。

@@ -59,7 +59,7 @@ func decode(w http.ResponseWriter, r *http.Request, out any) bool {
 
 func (s *Workspace) collaborationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /environments", func(w http.ResponseWriter, r *http.Request) {
-		common.WriteJSON(w, map[string]any{"stages": s.Stages, "runtime": s.Runtime, "editor": s.Stages[0], "mode": s.runner.Mode, "user": actor(r)})
+		common.WriteJSON(w, map[string]any{"environment": s.stage(r), "stages": s.Stages, "runtime": s.Runtime, "editor": s.Stages[0], "mode": s.runner.Mode, "user": actor(r)})
 	})
 	mux.HandleFunc("GET /workspace/{id}/locks", s.locks)
 	mux.HandleFunc("POST /workspace/{id}/locks", s.locks)
@@ -117,7 +117,7 @@ func (s *Workspace) locks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if write {
-		if err = repository.ExpireLeases(tx, now); err != nil {
+		if err = repository.ExpireLeases(tx, stage, now); err != nil {
 			http.Error(w, "锁存储不可写", 503)
 			return
 		}

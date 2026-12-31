@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 隔离的多环境工作区与角色授权的审批和发布请求。
- * [OUTPUT]: 核对源环境整体运行、上线锁、冻结版本、调度、程序包、本人可见范围、审批与发布权限。使用登录会话验证跨环境本人申请、同名账号与管理员隔离。
- * [POS]: 用真实 SQLite 事务检查发布后目标版本与历史事件。
+ * [OUTPUT]: 核对源环境整体运行、上线锁、冻结版本、调度、程序包、本人可见范围、审批与发布权限。使用登录会话验证元数据、本人申请、同名账号和管理员隔离。
+ * [POS]: 用 SQLite 与 MySQL 分库事务检查发布后目标版本与历史事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package api
@@ -9,6 +9,7 @@ package api
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -19,9 +20,11 @@ import (
 
 	"pda-open-engine/backend/common-open-engine/auth"
 	"pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/common-open-engine/storage"
 	"pda-open-engine/backend/pdg-open-engine/domain"
 	"pda-open-engine/backend/pdg-open-engine/release"
 	"pda-open-engine/backend/pdg-open-engine/scheduler"
+	"pda-open-engine/backend/test/testdb"
 )
 
 func runForRelease(t *testing.T, s *Workspace, h http.Handler, p domain.Project, target string) scheduler.Instance {
@@ -46,13 +49,66 @@ func runForCheck(t *testing.T, s *Workspace, h http.Handler, workspace string, i
 // 贯穿统一登录、权限中间件、候选名单和真实发布事务。两个开发账号故意同名。
 func TestApplicantDeployment(t *testing.T) {
 	s, h := sharedService(t, t.TempDir(), "dev", "pre", "prod")
-	identity, err := auth.Open(t.TempDir(), auth.Config{Mode: "demo", Users: []auth.Account{
+	verifyApplicantDeployment(t, s, h, nil)
+}
+
+func TestMySQLSplitRelease(t *testing.T) {
+	pool, platform, names := testdb.Schemas(t, "release")
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	var cfg execution.Config
+	cfg.PDG.Environments = []string{"dev", "pre", "prod"}
+	// 执行端为生产。开发、预发的手动校验不能写入生产实例表。
+	cfg.PDG.Runtime = "prod"
+	db, err := storage.OpenPlatform(ctx, pool, platform, cfg.PDG.Environments, names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := new(Workspace)
+	if err = s.Configure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.OpenWithStore(t.TempDir(), db); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Start(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { stop(); s.Wait() }()
+	mux := http.NewServeMux()
+	s.Register(mux, nil)
+	verifyApplicantDeployment(t, s, mux, db)
+	for stage, want := range map[string]int{"dev": 1, "pre": 1, "prod": 0} {
+		d, err := db.In(stage)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var total, wrong int
+		if err = d.QueryRow(d.SQL("SELECT COUNT(*) FROM pda.src_opr_pdg_run_f", "")).Scan(&total); err != nil || total != want {
+			t.Fatalf("%s 运行实例数 %d, 期望 %d: %v", stage, total, want, err)
+		}
+		if err = d.QueryRow(d.SQL("SELECT COUNT(*) FROM pda.src_opr_pdg_run_f WHERE target_id='flow_day' AND initiator_id IS NOT NULL AND run_status='success' AND finished_time>=started_time", "")).Scan(&total); err != nil || total != want {
+			t.Fatal("运行检索列与实例不一致", stage, total, err)
+		}
+		if err = d.QueryRow(d.SQL("SELECT COUNT(*) FROM pda.src_opr_pdg_workspace_f WHERE stage_code<>? OR task_count<5 OR revision_no<0 OR flow_count<1 OR workspace_name IS NULL", ""), stage).Scan(&wrong); err != nil || wrong != 0 {
+			t.Fatal("出现跨库工作区", stage, err)
+		}
+	}
+	var count int
+	if err = db.QueryRow(db.SQL("SELECT COUNT(*) FROM pda.src_opr_pdg_workspace_f", "")).Scan(&count); err != nil || count != 0 {
+		t.Fatal("公共库不应再写入工作区", count, err)
+	}
+}
+
+func verifyApplicantDeployment(t *testing.T, s *Workspace, h http.Handler, db *storage.Database) {
+	t.Helper()
+	identity, err := auth.OpenWithStore(t.TempDir(), auth.Config{Mode: "demo", Users: []auth.Account{
 		{ID: "author", Name: "小林", Roles: []string{"developer"}},
 		{ID: "other", Name: "小林", Roles: []string{"developer"}},
 		{ID: "admin", Name: "管理员", Roles: []string{"admin"}},
 		{ID: "root", Name: "超级管理员", Roles: []string{"superadmin"}},
 		{ID: "ops", Name: "运维", Roles: []string{"ops"}},
-	}}, false)
+	}}, false, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,6 +135,8 @@ func TestApplicantDeployment(t *testing.T) {
 	admin, root := login("admin", "pre"), login("root", "pre")
 	var src, dst domain.Project
 	call(t, source, "GET", "/workspace", nil, 200, &src)
+	call(t, source, "GET", "/metadata", nil, 200, nil)
+	call(t, target, "GET", "/metadata", nil, 404, nil)
 	runForRelease(t, s, source, src, "flow_day")
 	in := release.Selection{Source: "dev", Target: "pre", Revision: src.Revision, TargetRevision: new(int), Flows: []string{"flow_day"}, Reason: "本人发布"}
 	var row ticketView
@@ -104,11 +162,12 @@ func TestApplicantDeployment(t *testing.T) {
 		call(t, duplicate, "POST", path+"/deploy", note, 409, nil)
 	}
 	call(t, target, "GET", "/workspace", nil, 200, &dst)
+	call(t, target, "GET", "/metadata", nil, 404, nil)
 	if dst.Revision != 1 || dst.TaskCount != 5 || len(releaseSnapshot(t, source)) != 0 {
 		t.Fatal("发布应只写一个目标版本并解除本单的锁")
 	}
 
-	// 在预发重新运行并发起第二单。个人入口不按当前环境切分，也不按姓名判断归属。
+	// 在预发重新运行并发起第二单。个人入口按来源环境和账号标识区分。
 	runForRelease(t, s, admin, dst, "flow_day")
 	in.Source, in.Target, in.Revision = "pre", "prod", dst.Revision
 	var next ticketView
@@ -116,8 +175,12 @@ func TestApplicantDeployment(t *testing.T) {
 	const mine = "/releases?scope=mine"
 	var rows []ticketView
 	call(t, source, "GET", mine, nil, 200, &rows)
-	if len(rows) != 2 || rows[0].ID != next.ID || rows[1].ID != row.ID || rows[0].EditScope != nil || rows[1].ReviewVerification != nil {
-		t.Fatalf("本人跨环境列表应有两单并按提交时间倒序 %+v", rows)
+	if len(rows) != 1 || rows[0].ID != row.ID || rows[0].EditScope != nil || rows[0].ReviewVerification != nil {
+		t.Fatalf("开发环境仅可见本人从开发提交的单据 %+v", rows)
+	}
+	call(t, target, "GET", mine, nil, 200, &rows)
+	if len(rows) != 1 || rows[0].ID != next.ID {
+		t.Fatalf("预发环境仅可见本人从预发提交的单据 %+v", rows)
 	}
 	for _, viewer := range []http.Handler{login("other", "dev"), admin, root} {
 		call(t, viewer, "GET", mine+"&applicant=author", nil, 200, &rows)
@@ -131,6 +194,15 @@ func TestApplicantDeployment(t *testing.T) {
 	}
 	call(t, login("ops", "pre"), "GET", mine, nil, 403, nil)
 	call(t, admin, "GET", "/releases?scope=invalid", nil, 400, nil)
+	prodAdmin := login("admin", "prod")
+	last := "/releases/" + next.ID
+	call(t, prodAdmin, "POST", last+"/approve", note, 200, nil)
+	call(t, prodAdmin, "POST", last+"/deploy", note, 200, nil)
+	var live domain.Project
+	call(t, prodAdmin, "GET", "/workspace", nil, 200, &live)
+	if live.Revision != 1 || live.TaskCount != 5 {
+		t.Fatal("预发发布到生产后工作区不一致")
+	}
 }
 
 func TestReleasePath(t *testing.T) {

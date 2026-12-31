@@ -1,20 +1,22 @@
 /**
  * [INPUT]: PDD 的 API 规格、请求头、参数树、模型样例和内存存储。
- * [OUTPUT]: 验证密钥传递与 curl、关联、嵌套请求、过滤、接口文档、JSON 高亮和旧规格兼容性。
+ * [OUTPUT]: 验证按环境隔离的密钥、请求传递与 curl、关联、嵌套请求、过滤、接口文档、JSON 高亮和旧规格兼容性。
  * [POS]: 使用 Node 测试框架隔离本地记录，不读取浏览器数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {highlightJson} from '../src/components/editor/highlightJson.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {API_KEY_HEADER,apiSpecOf,addSqlParams,callApi,createApiKey,curlOf,fieldsOf,joinError,joinText,previewEnvelope,sampleArgs,saveApi} from '../src/mock/apiService.js'
+import {identity} from '../src/store/identity.js'
+import {apiKey as readKey,revokeApiKey,API_KEY_HEADER,apiSpecOf,addSqlParams,callApi,createApiKey,curlOf,fieldsOf,joinError,joinText,previewEnvelope,sampleArgs,saveApi} from '../src/mock/apiService.js'
 import {copyParams,objectSchema,paramError,paramRows,validateArgs} from '../src/mock/apiParams.js'
 import {resources} from '../src/mock/resources.js'
 
 const storage=new Map()
 Object.defineProperty(globalThis,'localStorage',{value:{
  getItem:key=>storage.get(key)??null,
- setItem:(key,value)=>storage.set(key,value)
+ setItem:(key,value)=>storage.set(key,value),
+ removeItem:key=>storage.delete(key)
 }})
 const apiKey=createApiKey()
 const orderModel=()=>({kind:'model',models:['订单明细模型'],joins:[]})
@@ -26,6 +28,27 @@ function publish(source,params=[]){
 }
 const headers={[API_KEY_HEADER]:apiKey}
 const send=body=>callApi({headers,method:'POST',body:{apiId:'API000001',...body}})
+
+test('同一账号的调试密钥按环境创建和撤销，旧密钥只归开发环境',t=>{
+  const initial={...identity}
+  t.after(()=>{Object.assign(identity,initial)})
+  Object.assign(identity,{mode:'platform',user:{id:'test'},environment:'dev'})
+  storage.set('pda.user.platform:test:pda.apiKey','existing')
+  assert.equal(readKey(),'existing')
+  identity.environment='pre'
+  assert.equal(readKey(),'')
+  const testKey=createApiKey()
+  identity.environment='prod'
+  assert.equal(readKey(),'')
+  identity.environment='pre'
+  assert.equal(readKey(),testKey)
+  revokeApiKey()
+  assert.equal(readKey(),'')
+  identity.environment='dev'
+  assert.equal(readKey(),'existing')
+  identity.user={id:'other'}
+  assert.equal(readKey(),'')
+})
 
 test('API Key 只从 xpftkey 请求头读取，apiId 留在请求参数中',()=>{
  const body=sampleArgs(publish(orderModel()))

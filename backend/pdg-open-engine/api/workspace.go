@@ -1,6 +1,6 @@
 /**
  * [INPUT]: repository.Catalog、scheduler.Runner、Oceanus 客户端和公共连接池。
- * [OUTPUT]: Workspace 绑定路由、执行器和 Redis 差异摘要缓存。返回元数据，按序关闭实例库和元数据库。
+ * [OUTPUT]: Workspace 绑定路由、执行器和 Redis 差异摘要缓存。按当前环境摘要验证元数据归属。按序关闭实例库和元数据库。
  * [POS]: 模块挂载点。主服务注册按环境隔离的单工作区和 PDS 全局任务配置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -75,9 +75,24 @@ func (s *Workspace) Register(mux *http.ServeMux, clients *data.Clients) {
 		s.streamRoutes(mux)
 	}
 	mux.HandleFunc("GET /metadata", func(w http.ResponseWriter, r *http.Request) {
+		tx, err := s.Transaction(r.Context(), false)
+		if err != nil {
+			http.Error(w, "无法读取环境元数据", http.StatusServiceUnavailable)
+			return
+		}
+		p, err := s.ActiveSummary(tx, s.stage(r))
+		tx.Rollback()
+		if err != nil {
+			http.Error(w, "无法确认工作区归属", http.StatusServiceUnavailable)
+			return
+		}
+		if !p.HasMetadata || p.ID != s.Initial.ID {
+			http.NotFound(w, r)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "private, no-cache")
-		w.Header().Set("Vary", "Accept-Encoding")
+		w.Header().Add("Vary", "Accept-Encoding")
 		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 			w.Header().Set("Content-Encoding", "gzip")
 			w.Write(s.Compressed)

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前会话、审核功能、本人身份及带版本的申请单。
- * [OUTPUT]: 本人申请、数据和运维待办、申请撤回、审批、回收与导出下载。
+ * [OUTPUT]: 按当前环境查询与审批单据、回收授权和下载导出。临时运维仅可申请当前环境。
  * [POS]: PDS 统一身份接口。会话身份确定操作人与可见范围，客户端不能提交状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -130,6 +130,10 @@ func (s *Identity) requests(w http.ResponseWriter, r *http.Request, u Account, r
 			}
 			var input RequestInput
 			if !readAccountRequest(w, r, &input) {
+				return
+			}
+			if input.Kind == "ops" && input.Asset != s.stage {
+				http.Error(w, "请先切换到申请运维的目标环境", 422)
 				return
 			}
 			if err := input.valid(u, s.config.Stages); err != nil {

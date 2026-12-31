@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 经过认证的 MySQL 连接池和配置库名，或本机离线连接。
- * [OUTPUT]: Open 初始化业务库。SQL 选择方言。Name 标识业务库。Begin 返回同方言事务。
+ * [OUTPUT]: Open 初始化公共库。SQL 固定库名。ForStage 返回同一连接上的环境方言。
  * [POS]: 不接收外部表名。多个模块复用 MySQL 连接池，各自持有离线文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,6 +17,51 @@ import (
 
 type Dialect struct {
 	database string
+	routes   *routing
+}
+
+type routing struct {
+	platform string
+	names    map[string]string
+}
+
+// ForStage 只从启动时验证的映射选库。离线库沿用数据行中的环境条件。
+func (d Dialect) ForStage(stage string) (Dialect, error) {
+	if d.routes == nil {
+		return d, nil
+	}
+	name, ok := d.routes.names[stage]
+	if !ok {
+		return Dialect{}, errors.New("环境未启用")
+	}
+	d.database = name
+	return d, nil
+}
+
+func (d Dialect) Platform() Dialect {
+	if d.routes != nil {
+		d.database = d.routes.platform
+	}
+	return d
+}
+
+func (d Dialect) Partitioned() bool { return d.routes != nil }
+
+func (db *Database) In(stage string) (*Database, error) {
+	d, err := db.ForStage(stage)
+	if err != nil {
+		return nil, err
+	}
+	return &Database{db.DB, d}, nil
+}
+
+// In 不开始新事务，也不改变原事务的默认库。发布需要同时访问源库、目标库和公共库。
+func (tx *Tx) In(stage string) (*Tx, error) {
+	d, err := tx.ForStage(stage)
+	if err != nil {
+		return nil, err
+	}
+	return &Tx{tx.Tx, d}, nil
 }
 
 func (d Dialect) IsMySQL() bool { return d.database != "" }
@@ -28,6 +73,7 @@ func (d Dialect) SQL(mysql, local string) string {
 	if !d.IsMySQL() {
 		return local
 	}
+	mysql = strings.ReplaceAll(mysql, "platform.src_opr_", "`"+d.Platform().database+"`.src_opr_")
 	return strings.ReplaceAll(mysql, "pda.src_opr_", "`"+d.database+"`.src_opr_")
 }
 

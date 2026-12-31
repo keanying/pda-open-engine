@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 根配置副本、临时变量文件与进程覆盖值。
- * [OUTPUT]: 核对主入口和独立服务的变量绑定、客户端密码与离线启动。
+ * [OUTPUT]: 核对主入口和独立服务的变量绑定、运行环境与库名、客户端密码与离线启动。
  * [POS]: 覆盖配置到客户端的路径。用本地连接池做校验，不访问外部服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,6 +20,7 @@ func testConfigPath(t *testing.T, contents string) string {
 	t.Helper()
 	// 隔离开发者本机的环境和 .env。测试结束后恢复进程变量。
 	for _, key := range []string{"DATA_BUSINESS", "APP_ENV", "MYSQL_ADDRESS", "MYSQL_USERNAME", "MYSQL_DATABASE",
+		"MYSQL_DATABASE_DEV", "MYSQL_DATABASE_PRE", "MYSQL_DATABASE_PROD",
 		"MYSQL_PASSWORD", "PDA_MYSQL_PASSWORD", "REDIS_ADDRESS", "REDIS_PASSWORD", "PDA_REDIS_PASSWORD",
 		"STARROCKS_ADDRESS", "KAFKA_BROKERS", "KAFKA_CLIENT_ID", "PDA_PDG_DLC_ENGINE", "PDA_PDQ_DLC_DATABASE",
 		"PDA_PDG_OCEANUS_WORKSPACE_ID", "PDA_SSO_GATEWAY_KEY", "PDA_PDG_DLC_SECRET_KEY"} {
@@ -46,6 +47,9 @@ func testConfigPath(t *testing.T, contents string) string {
 func TestConfigEnvironment(t *testing.T) {
 	path := testConfigPath(t, `APP_ENV=pre
 MYSQL_DATABASE=sampledb
+MYSQL_DATABASE_DEV=shop_dev
+MYSQL_DATABASE_PRE=shop_pre
+MYSQL_DATABASE_PROD=shop_prod
 MYSQL_ADDRESS=localhost:3310
 MYSQL_USERNAME=local
 MYSQL_PASSWORD='test #1:$a=b'
@@ -64,6 +68,10 @@ PDA_PDG_DLC_SECRET_KEY=test-key
 		_, cfg, err := load(path, "", id)
 		if err != nil {
 			t.Fatal(id, err)
+		}
+		if cfg.Identity.Runtime != "pre" || !slices.Equal(cfg.Identity.Stages, []string{"dev", "pre", "prod"}) ||
+			cfg.Environments.Databases["dev"] != "shop_dev" || cfg.Environments.Databases["pre"] != "shop_pre" || cfg.Environments.Databases["prod"] != "shop_prod" {
+			t.Fatal(id, "全站环境与身份服务不一致")
 		}
 		d, e := cfg.Data, cfg.Execution
 		if d.MySQL.Username != "process" || d.MySQL.Database != "sampledb" || d.MySQL.Address != "localhost:3310" ||
@@ -111,4 +119,41 @@ func TestMySQLPasswordAndOfflineConfig(t *testing.T) {
 		t.Fatal("离线模式不应要求 MySQL 密码", err)
 	}
 	clients.Close()
+}
+
+func TestEnvironmentProfile(t *testing.T) {
+	path := testConfigPath(t, "MYSQL_DATABASE=data_root\nMYSQL_DATABASE_DEV=invalid.name\nMYSQL_DATABASE_PRE=data_uat\nMYSQL_DATABASE_PROD=data_online\n")
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loadStages := func(stages string) (config, error) {
+		t.Helper()
+		yaml := strings.Replace(string(original), "enabled: [dev, pre, prod]", "enabled: "+stages, 1)
+		if err := os.WriteFile(path, []byte(yaml), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_, cfg, err := load(path, "", "app")
+		return cfg, err
+	}
+	cfg, err := loadStages("[pre, prod]")
+	if err != nil || cfg.Identity.Runtime != "pre" || len(cfg.Environments.Databases) != 2 || cfg.Environments.Databases["dev"] != "" || cfg.Execution.PDG.Environments[0] != "pre" {
+		t.Fatalf("停用开发后仅使用预发、生产两库，%v", err)
+	}
+	for _, stages := range []string{"[]", "[dev]", "[unknown]", "[prod]", "[pre,pre]", "[pre,dev]"} {
+		if _, err = loadStages(stages); err == nil {
+			t.Fatalf("未拒绝无效环境或库名 %s", stages)
+		}
+	}
+	for _, bad := range []string{"DATA_ROOT", "data_online", "mysql", "information_schema", "data.invalid", strings.Repeat("d", 65)} {
+		t.Setenv("MYSQL_DATABASE_PRE", bad)
+		if _, err = loadStages("[pre, prod]"); err == nil {
+			t.Fatalf("未拦截无效环境库 %q", bad)
+		}
+	}
+	t.Setenv("MYSQL_DATABASE_PRE", "data_uat")
+	t.Setenv("APP_ENV", "dev")
+	if _, err = loadStages("[pre, prod]"); err == nil {
+		t.Fatal("不可启用已关闭的运行环境")
+	}
 }

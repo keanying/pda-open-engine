@@ -12,8 +12,8 @@ favicon.svg 内嵌 128×128 的原始 PNG，用同一圆角裁剪路径显示标
 build/ 将生产构建产物同步到主应用的静态资源目录。Go 代码位于 backend/。
 
 ## 目录
-src/ 统一登录后加载页面。按 api、store、components、modules 和 pages 分层。PDG 按环境对比与打包。PDS 使用共享角色表逐页判权。PDA、PDQ、PDG 共用 PDS 申请记录。上线单独立选择审批与发布环境。
-test/ 使用 Node 内置测试框架。执行 `pnpm test` 运行全部用例。覆盖本地数据、审批、API、查询和脚本文件头、多选、SQL 编辑、AI小数追问与纠错、自动保存与草稿恢复、结果复制、浮层定位、查询取消、快照分页、PDG 工作流、基线、草稿合并、打包差异和 PDS 上线分权。用例见 test/AGENTS.md。
+src/ 统一登录后按账号恢复环境和授权。全站环境入口放在搜索旁。按 api、store、components、modules 和 pages 分层。PDG 按环境对比与打包。PDS 使用共享角色表逐页判权。PDA、PDQ、PDG 共用 PDS 申请记录。本人上线申请按来源环境显示。上线审批与发布在目标环境校验。
+test/ 使用 Node 内置测试框架。执行 `pnpm test` 运行全部用例。覆盖多模块环境切换、草稿隔离、记录保存冲突、本地数据、审批、API、查询和脚本文件头、多选、SQL 编辑、AI小数追问与纠错、自动保存与草稿恢复、结果复制、浮层定位、查询取消、快照分页、PDG 工作流、基线、草稿合并、打包差异和 PDS 上线分权。用例见 test/AGENTS.md。
 public/ 保存构建产物。
 
 ## 数据资产用语

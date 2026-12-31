@@ -1,10 +1,11 @@
 /**
  * [INPUT]: 查询版本、已校验的目录变更、PDA 文件头和保存钩子。
- * [OUTPUT]: 按工作区恢复查询草稿、文件夹、打开的文件与历史。手动保存校验服务端版本。
+ * [OUTPUT]: 按环境、账号和工作区恢复查询草稿、文件夹、打开的文件与历史。手动保存校验服务端版本。
  * [POS]: 查询草稿独立保存。移动采用原文件内容，改名由 design 同步文件头。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { computed, ref, watch, shallowRef } from 'vue'
+import { scoped } from '../../../store/identity.js'
 import { mock } from '../../../mock/mock'
 import { useEditorSave } from '../../../store/editorSave'
 import { createSQLFile, sqlBody } from '../../../store/sqlFile'
@@ -40,7 +41,7 @@ function get(key) {
 }
 export function useQueries() {
   const p = project.value
-  const key = 'pda.pdg.queries.' + p.id
+  const key = scoped('pda.pdg.queries.' + p.id)
   const saved = get(key),
     ui = get(key + '.ui')
   const remote = p.queries?.folders ? p.queries : fresh()

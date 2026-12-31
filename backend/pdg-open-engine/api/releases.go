@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。release 的审批规则与 repository 单据事务。打包、审批、本人发布与全局发布资格，相邻环境、开发版本、元数据事务和打包清单。日志使用 zerolog。
- * [OUTPUT]: 本人申请按登录账号跨环境读取。提交时冻结主流程范围并收回旧租约。详情只读补验旧单。审批在写事务复核，一并发布冻结的代码、参数、调度与基线。
+ * [OUTPUT]: 本人申请按登录账号与来源环境读取。提交时冻结主流程范围并收回旧租约。详情只读补验旧单。审批在写事务复核，一并发布冻结的代码、参数、调度与基线。
  * [POS]: 只在目标环境发布已通过的快照。发布成功、驳回或撤回后解除上线锁。目标版本变化或本地程序包缺失时阻止上线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -42,6 +42,11 @@ func (s *Workspace) adjacent(source, target string) bool {
 func (s *Workspace) listTickets(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	user := actor(r)
+	stage := s.stage(r)
+	if !slices.Contains(s.Stages, stage) {
+		http.Error(w, "环境未启用", 404)
+		return
+	}
 	scope := r.URL.Query().Get("scope")
 	var list []release.Ticket
 	var err error
@@ -51,13 +56,8 @@ func (s *Workspace) listTickets(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "无权查看上线申请", http.StatusForbidden)
 			return
 		}
-		list, err = s.MyTickets(r.Context(), user.ID)
+		list, err = s.MyTickets(r.Context(), user.ID, stage)
 	case "":
-		stage := s.stage(r)
-		if !slices.Contains(s.Stages, stage) {
-			http.Error(w, "环境未启用", 404)
-			return
-		}
 		list, err = s.Tickets(r.Context(), stage)
 	default:
 		http.Error(w, "申请范围无效", http.StatusBadRequest)
@@ -67,15 +67,20 @@ func (s *Workspace) listTickets(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "读取上线单失败", 503)
 		return
 	}
-	roster := people(r)
+	rosters := make(map[string]releasePeople)
 	views := make([]ticketView, 0, len(list))
 	for _, t := range list {
-		if scope == "mine" && (t.Applicant != user.ID || !slices.Contains(s.Stages, t.Source)) {
+		if scope == "mine" && (t.Applicant != user.ID || t.Source != stage) {
 			continue
 		}
 		if visibleTicket(user, t) {
 			// 列表只展示流程状态，运行编号和任务明细留在详情。
 			t.ReviewVerification = nil
+			roster, ok := rosters[t.Target]
+			if !ok {
+				roster = people(r, t.Target)
+				rosters[t.Target] = roster
+			}
 			view := roster.view(t)
 			view.EditScope = nil
 			views = append(views, view)
@@ -135,7 +140,7 @@ func (s *Workspace) getTicket(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	detail := releaseDetail{Ticket: people(r).view(t), Manifest: b.Manifest}
+	detail := releaseDetail{Ticket: people(r, t.Target).view(t), Manifest: b.Manifest}
 	if t.Status == "pending" || t.Status == "approved" {
 		dst, err := repository.Head(tx, t.Target)
 		if err == nil {
@@ -276,7 +281,7 @@ func finishTicket(w http.ResponseWriter, r *http.Request, tx *storage.Tx, t rele
 	}
 	log.Ctx(r.Context()).Info().Str("ticket_id", t.ID).Str("action", last.Action).Str("stage", last.Stage).
 		Str("account", last.User).Str("status", t.Status).Msg("PDG 上线单变更")
-	common.WriteJSON(w, people(r).view(t))
+	common.WriteJSON(w, people(r, t.Target).view(t))
 }
 
 func (s *Workspace) review(w http.ResponseWriter, r *http.Request) {

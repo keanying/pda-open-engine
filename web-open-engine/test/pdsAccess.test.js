@@ -184,12 +184,15 @@ test('资产检索按模块、模型与标签授权过滤，预览先按隐藏�
   }
 })
 
-test('PDS 建号和授权复用登录入口。配置更新携带账号版本', async t => {
+test('PDS 建号和授权复用登录入口，携带当前环境和账号版本', async t => {
   const prev = globalThis.fetch
+  const stage = identity.environment
+  identity.environment = 'pre'
+  t.after(() => { identity.environment = stage })
   const calls = []
   globalThis.fetch = async (url, options) => {
     if (url==='/runtime-config.json') return Response.json({api:'/api'})
-    calls.push([url, options.method, options.headers['X-PDA-Account'], JSON.parse(options.body)])
+    calls.push([url, options.method, options.headers['X-PDA-Account'], options.headers['X-PDA-Environment'], JSON.parse(options.body)])
     return Response.json({})
   }
   t.after(() => { globalThis.fetch = prev })
@@ -198,7 +201,7 @@ test('PDS 建号和授权复用登录入口。配置更新携带账号版本', a
   await createAccount(account)
   await saveAccess(account.id,access)
   assert.deepEqual(calls, [
-    ['/api/pdg/session/accounts','POST',user.id,account],
-    ['/api/pdg/session/accounts/a%40local','PUT',user.id,access]
+    ['/api/pdg/session/accounts','POST',user.id,'pre',account],
+    ['/api/pdg/session/accounts/a%40local','PUT',user.id,'pre',access]
   ])
 })
