@@ -1,7 +1,7 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。domain 工作区、环境顺序、旧 projects.json 和初始数据源目录。
  * [OUTPUT]: 按已验证的环境路由工作区。读写工作区分区、对象索引、开发版本和审计记录。离线库同时初始化全局任务配置。
- * [POS]: 主入口与独立 PDG 共用平台库事务。首次启动在一个事务内导入本机旧数据。
+ * [POS]: 平台事务按需访问环境实例。首次启动在一个事务内导入本机旧数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package repository
@@ -68,7 +68,7 @@ func (s *Catalog) Transaction(ctx context.Context, write bool) (*storage.Tx, err
 // 单一开发工作区的版本、租约和发布依赖必须基于同一份快照。
 // InnoDB 在修改前锁定初始化行，串行化多个进程的读后写事务。
 func BeginWrite(ctx context.Context, db *storage.Database) (*storage.Tx, error) {
-	tx, err := db.Begin(ctx, true)
+	tx, err := db.Root().Begin(ctx, true)
 	if err != nil {
 		return nil, err
 	}
@@ -79,6 +79,14 @@ func BeginWrite(ctx context.Context, db *storage.Database) (*storage.Tx, error) 
 			tx.Rollback()
 			return nil, err
 		}
+	}
+	if db.Stage() != "" {
+		branch, err := tx.In(db.Stage())
+		if err != nil {
+			tx.Rollback()
+			return nil, err
+		}
+		return branch, nil
 	}
 	return tx, nil
 }
@@ -229,19 +237,14 @@ func (s *Catalog) ensureStages(tx *storage.Tx) error {
 	return tx.Commit()
 }
 
-type Reader interface {
-	ForStage(string) (storage.Dialect, error)
-	SQL(string, string) string
-	Query(string, ...any) (*sql.Rows, error)
-	QueryRow(string, ...any) *sql.Row
-}
+type Reader = storage.Reader
 
 func ReadCatalog(db Reader, stage string) ([]domain.Project, error) {
-	d, err := db.ForStage(stage)
+	d, err := db.ReadIn(stage)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(d.SQL(
+	rows, err := d.Query(d.SQL(
 		"SELECT summary_body,workspace_body,operation_body,query_body FROM pda.src_opr_pdg_workspace_f WHERE stage_code=? ORDER BY workspace_no",
 		"SELECT summary,workspace,ops,queries FROM main.catalog WHERE stage=? ORDER BY rowid",
 	), stage)
@@ -270,11 +273,11 @@ func (s *Catalog) Read() ([]domain.Project, error) { return ReadCatalog(s.DB, s.
 func (s *Catalog) ActiveSummary(tx *storage.Tx, stage string) (domain.Summary, error) {
 	var info domain.Summary
 	var raw []byte
-	d, err := tx.ForStage(stage)
+	d, err := tx.In(stage)
 	if err != nil {
 		return info, err
 	}
-	err = tx.QueryRow(d.SQL(
+	err = d.QueryRow(d.SQL(
 		"SELECT summary_body FROM pda.src_opr_pdg_workspace_f WHERE stage_code=? ORDER BY (workspace_id=?) DESC,workspace_no LIMIT 1",
 		"SELECT summary FROM main.catalog WHERE stage=? ORDER BY (id=?) DESC,rowid LIMIT 1",
 	), stage, s.Initial.ID).Scan(&raw)
@@ -361,11 +364,11 @@ func Audit(tx *storage.Tx, user, stage, subject, action, detail string) error {
 }
 
 func DeleteProject(tx *storage.Tx, stage, key string) error {
-	d, err := tx.ForStage(stage)
+	d, err := tx.In(stage)
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(d.SQL(
+	_, err = d.Exec(d.SQL(
 		"DELETE FROM pda.src_opr_pdg_workspace_f WHERE stage_code=? AND workspace_id=?",
 		"DELETE FROM main.catalog WHERE stage=? AND id=?",
 	), stage, key)

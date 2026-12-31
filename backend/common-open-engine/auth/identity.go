@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
- * [OUTPUT]: 校验请求环境。在当前库核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。StageMembers 仅返回指定环境和角色的账号标识和姓名。
+ * [OUTPUT]: 校验请求环境。鉴权前核对未完成的跨实例提交。用环境连接核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。StageMembers 仅返回指定环境和角色的账号标识和姓名。
  * [POS]: 独立服务与主入口使用同一个会话库。环境切换不签发新身份。访问日志只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -127,7 +127,7 @@ type Identity struct {
 	gateway         string
 	mu              *sync.Mutex
 	stage           string
-	policyDB        storage.Dialect
+	policyDB        *storage.Database
 	environments    map[string]*Identity
 	failures        map[string][]time.Time
 	nextFileCleanup atomic.Int64
@@ -354,7 +354,7 @@ func (s *Identity) session(w http.ResponseWriter, r *http.Request, who Principal
 			return
 		}
 	}
-	tx, err := s.db.Begin(r.Context(), true)
+	tx, err := s.db.BeginLocal(r.Context(), true)
 	if err == nil {
 		defer tx.Rollback()
 		_, err = tx.Exec(tx.SQL(
@@ -401,6 +401,11 @@ func (root *Identity) Wrap(api string, next http.Handler) http.Handler {
 		}
 		s, ok := root.environment(w, r)
 		if !ok {
+			return
+		}
+		if err := s.db.EnsureCommitted(r.Context()); err != nil {
+			log.Error().Err(err).Msg("核对跨实例提交失败")
+			http.Error(w, "跨实例数据尚未就绪，请稍后重试", http.StatusServiceUnavailable)
 			return
 		}
 		u, err := s.identify(r)

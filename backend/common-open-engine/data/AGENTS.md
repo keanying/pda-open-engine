@@ -1,7 +1,7 @@
 # data/
 > L2 | Parent: ../AGENTS.md
 
-config.go 按变量解析地址、账号、库名和 Kafka 节点列表。校验 mysql 和 sqlite 选项。
-clients.go 创建客户端时读取密码。统一释放四个客户端。MySQLLoginError 解释登录拒绝，隐藏密码与自定义变量名。
+config.go 展开连接参数。BindStages 按环境绑定独立地址、账号、密码引用和库名，沿用公共池参数。
+clients.go 为公共库和独立环境创建 MySQL 连接池。统一关闭连接与客户端。MySQLLoginError 解释登录拒绝，不回显密码。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

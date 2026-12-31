@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 根配置副本、临时变量文件与进程覆盖值。
- * [OUTPUT]: 核对主入口和独立服务的变量绑定、运行环境与库名、客户端密码与离线启动。
+ * [OUTPUT]: 核对主入口和独立服务的变量绑定、运行环境、独立实例与库名、客户端密码与离线启动。
  * [POS]: 覆盖配置到客户端的路径。用本地连接池做校验，不访问外部服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,6 +21,9 @@ func testConfigPath(t *testing.T, contents string) string {
 	// 隔离开发者本机的环境和 .env。测试结束后恢复进程变量。
 	for _, key := range []string{"DATA_BUSINESS", "APP_ENV", "MYSQL_ADDRESS", "MYSQL_USERNAME", "MYSQL_DATABASE",
 		"MYSQL_DATABASE_DEV", "MYSQL_DATABASE_PRE", "MYSQL_DATABASE_PROD",
+		"MYSQL_ADDRESS_DEV", "MYSQL_ADDRESS_PRE", "MYSQL_ADDRESS_PROD",
+		"MYSQL_USERNAME_DEV", "MYSQL_USERNAME_PRE", "MYSQL_USERNAME_PROD",
+		"MYSQL_PASSWORD_DEV", "MYSQL_PASSWORD_PRE", "MYSQL_PASSWORD_PROD",
 		"MYSQL_PASSWORD", "PDA_MYSQL_PASSWORD", "REDIS_ADDRESS", "REDIS_PASSWORD", "PDA_REDIS_PASSWORD",
 		"STARROCKS_ADDRESS", "KAFKA_BROKERS", "KAFKA_CLIENT_ID", "PDA_PDG_DLC_ENGINE", "PDA_PDQ_DLC_DATABASE",
 		"PDA_PDG_OCEANUS_WORKSPACE_ID", "PDA_SSO_GATEWAY_KEY", "PDA_PDG_DLC_SECRET_KEY"} {
@@ -155,5 +158,52 @@ func TestEnvironmentProfile(t *testing.T) {
 	t.Setenv("APP_ENV", "dev")
 	if _, err = loadStages("[pre, prod]"); err == nil {
 		t.Fatal("不可启用已关闭的运行环境")
+	}
+}
+
+func TestIndependentMySQLConnections(t *testing.T) {
+	path := testConfigPath(t, "MYSQL_PASSWORD=public-test\nMYSQL_DATABASE_DEV=business\nMYSQL_DATABASE_PROD=business\nMYSQL_ADDRESS_DEV=127.0.0.1:13306\nMYSQL_USERNAME_DEV=d\nMYSQL_PASSWORD_DEV=dev-test\nMYSQL_ADDRESS_PROD=127.0.0.1:23306\nMYSQL_USERNAME_PROD=p\nMYSQL_PASSWORD_PROD=prod-test\n")
+	_, cfg, err := load(path, "", "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stages := cfg.Data.Stages
+	if len(stages) != 2 || stages["dev"].Username != "d" || stages["prod"].Address != "127.0.0.1:23306" || stages["dev"].Database != "business" || stages["prod"].Database != "business" {
+		t.Fatal("连接映射有误")
+	}
+	clients, err := data.Open(cfg.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clients.Close()
+	if clients.Stages["pre"] != nil || clients.Stages["prod"] == clients.Stages["dev"] || clients.MySQL == clients.Stages["prod"] {
+		t.Fatal("连接池未隔离")
+	}
+	for _, key := range []string{"MYSQL_ADDRESS_DEV", "MYSQL_USERNAME_DEV", "MYSQL_PASSWORD_DEV"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "")
+			if _, _, err := load(path, "", "app"); err == nil || strings.Contains(err.Error(), "dev-test") {
+				t.Fatal("独立连接缺项或错误泄密")
+			}
+		})
+	}
+	t.Setenv("MYSQL_ADDRESS_DEV", "127.0.0.1:23306")
+	if _, _, err = load(path, "", "app"); err == nil {
+		t.Fatal("同地址重复库名")
+	}
+	t.Setenv("MYSQL_ADDRESS_DEV", "invalid")
+	if _, _, err = load(path, "", "app"); err == nil || !strings.HasPrefix(err.Error(), "environments.connections.dev.address") {
+		t.Fatal("无效的实例地址应提示准确的 YAML 路径", err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, []byte(strings.Replace(string(raw), "enabled: [dev, pre, prod]", "enabled: [pre, prod]", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, cfg, err = load(path, "", "app")
+	if err != nil || len(cfg.Data.Stages) != 1 {
+		t.Fatal("停用环境不应初始化连接", err)
 	}
 }

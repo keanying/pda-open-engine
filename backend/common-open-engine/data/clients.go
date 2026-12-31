@@ -1,7 +1,7 @@
 /**
  * [INPUT]: Config、密码变量引用和 MySQL、Redis、Kafka 驱动。
  * [OUTPUT]: Open 创建 Clients，Check 检查连接，Close 释放资源。MySQLLoginError 解释 1045。
- * [POS]: 每个进程共享客户端。业务模块负责查询和消息内容。
+ * [POS]: 按显式连接创建独立的环境池，缺省复用公共池。业务模块负责查询和消息内容。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package data
@@ -20,6 +20,7 @@ import (
 
 type Clients struct {
 	MySQL, StarRocks *sql.DB
+	Stages           map[string]*sql.DB
 	Redis            *redis.Client
 	Kafka            *kgo.Client
 	timeout          time.Duration
@@ -94,7 +95,18 @@ func Open(c Config) (*Clients, error) {
 		Addr: c.Redis.Address, Username: c.Redis.Username, Password: redisPassword,
 		DB: c.Redis.DB, PoolSize: c.Redis.PoolSize, DialTimeout: c.Timeout, ContextTimeoutEnabled: true,
 	})
-	return &Clients{MySQL: source, StarRocks: analytics, Redis: cache, Kafka: queue, timeout: c.Timeout}, nil
+	clients := &Clients{MySQL: source, StarRocks: analytics, Redis: cache, Kafka: queue, timeout: c.Timeout, Stages: map[string]*sql.DB{}}
+	if c.Business != "sqlite" {
+		for stage, opt := range c.Stages {
+			pool, err := openSQL(opt, c.Timeout, false)
+			if err != nil {
+				clients.Close()
+				return nil, fmt.Errorf("MySQL %s: %w", stage, err)
+			}
+			clients.Stages[stage] = pool
+		}
+	}
+	return clients, nil
 }
 
 func (c *Clients) Check(ctx context.Context) map[string]error {
@@ -114,5 +126,9 @@ func (c *Clients) Check(ctx context.Context) map[string]error {
 
 func (c *Clients) Close() error {
 	c.Kafka.Close()
-	return errors.Join(c.Redis.Close(), c.StarRocks.Close(), c.MySQL.Close())
+	err := errors.Join(c.Redis.Close(), c.StarRocks.Close(), c.MySQL.Close())
+	for _, pool := range c.Stages {
+		err = errors.Join(err, pool.Close())
+	}
+	return err
 }

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 根配置、.env.example、构建脚本和后端命令行。
-[OUTPUT]: 提供分库启动、全站环境切换、共享画布、实例详情和个人发布入口。
+[OUTPUT]: 提供同实例或跨实例启动、全站环境切换、共享画布、实例详情和个人发布入口。
 [POS]: 仓库入口。部署和故障排查见 docs/。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -24,13 +24,17 @@ Go 主入口组合数据服务、标签中心、即席分析、数据开发、�
 
 前端使用 pnpm 10.28.0。准备 Go、Node.js 和 pnpm，在仓库根目录使用 PowerShell。
 
-默认使用 MySQL 8，本机验证版本为 8.0.29。在同一实例预建公共库 `pda` 和已启用的环境库 `pda_dev`、`pda_pre`、`pda_prod`，为同一账号授权。首次启动前，在仓库根目录复制[配置模板](.env.example)。
+预建公共库 `pda` 和已启用的环境库 `pda_dev`、`pda_pre`、`pda_prod`。可共用 MySQL 实例，也可按环境使用独立实例和账号。独立连接要求 MySQL 8.0.29+、InnoDB 和 `xa_detach_on_prepare=ON`。首次启动前，在仓库根目录复制[配置模板](.env.example)。
 
 ```powershell
 if (-not (Test-Path -LiteralPath .\.env)) { Copy-Item -LiteralPath .\.env.example -Destination .\.env }
 ```
 
-在 `.env` 填写 `MYSQL_ADDRESS`、`MYSQL_USERNAME` 和 `MYSQL_PASSWORD`。`MYSQL_DATABASE` 指向公共库，`MYSQL_DATABASE_DEV`、`MYSQL_DATABASE_PRE`、`MYSQL_DATABASE_PROD` 分别指定环境库。`config.yaml` 顶层 `environments.enabled` 控制启用顺序，`[pre, prod]` 让预发承担开发。程序启动时按库升级。升级旧库前停止写入并备份，详见 [MySQL 业务库与迁移](docs/MySQL业务库与迁移.md)。
+在 `.env` 填写公共库的 `MYSQL_ADDRESS`、`MYSQL_USERNAME`、`MYSQL_PASSWORD` 和 `MYSQL_DATABASE`。
+
+- 开发、预发、生产分别使用后缀 `_DEV`、`_PRE`、`_PROD`。例如预发独立部署时填写 `MYSQL_ADDRESS_PRE`、`MYSQL_USERNAME_PRE`、`MYSQL_PASSWORD_PRE` 和 `MYSQL_DATABASE_PRE`。
+- 单个环境的地址、用户名、密码全部留空时，沿用公共连接，库名仍按环境指定。可以只将生产放在独立实例。
+- `config.yaml` 顶层 `environments.enabled` 控制启用顺序，`[pre, prod]` 让预发承担开发。已有分库换实例前，先停写并迁移完整环境库。详见 [MySQL 业务库与迁移](docs/MySQL业务库与迁移.md)。
 
 后端默认读取 `config.yaml` 同目录的 `.env`。可加 `-env .\.env.pre` 选择另一份完整配置。进程环境变量优先。修改后重启，无需重新打包。真实密码只放在部署环境或本地变量文件里。
 

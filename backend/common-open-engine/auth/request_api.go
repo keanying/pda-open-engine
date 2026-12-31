@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前会话、审核功能、本人身份及带版本的申请单。
- * [OUTPUT]: 按当前环境查询与审批单据、回收授权和下载导出。临时运维仅可申请当前环境。
+ * [OUTPUT]: 通过环境连接查询与审批单据、回收授权和下载导出。临时运维仅可申请当前环境。
  * [POS]: PDS 统一身份接口。会话身份确定操作人与可见范围，客户端不能提交状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -179,7 +179,7 @@ func (s *Identity) requests(w http.ResponseWriter, r *http.Request, u Account, r
 			return
 		}
 		var raw []byte
-		err = s.db.QueryRowContext(ctx, s.accountSQL("SELECT export_body"+requestWhere+"AND request_id=? AND account_id=? AND request_state='approved' AND expire_time>?"), s.config.Mode, id, u.ID, now).Scan(&raw)
+		err = s.policyDB.QueryRowContext(ctx, s.accountSQL("SELECT export_body"+requestWhere+"AND request_id=? AND account_id=? AND request_state='approved' AND expire_time>?"), s.config.Mode, id, u.ID, now).Scan(&raw)
 		if err != nil || len(raw) == 0 {
 			http.Error(w, "导出内容已失效", 409)
 			return

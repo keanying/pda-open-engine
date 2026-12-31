@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 同一会话从五个模块入口访问当前环境的个人业务记录。
  * [OUTPUT]: 核对环境与账号隔离、批量写入回滚、精确更新、空集合与过期版本拒绝。
- * [POS]: 使用与前端相同的 HTTP 契约。分别运行 SQLite 和同实例多库用例。
+ * [POS]: 使用与前端相同的 HTTP 契约。分别运行 SQLite 和同实例或独立实例用例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package auth
@@ -22,9 +22,9 @@ func TestLocalPersonalRecords(t *testing.T) {
 }
 
 func TestMySQLPersonalRecords(t *testing.T) {
-	pool, platform, names := testdb.Schemas(t, "assets")
+	pool, platform, names, pools := testdb.Topology(t, "assets")
 	cfg := roleConfig()
-	db, err := storage.OpenPlatform(context.Background(), pool, platform, cfg.Stages, names)
+	db, err := storage.OpenInstances(context.Background(), pool, platform, cfg.Stages, names, pools)
 	if err != nil {
 		t.Fatal(err)
 	}

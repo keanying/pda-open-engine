@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 内嵌公共库和环境库的独立 SQL 序列、已校验的库名和固定 MySQL 连接。
+ * [INPUT]: 内嵌公共库和环境库的独立 SQL 序列、已校验的库名和按环境选择的 MySQL 连接。
  * [OUTPUT]: 按编号执行新脚本，校验历史摘要，阻止带着未完成的 DDL 启动。
  * [POS]: 主程序与独立服务共享同一把库级启动锁，在线请求不经过迁移。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -77,7 +77,11 @@ func (db *Database) migrateSequence(ctx context.Context, files fs.FS, dir string
 	if err = conn.QueryRowContext(ctx, "SELECT DATABASE()").Scan(&active); err != nil {
 		return err
 	}
-	if active != db.Platform().Name() {
+	expected := db.Platform().Name()
+	if db.Remote() {
+		expected = db.Name()
+	}
+	if active != expected {
 		return errors.New("当前连接的业务库与配置不一致")
 	}
 	key := sha256.Sum256([]byte(strings.ToLower(db.database)))

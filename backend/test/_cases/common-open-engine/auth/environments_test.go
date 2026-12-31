@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 隔离账号、同一登录会话和多个环境下的业务请求。
+ * [INPUT]: 独立实例或同实例的隔离账号、同一登录会话和多个环境下的业务请求。
  * [OUTPUT]: 验证全站基础角色、环境授权、申请与历史归属、账号切换与无效环境拒绝。
  * [POS]: 通过统一身份入口测试。不依赖浏览器或云端实例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -102,9 +102,9 @@ func TestLocalEnvironmentGrants(t *testing.T) {
 }
 
 func TestMySQLEnvironmentGrants(t *testing.T) {
-	pool, name, names := testdb.Schemas(t, "access")
+	pool, name, names, pools := testdb.Topology(t, "access")
 	cfg := roleConfig()
-	db, err := storage.OpenPlatform(context.Background(), pool, name, cfg.Stages, names)
+	db, err := storage.OpenInstances(context.Background(), pool, name, cfg.Stages, names, pools)
 	if err != nil {
 		t.Fatal(err)
 	}

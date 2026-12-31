@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 统一身份、按版本追加的授权快照与操作者筛选条件。
- * [OUTPUT]: 按时间倒序返回当前环境相邻授权的差异。兼容全局分配的不连续版本，不返回行值。
+ * [OUTPUT]: 按时间倒序返回当前环境库相邻授权的差异。兼容全局分配的不连续版本，不返回行值。
  * [POS]: PDS 只读授权审计。与 PDG 的开发操作流水分开查询。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -128,7 +128,7 @@ func (s *Identity) accessAudit(w http.ResponseWriter, r *http.Request, u Account
 		args = append(args, val)
 	}
 	query += " ORDER BY p.updated_time DESC,p.account_id,p.revision_no DESC LIMIT ? OFFSET ?"
-	rows, err := s.db.QueryContext(r.Context(), s.accountSQL(query), append(args, size+1, (page-1)*size)...)
+	rows, err := s.policyDB.QueryContext(r.Context(), s.accountSQL(query), append(args, size+1, (page-1)*size)...)
 	if err != nil {
 		accountError(w, r, err)
 		return

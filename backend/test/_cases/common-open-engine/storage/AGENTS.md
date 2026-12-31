@@ -2,6 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 environments_test.go 验证环境库名、预检只读、双向绑定、旧库升级、并发启动和跨库回滚。
-migrate_test.go 验证脚本规范与版本保护。在空测试库验证并发升级、任务配置表和审计索引。
+migrate_test.go 校验两套脚本的数量、命名和版本保护。验证并发升级、任务配置表和审计索引。
+instances_test.go 验证同名库隔离、绑定误配、旧库复制和跨实例回滚。模拟准备后中断和回执丢失，验证重启与鉴权前恢复。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

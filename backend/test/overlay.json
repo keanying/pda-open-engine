@@ -14,6 +14,7 @@
     "backend/common-open-engine/server/config_test.go": "backend/test/_cases/common-open-engine/server/config_test.go",
     "backend/common-open-engine/server/server_test.go": "backend/test/_cases/common-open-engine/server/server_test.go",
     "backend/common-open-engine/storage/environments_test.go": "backend/test/_cases/common-open-engine/storage/environments_test.go",
+    "backend/common-open-engine/storage/instances_test.go": "backend/test/_cases/common-open-engine/storage/instances_test.go",
     "backend/common-open-engine/storage/migrate_test.go": "backend/test/_cases/common-open-engine/storage/migrate_test.go",
     "backend/pdg-open-engine/api/collaboration_test.go": "backend/test/_cases/pdg-open-engine/api/collaboration_test.go",
     "backend/pdg-open-engine/api/compare_test.go": "backend/test/_cases/pdg-open-engine/api/compare_test.go",
