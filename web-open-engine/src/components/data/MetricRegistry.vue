@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 冻结的本体版本、当前环境的任务或服务版本、最近计算状态和 PDS 角色。
-[OUTPUT]: 搜索分页、刷新、改版、停用、版本订阅、可钻层级和按路径预览已订阅的响应。显示行范围差异与失败后保留的批次。
+[OUTPUT]: 搜索分页、刷新、改版、停用、版本订阅、可钻层级和按路径预览已订阅的响应。标出目录批次、行范围差异与失败后保留的批次。
 [POS]: PDT 维护计算任务，PDD 维护接口。服务端密钥只在生成后显示一次。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -92,7 +92,7 @@ function credential(action){
      <p v-if="item.query.concepts" class="text-xs text-slate-500">本体版本 · {{Object.entries(item.query.concepts).map(([k,v])=>k+' v'+v).join('、')}}</p>
      <p v-if="item.query.versions" class="text-xs text-slate-500">冻结版本 · {{Object.entries(item.query.versions).map(([k,v])=>k+' v'+v).join('、')}}</p>
      <p v-for="(v,k) in item.query.where" :key="k">固定筛选 · {{k}} ∈ {{v.join('、')}}</p>
-     <p v-if="item.refresh?.ready" class="text-slate-500 text-xs">最近成功批次 · {{new Date(item.refresh.ready).toLocaleString()}} · {{item.refresh.batch}}</p>
+     <p v-if="item.refresh?.ready" class="text-slate-500 text-xs">{{api?'目录批次':'最近成功批次'}} · {{new Date(item.refresh.ready).toLocaleString()}} · {{item.refresh.batch}}</p>
     </template>
     <template v-if="api&&!item.disabled">
      <MetricCallExample v-if="item.query&&!item.stale" :key="item.code+':'+item.revision" :item="item" :levels="exposed(item)" :act="act" :previewable="mayEdit&&item.subscribed"/>

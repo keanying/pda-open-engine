@@ -33,8 +33,8 @@ releaseConfiguration.test.js 验证调度字段、变量对齐、敏感值、未
 
 metric.test.js 对照 SQL 和可视化定义，覆盖多维预览、重算、过滤、分页与歧义关联。
 metricPlan.test.js 对比已用口径的版本，验证上下游依赖、有效映射、任务回填和批次提示。
-hierarchy.test.js 验证归属检查与排布、共同粒度、路径、发布范围和分页调用。核对多值筛选和字节边界。
+hierarchy.test.js 验证归属检查与排布、共同粒度、路径去重、批次选择和发布范围。核对多值筛选和字节边界。
 metricBrowser.js 启动隔离服务与浏览器，准备景区样本和授权会话。按测试授予或撤销订阅，退出后清理。
-metricScenarios.js 用真实页面核对连线、钻取、改版、翻页和订阅撤销。将手册、预览和正式调用逐行对账，验证大额数字。
-metricGuide.js 读取手册中的 JSON 和 GET 参数，将四种接口的九行结果与独立 SQL 对照。
+metricScenarios.js 用真实页面核对连线、钻取、改版、翻页和订阅撤销。对照大额数字，验证换批、恢复与多分组搜索。
+metricGuide.js 读取手册中的 JSON 和 GET 参数。将四种读取方式的九行结果与独立 SQL 对照。返回换批验证的初始值。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

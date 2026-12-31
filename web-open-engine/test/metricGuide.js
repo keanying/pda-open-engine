@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 关系画布手册中的请求、响应、独立验算 SQL 和隔离浏览器实例。
- * [OUTPUT]: 从手册保存层级并调用服务。逐行比对实时查询、批次查询、POST 和 GET。
+ * [OUTPUT]: 从手册保存层级并调用服务。逐行比对实时查询、批次查询、POST 和 GET。返回测试任务、接口名和首批次。
  * [POS]: 由 metricScenarios.js 调用。只读取手册中的数据块，不执行 Shell 命令。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -86,4 +86,5 @@ export async function verifyGuide({post,subscribe,get}){
       if(label.endsWith('Batch'))assert.equal(res.batch,scenic.batch,name)
     }
   }
+  return {job:batch.job,name:batch.name,batch:scenic.batch}
 }

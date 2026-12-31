@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已展开的指标、可见的概念和层级、当前层级选择及结果路径。
- * [OUTPUT]: 取所有来源都能达到的层级，过滤重复维度，组装翻页、上下钻取、转接口、分页调用示例与预览共用的多值参数。
+ * [OUTPUT]: 取所有来源都能达到的层级，过滤重复维度，组装翻页、上下钻取、转接口、分页调用示例与预览共用的多值参数。固定批次优先取预览结果。按返回路径提供上下钻取。
  * [POS]: PDT、PDQ 和 PDD 共用。后端独立检查层级版本、方向和字段权限。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -76,6 +76,23 @@ export function goToLevel(view,level,row=view.path||{}) {
   return {level,path:Object.fromEntries(ancestors.filter(l=>Object.hasOwn(row,l.code)).map(l=>[l.code,row[l.code]]))}
 }
 
+// 一页可能按月份等维度拆成多行。只给同一条完整路径提供一次下钻入口。
+export function previewNavigation(view,rows) {
+  if(!view)return {}
+  const name=code=>view.levels.find(l=>l.code===code)?.name||code
+  const up=view.up?{name:name(view.up),...goToLevel(view,view.up)}:null
+  if(!view.down)return {up}
+  const keys=hierarchyColumns(view)
+  const options=new Map()
+  for(const row of rows){
+    const parts=keys.map(k=>row[k])
+    if(parts.some(v=>typeof v!=='string'||!v.trim()))continue
+    const key=JSON.stringify(parts)
+    if(!options.has(key))options.set(key,{key,label:parts.join(' / '),...goToLevel(view,view.down,row)})
+  }
+  return {up,down:name(view.down),options:[...options.values()]}
+}
+
 // 点击查询不传页码。翻回第一页仍要保留已选路径及固定批次。
 export function resultPage(data,page,position) {
   if(page==null)return {page:1}
@@ -104,27 +121,27 @@ export function publishedLevels(book,ref) {
   return levels.slice(floor).reverse().map(({code})=>({code,name:book.concepts.find(c=>c.code===code)?.body.name||code}))
 }
 
-// 翻页示例复用当前可读批次。调用方以第一页实际返回的 batch 为准。
-export function examplePage(service,page,size) {
+// 未预览时，续页示例取目录批次。预览成功后，翻回首页、切层、钻取都沿用响应批次。
+export function examplePage(service,page,size,pinned) {
   if(!Number.isInteger(page)||page<1||page>10000)throw Error('页码须为 1 至 10000 的整数')
   if(!Number.isInteger(size)||size<1||size>500)throw Error('每页行数须为 1 至 500 的整数')
   const result={page,pageSize:size}
-  if(service.mode!=='realtime'&&page>1){
-    if(!service.refresh?.batch)throw Error('暂无可用批次，请刷新状态后重试')
-    result.batch=service.refresh.batch
+  if(service.mode!=='realtime'&&(pinned||page>1)){
+    result.batch=pinned||service.refresh?.batch
+    if(!result.batch)throw Error('暂无可用批次，请刷新状态后重试')
   }
   return result
 }
 
 // 请求示例、复制的 cURL 和会话预览共用相同的输入。未填写的开放参数不参与过滤。
-export function exampleRequest(service,nav,page,size,values){
+export function exampleRequest(service,nav,page,size,values={},pinned){
   const entries=[]
   for(const key of service.parameters||[]){
     const items=filterValues(Object.hasOwn(values,key)?values[key]:'')
     if(items.length)entries.push([key,items])
   }
   if(Object.keys(service.query?.where||{}).length+entries.length>24)throw Error('固定和动态筛选合计不能超过 24 个字段')
-  const request={apiId:service.code,...nav,...examplePage(service,page,size)}
+  const request={apiId:service.code,...nav,...examplePage(service,page,size,pinned)}
   if(entries.length)request.params=Object.fromEntries(entries)
   return request
 }

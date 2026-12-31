@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 授权后的节点与维度、方向边、版本、层级返回值和 PDD 调用字段。
- * [OUTPUT]: 验证归属提示、连线编排、粒度限制、上卷路径、下钻范围、发布参数、响应预览参数和旧版隔离。
+ * [OUTPUT]: 验证归属提示、连线编排、粒度限制、上卷路径、下钻范围、发布参数、预览批次优先级、路径去重和旧版隔离。
  * [POS]: 纯函数覆盖画布和查询表单，真实数据库与 HTTP 路径由 Go 回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {computed,reactive} from 'vue'
 import {edgeIssues,layerDraft,newEdge,orderNodes,hierarchyBody,suggestEdges,layoutNodes,edgeCurve,endpoints,port} from '../src/components/data/hierarchy.js'
-import {hierarchyOptions,planHierarchy,hierarchyGrouping,hierarchyColumns,goToLevel,resultPage,scopeForPublication,publishedLevels,examplePage,examplePosition,exampleRequest} from '../src/components/data/hierarchyQuery.js'
+import {hierarchyOptions,planHierarchy,hierarchyGrouping,hierarchyColumns,goToLevel,previewNavigation,resultPage,scopeForPublication,publishedLevels,examplePage,examplePosition,exampleRequest} from '../src/components/data/hierarchyQuery.js'
 import {inspectMetrics,queryBody} from '../src/components/data/metricPlan.js'
 
 test('归属检查区分空目录、空码行、冲突下级和相邻层缺口',()=>{
@@ -162,8 +162,34 @@ test('开放筛选只取声明的维度，空值省略，保留多值且按字�
   assert.throws(()=>request({site:'A'}),/24/)
 })
 
-test('调用示例只给固定批次的续页附带当前批次号',()=>{
+test('预览按整条路径给出下钻入口，同一路径跨月只展示一次',()=>{
+  const levels=publishedLevels(book,ref)
+  const view={level:'city',levels,up:'province',down:'site'}
+  const rows=[
+    {province:'北区',city:'同名',month:'2026-08'},
+    {province:'北区',city:'同名',month:'2026-09'},
+    {province:'南区',city:'同名',month:'2026-09'},
+    {province:'北区',city:null}
+  ]
+  const {up,options}=previewNavigation(view,rows)
+  assert.deepEqual(up,{level:'province',name:levels[0].name,path:{}})
+  assert.deepEqual(options.map(o=>o.path),[{province:'北区',city:'同名'},{province:'南区',city:'同名'}])
+  assert.deepEqual(previewNavigation(),{})
+  const finest={level:'site',levels,up:'city',path:options[0].path}
+  assert.deepEqual(previewNavigation(finest,[]),{up:{name:levels[1].name,level:'city',path:{province:'北区'}}})
+})
+
+test('固定接口预览后沿用响应批次。未预览时才取目录批次。实时接口不传批次',()=>{
   const service={mode:'materialized',refresh:{batch:'fixed-1'}}
+  const pinned='as-read'
+  for(const mode of ['scheduled','materialized','precomputed']){
+    const captured={...service,code:'regional',mode}
+    const request=exampleRequest(captured,{level:'city',path:{province:'贵州'}},1,20,{},pinned)
+    assert.deepEqual(request,{apiId:'regional',level:'city',path:{province:'贵州'},page:1,pageSize:20,batch:pinned})
+    assert.equal(examplePage(captured,2,20,pinned).batch,pinned)
+    assert.equal(examplePage({mode},2,20,pinned).batch,pinned)
+  }
+  assert.equal(examplePage({mode:'realtime'},1,20,pinned).batch,undefined)
   assert.deepEqual(examplePage(service,1,20),{page:1,pageSize:20})
   assert.deepEqual(examplePage(service,2,20),{page:2,pageSize:20,batch:'fixed-1'})
   assert.deepEqual(examplePage({mode:'realtime'},2,20),{page:2,pageSize:20})

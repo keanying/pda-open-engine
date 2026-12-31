@@ -1,6 +1,6 @@
 /**
  * [INPUT]: metricBrowser 的隔离应用、真实身份、浏览器和景区经营样本。
- * [OUTPUT]: 验证画布、预览、钻取、版本冲突恢复、订阅与调用。把手册与 SQL 对账，跨三页检查批次。核对响应 JSON、精确金额与订阅撤销。
+ * [OUTPUT]: 验证画布、预览、钻取、版本冲突恢复、订阅与调用。把手册与 SQL 对账，跨三页检查批次。核对响应 JSON、精确金额、按编码钻取、预览换批与订阅撤销。
  * [POS]: 显式执行 pnpm test:metrics。与纯函数用例分开，不向生产实例发送请求。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -31,6 +31,8 @@ async function setup(t){
       return [document.documentElement.scrollWidth-innerWidth,d.scrollWidth-d.clientWidth,body.scrollWidth-body.clientWidth]
     })
     assert.ok(bounds.every(n=>n<=2),label+' 页面或弹窗溢出 '+bounds.join(','))
+    const overflow=await modal.locator('pre.metric-code').evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+2).length)
+    assert.equal(overflow,0,label+' 请求或响应需要横向滚动')
   }
   const choose=(name,value)=>modal.locator('select[aria-label="'+name+'"]').selectOption(value)
   const ready=async()=>{await modal.locator('fieldset:not([disabled])').waitFor();if(await modal.getByRole('alert').count())throw Error(await modal.getByRole('alert').innerText())}
@@ -560,5 +562,123 @@ test('接口响应预览 · 多值筛选、精确金额、无数据与撤销订�
   await click('查询指标')
   await ready()
   await exactAmount()
+  await close()
+})
+
+test('固定批次预览 · 详情打开后换批、切层、跨页和原地恢复',async t=>{
+  const app=await setup(t)
+  const {page,post,changeRows,open,close,modal,click,ready,check,button}=app
+  const {job,name,batch}=await verifyGuide(app)
+  const refresh=()=>post('pdt/metrics/jobs/refresh',{jobId:job.code,revision:job.revision})
+  await open('endpoints','指标 API')
+  await click(name)
+  await click('按城市查询')
+  await modal.getByLabel('省份编码',{exact:true}).fill('贵州')
+  await modal.locator('summary').filter({hasText:'分页参数'}).click()
+  await modal.getByLabel('示例每页行数').fill('1')
+  const preview=async(command='预览响应')=>{
+    const pending=page.waitForRequest(r=>r.url().endsWith('/pdd/metrics/preview'))
+    await click(command)
+    const sent=(await pending).postDataJSON().request
+    await ready()
+    const data=JSON.parse(await modal.getByLabel('响应 JSON').innerText())
+    const curl=await modal.locator('pre').first().innerText()
+    const args=new URL(curl.split("'")[1]).searchParams
+    assert.equal(args.get('batch'),sent.batch??null)
+    assert.equal(args.get('page'),String(sent.page))
+    return {sent,data}
+  }
+  // 打开详情后换批。读到的第一页来自新批次。续页必须沿用它。
+  await refresh()
+  const first=await preview()
+  assert.equal(first.data.code,0)
+  assert.equal(first.data.total,2)
+  assert.notEqual(first.data.batch,batch)
+  const locked=first.data.batch
+  await modal.getByLabel('示例页码').fill('2')
+  const second=await preview()
+  assert.equal(second.sent.batch,locked,'第二页误用了打开详情时的目录批次')
+  assert.equal(second.data.code,0)
+  assert.notEqual(second.data.data[0].city,first.data.data[0].city)
+  assert.ok(await button(modal,'下一页').isDisabled())
+  const back=await preview('上一页')
+  assert.equal(back.sent.batch,locked)
+  assert.deepEqual(back.data.data,first.data.data)
+  assert.ok(await button(modal,'上一页').isDisabled())
+  const forward=await preview('下一页')
+  assert.deepEqual(forward.data.data,second.data.data)
+  // 改写景区 B 的金额，再换批。上卷不能悄悄切到新版。
+  changeRows("UPDATE ticket SET cents=cents+100 WHERE poi='003'")
+  await refresh()
+  await click('按省份查询')
+  const stale=await preview()
+  assert.equal(stale.sent.batch,locked)
+  assert.equal(stale.sent.page,1)
+  assert.equal(stale.data.code,4091)
+  assert.deepEqual(stale.data.data,[])
+  await page.setViewportSize({width:390,height:800})
+  await check('stale-preview')
+  await click('按城市查询')
+  const again=await preview('重读最新批次')
+  assert.equal(again.sent.batch,undefined)
+  assert.equal(again.sent.page,1)
+  assert.deepEqual(again.sent.path,{province:'贵州'})
+  assert.equal(again.data.code,0)
+  assert.notEqual(again.data.batch,locked)
+  const last=await preview('下一页')
+  assert.equal(last.data.batch,again.data.batch)
+  assert.equal([...again.data.data,...last.data.data].find(r=>r.city==='贵阳').net,20100)
+  await check('mobile-batch-navigation')
+  const lockedAgain=again.data.batch
+  await modal.getByLabel('示例每页行数').fill('50')
+  const cities=await preview()
+  assert.equal(cities.data.total,2)
+  const spots=await preview('下钻 贵州 / 贵阳 的景区')
+  assert.equal(spots.sent.batch,lockedAgain)
+  assert.deepEqual(spots.sent.path,{province:'贵州',city:'贵阳'})
+  assert.equal(spots.data.total,2)
+  const backToCity=await preview('上卷到城市')
+  assert.deepEqual(backToCity.sent.path,{province:'贵州'})
+  assert.deepEqual(backToCity.data.data,cities.data.data)
+  const provinces=await preview('上卷到省份')
+  assert.equal(provinces.sent.path,undefined)
+  assert.equal(provinces.data.total,2)
+  const direct=await preview('下钻 贵州 的城市')
+  assert.deepEqual(direct.data.data,cities.data.data)
+  assert.equal(direct.sent.batch,lockedAgain)
+  await click('按景区查询')
+  await modal.getByLabel('城市编码',{exact:true}).fill('贵阳')
+  await modal.getByLabel('省份编码',{exact:true}).fill('云南')
+  assert.equal(await modal.getByLabel('城市编码',{exact:true}).inputValue(),'')
+  assert.ok(await button(modal,'预览响应').isDisabled())
+  await modal.getByLabel('城市编码',{exact:true}).fill('昆明')
+  const final=await preview()
+  assert.equal(final.data.data[0].scenic,'D')
+  assert.equal(final.data.batch,lockedAgain)
+  await modal.getByLabel('示例页码').fill('999')
+  assert.equal((await preview()).data.code,3001)
+  const recovered=await preview('超出页数，回到首页')
+  assert.deepEqual(recovered.data.data,final.data.data)
+
+  // 超过三个分组时复用可搜索的下拉面板，验证触屏宽度下的实际选择。
+  for(let i=1;i<=7;i++){
+    const k='P'+i
+    changeRows("INSERT INTO codes VALUES('"+k+"','"+k+"');"+
+      "INSERT INTO ticket VALUES('"+k+"','"+k+"',"+i+");"+
+      "INSERT INTO region VALUES('"+k+"','城市"+i+"','省区"+i+"')")
+  }
+  await refresh()
+  await click('按省份查询')
+  assert.equal((await preview('重读最新批次')).data.total,9)
+  await modal.locator('select[aria-label="按当前页下钻到城市"]').click()
+  await page.getByRole('combobox',{name:'搜索选项'}).fill('省区7')
+  await check('mobile-batch-select')
+  const pending=page.waitForRequest(r=>r.url().endsWith('/pdd/metrics/preview'))
+  await page.getByRole('listbox').getByRole('option',{name:'省区7'}).click()
+  assert.deepEqual((await pending).postDataJSON().request.path,{province:'省区7'})
+  await ready()
+  const picked=JSON.parse(await modal.getByLabel('响应 JSON').innerText())
+  assert.equal(picked.data[0].city,'城市7')
+  assert.equal(picked.data[0].net,7)
   await close()
 })
