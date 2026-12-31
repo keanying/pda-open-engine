@@ -32,4 +32,5 @@
 releaseConfiguration.test.js 验证调度字段、变量对齐、敏感值、未知配置和同名基线来源。
 
 metric.test.js 对照 SQL 和可视化定义，覆盖多维预览、重算、过滤、分页与歧义关联。
+metricPlan.test.js 校验共同维度、依赖版本、筛选冲突、单表导入及任务回填。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

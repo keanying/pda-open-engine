@@ -1,10 +1,11 @@
 <!--
-[INPUT]: canTag 限制可见标签。InfoTip 展示新建说明。resources 提供标签与计算任务的列定义。mock/catalog 的标签函数、规格与来源异常。
+[INPUT]: MetricWorkbench 连接服务端指标和计算任务。canTag 限制可见标签。InfoTip 展示新建说明。resources 提供标签与计算任务的列定义。mock/catalog 的标签函数、规格与来源异常。
 [OUTPUT]: 标签定义：所有新建标签的入口都集中在这里，都要挂到一个数据模型上。入口有：可视化新建（选模型、关联键和标签函数）、SQL 新建（单函数或关联其他表）、基础标签（直接引用字段）、组合标签（由已有标签组合计算）、规则标签（条件标记）。每个入口都打开 TagEditor 弹窗并预设类型和方式。页签「标签列表」可检索筛选，点标签看详情，「编辑」也走 TagEditor，提交审核 / 发布 / 停用在列表里完成；页签「标签计算」是计算任务与执行日志（原「标签计算」菜单的内容，现已收到这里）。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import MetricWorkbench from "../../components/data/MetricWorkbench.vue"
 import {ref} from 'vue'
 import DataList from "../../components/data/DataList.vue"
 import TagDetail from "../../modules/pdt/TagDetail.vue"
@@ -32,7 +33,7 @@ const onAction=(a,r)=>{if(a!=='编辑')return false;editor.value={name:r.values[
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="标签定义" desc="每个标签都要挂载到一个数据模型。可在这里新建标签、提交审核、发布或停用标签，并查看计算任务。"/>
+ <PageHeader title="标签定义" desc="每个标签都要挂载到一个数据模型。可在这里新建标签、提交审核、发布或停用标签，并查看计算任务。"><MetricWorkbench module="pdt"/></PageHeader>
  <section class="panel !py-3" aria-label="新建标签">
   <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2.5"><h2 class="font-semibold text-sm">新建标签</h2><InfoTip text="选择挂载模型并填写口径，保存后标签会出现在模型的数据阅览中。"/></div>
   <div id="tag-ways" class="grid gap-2 sm:grid-cols-3 xl:grid-cols-5">

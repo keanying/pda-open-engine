@@ -11,10 +11,10 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 - backend/ 存放 Go 服务。业务模块通过 common.Service 声明接口。公共 server 负责进程启动。
   - test/ 集中放置 Go 用例和测试辅助包。用例按 `_cases/模块/包/` 分目录，新增文件须登记 `overlay.json`。保留 `go test ./...` 入口。
-  - common-open-engine/ 分为 auth、config、data、execution、logging、records、server 和 storage。storage 在监听前按库迁移。records 分环境保存账号的业务记录。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
+  - common-open-engine/ 分为 auth、config、data、execution、logging、metrics、records、server 和 storage。storage 在监听前按库迁移。records 分环境保存账号的业务记录。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
   - pda-open-engine-app/ 组合五个服务，编译时嵌入 Vue 构建产物。
-  - pdd-open-engine/ 数据服务。
-  - pdt-open-engine/ 标签中心。
+  - pdd-open-engine/ 数据服务。发布指标 API，按环境密钥和版本订阅调用。
+  - pdt-open-engine/ 标签中心。登记共享指标和计算任务。PDG 按环境刷新，PDQ 与 PDD 复用同一批次。
   - pdq-open-engine/ editor 负责 SQL 词法与排版。query 按环境隔离只读执行、并发、取消与快照分页。
   - pdk-open-engine/ 知识服务。
   - pdg-open-engine/ api 接收请求。domain 校验工作区与嵌套依赖。按子工作流的入口和出口展开任务图。空节点保留前后依赖。repository 保存元数据。release 对比相邻环境，核对主流程覆盖并冻结上线单。scheduler 为每个环境独立派发计划并保留完整运行摘要。
@@ -55,6 +55,7 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 
 ## 配置与构建
 
+- metrics 按环境绑定 StarRocks 库或只读离线文件。默认不注入数据。指标执行与发布见 docs/指标执行与发布.md。
 - config.yaml 声明地址、API 前缀、前端代理、连接、日志和身份来源。默认平台密码登录。
 - 首次在终端执行 `go run ./backend/pda-open-engine-app -init-admin`。只向指定变量文件追加 admin 的 bcrypt 哈希。未设置密码时拒绝启动。
 - identity.catalogs 按环境声明授权元数据。缺省为空，不提供数据行。前端不为服务端空集合补记录。

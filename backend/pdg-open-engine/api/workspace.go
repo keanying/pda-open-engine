@@ -1,5 +1,5 @@
 /**
- * [INPUT]: repository.Catalog、scheduler.Runner、Oceanus 客户端和公共连接池。
+ * [INPUT]: repository.Catalog、scheduler.Runner、Oceanus 客户端和公共连接池和指标刷新回调。
  * [OUTPUT]: Workspace 绑定路由、执行器和按源环境选库的 Redis 差异摘要缓存。按当前环境摘要验证元数据归属。按序关闭实例库和元数据库。
  * [POS]: 模块挂载点。主服务注册按环境隔离的单工作区和 PDS 全局任务配置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	common "pda-open-engine/backend/common-open-engine"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -22,6 +23,7 @@ import (
 
 type Workspace struct {
 	repository.Catalog
+	MetricTick  common.MetricTick
 	comparisons map[string]repository.ComparisonCache
 	runner      *scheduler.Runner
 	oceanus     map[string]streamClient
@@ -39,7 +41,7 @@ func (s *Workspace) Start(ctx context.Context, c execution.Config) error {
 			s.oceanus[stage] = client
 		}
 	}
-	r, err := scheduler.Start(ctx, c, &s.Catalog)
+	r, err := scheduler.StartWithMetrics(ctx, c, &s.Catalog, s.MetricTick)
 	if err != nil {
 		return err
 	}

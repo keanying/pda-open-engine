@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 各启用环境的云执行开关、已校验的配置、服务生命周期、公共连接池和可选前端资源。
+ * [INPUT]: 按环境配置的指标来源。各启用环境的云执行开关、已校验的配置、服务生命周期、公共连接池和可选前端资源。
  * [OUTPUT]: run 在打开连接前检查平台密码。按配置传递旧文件导入开关。监听前执行 MySQL 结构迁移，为统一身份与各环境业务库注入公共连接和各环境独立连接。-check-data 仅核对连接与已启用库的绑定。
  * [POS]: 公共 HTTP 服务。退出时先等待任务再关闭会话和数据连接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -23,6 +23,7 @@ import (
 	common "pda-open-engine/backend/common-open-engine"
 	"pda-open-engine/backend/common-open-engine/auth"
 	"pda-open-engine/backend/common-open-engine/data"
+	"pda-open-engine/backend/common-open-engine/metrics"
 	"pda-open-engine/backend/common-open-engine/storage"
 )
 
@@ -86,6 +87,12 @@ func run(path, addr string, c config, web fs.FS, services []common.Service, chec
 		return err
 	}
 	defer identity.Close()
+	registry, err := metrics.Open(filepath.Dir(path), c.Metrics, c.Identity, identity, clients.StarRocks)
+	if err != nil {
+		return err
+	}
+	defer registry.Close()
+	identity.ResolveKey = registry.Identify
 
 	runtime, cancelRuntime := context.WithCancel(ctx)
 	defer func() {
@@ -98,6 +105,9 @@ func run(path, addr string, c config, web fs.FS, services []common.Service, chec
 	}()
 
 	for _, s := range services {
+		if s.BindMetrics != nil {
+			s.BindMetrics(registry.Tick)
+		}
 		if s.Configure != nil {
 			if err := s.Configure(c.Execution); err != nil {
 				return fmt.Errorf("%s 配置错误: %w", s.ID, err)
@@ -132,7 +142,7 @@ func run(path, addr string, c config, web fs.FS, services []common.Service, chec
 		}
 	}
 	handler := router(c.API, web, services, clients)
-	handler = identity.Wrap(c.API, handler)
+	handler = identity.Wrap(c.API, registry.Wrap(handler))
 	srv := &http.Server{Addr: addr, Handler: accessLog(c.Logging.Health, c.API, handler), ReadHeaderTimeout: 5 * time.Second}
 	log.Info().Str("url", "http://"+addr+c.API).Msg("HTTP 服务已监听")
 	done := make(chan error, 1)

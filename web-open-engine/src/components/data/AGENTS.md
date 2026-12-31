@@ -8,4 +8,12 @@ Conditions.vue 共享模型、标签和可视化查询的条件组。
 CopyButton.vue 用 hint 展示复制范围。text 接收文本或取值函数。日志、DDL、API ID、密钥和请求示例共用。
 resultCopy.js 将表格数据转为 TSV。writeClipboard 写入剪贴板。useCopyFeedback 只显示最近一次操作的结果，切页或卸载时清除。
 
+MetricWorkbench.vue 从当前模块打开指标弹窗。切换视图时隔离结果与密钥。
+MetricDefinition.vue 在已授权标签上登记聚合和公式。按共同维度预览。
+MetricPlanner.vue 组装查询，保存计算任务或发布服务。支持从结果转为接口。
+MetricSelection.vue 选择指标、分组与过滤。保留冲突项以便修正。
+MetricRows.vue 按请求列顺序展示结果、批次与分页。
+MetricRegistry.vue 列出任务和服务。管理版本、刷新、订阅及一次性密钥。
+MetricHistory.vue 按账号与操作检索指标审计或调用记录。
+metricPlan.js 展开依赖、查找共同维度并构造带版本的查询。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

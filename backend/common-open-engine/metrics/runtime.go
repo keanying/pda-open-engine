@@ -1,0 +1,152 @@
+/**
+ * [INPUT]: config.yaml 的按环境数仓配置、平台身份和共享连接。
+ * [OUTPUT]: 为指标路由与调度绑定同一运行环境，隔离离线文件、查询额度和元数据。
+ * [POS]: 由 server 在监听前装配。未配置来源时保持空库，不使用样例。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+package metrics
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ncruces/go-sqlite3/driver"
+	"pda-open-engine/backend/common-open-engine/auth"
+)
+
+type Source struct {
+	Database string `yaml:"database"`
+	File     string `yaml:"file"`
+}
+type Runtime map[string]*environment
+type environment struct {
+	store
+	sourceID  string
+	warehouse warehouse
+	catalog   auth.Catalog
+	lookup    func(context.Context, string, string) (auth.Account, error)
+	slots     chan struct{}
+}
+type envKey struct{}
+
+func Open(base string, sources map[string]Source, config auth.Config, identity *auth.Identity, star *sql.DB) (Runtime, error) {
+	rt := Runtime{}
+	ok := false
+	defer func() {
+		if !ok {
+			rt.Close()
+		}
+	}()
+	for stage := range sources {
+		if !slices.Contains(config.Stages, stage) {
+			return nil, fmt.Errorf("metrics.%s 未启用该环境", stage)
+		}
+	}
+	occupied := map[string]bool{}
+	for _, stage := range config.Stages {
+		db := identity.BusinessStore(stage)
+		if db == nil {
+			return nil, errors.New("指标库未绑定环境")
+		}
+		e := &environment{store: store{db, stage, config.Mode}, catalog: config.Catalogs[stage], lookup: identity.Effective, slots: make(chan struct{}, 4)}
+		rt[stage] = e
+		if !db.IsMySQL() {
+			if _, err := db.Exec(localSchema); err != nil {
+				return nil, fmt.Errorf("初始化本地指标库失败: %w", err)
+			}
+		}
+		src, enabled := sources[stage]
+		if !enabled {
+			continue
+		}
+		if db.IsMySQL() {
+			if config.Mode == "demo" {
+				return nil, errors.New("演示登录不能访问 StarRocks 指标来源")
+			}
+			if src.File != "" || star == nil || !identifier.MatchString(src.Database) || len(src.Database) > 64 || occupied[strings.ToLower(src.Database)] {
+				return nil, fmt.Errorf("metrics.%s.database 需指定独立的 StarRocks 库", stage)
+			}
+			occupied[strings.ToLower(src.Database)] = true
+			e.warehouse = warehouse{star, src.Database, false}
+			continue
+		}
+		if src.Database != "" || src.File == "" {
+			return nil, fmt.Errorf("metrics.%s.file 需指定独立离线文件", stage)
+		}
+		path := src.File
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(base, path)
+		}
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return nil, err
+		}
+		abs, err = filepath.EvalSymlinks(abs)
+		if err != nil {
+			return nil, fmt.Errorf("metrics.%s.file 无法读取", stage)
+		}
+		info, err := os.Stat(abs)
+		if err != nil || !info.Mode().IsRegular() || occupied[strings.ToLower(abs)] {
+			return nil, errors.New("各环境必须使用独立数据文件")
+		}
+		occupied[strings.ToLower(abs)] = true
+		e.sourceID = abs
+		file := filepath.ToSlash(abs)
+		uri := url.URL{Path: file}
+		dsn := "file:" + uri.EscapedPath() + "?mode=ro&_pragma=query_only(1)&_pragma=trusted_schema(0)"
+		local, err := driver.Open(dsn)
+		if err != nil {
+			return nil, err
+		}
+		e.warehouse = warehouse{local, "main", true}
+		if err := local.Ping(); err != nil {
+			return nil, fmt.Errorf("打开指标来源失败: %w", err)
+		}
+	}
+	ok = true
+	return rt, nil
+}
+
+func (rt Runtime) Close() {
+	for _, e := range rt {
+		if e.warehouse.local {
+			e.warehouse.db.Close()
+		}
+	}
+}
+func (rt Runtime) Identify(ctx context.Context, stage, key string) (string, error) {
+	if rt[stage] == nil {
+		return "", nil
+	}
+	return rt[stage].identify(ctx, key)
+}
+
+func (rt Runtime) Wrap(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if env := rt[r.Header.Get("X-PDA-Environment")]; env != nil {
+			*r = *r.WithContext(context.WithValue(r.Context(), envKey{}, env))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (e *environment) run(ctx context.Context, p compiled) (result, error) {
+	select {
+	case e.slots <- struct{}{}:
+		defer func() { <-e.slots }()
+	default:
+		return result{}, errors.New("当前环境指标计算繁忙，请稍后重试")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return e.warehouse.compute(ctx, p)
+}

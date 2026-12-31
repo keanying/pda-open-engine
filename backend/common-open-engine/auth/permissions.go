@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台角色、PDS 授权快照及当前环境受信模型和标签目录。
- * [OUTPUT]: 判断模块入口、共享业务接口、模型、字段与行范围。校验授权策略，按集合比对有效范围。
+ * [OUTPUT]: 审计员可只读指标审计。判断模块入口、共享业务接口、模型、字段与行范围。校验授权策略，按集合比对有效范围。
  * [POS]: 统一身份层负责授权。发布接口按全局或本人发布资格放行。PDG 在事务内核对提交人、审批结果与环境。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -49,7 +49,8 @@ func (a Account) HasModule(id string) bool { return slices.Contains(a.Modules, i
 // PDS 功能独立鉴权。运维审批不授予任何上线权限。
 func (a Account) allows(module, rest, method string) bool {
 	read := method == http.MethodGet || method == http.MethodHead
-	if module == "pdk" {
+	if module=="pdd" && rest=="metrics/history" && read && a.HasFeature("audit"){return true}
+ if module == "pdk" {
 		return false
 	}
 	if module == "pdq" && (rest == "queries" || strings.HasPrefix(rest, "queries/")) && rest != "queries/options" && !a.HasFeature("query") {

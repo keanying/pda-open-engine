@@ -1,7 +1,7 @@
 /**
  * [INPUT]: domain 的 Cron 规则、当前发布版本和服务端时钟。
  * [OUTPUT]: 按环境和执行模式派发。读取与领取之间发生发布时，重新核对一次本分钟计划。
- * [POS]: 周期与手动请求共用调度器。journal 按逻辑分钟去重。
+ * [POS]: 周期与手动请求共用调度器。journal 按逻辑分钟去重。指标刷新单独限并发，不阻塞工作流。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package scheduler
@@ -28,6 +28,21 @@ func (r *Runner) scheduleLoop() {
 			return
 		case <-timer.C:
 			// 定时器的时间戳存在亚毫秒舍入。用预定分钟，避免把 00 秒误记到上一分钟。
+			if r.metricTick != nil {
+				select {
+				case r.metricSlot <- struct{}{}:
+					r.wg.Add(1)
+					go func(at time.Time) {
+						defer r.wg.Done()
+						defer func() { <-r.metricSlot }()
+						if err := r.metricTick(r.ctx, r.stage, at); err != nil {
+							logger.Error().Err(err).Msg("PDG 指标刷新失败")
+						}
+					}(next)
+				default:
+					logger.Warn().Msg("上轮指标刷新尚未完成")
+				}
+			}
 			if err := r.fire(next); err != nil {
 				logger.Error().Err(err).Msg("PDG 定时派发失败")
 			}

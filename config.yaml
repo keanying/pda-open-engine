@@ -1,5 +1,5 @@
 # [INPUT]: 后端优先读取进程变量，再读取 -env 指定文件或同目录 .env。前端只读取公开的地址配置。
-# [OUTPUT]: 定义地址、分环境连接与授权目录、登录、日志和调度范围。
+# [OUTPUT]: 定义地址、分环境连接、授权目录、指标来源、登录、日志和调度范围。
 # [POS]: 主入口、独立服务和前端代理共享此配置。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 # domain 同时指定本地监听主机和端口。API 使用同源路径。
@@ -40,6 +40,11 @@ services:
     # 保留程序包原路径。仅首次迁移旧文件时启用 import_legacy，已有库不重复导入。
     storage: .pda-data/pdg-demo
     import_legacy: false
+
+# 指标来源按环境显式启用。MySQL 部署填独立 StarRocks 库，离线填只读 SQLite 文件。
+# metrics:
+#   dev: {database: analytics_dev}
+metrics: {}
 
 # 全站环境按上线顺序启用。首项负责开发，也可只开 [pre, prod]。
 # data.mysql 指向公共库。各环境可以使用不同的 MySQL 实例。

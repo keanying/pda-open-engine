@@ -1,7 +1,7 @@
 # pdg-open-engine/
 > L2 | Parent: ../AGENTS.md
 
-module.go 返回 common.Service。向工作区传递环境连接、程序包目录和旧文件导入开关。
+module.go 返回 common.Service。向工作区传递环境连接、程序包目录和旧文件导入开关。将指标计算回调交给工作区。
 cmd/ 独立服务入口。
 api/ 解码 HTTP 请求。验证身份、环境、编辑锁、上线锁和版本。核验运行记录，返回审批候选人。
 domain/ 定义目录、任务、嵌套工作流、依赖、参数、调度和基线规则。运行按目标校验。

@@ -1,0 +1,134 @@
+<!--
+[INPUT]: 共享指标目录、可用任务、已选择的版本和用户选择的查询。
+[OUTPUT]: PDQ 读取明细聚合或批次。PDT 保存任务。PDD 发布冻结口径或复用任务。
+[POS]: 三个模块使用同一查询结构。跨模块只传口径，不传结果行。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<script setup>
+import {computed,ref,watch} from 'vue'
+import {can,canModule} from '../../store/identity.js'
+import {metricRequest} from '../../api/metrics.js'
+import {queryDraft,queryBody,inspectMetrics,modes} from './metricPlan.js'
+import MetricSelection from './MetricSelection.vue'
+import MetricRows from './MetricRows.vue'
+
+const props=defineProps({module:String,book:Object,asset:Object,act:Function,reload:Function})
+const emit=defineEmits(['done','publish'])
+const api=props.module==='pdd', analysis=props.module==='pdq', old=props.asset||{}
+const draft=ref(queryDraft(old.query))
+const method=ref(old.method||'POST'),mode=ref(old.job?'materialized':(old.mode||(analysis?'realtime':'scheduled')))
+const name=ref(old.name||''),code=ref(old.code||''),interval=ref(old.interval||60)
+const parameters=ref(old.parameters?[...old.parameters]:[])
+const jobs=computed(()=>props.book.jobs.filter(j=>!j.disabled&&j.query))
+const jobCode=ref(old.job?.code||'')
+const job=computed(()=>jobs.value.find(j=>j.code===jobCode.value))
+const useJob=computed(()=>mode.value==='materialized')
+const options=computed(()=>Object.entries(modes).filter(([k])=>api || (analysis?['realtime','materialized']:['scheduled','precomputed']).includes(k)))
+const grouping=computed(()=>{
+  try{return inspectMetrics(props.book.metrics,draft.value.metrics)}
+  catch(e){return {keys:[],error:e.message}}
+})
+const choices=computed(()=>grouping.value.keys.filter(k=>!draft.value.filters.some(f=>f.key===k)))
+const data=ref(null),columns=ref([]),confirmed=ref(false),pageSize=ref(50)
+watch([draft,mode,jobCode,pageSize],()=>{data.value=null;confirmed.value=false},{deep:true})
+function source(){
+  if(useJob.value){
+    if(!job.value)throw Error('请选择可用的计算任务')
+    return {job:{code:job.value.code,revision:job.value.revision}}
+  }
+  if(grouping.value.error)throw Error(grouping.value.error)
+  return {query:{...queryBody(draft.value,grouping.value.keys),versions:grouping.value.versions}}
+}
+function run(page=1){
+  props.act(async()=>{
+    const spec=source(), q=spec.query||job.value.query
+    const batch=page===1?'':data.value?.batch
+    if(page===1)data.value=null
+    const request=spec.job?{...spec.job,batch}:{...spec}
+    const result=await metricRequest('pdq',spec.job?'/batch':'/query',{...request,page,pageSize:pageSize.value})
+    columns.value=[...(q.group||[]),...q.metrics]
+    data.value=result
+  })
+}
+function submit(){
+  props.act(async()=>{
+    const spec=source()
+    if(!/^[A-Za-z_]\w{0,127}$/.test(code.value)||!name.value)throw Error('请填写名称和有效编码，编码由字母、数字及下划线组成，首位不能是数字')
+    const payload={...spec,revision:old.revision||0,name:name.value,mode:mode.value}
+    if(mode.value==='scheduled'){
+      if(!Number.isInteger(interval.value)||interval.value<1||interval.value>43200)throw Error('间隔应为 1 至 43200 的整数')
+      payload.interval=interval.value
+    }
+    if(api){
+      Object.assign(payload,{apiId:code.value,method:method.value})
+      if(mode.value==='realtime'){
+        if(parameters.value.some(k=>!choices.value.includes(k)))throw Error('请移除已固定或不兼容的开放参数')
+        payload.parameters=parameters.value
+      }
+    }else payload.code=code.value
+    if(old.revision&&!confirmed.value){confirmed.value=true;return}
+    await metricRequest(props.module,api?'/publish':'/jobs',payload)
+    await props.reload()
+    emit('done')
+  },old.revision&&!confirmed.value?'':api?'接口已发布，请为新版本授权订阅':'计算任务已保存')
+}
+</script>
+<template>
+ <section class="space-y-4">
+  <div class="grid gap-3 sm:grid-cols-2" v-if="!analysis">
+   <label>{{api?'API ID':'任务编码'}}<input v-model.trim="code" class="field" :disabled="!!old.revision" placeholder="字母、数字、下划线" maxlength="128"></label>
+   <label>{{api?'接口名称':'任务名称'}}<input v-model.trim="name" class="field" maxlength="100"></label>
+  </div>
+  <div class="flex items-center flex-wrap gap-3">
+   <label class="min-w-40">计算方式<select v-model="mode" v-choice class="field" aria-label="计算方式">
+    <option v-for="[k,title] in options" :key="k" :value="k">{{title}}</option>
+   </select></label>
+   <label v-if="api">请求方式<select v-model="method" v-choice class="field" aria-label="请求方式"><option>GET</option><option>POST</option></select></label>
+   <label v-if="mode==='scheduled'">间隔（分钟）<input v-model.number="interval" type="number" min="1" max="43200" class="field"></label>
+   <p class="self-end pb-2 text-xs text-slate-500" v-if="mode==='scheduled'">由当前环境的 PDG 调度器刷新</p>
+   <p class="self-end pb-2 text-xs text-slate-500" v-if="mode==='precomputed'">保存后，点击「立即计算」生成批次</p>
+   <p class="self-end pb-2 text-xs text-slate-500" v-if="useJob">读取任务的完整批次，发布人与读取人需具有相同行范围</p>
+  </div>
+  <div v-if="useJob" class="space-y-2">
+   <label>计算任务<select v-model="jobCode" v-choice class="field" aria-label="计算任务">
+    <option value="">选择任务</option>
+    <option v-for="item in jobs" :key="item.code" :value="item.code">{{item.name}} · {{item.code}} v{{item.revision}}</option>
+   </select></label>
+   <p v-if="!jobs.length" class="text-slate-500">暂无可用任务，请先到标签中心保存计算任务。</p>
+   <div v-else-if="job" class="p-3 rounded-lg bg-slate-50 text-sm space-y-1 break-words">
+    <p>分组 · {{job.query.group?.join(' × ')||'总计'}}　指标 · {{job.query.metrics.join('、')}}</p>
+    <p class="text-slate-500">{{job.refresh?.ready?'最近计算 '+new Date(job.refresh.ready).toLocaleString():'尚无成功批次'}}</p>
+    <p v-if="old.job&&old.job.revision!==job.revision" class="text-amber-700">任务已更新。发布将绑定 v{{job.revision}}。</p>
+   </div>
+  </div>
+  <template v-else>
+   <p v-if="old.query?.versions && Object.entries(old.query.versions).some(([k,v])=>book.metrics.find(m=>m.code===k)?.revision!==v)" class="text-amber-800 bg-amber-50 rounded-md p-2">当前指标版本与原口径不同，请核对后再提交。</p>
+   <MetricSelection :book="book" :draft="draft" :keys="grouping.keys"/>
+   <p v-if="grouping.error" class="text-rose-600">{{grouping.error}}</p>
+   <section v-if="api&&mode==='realtime'">
+    <strong>开放筛选参数</strong>
+    <div class="mt-2 flex flex-wrap gap-3">
+     <label v-for="k in choices" :key="k" class="flex gap-2 items-center"><input v-model="parameters" type="checkbox" :value="k">{{k}}</label>
+     <button v-for="k in parameters.filter(k=>!choices.includes(k))" :key="k" type="button" class="op-danger" @click="parameters.splice(parameters.indexOf(k),1)">移除 {{k}}</button>
+     <span v-if="!choices.length" class="text-slate-500 text-xs">暂无未固定的公共维度</span>
+    </div>
+   </section>
+  </template>
+  <div v-if="confirmed" class="flex flex-wrap items-center gap-3 text-amber-800 bg-amber-50 rounded-md p-3">
+   <span>{{api?'发布后，旧版本订阅失效，须重新授权。':'新版本将使引用旧任务的接口暂停返回结果，需重新绑定。'}}请确认口径。</span>
+   <button type="button" class="op" @click="confirmed=false">取消</button>
+  </div>
+  <div class="flex flex-wrap gap-2 items-center justify-end border-t border-slate-100 pt-3">
+   <template v-if="analysis">
+    <select v-choice v-model.number="pageSize" class="field !w-32" aria-label="每页行数"><option v-for="n in [20,50,100,500]" :value="n" :key="n">{{n}} 行 / 页</option></select>
+    <button v-if="data && can('develop') && canModule('PDD')" type="button" class="minor" @click="emit('publish',source())">转为指标 API</button>
+    <button type="button" class="primary" :disabled="!book.ready || !can('query')" @click="run()">查询指标</button>
+   </template>
+   <template v-else>
+    <button type="button" class="minor" @click="emit('done')">取消</button>
+    <button type="button" class="primary" :disabled="!book.ready" @click="submit">{{confirmed?'确认':''}}{{api?'发布 API':'保存任务'}}</button>
+   </template>
+  </div>
+  <MetricRows v-if="analysis" :data="data" :columns="columns" @page="run"/>
+ </section>
+</template>

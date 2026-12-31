@@ -1,0 +1,161 @@
+<!--
+[INPUT]: PDS 的指标和字段目录、PDT 已登记版本及个人标签。
+[OUTPUT]: 编辑物理字段映射或组合公式。提交前可按共同维度预览。
+[POS]: 从个人标签显式导入单表口径。不会把原始 SQL 送到共享执行器。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+<script setup>
+import {computed,ref,watch} from 'vue'
+import {tables,labels,specs} from '../../store/catalog.js'
+import {identity,canTag,canModel,canField,can} from '../../store/identity.js'
+import {M,metricDefinition,modelRow,tags} from '../../mock/catalog.js'
+import {metricRequest} from '../../api/metrics.js'
+import {aggregates,baseDefinition,commonKeys,dimensionMap} from './metricPlan.js'
+import MetricRows from './MetricRows.vue'
+
+const props=defineProps({book:Object,act:Function,reload:Function})
+const allowed=labels.filter(([,code])=>canTag(code))
+const models=tables.filter(([,code])=>canModel(code))
+const code=ref(allowed[0]?.[1]||''), form=ref({}), entries=ref([]), preview=ref(null), columns=ref([])
+const stored=computed(()=>props.book.metrics.find(a=>a.code===code.value))
+const own=computed(()=>!stored.value || stored.value.owner===identity.user.id || can('system'))
+const fields=computed(()=>(specs[form.value.model]?.fields||[]).map(([k])=>k).filter(k=>canField(form.value.model,k)))
+const draft=computed(()=>tags().find(t=>t.values[1]===code.value && t.spec))
+const operands=computed(()=>props.book.metrics.filter(m=>m.code!==code.value))
+const pendingFields=computed(()=>fields.value.filter(k=>!entries.value.some(r=>r.field===k)))
+const nextField=ref('')
+const formulaGrain=computed(()=>{
+  const f=form.value.formula
+  if(!f?.left||!f?.right)return ''
+  try{
+    const body={code:code.value,formula:f}
+    const group=commonKeys([...props.book.metrics,{code:body.code,body}],[body.code])
+    return group.length?'共同维度 · '+group.join(' × '):'无共同维度，组合后仅能计算总值'
+  }catch(e){return e.message}
+})
+watch(pendingFields,list=>{if(!list.includes(nextField.value))nextField.value=list[0]||''},{immediate:true})
+const metricName=k=>labels.find(([,c])=>c===k)?.[0]||k
+
+function fill(body) {
+  nextField.value=''
+  const value=body?JSON.parse(JSON.stringify(body)):{model:models[0]?.[1]||'',aggregate:'SUM'}
+  entries.value=Object.entries(value.dimensions||{}).map(([name,field])=>({name,field}))
+  form.value={...value,kind:value.formula?'formula':'field',filters:value.filters||[],
+    formula:value.formula||{left:'',op:'-',right:'',zeroMissing:false}}
+  if(!form.value.field)form.value.field=fields.value[0]||''
+  preview.value=null
+}
+watch(code,()=>fill(stored.value?.body),{immediate:true})
+watch([form,entries],()=>{preview.value=null},{deep:true})
+function changeModel() {
+  nextField.value=''
+  form.value.field=fields.value[0]||''
+  form.value.filters=[]
+  entries.value=[]
+}
+function importTag(){
+  props.act(async()=>{
+    const tag=draft.value, model=tag.values[3]
+    fill(baseDefinition(code.value,modelRow(model)?.values[M.table],metricDefinition(tag.spec,model)))
+  },'已载入口径，请核对后登记')
+}
+function definition(){
+  if(!code.value)throw Error('请选择指标')
+  const f=form.value
+  if(f.kind==='formula'){
+    if(!f.formula.left||!f.formula.right)throw Error('请选择左右两项指标')
+    return {code:code.value,formula:{...f.formula,zeroMissing:['+','-'].includes(f.formula.op)&&!!f.formula.zeroMissing}}
+  }
+  if(!fields.value.includes(f.field))throw Error('请选择已授权的模型字段')
+  return {code:code.value,model:f.model,field:f.field,aggregate:f.aggregate,
+    dimensions:dimensionMap(entries.value),filters:f.filters}
+}
+function submit(save){
+  props.act(async()=>{
+    const body=definition()
+    const all=[...props.book.metrics,{code:code.value,body}]
+    const group=commonKeys(all,[code.value])
+    if(!save){
+      preview.value=null
+      columns.value=[...group,code.value]
+      preview.value=await metricRequest('pdt','/preview',{definition:body,group})
+      return
+    }
+    await metricRequest('pdt','',{definition:body,revision:stored.value?.revision||0})
+    await props.reload()
+    fill(stored.value?.body)
+  },save?'指标版本已登记。已发布的计算任务与 API 保留原口径':'')
+}
+</script>
+<template>
+ <section v-if="allowed.length" class="space-y-4">
+  <div class="flex flex-wrap items-end gap-3">
+   <label class="flex-1 min-w-0">授权指标
+    <select v-model="code" v-choice class="field" aria-label="授权指标">
+     <option v-for="[name,k] in allowed" :key="k" :value="k">{{name}} · {{k}}{{book.metrics.some(m=>m.code===k)?' · 已登记':''}}</option>
+    </select>
+   </label>
+   <span class="text-xs text-slate-500 py-2">{{stored?'v'+stored.revision+' · '+stored.owner:'待登记'}}</span>
+   <button v-if="draft && own" type="button" class="minor" @click="importTag">导入个人标签</button>
+  </div>
+  <div class="flex gap-2 flex-wrap">
+   <button v-for="[id,name] in [['field','模型聚合'],['formula','组合公式']]" :key="id" type="button" :aria-pressed="form.kind===id" :class="form.kind===id?'primary':'minor'" @click="form.kind=id">{{name}}</button>
+  </div>
+  <template v-if="form.kind==='field'">
+   <div class="grid gap-3 md:grid-cols-3">
+    <label>物理模型<select v-model="form.model" v-choice class="field" aria-label="物理模型" @change="changeModel">
+     <option v-for="[name,k] in models" :key="k" :value="k">{{name}} · {{k}}</option>
+    </select></label>
+    <label>字段<select v-model="form.field" v-choice class="field" aria-label="聚合字段"><option v-for="k in fields" :key="k">{{k}}</option></select></label>
+    <label>聚合方式<select v-model="form.aggregate" v-choice class="field" aria-label="聚合方式"><option v-for="(name,k) in aggregates" :key="k" :value="k">{{name}}</option></select></label>
+   </div>
+   <div class="flex items-center flex-wrap gap-2">
+    <strong>可用维度</strong>
+    <InfoTip text="同一含义的不同来源字段请填相同维度名。例如门店编码与店铺编号都填 store。未添加维度时只计算总值。"/>
+    <div v-if="pendingFields.length" class="ml-auto flex items-center gap-2">
+     <select v-model="nextField" v-choice class="field" aria-label="待添加的维度"><option v-for="k in pendingFields" :key="k">{{k}}</option></select>
+     <button type="button" class="minor" @click="entries.push({field:nextField,name:nextField})">添加维度</button>
+    </div>
+   </div>
+   <div v-if="entries.length" class="grid gap-2 sm:grid-cols-2">
+    <label v-for="(item,i) in entries" :key="item.field" class="flex items-center gap-2 min-w-0">
+     <code class="truncate max-w-[40%]" :title="item.field">{{item.field}}</code> →
+     <input v-model="item.name" class="field min-w-0 flex-1" :aria-label="item.field+' 的维度名'">
+     <button type="button" class="op" @click.prevent="entries.splice(i,1)">移除</button>
+    </label>
+   </div>
+   <div class="flex items-center gap-2">
+    <strong>固定条件</strong><span class="text-xs text-slate-500">全部满足后参与聚合</span>
+    <button type="button" class="minor ml-auto" :disabled="!fields.length" @click="form.filters.push({field:fields[0],op:'=',value:''})">添加条件</button>
+   </div>
+   <div v-for="(f,i) in form.filters" :key="i" class="flex flex-wrap items-center gap-2">
+    <div class="flex-1 min-w-32"><select v-choice v-model="f.field" class="field" aria-label="条件字段"><option v-for="k in fields" :key="k">{{k}}</option></select></div>
+    <select v-choice v-model="f.op" class="field !w-20" aria-label="运算符"><option v-for="op in ['=','!=','>','>=','<','<=']" :key="op">{{op}}</option></select>
+    <input v-model="f.value" class="field flex-1 min-w-28" aria-label="条件值" placeholder="常量值">
+    <button type="button" class="op" @click="form.filters.splice(i,1)">移除</button>
+   </div>
+  </template>
+  <template v-else>
+   <div class="grid gap-3 sm:grid-cols-[1fr_6rem_1fr]">
+    <label v-for="(key,i) in ['left','op','right']" :key="key">{{['左侧指标','运算','右侧指标'][i]}}
+     <select v-if="key==='op'" v-choice v-model="form.formula.op" class="field" aria-label="运算">
+      <option v-for="op in ['+','-','*','/']" :key="op">{{op}}</option>
+     </select>
+     <select v-else v-choice v-model="form.formula[key]" class="field" :aria-label="i?'右侧指标':'左侧指标'">
+      <option value="">请选择</option><option v-for="m in operands" :key="m.code" :value="m.code">{{metricName(m.code)}} · {{m.code}}</option>
+     </select>
+    </label>
+   </div>
+   <p v-if="formulaGrain" class="text-sm text-brand-600">{{formulaGrain}}</p>
+   <label v-if="['+','-'].includes(form.formula.op)" class="flex items-center gap-2"><input type="checkbox" v-model="form.formula.zeroMissing">未匹配的分组按零计算</label>
+   <p class="text-xs text-slate-500">先按共同维度聚合，再计算公式。除数为零时返回 NULL。</p>
+  </template>
+  <div class="flex items-center flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
+   <span v-if="!own" class="mr-auto text-xs text-slate-500">当前版本由 {{stored.owner}} 维护</span>
+   <button type="button" class="minor" :disabled="!book.ready || !can('query')" @click="submit(false)">预览前 20 行</button>
+   <button v-if="own&&can('develop')&&can('query')" type="button" class="primary" @click="submit(true)">{{stored?'保存新版本':'登记指标'}}</button>
+  </div>
+  <MetricRows :data="preview" :columns="columns" preview/>
+ </section>
+ <p v-else class="py-8 text-center text-slate-500">未找到可用指标。请在当前环境的授权目录中登记标签编码，并向安全中心申请标签及模型字段权限。</p>
+</template>

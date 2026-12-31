@@ -27,7 +27,7 @@ func TestScriptContract(t *testing.T) {
 		t.Fatal("缺少基础业务库版本")
 	}
 	env, err := readSequence(scripts, "ddl/environment")
-	if err != nil || len(env) != 8 {
+	if err != nil || len(env) != 9 {
 		t.Fatal("请核对环境库版本与测试范围", err)
 	}
 	versions = append(versions, env...)

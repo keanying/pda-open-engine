@@ -1,11 +1,12 @@
 <!--
-[INPUT]: resources 提供 API 列。workspace 提供当前环境的目录树。apiService 提供 API Key。
+[INPUT]: MetricWorkbench 连接服务端指标发布与订阅。resources 提供 API 列。workspace 提供当前环境的目录树。apiService 提供 API Key。
 [OUTPUT]: 收起后显示服务目录。左侧目录树（全部 / 多级目录 / 未分组；标题「+」新建目录，目录悬停「+」新建子目录、删除，点三角或目录文字可展开 / 收起），
          右侧按目录（含子目录）筛选的 API 列表；「新建 API」「配置」打开 ApiEditor 弹窗（数据标签 / 数据模型 / 自定义 SQL），「调试」打开 ApiDebug，页头「API Key」管理当前环境的 Key；点击接口名称查看详情。
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import MetricWorkbench from "../../components/data/MetricWorkbench.vue"
 import {ref,computed,nextTick,watch} from 'vue'
 import DataList from "../../components/data/DataList.vue"
 import ApiDetail from "../../modules/pdd/ApiDetail.vue"
@@ -72,7 +73,9 @@ watch(()=>ui.apiIntent,it=>{if(!it)return;ui.apiIntent=null;if(it.mode==='edit'&
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="API 目录" desc="基于数据标签、数据模型或自定义 SQL 新建 API；上线并订阅后，用当前环境的 API Key 和 API ID 调用，输出统一的标准结构。首版仅内网提供服务。"><button class="minor" @click.stop="keyOpen=true"><i aria-hidden="true" class="fa-solid fa-key text-xs" :class="hasKey?'text-emerald-500':'text-amber-500'"></i>API Key<span class="text-xs font-normal text-slate-400">{{hasKey?'已创建':'未创建'}}</span></button></PageHeader>
+ <PageHeader title="API 目录" desc="列表供个人配置和调试。通过「指标 API」发布内网服务、管理订阅和调用密钥。">
+  <MetricWorkbench module="pdd"/>
+  <button class="minor" @click.stop="keyOpen=true"><i aria-hidden="true" class="fa-solid fa-key text-xs" :class="hasKey?'text-emerald-500':'text-amber-500'"></i>本机调试 Key<span class="text-xs font-normal text-slate-400">{{hasKey?'已创建':'未创建'}}</span></button></PageHeader>
  <SideLayout title="服务目录" icon="fa-folder-tree" width="188px">
   <template #actions>
    <button class="op-icon" title="新建目录" aria-label="新建目录" @click.stop="add('')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i></button>

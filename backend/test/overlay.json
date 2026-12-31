@@ -1,5 +1,7 @@
 {
   "Replace": {
+    "backend/common-open-engine/metrics/lifecycle_test.go": "backend/test/_cases/common-open-engine/metrics/lifecycle_test.go",
+    "backend/common-open-engine/metrics/compute_test.go": "backend/test/_cases/common-open-engine/metrics/compute_test.go",
     "backend/common-open-engine/auth/environments_test.go": "backend/test/_cases/common-open-engine/auth/environments_test.go",
     "backend/common-open-engine/auth/identity_test.go": "backend/test/_cases/common-open-engine/auth/identity_test.go",
     "backend/common-open-engine/auth/records_test.go": "backend/test/_cases/common-open-engine/auth/records_test.go",

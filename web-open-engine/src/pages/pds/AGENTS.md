@@ -17,7 +17,7 @@ apply.vue 区分空目录和已获权。为本人申请模型字段与行、标�
 revoke.vue 查看和回收申请授权。固定授权跳转账号目录。
 masking.vue 仅展示当前环境目录标注的脱敏字段，不推测遮盖方式。
 credentials.vue 复用 PDD 的账号调试密钥。可查看状态、轮换和撤销。
-audit.vue 查询真实操作审计。开发操作按游标翻页。授权变更按版本查阅。
+audit.vue 查询真实操作审计。开发操作按游标翻页。授权变更按版本查阅。指标与服务页签按游标查询调用与操作摘要。
 alerts.vue 根据账号与申请显示待核查的授权和单据。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

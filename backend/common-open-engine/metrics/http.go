@@ -1,0 +1,257 @@
+/**
+ * [INPUT]: PDS 鉴权后的模块路由、结构化定义、查询或发布请求。
+ * [OUTPUT]: PDT 登记指标和任务，PDQ 查询，PDD 发布、订阅、轮换密钥与调用。
+ * [POS]: 三个模块只挂载各自操作。固定环境和身份来自中间件。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+package metrics
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"maps"
+	"mime"
+	"net/http"
+	"time"
+
+	"github.com/rs/zerolog/log"
+	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/common-open-engine/auth"
+)
+
+type request struct {
+	*environment
+	*http.Request
+	user  auth.Account
+	audit *event
+}
+type action func(request) (any, error)
+
+var invalid = errors.New("参数格式不正确，请检查 JSON、字段名与类型")
+
+func handle(mux *http.ServeMux, route, operation string, fn action) {
+	mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		env, _ := r.Context().Value(envKey{}).(*environment)
+		principal := auth.Current(r)
+		if env == nil || principal.ID == "" {
+			http.Error(w, "缺少可用的指标环境或身份", 403)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 65*time.Second)
+		defer cancel()
+		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+		started := time.Now()
+		trace := w.Header().Get("X-Request-ID")
+		if trace == "" {
+			trace = randomID()[:16]
+		}
+		req := request{env, r.WithContext(ctx), principal.Account, &event{Action: operation, Trace: trace}}
+		result, err := fn(req)
+		status := 200
+		if err != nil {
+			status = 422
+			switch {
+			case errors.Is(err, denied):
+				status = 403
+			case errors.Is(err, conflict), errors.Is(err, notReady):
+				status = 409
+			case errors.Is(err, invalid):
+				status = 400
+			case errors.Is(err, unavailable):
+				status = 503
+			}
+		}
+		req.record(started, status, result)
+		if err != nil {
+			http.Error(w, err.Error(), status)
+		} else {
+			common.WriteJSON(w, result)
+		}
+		log.Ctx(ctx).Info().Str("account", principal.ID).Str("stage", env.stage).Str("operation", route).Int("http", status).Int64("duration_ms", time.Since(started).Milliseconds()).Msg("指标操作")
+	})
+}
+
+func (r request) decode(value any) error {
+	mimeType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if mimeType != "application/json" || d.Decode(value) != nil || d.Decode(new(any)) != io.EOF {
+		return invalid
+	}
+	return nil
+}
+
+func RegisterPDT(mux *http.ServeMux) {
+	handle(mux, "GET /metrics", "", catalog)
+	handle(mux, "POST /metrics", "metric.save", saveMetric)
+	handle(mux, "POST /metrics/preview", "metric.preview", preview)
+	handle(mux, "POST /metrics/jobs", "job.save", saveJob)
+	handle(mux, "POST /metrics/jobs/refresh", "job.refresh", refreshJob)
+}
+func RegisterPDQ(mux *http.ServeMux) {
+	handle(mux, "GET /metrics", "", catalog)
+	handle(mux, "POST /metrics/query", "metric.query", query)
+	handle(mux, "POST /metrics/batch", "job.read", readJob)
+}
+func RegisterPDD(mux *http.ServeMux) {
+	handle(mux, "GET /metrics/history", "", history)
+	handle(mux, "GET /metrics", "", catalog)
+	handle(mux, "POST /metrics/publish", "service.publish", publish)
+	handle(mux, "POST /metrics/refresh", "service.refresh", refresh)
+	handle(mux, "POST /metrics/subscription", "subscription.grant", subscribe)
+	handle(mux, "POST /metrics/key", "key.rotate", credential)
+	handle(mux, "GET /invoke", "invoke", invoke)
+	handle(mux, "POST /invoke", "invoke", invoke)
+}
+
+func (e *environment) definitions(ctx context.Context) ([]asset, map[string]Definition, error) {
+	saved, err := e.list(ctx, "metric", "")
+	if err != nil {
+		return nil, nil, err
+	}
+	defs := map[string]Definition{}
+	for _, a := range saved {
+		var d Definition
+		if json.Unmarshal(a.Body, &d) != nil || a.Code != d.Code {
+			return nil, nil, unavailable
+		}
+		defs[a.Code] = d
+	}
+	return saved, defs, nil
+}
+
+func catalog(r request) (any, error) {
+	assets, defs, err := r.definitions(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	items := []asset{}
+	for _, a := range assets {
+		if _, err := compile(r.catalog, r.user, Plan{Query{Metrics: []string{a.Code}}, defs}); err == nil {
+			items = append(items, a)
+		}
+	}
+	services, err := r.publications("service")
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := r.publications("job")
+	if err != nil {
+		return nil, err
+	}
+	return row{"ready": r.warehouse.db != nil, "metrics": items, "jobs": jobs, "services": services}, nil
+}
+
+func saveMetric(r request) (any, error) {
+	if !canEdit(r.user) {
+		return nil, denied
+	}
+	var in struct {
+		Definition Definition `json:"definition"`
+		Revision   int64      `json:"revision"`
+	}
+	if err := r.decode(&in); err != nil {
+		return nil, err
+	}
+	saved, defs, err := r.definitions(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	code := in.Definition.Code
+	r.audit.Subject = code
+	defs[code] = in.Definition
+	if _, err := compile(r.catalog, r.user, Plan{Query{Metrics: []string{code}}, defs}); err != nil {
+		return nil, err
+	}
+	// 指标版本只追加。所有编码的最新版本之和就是当前目录序号。
+	// 两个进程基于同一张依赖图登记时，唯一键只允许一个成功。
+	seq := int64(1)
+	for _, a := range saved {
+		seq += a.Revision
+	}
+	return r.appendPlan(r.Context(), "metric", code, r.user.ID, in.Revision, in.Definition, r.user.HasFeature("system"), &seq)
+}
+
+func preview(r request) (any, error) {
+	if !r.user.HasFeature("query") {
+		return nil, denied
+	}
+	var in struct {
+		Definition Definition `json:"definition"`
+		Group      []string   `json:"group"`
+	}
+	if err := r.decode(&in); err != nil {
+		return nil, err
+	}
+	_, defs, err := r.definitions(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	d := in.Definition
+	r.audit.Subject = d.Code
+	defs[d.Code] = d
+	p, err := compile(r.catalog, r.user, Plan{Query{Metrics: []string{d.Code}, Group: in.Group}, defs})
+	if err != nil {
+		return nil, err
+	}
+	data, err := r.run(r.Context(), p)
+	if err != nil {
+		return nil, err
+	}
+	return response(data, 1, 20, ""), nil
+}
+
+// 只冻结实际依赖的版本。可选版本声明用于识别页面打开后的口径变更。
+func (r request) resolve(q Query) (compiled, error) {
+	assets, defs, err := r.definitions(r.Context())
+	if err != nil {
+		return compiled{}, err
+	}
+	p, err := compile(r.catalog, r.user, Plan{q, defs})
+	if err != nil {
+		return compiled{}, err
+	}
+	versions := map[string]int64{}
+	for _, a := range assets {
+		if _, used := p.Definitions[a.Code]; used {
+			versions[a.Code] = a.Revision
+		}
+	}
+	if q.Versions != nil && !maps.Equal(q.Versions, versions) {
+		return compiled{}, conflict
+	}
+	p.Query.Versions = versions
+	return p, nil
+}
+
+func query(r request) (any, error) {
+	if !r.user.HasFeature("query") {
+		return nil, denied
+	}
+	var in struct {
+		Query Query `json:"query"`
+		Page  int   `json:"page"`
+		Size  int   `json:"pageSize"`
+	}
+	if err := r.decode(&in); err != nil {
+		return nil, err
+	}
+	if !pagination(&in.Page, &in.Size) {
+		return nil, invalid
+	}
+	if len(in.Query.Metrics) > 0 {
+		r.audit.Subject = in.Query.Metrics[0]
+	}
+	p, err := r.resolve(in.Query)
+	if err != nil {
+		return nil, err
+	}
+	data, err := r.run(r.Context(), p)
+	if err != nil {
+		return nil, err
+	}
+	return response(data, in.Page, in.Size, ""), nil
+}

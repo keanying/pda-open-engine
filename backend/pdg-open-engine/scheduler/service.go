@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 配置、元数据目录、执行上下文和可选的 DLC。
+ * [INPUT]: 指标调度回调、配置、元数据目录、执行上下文和可选的 DLC。
  * [OUTPUT]: Start 为每个启用环境创建调度器，隔离并发、取消、时区、历史和执行器。
  * [POS]: HTTP 层只调用 Runner。共享业务库由宿主关闭。离线运行结束后释放 runs.db。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	common "pda-open-engine/backend/common-open-engine"
 	"sync"
 	"time"
 
@@ -19,6 +20,8 @@ import (
 )
 
 type Runner struct {
+	metricTick   common.MetricTick
+	metricSlot   chan struct{}
 	stage        string
 	ctx          context.Context
 	wg           sync.WaitGroup
@@ -35,6 +38,9 @@ type Runner struct {
 }
 
 func Start(ctx context.Context, c execution.Config, s *repository.Catalog) (*Runner, error) {
+	return StartWithMetrics(ctx, c, s, nil)
+}
+func StartWithMetrics(ctx context.Context, c execution.Config, s *repository.Catalog, tick common.MetricTick) (*Runner, error) {
 	// 先完成全部配置检查，再启动派发。启动失败时不会遗留后台循环。
 	c.PDG.Runtime, c.PDG.Environments = s.Runtime, s.Stages
 	all := make(map[string]*Runner, len(s.Stages))
@@ -43,6 +49,8 @@ func Start(ctx context.Context, c execution.Config, s *repository.Catalog) (*Run
 		if err != nil {
 			return nil, fmt.Errorf("PDG %s: %w", stage, err)
 		}
+		r.metricTick = tick
+		r.metricSlot = make(chan struct{}, 1)
 		all[stage] = r
 	}
 	root := all[s.Runtime]

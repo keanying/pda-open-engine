@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Config、密码变量引用和 MySQL、Redis、Kafka 驱动。
- * [OUTPUT]: Open 分库创建 Redis 与 MySQL 客户端。Check 检查每个缓存库，Close 释放资源。MySQLLoginError 解释 1045。
+ * [OUTPUT]: Open 分库创建 Redis 与 MySQL 客户端。StarRocks 使用驱动绑定写入参数。Check 检查每个缓存库，Close 释放资源。MySQLLoginError 解释 1045。
  * [POS]: 按显式连接创建独立的环境池，缺省复用公共池。业务模块负责查询和消息内容。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,7 +27,7 @@ type Clients struct {
 	timeout          time.Duration
 }
 
-func openSQL(c SQLConfig, timeout time.Duration, optional bool) (*sql.DB, error) {
+func openSQL(c SQLConfig, timeout time.Duration, optional, starRocks bool) (*sql.DB, error) {
 	password, err := c.env.Password(c.Password, c.PasswordEnv, optional)
 	if err != nil {
 		return nil, err
@@ -36,6 +36,8 @@ func openSQL(c SQLConfig, timeout time.Duration, optional bool) (*sql.DB, error)
 	cfg.Net, cfg.Addr = "tcp", c.Address
 	cfg.User, cfg.Passwd, cfg.DBName = c.Username, password, c.Database
 	cfg.ParseTime = true
+	// StarRocks 只允许 SELECT 预处理。结果写入和清理也由驱动绑定参数。
+	cfg.InterpolateParams = starRocks
 	cfg.Timeout = timeout
 	connector, err := mysql.NewConnector(cfg)
 	if err != nil {
@@ -77,11 +79,11 @@ func Open(c Config) (*Clients, error) {
 	if err != nil {
 		return nil, fmt.Errorf("redis: %w", err)
 	}
-	source, err := openSQL(c.MySQL, c.Timeout, c.Business == "sqlite")
+	source, err := openSQL(c.MySQL, c.Timeout, c.Business == "sqlite", false)
 	if err != nil {
 		return nil, fmt.Errorf("mysql: %w", err)
 	}
-	analytics, err := openSQL(c.StarRocks, c.Timeout, false)
+	analytics, err := openSQL(c.StarRocks, c.Timeout, false, true)
 	if err != nil {
 		source.Close()
 		return nil, fmt.Errorf("starrocks: %w", err)
@@ -105,7 +107,7 @@ func Open(c Config) (*Clients, error) {
 	}
 	if c.Business != "sqlite" {
 		for stage, opt := range c.Stages {
-			pool, err := openSQL(opt, c.Timeout, false)
+			pool, err := openSQL(opt, c.Timeout, false, false)
 			if err != nil {
 				clients.Close()
 				return nil, fmt.Errorf("MySQL %s: %w", stage, err)

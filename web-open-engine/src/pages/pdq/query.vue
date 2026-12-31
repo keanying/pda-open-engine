@@ -1,10 +1,11 @@
 <!--
-[INPUT]: store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。
+[INPUT]: MetricWorkbench 连接服务端指标查询与发布。store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。
 [OUTPUT]: 空目录可直接新建根查询。收起后显示即席目录。在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。运行光标所在的语句。可停止、查看日志和分页结果。
 [POS]: PDQ 即席查询入口。queryRun 跟踪服务端只读查询。按授权展示转为 API 与申请导出。转为 API 只传 SQL 正文。导出只传快照编号和列信息。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import MetricWorkbench from "../../components/data/MetricWorkbench.vue"
 import {ref,computed,watch,onMounted,onUnmounted} from 'vue'
 import QueryTree from '../../modules/pdq/QueryTree.vue'
 import QueryEditor from '../../modules/pdq/QueryEditor.vue'
@@ -191,6 +192,7 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
       {{confirmRevert?'确认放弃未保存内容':'恢复上次保存'}}
      </button>
      <div class="query-tools ml-auto flex flex-wrap items-center justify-end gap-2">
+      <MetricWorkbench module="pdq"/>
       <a v-if="mayApply() && !models().length" href="#/apply" class="minor !h-8">申请数据权限</a>
       <button type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'单选格式化所选 SQL，多选或无选区时格式化全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
       <button ref="aiToggle" :disabled="!task" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>

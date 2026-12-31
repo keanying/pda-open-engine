@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号与授权目录配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
- * [OUTPUT]: 启动前校验预置账号。校验请求环境。鉴权前核对未完成的跨实例提交。用环境连接核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。StageMembers 仅返回指定环境和角色的账号标识和姓名。
+ * [OUTPUT]: 启动前校验预置账号。校验请求环境。仅 PDD 调用入口使用专用凭据。鉴权前核对未完成的跨实例提交。用环境连接核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。StageMembers 仅返回指定环境和角色的账号标识和姓名。
  * [POS]: 独立服务与主入口使用同一个会话库。环境切换不签发新身份。访问日志只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -121,6 +121,8 @@ func WithPrincipal(r *http.Request, u Principal) *http.Request {
 }
 
 type Identity struct {
+	// 仅服务启动时绑定。回调返回当前环境下凭据对应的账号。
+	ResolveKey      func(context.Context, string, string) (string, error)
 	db              *storage.Database
 	config          Config
 	users           map[string]Account
@@ -223,6 +225,27 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 	s.db = storage.Local(db)
 	return s.bindEnvironments()
 }
+
+// BusinessStore 返回已绑定的环境库。调用方不负责关闭连接。
+func (s *Identity) BusinessStore(stage string) *storage.Database {
+	if s.environments[stage] == nil {
+		return nil
+	}
+	return s.environments[stage].policyDB
+}
+
+// Effective 在每次后台调度和订阅校验时重新读取有效授权。
+func (s *Identity) Effective(ctx context.Context, stage, id string) (Account, error) {
+	env := s.environments[stage]
+	if env == nil || id == "" {
+		return Account{}, errors.New("无效环境或账号")
+	}
+	if err := env.db.EnsureCommitted(ctx); err != nil {
+		return Account{}, err
+	}
+	return env.liveAccount(ctx, id)
+}
+
 func (s *Identity) Close() {
 	if s.db != nil {
 		s.db.Close()
@@ -416,7 +439,35 @@ func (root *Identity) Wrap(api string, next http.Handler) http.Handler {
 			http.Error(w, "跨实例数据尚未就绪，请稍后重试", http.StatusServiceUnavailable)
 			return
 		}
-		u, err := s.identify(r)
+		var u Principal
+		var err error
+		if module == "pdd" && rest == "invoke" {
+			keys := r.Header.Values("xpftkey")
+			var account string
+			if root.ResolveKey != nil && len(keys) == 1 {
+				account, err = root.ResolveKey(r.Context(), s.stage, keys[0])
+			}
+			if err == nil && account != "" {
+				u.Account, err = s.liveAccount(r.Context(), account)
+				u.Session = "application"
+			}
+			if err == nil && u.ID == "" {
+				trace := w.Header().Get("X-Request-ID")
+				if trace == "" {
+					var b [8]byte
+					rand.Read(b[:])
+					trace = hex.EncodeToString(b[:])
+				}
+				w.Header().Set("Cache-Control", "no-store")
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				common.WriteJSON(w, map[string]any{"code": 4011, "msg": "调用凭据无效", "data": []any{}, "traceId": trace, "schemaVersion": "1.0.0"})
+				return
+			}
+		} else {
+			u, err = s.identify(r)
+		}
+		r.Header.Del("xpftkey")
 		r.Header.Del("X-PDA-SSO-Key")
 		r.Header.Del("X-PDA-User")
 		if err != nil {

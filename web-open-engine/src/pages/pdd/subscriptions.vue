@@ -1,11 +1,12 @@
 <!--
-[INPUT]: PDA 可指定接口路径作为初始检索词。CopyButton 复制 API ID。ledger 提供 API 列表。apiService 提供规格、订阅、当前环境的 Key 和调用说明。
+[INPUT]: MetricWorkbench 连接服务端指标发布与订阅。PDA 可指定接口路径作为初始检索词。CopyButton 复制 API ID。ledger 提供 API 列表。apiService 提供规格、订阅、当前环境的 Key 和调用说明。
 [OUTPUT]: 订阅管理：页头显示当前环境的 API Key 状态，可打开 ApiKeyDialog；页签「已上线 API | 我的订阅」，按 API ID 或名称检索；
          每行显示 API ID（可复制）、名称、方法与路径、数据来源、分页、订阅状态；可订阅 / 取消订阅、调试（ApiDebug）、查看详情（ApiDetail）。只有已上线 API 能订阅。
 [POS]: PDD 运行与治理 · 订阅管理。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import MetricWorkbench from "../../components/data/MetricWorkbench.vue"
 import {ref,computed} from 'vue'
 import ApiDebug from "../../modules/pdd/ApiDebug.vue"
 import CopyButton from '../../components/data/CopyButton.vue'
@@ -15,7 +16,7 @@ import VanishingInput from "../../components/base/VanishingInput.vue"
 import {list} from "../../store/ledger"
 import {ui} from '../../store/workspace.js'
 import {resources} from "../../mock/resources"
-import {apiSpecOf,subscribed,subscribe,apiKey,API_KEY_HINT} from "../../mock/apiService"
+import {apiSpecOf,subscribed,subscribe,apiKey} from "../../mock/apiService"
 const rows=list('endpoints',resources.endpoints.seed)
 const tick=ref(0)
 const online=computed(()=>(tick.value,rows.filter(r=>r.values[4]==='已发布').map(r=>({row:r,spec:apiSpecOf(r),sub:subscribed(apiSpecOf(r).id)}))))
@@ -28,8 +29,9 @@ const debug=ref(null),detail=ref(null),keyOpen=ref(false),hasKey=ref(!!apiKey())
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="订阅管理" :desc="'已上线的 API 订阅后即可调用。'+API_KEY_HINT">
-  <button class="minor" @click.stop="keyOpen=true"><i aria-hidden="true" class="fa-solid fa-key text-xs" :class="hasKey?'text-emerald-500':'text-amber-500'"></i>API Key<span class="text-xs font-normal text-slate-400">{{hasKey?'已创建':'未创建'}}</span></button>
+ <PageHeader title="订阅管理" desc="列表为本机调试订阅。通过「指标 API」查看服务端订阅和调用示例。">
+  <MetricWorkbench module="pdd"/>
+  <button class="minor" @click.stop="keyOpen=true"><i aria-hidden="true" class="fa-solid fa-key text-xs" :class="hasKey?'text-emerald-500':'text-amber-500'"></i>本机调试 Key<span class="text-xs font-normal text-slate-400">{{hasKey?'已创建':'未创建'}}</span></button>
  </PageHeader>
  <section class="panel p-0 overflow-hidden">
   <div class="flex flex-wrap items-center gap-3 px-4 pt-2 border-b border-slate-100">
