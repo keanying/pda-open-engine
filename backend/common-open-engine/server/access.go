@@ -1,6 +1,6 @@
 /**
  * [INPUT]: API 前缀、健康检查开关、统一身份和 Go 路由模板。
- * [OUTPUT]: accessLog 关联请求号、账号、HTTP 状态和耗时。
+ * [OUTPUT]: accessLog 关联请求号、已核验的环境、账号、HTTP 状态和耗时。
  * [POS]: 包围认证和路由。只记录模板，排除路径变量、查询串、请求头和正文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -73,7 +73,7 @@ func accessLog(health bool, api string, next http.Handler) http.Handler {
 				level = zerolog.WarnLevel
 			}
 			event := requestLog.WithLevel(level).Str("method", r.Method).Str("route", r.Pattern).
-				Str("account", auth.Current(r).ID).Int("status", status.code).
+				Str("account", auth.Current(r).ID).Str("environment", w.Header().Get("X-PDA-Environment")).Int("status", status.code).
 				Float64("elapsed_ms", float64(time.Since(start).Microseconds())/1000)
 			if failed {
 				event.Bool("panic", true)

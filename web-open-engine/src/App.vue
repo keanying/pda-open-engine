@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 侧栏与浏览器标签页共用圆角图标 favicon.svg。抽屉与顶栏共用 ModuleIcon。页面来自 pages/<模块>/。inbox 提供本人申请和未读数。mock.currentUser 提供统一登录账号和角色。editorSave 在切页前保存编辑内容。SelectPanel 为各模块展开选项。PDG 自行处理工作区命令，跳过按文案触发的演示操作。canPage 在挂载前判断访问权限。PDS 侧栏按本人功能展示。开发的个人上线旧链接转到我的申请。
-[OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，提供 PDG 环境入口、全局搜索、系统健康悬浮卡片和记录入口。
+[INPUT]: 统一环境选择与个人记录、会话和授权菜单、路由、模块图标、消息与编辑器保存。
+[OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，在全局搜索旁提供全站环境入口和记录同步失败提示、系统健康悬浮卡片和记录入口。
 [POS]: 受限页由 EmptyState 撑满主内容区，居中显示插画与管理员提示。浏览器标题由 index.html 固定。切页时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -14,6 +14,8 @@ import { pending, unread, refreshInbox } from './store/inbox'
 import {mock} from './mock/mock'
 import {identity,leaveWorkspace,canPage,canModule,securityMenu,mayListMyReleases,mayRelease} from './store/identity'
 import {serviceRequest} from './api/http'
+import { recordIssue, flushRecords, backupRecords, discardRecords } from './store/records.js'
+import EnvironmentSwitch from './components/shell/EnvironmentSwitch.vue'
 import Status from './components/shell/Status.vue'
 import SelectPanel from './components/base/SelectPanel.vue'
 import Actions from './components/shell/Actions.vue'
@@ -177,24 +179,32 @@ onUnmounted(()=>{
   </aside>
  </div>
  <div class="flex flex-col min-w-0 flex-1">
-  <header class="topbar h-14 mt-3 bg-canvas/90 backdrop-blur flex items-center justify-between gap-3 px-4 sm:px-6 sticky top-0 z-20">
+  <header :class="canModule('PDA') ? 'max-sm:flex-wrap max-sm:h-auto max-sm:py-1' : ''" class="topbar h-14 mt-3 bg-canvas/90 backdrop-blur flex items-center justify-between gap-1 sm:gap-3 px-2 sm:px-6 sticky top-0 z-20">
    <button class="lg:hidden w-9 h-9 rounded-lg hover:bg-white" aria-label="导航" @click="drawer=true"><i aria-hidden="true" class="fa-solid fa-bars"></i></button>
    <ModuleSwitch class="hidden lg:flex" :group="group" :modules="modules" :description="description"/>
    <div v-if="group==='PDG' && allowed" id="pdg-site" class="flex items-center shrink-0"></div>
-   <VanishingInput v-if="canModule('PDA')" ref="search" kbd class="min-w-0 flex-1 lg:flex-none lg:w-[24rem] lg:ml-auto" label="全局搜索" :placeholders="hints" @submit="globalSearch"/>
-   <div v-else class="flex-1"></div>
-   <div class="flex items-center gap-1.5">
+   <div class="ml-auto flex items-center gap-2 sm:gap-3 min-w-0 flex-1 lg:flex-initial" :class="canModule('PDA') ? 'max-sm:order-last max-sm:basis-full' : ''">
+    <EnvironmentSwitch/>
+    <VanishingInput v-if="canModule('PDA')" ref="search" kbd class="min-w-0 flex-1 lg:flex-initial lg:w-[24rem]" label="全局搜索" :placeholders="hints" @submit="globalSearch"/>
+   </div>
+   <div class="flex items-center gap-1.5 max-[360px]:gap-0 shrink-0 max-sm:ml-auto">
     <Status/>
     <a v-if="canModule('PDA')" href="#/messages" v-tip="'消息中心'" aria-label="消息中心" class="relative w-9 h-9 rounded-lg grid place-items-center text-slate-500 hover:bg-white"><i aria-hidden="true" class="fa-regular fa-bell"></i><span class="absolute top-0.5 right-0.5 bg-coral-500 text-10 leading-4 rounded-full text-white px-1" v-if="unread">{{unread}}</span></a>
-    <button @click="openRecords" class="ml-1 flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 text-left hover:bg-white" v-tip="canModule('PDA')&&allowed?'我的记录':''" :aria-label="canModule('PDA')&&allowed?'我的记录':'登录账号'">
+    <button @click="openRecords" class="md:ml-1 flex items-center gap-2 rounded-lg p-1 md:pr-2 text-left hover:bg-white" v-tip="canModule('PDA')&&allowed?'我的记录':''" :aria-label="canModule('PDA')&&allowed?'我的记录':'登录账号'">
      <span class="grid place-items-center w-8 h-8 rounded-full bg-brand-100 text-brand-700 text-sm"><i aria-hidden="true" class="fa-solid fa-user"></i></span>
-     <span class="hidden md:block text-sm leading-tight">{{mock.currentUser.name}}<small class="block text-11 text-slate-500">{{mock.currentUser.role}} · {{mock.currentUser.team}}</small></span>
+     <span class="hidden md:block text-sm leading-tight whitespace-nowrap truncate max-w-40">{{mock.currentUser.name}}<small class="block truncate text-11 text-slate-500">{{mock.currentUser.role}} · {{mock.currentUser.team}}</small></span>
     </button>
     <button v-if="identity.mode!=='gateway'" :disabled="signingOut" @click.stop="logout" aria-label="退出登录" v-tip="'退出登录'" class="w-8 h-8 rounded-lg hover:bg-white text-slate-500 hover:text-brand-600">
      <i aria-hidden="true" class="fa-solid fa-right-from-bracket"></i>
     </button>
    </div>
   </header>
+  <div v-if="recordIssue" role="alert" class="mx-3 mt-2 px-3 py-2 rounded-lg bg-white text-rose-700 flex flex-wrap items-center gap-3">
+   <span class="mr-auto">业务记录未同步 · {{ recordIssue }}</span>
+   <button class="minor" @click="flushRecords().catch(()=>{})">重试</button>
+   <button class="minor" @click="backupRecords">导出草稿</button>
+   <button class="minor" @click="discardRecords">使用云端记录</button>
+  </div>
   <SelectPanel/>
   <Actions v-if="allowed" ref="actions" :route="route"/>
   <div v-if="allowed" class="pt-3" @click="group!=='PDG'&&actions.handle($event)" @submit.prevent>

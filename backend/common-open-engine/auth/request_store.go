@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 统一登录的 MySQL 或 SQLite 连接、身份来源与申请范围。
+ * [INPUT]: 当前环境的 MySQL 授权库或 SQLite 申请分表、身份来源与申请范围。
  * [OUTPUT]: 读取本人和分类待办，按唯一键防重，用旧状态保护审批与回收。限频清理过期导出。
- * [POS]: PDS 申请存储层。查询结果与单据信息分列，只有下载路径读取内容。
+ * [POS]: 首次分表时保留旧库，按运维目标分配历史申请。查询结果与单据信息分列，只有下载路径读取内容。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package auth
@@ -9,7 +9,6 @@ package auth
 import (
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -18,14 +17,43 @@ import (
 
 var errDuplicate = errors.New("同一范围已有申请或有效授权，请刷新后查看")
 
-func initLocalRequests(db *sql.DB) error {
-	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS main.src_opr_pds_request_f (
+func (s *Identity) localRequestTable() string {
+	return "src_opr_pds_request_" + s.stage + "_f"
+}
+
+func (s *Identity) initLocalRequests() error {
+	tx, err := s.db.Begin(context.Background(), true)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var existing, legacy bool
+	const exists = "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name=?)"
+	if err = tx.QueryRow(exists, s.localRequestTable()).Scan(&existing); err != nil || existing {
+		return err
+	}
+	if err = tx.QueryRow(exists, "src_opr_pds_request_f").Scan(&legacy); err != nil {
+		return err
+	}
+	_, err = tx.Exec(s.accountSQL(`CREATE TABLE IF NOT EXISTS pda.src_opr_pds_request_f (
  provider_type TEXT NOT NULL,request_id TEXT NOT NULL,account_id TEXT NOT NULL,
  revision_no INTEGER NOT NULL,request_type TEXT NOT NULL,claim_key TEXT,
  request_state TEXT NOT NULL,request_body BLOB NOT NULL,created_time INTEGER NOT NULL,
  expire_time INTEGER NOT NULL,export_body BLOB,PRIMARY KEY(provider_type,request_id),
- UNIQUE(provider_type,account_id,revision_no,claim_key))`)
-	return err
+ UNIQUE(provider_type,account_id,revision_no,claim_key))`))
+	if err != nil {
+		return err
+	}
+	if legacy {
+		const columns = "provider_type,request_id,account_id,revision_no,request_type,claim_key,request_state,request_body,created_time,expire_time,export_body"
+		q := s.accountSQL("INSERT INTO "+requestTable+"("+columns+")") +
+			" SELECT " + columns + ` FROM main.src_opr_pds_request_f WHERE
+			CASE WHEN request_type='ops' THEN json_extract(CAST(request_body AS TEXT),'$.asset') ELSE 'dev' END=?`
+		if _, err = tx.Exec(q, s.stage); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 const requestTable = "pda.src_opr_pds_request_f"

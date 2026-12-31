@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 统一登录按当前授权提供审批人、全局发布人和可发布本人单据的开发账号。Ticket.Transition 判定当前经办资格。
- * [OUTPUT]: 为单据附上上线锁状态和可处理人。待发布时仅加入本单的开发提交人。审批驳回、撤回或发布成功即解除该单的锁定标识。
+ * [INPUT]: 统一登录按单据目标环境的授权提供审批人、全局发布人和可发布本人单据的开发账号。Ticket.Transition 判定当前经办资格。
+ * [OUTPUT]: 为单据附上上线锁状态和目标环境的可处理人。发布人包含具备目标权限的提交人。驳回、撤回或发布成功解除锁定。
  * [POS]: 列表、详情和操作回执共用。候选人按当前角色重算，实际经办人取冻结事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -24,13 +24,13 @@ type releasePeople struct {
 	submitters            map[string]auth.Member
 }
 
-func people(r *http.Request) releasePeople {
+func people(r *http.Request, target string) releasePeople {
 	roster := releasePeople{
-		reviewers:  auth.RoleMembers(r, "approveRelease"),
-		publishers: auth.RoleMembers(r, "publish"),
+		reviewers:  auth.StageMembers(r, target, "approveRelease"),
+		publishers: auth.StageMembers(r, target, "publish"),
 		submitters: make(map[string]auth.Member),
 	}
-	for _, u := range auth.RoleMembers(r, "publishOwn") {
+	for _, u := range auth.StageMembers(r, target, "publishOwn") {
 		roster.submitters[u.ID] = u
 	}
 	return roster

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 来源版本、上线范围、调度器完整实例摘要和可选的提交时间上限。
- * [OUTPUT]: 预检和提交核验完整运行。旧单比对历史快照、原包及提交前的成功记录。
+ * [OUTPUT]: 预检和提交在来源库核验完整运行。旧单比对历史快照、原包及提交前的成功记录。
  * [POS]: 详情和审批共用检查。此处不写单据，审批事务决定是否保存补验结果。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -46,7 +46,11 @@ func (s *Workspace) verifyRuns(ctx context.Context, tx *storage.Tx, src domain.P
 	}
 	var latest map[string]scheduler.FullRun
 	if slices.ContainsFunc(required, func(t release.RunTarget) bool { return len(t.Tasks) > 0 }) {
-		latest, err = s.runner.ReleaseRunsAt(ctx, tx, src.ID, src.Revision, submittedAt)
+		source, err := tx.In(in.Source)
+		if err != nil {
+			return nil, "", err
+		}
+		latest, err = s.runner.ReleaseRunsAt(ctx, source, src.ID, src.Revision, submittedAt)
 		if err != nil {
 			return nil, "", err
 		}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 统一身份、按版本追加的授权快照与操作者筛选条件。
- * [OUTPUT]: 按时间倒序返回授权版本和相邻版本的差异，不返回行值。
+ * [OUTPUT]: 按时间倒序返回当前环境相邻授权的差异。兼容全局分配的不连续版本，不返回行值。
  * [POS]: PDS 只读授权审计。与 PDG 的开发操作流水分开查询。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -110,7 +110,9 @@ func (s *Identity) accessAudit(w http.ResponseWriter, r *http.Request, u Account
 	const size = 20
 	query := `SELECT p.account_id,p.actor_id,p.updated_time,p.revision_no,p.policy_body,prev.policy_body
  FROM pda.src_opr_pds_access_f p
- LEFT JOIN pda.src_opr_pds_access_f prev ON prev.provider_type=p.provider_type AND prev.account_id=p.account_id AND prev.revision_no=p.revision_no-1
+ LEFT JOIN pda.src_opr_pds_access_f prev ON prev.provider_type=p.provider_type AND prev.account_id=p.account_id AND prev.revision_no=(
+ SELECT MAX(v.revision_no) FROM pda.src_opr_pds_access_f v
+ WHERE v.provider_type=p.provider_type AND v.account_id=p.account_id AND v.revision_no<p.revision_no)
  WHERE p.provider_type=?`
 	args := []any{s.config.Mode}
 	for _, key := range []string{"actor", "account"} {

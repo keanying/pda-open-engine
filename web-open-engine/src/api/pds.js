@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 统一登录使用的服务入口和 PDG 全局治理接口。
- * [OUTPUT]: 读取账号目录、新增账号、保存授权，提交与处理申请、下载已批导出、查询授权与操作审计，读取和保存新建任务配置。
- * [POS]: PDS 使用统一请求层校验当前账号。配置跨环境共享，无需切换工作区。
+ * [OUTPUT]: 读取全站账号和当前环境的授权、申请、导出和审计。新建任务开关全局共享。
+ * [POS]: PDS 复用平台登录服务，业务请求由 http.js 发送当前环境。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { serviceRequest, serviceJSON } from './http.js'

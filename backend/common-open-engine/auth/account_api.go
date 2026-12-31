@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已登录的平台管理员、同源 JSON 请求与账号存储层。
- * [OUTPUT]: 按生效授权返回联系人姓名。提供账号清单、新建账号和带版本校验的授权修改。等价提交保留有效授权。
+ * [OUTPUT]: 返回当前环境的授权联系人与账号清单。建号和基础角色全站生效。按版本修改环境授权。
  * [POS]: 统一会话下的 PDS 管理接口。建号按单角色模板初始化。授予业务数据需独立提交。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -134,7 +134,7 @@ func (s *Identity) accounts(w http.ResponseWriter, r *http.Request, who Principa
 	}
 	u.Roles, u.Modules, u.Features, u.Data = form.Roles, form.Modules, form.Features, form.Data
 	u.Revision++
-	if err := s.savePolicy(r.Context(), who.ID, u, false, nil); err != nil {
+	if err := s.savePolicy(r.Context(), who.ID, &u, false, nil); err != nil {
 		accountError(w, r, err)
 		return
 	}
@@ -188,7 +188,7 @@ func (s *Identity) createAccount(w http.ResponseWriter, r *http.Request, who Pri
 		return
 	}
 	u := configured(Account{ID: id, Name: name, Managed: true, Revision: 1, Roles: []string{form.Role}})
-	if err := s.savePolicy(r.Context(), who.ID, u, true, hash); err != nil {
+	if err := s.savePolicy(r.Context(), who.ID, &u, true, hash); err != nil {
 		accountError(w, r, err)
 		return
 	}

@@ -243,7 +243,7 @@ func TestApplicationScopeAndDecision(t *testing.T) {
 }
 
 func TestOperationsGrantExpiryAndIsolation(t *testing.T) {
-	s := openRoles(t, t.TempDir())
+	s := openRoles(t, t.TempDir()).environments["pre"]
 	dev, admin, ops := loginRole(t, s, "developer"), loginRole(t, s, "admin"), loginRole(t, s, "ops")
 	for _, bad := range []string{strings.Replace(opsBody, "pre", "dev", 1), strings.Replace(opsBody, "pre", "test", 1), strings.Replace(opsBody, "1", "30", 1)} {
 		authRequest(t, s, "POST", requestPath, bad, dev, nil, 422)

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 内嵌脱敏样例、内存 HTTP 服务、独立会话与可取消上下文。
- * [OUTPUT]: 覆盖聚合、关联、语句边界、超时、取消、读取隔离、模型与字段授权、行过滤、撤权、过期和分页。
+ * [OUTPUT]: 覆盖聚合、关联、语句边界、超时、取消、跨环境快照与云端隔离、模型与字段授权、行过滤、撤权、过期和分页。
  * [POS]: PDQ 在无腾讯云凭据与外部数据库时的执行回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -222,6 +222,36 @@ func TestAccountDataRestrictions(t *testing.T) {
 	if _, err := localQuery(ctx, auth.DataAccess{}, "SELECT COUNT(*) FROM dwd_order_detail", 1); err == nil {
 		t.Fatal("未授权账号不应获得行数")
 	}
+}
+
+func TestEnvironmentIsolatesResults(t *testing.T) {
+	s := New()
+	defer s.Wait()
+	m := http.NewServeMux()
+	s.Register(m)
+	u := auth.Principal{Account: auth.Account{ID: "test", Revision: 1, Data: &auth.DataAccess{AllModels: true}}, Session: "same"}
+	stage := func(name string) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r.Header.Set("X-PDA-Environment", name)
+			m.ServeHTTP(w, auth.WithPrincipal(r, u))
+		})
+	}
+	var v snapshot
+	queryRequest(t, stage("dev"), "POST", "/queries", `{"sql":"SELECT store_id FROM dim_store"}`, nil, 202, &v)
+	s.Wait()
+	url := "/queries/" + v.ID
+	for _, other := range []string{"pre", "prod"} {
+		h := stage(other)
+		queryRequest(t, h, "GET", url, "", nil, 404, nil)
+		queryRequest(t, h, "GET", url+"/rows", "", nil, 404, nil)
+		queryRequest(t, h, "POST", url+"/cancel", "", nil, 404, nil)
+		queryRequest(t, h, "POST", url+"/exports", "", nil, 409, nil)
+	}
+	queryRequest(t, stage("dev"), "GET", url+"/rows", "", nil, 200, nil)
+	// 只验证入口。空客户端不允许发出任何网络调用。
+	s.cloud, s.runtime = new(execution.DLC), "prod"
+	queryRequest(t, stage("pre"), "GET", "/queries/options", "", nil, 403, nil)
+	queryRequest(t, stage("dev"), "POST", "/queries", `{"sql":"SELECT 1","mode":"dlc"}`, nil, 403, nil)
 }
 
 func TestRevisionIsolatesResults(t *testing.T) {

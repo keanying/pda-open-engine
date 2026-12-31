@@ -52,7 +52,7 @@ async function submit() {
     <div class="bg-brand-50 text-brand-700 p-3 rounded-lg leading-6">
       <b>{{ roleLabels[role] }}</b> · {{ permissions[role].scope }}
       <p>{{ permissions[role].rights }}</p>
-      <small>新账号不含业务数据。创建后可在「配置权限」中按需授权。</small>
+      <small>账号和角色全局通用。新账号没有业务数据权限，请在各环境分别授权。</small>
     </div>
   </FormDialog>
 </template>

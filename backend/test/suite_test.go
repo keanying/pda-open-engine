@@ -66,7 +66,7 @@ func TestBackend(t *testing.T) {
 		t.Fatal("请按 _cases 下的实际用例更新 backend/test/overlay.json")
 	}
 
-	for _, name := range []string{"PDA_TEST_MYSQL_ADDR", "PDA_TEST_MYSQL_DATABASE", "PDA_TEST_PDG_DATABASE", "PDA_TEST_MYSQL_PASSWORD"} {
+	for _, name := range []string{"PDA_TEST_MYSQL_ADDR", "PDA_TEST_MYSQL_DATABASE", "PDA_TEST_PDG_DATABASE", "PDA_TEST_PDS_DATABASE", "PDA_TEST_SCHEMA_PREFIX", "PDA_TEST_MYSQL_PASSWORD"} {
 		os.LookupEnv(name)
 	}
 

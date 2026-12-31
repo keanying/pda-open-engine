@@ -362,7 +362,7 @@ func TestMySQLManagedAccounts(t *testing.T) {
 	u.Revision++
 	results := make(chan error, 2)
 	for _, service := range []*Identity{s, other} {
-		go func() { results <- service.savePolicy(ctx, "director", u, false, nil) }()
+		go func(u Account) { results <- service.savePolicy(ctx, "director", &u, false, nil) }(u)
 	}
 	first, second := <-results, <-results
 	if first != nil {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台账号、PDS 新建任务配置、审计筛选条件和 PDG 业务库。
- * [OUTPUT]: 读写全局配置，仅超级管理员写入并核对版本。按账号返回操作审计。
+ * [OUTPUT]: 读写全局配置，仅超级管理员写入并核对版本。按当前环境和账号筛选审计。
  * [POS]: PDS 与 PDG 共用此接口。写入与新任务提交使用同一把事务锁。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -118,7 +118,7 @@ func (s *Workspace) audit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	data, err := repository.ReadAudit(s.DB, who, action, before)
+	data, err := repository.ReadAudit(s.DB, who, action, before, s.stage(r))
 	if err != nil {
 		log.Ctx(r.Context()).Error().Err(err).Msg("PDS 读取审计失败")
 		http.Error(w, "读取审计记录失败，请重试", 503)

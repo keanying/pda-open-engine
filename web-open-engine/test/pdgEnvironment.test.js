@@ -32,6 +32,9 @@ test('切换环境先保存草稿，账号隔离环境偏好，写入请求使�
   const previous = globalThis.fetch
   globalThis.fetch = async (url, opts) => {
     requests.push({ url, ...opts })
+    if (url.endsWith('/session')) {
+      return Response.json({ mode: identity.mode, user: identity.user, environment: opts.headers['X-PDA-Environment'] })
+    }
     return Response.json(url === '/runtime-config.json' ? { api: '/app/api' } : {})
   }
   t.after(() => {
@@ -88,6 +91,8 @@ test('切换环境先保存草稿，账号隔离环境偏好，写入请求使�
   assert.equal(prefs.get(pref), 'disabled')
   await switchStage('prod')
   assert.equal(reloads, 1)
+  assert.equal(identity.environment, 'pre')
+  identity.environment = ''
   applySite(config)
   assert.equal(site.stage, 'prod')
   assert.equal(developer.value, false)
@@ -95,6 +100,7 @@ test('切换环境先保存草稿，账号隔离环境偏好，写入请求使�
   await lockRequest('id')
   assert.equal(requests.at(-1).headers['X-PDA-Environment'], 'prod')
   assert.equal(requests.at(-1).method, 'GET')
+  identity.environment = ''
   identity.user = { id: 'second', roles: ['publisher'] }
   applySite(config)
   assert.equal(site.stage, 'pre')

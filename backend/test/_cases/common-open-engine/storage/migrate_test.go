@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 内嵌业务库 DDL、模拟文件系统和 testdb 提供的空库。
- * [OUTPUT]: 验证脚本注释、库名、版本顺序、任务配置表与审计索引、并发升级与故障保护。
+ * [OUTPUT]: 验证脚本注释、库名、公共库与环境库版本顺序、任务配置表与审计索引、并发升级与故障保护。
  * [POS]: 默认离线。显式启用时运行 MySQL 升级测试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,6 +26,11 @@ func TestScriptContract(t *testing.T) {
 	if len(versions) < 6 {
 		t.Fatal("缺少基础业务库版本")
 	}
+	env, err := readSequence(scripts, "ddl/environment")
+	if err != nil || len(env) != 6 {
+		t.Fatal("请核对环境库版本与测试范围", err)
+	}
+	versions = append(versions, env...)
 	create := regexp.MustCompile(`(?m)^CREATE TABLE (?:IF NOT EXISTS )?pda\.src_opr_[a-z][a-z0-9_]*_f \($`)
 	column := regexp.MustCompile(`^  [a-z][a-z0-9]*(_[a-z0-9]+)+ `)
 	for _, v := range versions {

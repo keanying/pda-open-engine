@@ -1,10 +1,10 @@
 /**
  * [INPUT]: 平台登录返回的账号、管理员姓名、角色、有效授权和共享角色目录。浏览器只保留展示信息。
- * [OUTPUT]: 记录会话入口。区分本人申请与管理员上线单。判断页面访问、模型字段、标签和导出操作范围、个人草稿命名空间与离开前保存入口。
+ * [OUTPUT]: 记录会话入口。区分本人申请与管理员上线单。判断页面访问、模型字段、标签和导出操作范围、环境与账号隔离的业务存储键与离开前保存入口。
  * [POS]: 登录完成后再加载业务页面。正式账号与本机演示数据分开。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-export const identity = { mode: '', user: null, service: 'pdg', accessContacts: [] }
+export const identity = { mode: '', environment:'', user: null, service: 'pdg', accessContacts: [] }
 import matrix from '../../../shared/permissions.json' with { type: 'json' }
 
 export const profiles = matrix.roles
@@ -67,11 +67,20 @@ export const canField = (name, field, data = identity.user?.data) =>
 export const canTag = (code, data = identity.user?.data) =>
   !identity.user || !!(data?.allTags || data?.tags?.includes(code))
 
-export function scoped(key) {
+export function accountKey(key) {
   const { mode, user } = identity
   // 沿用原演示账号的本机文件和历史。
   if (!user || (mode === 'demo' && user.id === 'lin')) return key
   return 'pda.user.' + mode + ':' + user.id + ':' + key
+}
+
+// 原有个人数据只归入开发环境，预发担任开发端时也不能继承。
+export function environmentKey(key) {
+  const stage = identity.environment
+  return !stage || stage === 'dev' ? key : 'pda.env.' + stage + ':' + key
+}
+export function scoped(key) {
+  return accountKey(environmentKey(key))
 }
 
 export async function leaveWorkspace() {

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 同源 runtime-config.json、当前账号和浏览器 HTTP 接口。
- * [OUTPUT]: 统一处理会话失效、永久与临时授权变更、超时和响应错误。serviceRequest 支持 JSON 和文件响应。
+ * [INPUT]: 同源 runtime-config.json、当前账号、全站环境和浏览器 HTTP 接口。
+ * [OUTPUT]: 统一附带账号与环境。拒绝环境不一致的响应。授权变更只对当前环境生效。支持文件响应。
  * [POS]: 服务状态、SQL 编辑和 PDG 项目共用。只缓存成功读取的路由配置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,9 +15,12 @@ async function request(path,options={}){
   if(error instanceof TypeError)throw new Error('无法连接服务，请检查网络或确认服务已启动',{cause:error})
   throw error
  }
+ const requested=options.headers?.['X-PDA-Environment']
+ const actual=response.headers?.get?.('X-PDA-Environment')
+ if(actual && requested && actual!==requested)throw new Error('响应环境不一致，已停止加载')
  const revision=response.headers?.get?.('X-PDA-Revision')
  const scope=response.headers?.get?.('X-PDA-Scope')
- if(identity.user && ((revision!=null && Number(revision)!==identity.user.revision) ||
+ if(identity.user && (!requested || requested===identity.environment) && ((revision!=null && Number(revision)!==identity.user.revision) ||
      (scope && identity.user.scope && scope!==identity.user.scope))){
   window.dispatchEvent(new Event('pda-access-changed'))
   throw new Error('账号权限已调整，正在刷新页面')
@@ -47,7 +50,10 @@ export async function servicePath(module,path){
  return api+'/'+module+path
 }
 export async function serviceRequest(module,path,options,format='json'){
- if(identity.user)options={...options,headers:{...options?.headers,'X-PDA-Account':identity.user.id}}
+ if(identity.user)options={...options,headers:{
+  ...(identity.environment?{'X-PDA-Environment':identity.environment}:{}),
+  ...options?.headers,'X-PDA-Account':identity.user.id
+ }}
  const url=await servicePath(module,path)
  if(format==='blob')return (await request(url,options)).blob()
  return readJSON(url,options)

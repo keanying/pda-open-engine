@@ -1,5 +1,5 @@
 <!--
-[INPUT]: apiService 提供 API 规格、全局 Key、请求头名、订阅与模拟调用。CodeBlock 渲染响应，CopyButton 复制 curl。
+[INPUT]: apiService 提供 API 规格、当前环境的 Key、请求头名、订阅与模拟调用。CodeBlock 渲染响应，CopyButton 复制 curl。
 [OUTPUT]: 用相同的密钥发送模拟请求并生成 curl。请求和响应随可用宽度并排或上下排列。
 [POS]: PDD 的 API 目录、订阅管理、接口文档和 API 详情共用调试弹窗。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -53,7 +53,7 @@ onMounted(()=>dialog.value.showModal())
     <code class="order-last sm:order-none w-full sm:flex-1 min-w-0 break-all py-2 px-3 rounded-md bg-slate-50 text-sm">{{BASE_URL}}{{row.values[1]}}</code>
     <button class="primary ml-auto !h-9" :disabled="sending||!parsed.ok" @click="send"><i aria-hidden="true" class="fa-solid text-xs" :class="sending?'fa-spinner fa-spin':'fa-paper-plane'"></i>发送</button>
    </div>
-   <p v-if="!key" class="text-xs rounded-md bg-amber-50 text-amber-800 px-3 py-2"><i aria-hidden="true" class="fa-solid fa-key mr-1"></i>还没有 API Key。API Key 创建后对全部 API 生效。<button class="op ml-1" @click="makeKey">创建 API Key</button></p>
+   <p v-if="!key" class="text-xs rounded-md bg-amber-50 text-amber-800 px-3 py-2"><i aria-hidden="true" class="fa-solid fa-key mr-1"></i>还没有 API Key。API Key 仅在当前环境生效。<button class="op ml-1" @click="makeKey">创建 API Key</button></p>
    <p v-else-if="!online" class="text-xs rounded-md bg-amber-50 text-amber-800 px-3 py-2"><i aria-hidden="true" class="fa-solid fa-circle-info mr-1"></i>API 状态为「{{row.values[4]}}」，上线后才能调用；现在发送会返回 4041。</p>
    <p v-else-if="!sub" class="text-xs rounded-md bg-amber-50 text-amber-800 px-3 py-2"><i aria-hidden="true" class="fa-solid fa-circle-info mr-1"></i>还未订阅这个 API，订阅后才能用 API ID 调用。<button class="op ml-1" @click="doSub">立即订阅</button></p>
   </div>

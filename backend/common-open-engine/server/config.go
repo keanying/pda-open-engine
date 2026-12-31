@@ -1,6 +1,6 @@
 /**
  * [INPUT]: config.yaml、变量文件、启动标识和各公共包的配置结构。
- * [OUTPUT]: load 严格读取 YAML，绑定后端变量和运维申请的环境范围，校验 API 前缀与监听地址。
+ * [OUTPUT]: load 严格读取 YAML，绑定全站环境、业务库、账号与执行器，校验 API 前缀与监听地址。
  * [POS]: 主入口和独立入口共享的配置边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,18 +19,20 @@ import (
 	"pda-open-engine/backend/common-open-engine/data"
 	"pda-open-engine/backend/common-open-engine/execution"
 	"pda-open-engine/backend/common-open-engine/logging"
+	"pda-open-engine/backend/common-open-engine/storage"
 )
 
 type endpoint struct{ Domain, Storage string }
 type config struct {
-	App       endpoint
-	Web       struct{ Domain, Proxy string }
-	API       string
-	Services  map[string]endpoint
-	Execution execution.Config
-	Data      data.Config
-	Logging   logging.Config
-	Identity  auth.Config
+	App          endpoint
+	Web          struct{ Domain, Proxy string }
+	API          string
+	Services     map[string]endpoint
+	Execution    execution.Config
+	Data         data.Config
+	Logging      logging.Config
+	Identity     auth.Config
+	Environments *settings.Environments
 }
 
 func load(path, envPath, id string) (string, config, error) {
@@ -55,8 +57,29 @@ func load(path, envPath, id string) (string, config, error) {
 	if err := c.Execution.Bind(env); err != nil {
 		return "", c, fmt.Errorf("execution: %w", err)
 	}
+	// 旧版 YAML 沿用原环境顺序，各业务库按公共库名加环境后缀。禁止静默回退到共享业务库。
+	pdg := &c.Execution.PDG
+	if c.Environments == nil {
+		dbs := map[string]string{}
+		for _, stage := range []string{"dev", "pre", "prod"} {
+			dbs[stage] = c.Data.MySQL.Database + "_" + stage
+		}
+		c.Environments = &settings.Environments{Enabled: pdg.Environments, Runtime: pdg.Runtime, Databases: dbs}
+	} else if pdg.Environments != nil || pdg.Runtime != "" {
+		return "", c, fmt.Errorf("请只在 environments 配置启用顺序和运行环境")
+	}
+	if err := c.Environments.Resolve(env); err != nil {
+		return "", c, fmt.Errorf("environments: %w", err)
+	}
+	if c.Data.Business != "sqlite" {
+		if err := storage.ValidateNames(c.Data.MySQL.Database, c.Environments.Databases); err != nil {
+			return "", c, err
+		}
+	}
+	pdg.Environments, pdg.Runtime = c.Environments.Enabled, c.Environments.Runtime
 	c.Identity.Env = env
-	c.Identity.Stages = c.Execution.PDG.Environments
+	c.Identity.Stages = pdg.Environments
+	c.Identity.Runtime = pdg.Runtime
 	if !regexp.MustCompile(`^(/[a-zA-Z0-9_-]+)+$`).MatchString(c.API) {
 		return "", c, fmt.Errorf("api 需要以 / 开头且不能以 / 结尾")
 	}

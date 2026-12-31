@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 内嵌 ddl/*.sql、已校验的库名和固定 MySQL 连接。
+ * [INPUT]: 内嵌公共库和环境库的独立 SQL 序列、已校验的库名和固定 MySQL 连接。
  * [OUTPUT]: 按编号执行新脚本，校验历史摘要，阻止带着未完成的 DDL 启动。
  * [POS]: 主程序与独立服务共享同一把库级启动锁，在线请求不经过迁移。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -21,7 +21,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-//go:embed ddl/*.sql
+//go:embed ddl/*.sql ddl/environment/*.sql
 var scripts embed.FS
 
 type revision struct {
@@ -30,13 +30,20 @@ type revision struct {
 }
 
 func readFiles(files fs.FS) ([]revision, error) {
-	names, err := fs.Glob(files, "ddl/*.sql")
+	return readSequence(files, "ddl")
+}
+
+func readSequence(files fs.FS, dir string) ([]revision, error) {
+	names, err := fs.Glob(files, dir+"/*.sql")
+	if dir != "ddl" {
+		names = append([]string{"ddl/0000_history.sql"}, names...)
+	}
 	if err != nil || len(names) < 2 {
 		return nil, errors.New("缺少业务库结构脚本")
 	}
 	versions := make([]revision, 0, len(names))
 	for i, path := range names {
-		file := strings.TrimPrefix(path, "ddl/")
+		file := path[strings.LastIndexByte(path, '/')+1:]
 		if !strings.HasPrefix(file, fmt.Sprintf("%04d_", i)) {
 			return nil, fmt.Errorf("结构版本不连续: %s", file)
 		}
@@ -53,7 +60,11 @@ func readFiles(files fs.FS) ([]revision, error) {
 
 // DDL 在 MySQL 中会隐式提交。锁、版本写入与 DDL 必须固定在同一连接。
 func (db *Database) migrate(ctx context.Context, files fs.FS) error {
-	versions, err := readFiles(files)
+	return db.migrateSequence(ctx, files, "ddl")
+}
+
+func (db *Database) migrateSequence(ctx context.Context, files fs.FS, dir string) error {
+	versions, err := readSequence(files, dir)
 	if err != nil {
 		return err
 	}
@@ -66,10 +77,10 @@ func (db *Database) migrate(ctx context.Context, files fs.FS) error {
 	if err = conn.QueryRowContext(ctx, "SELECT DATABASE()").Scan(&active); err != nil {
 		return err
 	}
-	if !strings.EqualFold(active, db.database) {
+	if active != db.Platform().Name() {
 		return errors.New("当前连接的业务库与配置不一致")
 	}
-	key := sha256.Sum256([]byte(strings.ToLower(active)))
+	key := sha256.Sum256([]byte(strings.ToLower(db.database)))
 	lockName := fmt.Sprintf("pda:ddl:%x", key[:24])
 	var got int
 	if err = conn.QueryRowContext(ctx, "SELECT GET_LOCK(?, 30)", lockName).Scan(&got); err != nil {

@@ -1,6 +1,6 @@
 <!--
-[INPUT]: PDA 可指定接口路径作为初始检索词。CopyButton 复制 API ID。ledger 提供 API 列表。apiService 提供规格、订阅、全局 Key 和调用说明。
-[OUTPUT]: 订阅管理：页头显示全局 API Key 状态（一个 Key 对全部 API 生效，可打开 ApiKeyDialog）；页签「已上线 API | 我的订阅」，按 API ID 或名称检索；
+[INPUT]: PDA 可指定接口路径作为初始检索词。CopyButton 复制 API ID。ledger 提供 API 列表。apiService 提供规格、订阅、当前环境的 Key 和调用说明。
+[OUTPUT]: 订阅管理：页头显示当前环境的 API Key 状态，可打开 ApiKeyDialog；页签「已上线 API | 我的订阅」，按 API ID 或名称检索；
          每行显示 API ID（可复制）、名称、方法与路径、数据来源、分页、订阅状态；可订阅 / 取消订阅、调试（ApiDebug）、查看详情（ApiDetail）。只有已上线 API 能订阅。
 [POS]: PDD 运行与治理 · 订阅管理。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

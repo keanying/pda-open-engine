@@ -1,5 +1,5 @@
 <!--
-[INPUT]: apiService 提供全局 API Key 和调用说明。InfoTip 展示说明，CopyButton 复制密钥。
+[INPUT]: apiService 提供当前账号和环境的 API Key 和调用说明。InfoTip 展示说明，CopyButton 复制密钥。
 [OUTPUT]: 标题旁的叹号收起使用说明。支持创建、显示、隐藏、复制和确认重新生成。
 [POS]: PDD 的 API 目录与订阅管理共用这个弹窗。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -24,9 +24,9 @@ onMounted(()=>dialog.value.showModal())
  <div class="semi-modal-b space-y-3 text-sm">
   <template v-if="key">
    <div class="flex items-center gap-2"><code id="api-key" class="flex-1 min-w-0 truncate h-9 leading-9 px-3 rounded-md bg-slate-50">{{shown?key:mask(key)}}</code><button class="op-icon" v-tip.top="shown?'隐藏 API Key':'显示 API Key'" :aria-label="shown?'隐藏':'显示'" @click="shown=!shown"><i aria-hidden="true" class="fa-regular" :class="shown?'fa-eye-slash':'fa-eye'"></i></button><CopyButton class="minor !h-9" hint="复制 API Key" label="复制" :text="key"/></div>
-   <p v-if="confirming" class="rounded-md bg-rose-50 text-rose-700 px-3 py-2 text-xs">重新生成后旧 Key 立即失效，所有调用方都要换成新 Key。<button class="op !text-rose-600 ml-1" @click="make">确认重新生成</button><button class="op ml-2" @click="confirming=false">取消</button></p>
+   <p v-if="confirming" class="rounded-md bg-rose-50 text-rose-700 px-3 py-2 text-xs">重新生成后，当前环境的旧 Key 立即失效。请同步更新本环境的调用方。<button class="op !text-rose-600 ml-1" @click="make">确认重新生成</button><button class="op ml-2" @click="confirming=false">取消</button></p>
   </template>
-  <p v-else class="rounded-md bg-amber-50 text-amber-800 px-3 py-2 text-xs">还没有 API Key，创建后即可调用已订阅的 API。</p>
+  <p v-else class="rounded-md bg-amber-50 text-amber-800 px-3 py-2 text-xs">当前环境还没有 API Key，创建后即可调用本环境已订阅的 API。</p>
  </div>
  <footer class="semi-modal-f">
   <button v-if="key&&!confirming" class="minor" @click="confirming=true">重新生成</button>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已校验的配置、服务生命周期、公共连接池和可选前端资源。
- * [OUTPUT]: run 在监听前执行 MySQL 结构迁移，向统一身份与业务模块注入共享连接。启动与探针共用登录诊断。
+ * [OUTPUT]: run 在监听前执行 MySQL 结构迁移，为统一身份与各环境业务库注入同一实例的共享连接。-check-data 仅核对连接与已启用库的绑定。
  * [POS]: 公共 HTTP 服务。退出时先等待任务再关闭会话和数据连接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -37,6 +37,11 @@ func run(path, addr string, c config, web fs.FS, services []common.Service, chec
 	if check {
 		for name, err := range clients.Check(ctx) {
 			if name == "mysql" {
+				if err == nil && c.Data.Business == "mysql" {
+					probe, cancel := context.WithTimeout(ctx, 15*time.Second)
+					err = storage.CheckPlatform(probe, clients.MySQL, c.Data.MySQL.Database, c.Environments.Enabled, c.Environments.Databases)
+					cancel()
+				}
 				err = c.Data.MySQL.MySQLLoginError(err)
 			}
 			if err != nil {
@@ -65,7 +70,7 @@ func run(path, addr string, c config, web fs.FS, services []common.Service, chec
 		log.Warn().Msg("本机离线模式，业务记录保存在 SQLite")
 	} else {
 		initCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		business, err = storage.Open(initCtx, clients.MySQL, c.Data.MySQL.Database)
+		business, err = storage.OpenPlatform(initCtx, clients.MySQL, c.Data.MySQL.Database, c.Environments.Enabled, c.Environments.Databases)
 		cancel()
 		if err != nil {
 			return c.Data.MySQL.MySQLLoginError(err)

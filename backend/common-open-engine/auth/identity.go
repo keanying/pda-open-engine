@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
- * [OUTPUT]: 验证统一会话、角色功能与临时授权。登录后提供授权联系人姓名。挂载账号和申请接口。RoleMembers 仅返回指定角色的账号标识和姓名。
+ * [OUTPUT]: 校验请求环境。在当前库核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。StageMembers 仅返回指定环境和角色的账号标识和姓名。
  * [POS]: 独立服务与主入口使用同一个会话库。环境切换不签发新身份。访问日志只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -36,6 +36,7 @@ import (
 
 	common "pda-open-engine/backend/common-open-engine"
 	"pda-open-engine/backend/common-open-engine/config"
+	"pda-open-engine/backend/common-open-engine/records"
 	"pda-open-engine/backend/common-open-engine/storage"
 )
 
@@ -62,6 +63,7 @@ type Config struct {
 	GatewayEnv    string `yaml:"gateway_key_env"`
 	Users         []Account
 	Stages        []string `yaml:"-" json:"-"`
+	Runtime       string   `yaml:"-" json:"-"`
 }
 
 type Principal struct {
@@ -92,7 +94,13 @@ type Member struct {
 }
 
 func RoleMembers(r *http.Request, role string) []Member {
-	users, _ := r.Context().Value(directoryKey{}).([]Account)
+	return StageMembers(r, r.Header.Get(stageHeader), role)
+}
+
+// StageMembers 仅提供审批链路的候选人。写操作仍按请求环境复核实际权限。
+func StageMembers(r *http.Request, stage, role string) []Member {
+	directories, _ := r.Context().Value(directoryKey{}).(map[string][]Account)
+	users := directories[stage]
 	var members []Member
 	for _, u := range users {
 		if (Principal{Account: u}).Can(role) {
@@ -117,7 +125,10 @@ type Identity struct {
 	users           map[string]Account
 	hashes          map[string][]byte
 	gateway         string
-	mu              sync.Mutex
+	mu              *sync.Mutex
+	stage           string
+	policyDB        storage.Dialect
+	environments    map[string]*Identity
 	failures        map[string][]time.Time
 	nextFileCleanup atomic.Int64
 }
@@ -143,7 +154,15 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 	if c.TTL < 5 || c.TTL > 1440 || len(c.Users) == 0 {
 		return nil, errors.New("统一登录需要账号和 5 至 1440 分钟的有效期")
 	}
-	s := &Identity{config: c, users: map[string]Account{}, hashes: map[string][]byte{}, failures: map[string][]time.Time{}}
+	if c.Stages == nil {
+		c.Stages = []string{"dev", "pre", "prod"}
+	}
+	stages, runtime, err := config.Stages(c.Stages, c.Runtime)
+	if err != nil {
+		return nil, err
+	}
+	c.Stages, c.Runtime = stages, runtime
+	s := &Identity{config: c, mu: &sync.Mutex{}, users: map[string]Account{}, hashes: map[string][]byte{}, failures: map[string][]time.Time{}}
 	if c.Mode == "gateway" {
 		s.gateway = c.Env.Get(c.GatewayEnv)
 		if len(strings.TrimSpace(s.gateway)) < 32 {
@@ -168,7 +187,7 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 	}
 	if business != nil {
 		s.db = business
-		return s, nil
+		return s.bindEnvironments()
 	}
 	dir := c.Storage
 	if dir == "" {
@@ -193,12 +212,8 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 		db.Close()
 		return nil, err
 	}
-	if err = initLocalAccounts(db); err != nil {
-		db.Close()
-		return nil, err
-	}
 	s.db = storage.Local(db)
-	return s, nil
+	return s.bindEnvironments()
 }
 func (s *Identity) Close() {
 	if s.db != nil {
@@ -275,7 +290,7 @@ func (s *Identity) accepts(u Account, password string, hash []byte) bool {
 
 func (s *Identity) session(w http.ResponseWriter, r *http.Request, who Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	result := map[string]any{"mode": s.config.Mode}
+	result := map[string]any{"mode": s.config.Mode, "environment": s.stage, "stages": s.config.Stages, "editor": s.config.Stages[0], "runtime": s.config.Runtime, "records": s.db.Partitioned() || !s.db.IsMySQL()}
 	if s.config.Mode == "demo" && who.ID == "" && r.Method == http.MethodGet {
 		users, err := s.directory(r.Context())
 		if err != nil {
@@ -365,7 +380,7 @@ func (s *Identity) session(w http.ResponseWriter, r *http.Request, who Principal
 	common.WriteJSON(w, result)
 }
 
-func (s *Identity) Wrap(api string, next http.Handler) http.Handler {
+func (root *Identity) Wrap(api string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, api+"/")
 		if path == r.URL.Path {
@@ -383,6 +398,10 @@ func (s *Identity) Wrap(api string, next http.Handler) http.Handler {
 				http.Error(w, "仅支持同源操作", 403)
 				return
 			}
+		}
+		s, ok := root.environment(w, r)
+		if !ok {
+			return
 		}
 		u, err := s.identify(r)
 		r.Header.Del("X-PDA-SSO-Key")
@@ -407,6 +426,11 @@ func (s *Identity) Wrap(api string, next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-PDA-Revision", strconv.FormatInt(u.Revision, 10))
 		w.Header().Set("X-PDA-Scope", u.Scope)
+		if knownModule && rest == "session/records" && (s.db.Partitioned() || !s.db.IsMySQL()) {
+			r.Pattern = api + "/session/records"
+			records.Serve(w, r, s.db, records.Scope{Provider: s.config.Mode, Account: u.ID, Stage: s.stage, Modules: u.Modules})
+			return
+		}
 		if knownModule && (rest == "session/requests" || strings.HasPrefix(rest, "session/requests/")) {
 			r.Pattern = api + "/session/requests"
 			s.requests(w, r, u.Account, rest)
@@ -435,12 +459,18 @@ func (s *Identity) Wrap(api string, next http.Handler) http.Handler {
 			return
 		}
 		if module == "pdg" && (rest == "releases" || strings.HasPrefix(rest, "releases/")) {
-			users, err := s.directory(r.Context())
-			if err != nil {
-				accountError(w, r, err)
-				return
+			// 单据可能从本环境发往下一环境，也可能等待本环境审批。
+			directories := make(map[string][]Account, 2)
+			at := slices.Index(s.config.Stages, s.stage)
+			for _, stage := range s.config.Stages[at:min(at+2, len(s.config.Stages))] {
+				users, err := s.environments[stage].directory(r.Context())
+				if err != nil {
+					accountError(w, r, err)
+					return
+				}
+				directories[stage] = users
 			}
-			*r = *r.WithContext(context.WithValue(r.Context(), directoryKey{}, users))
+			*r = *r.WithContext(context.WithValue(r.Context(), directoryKey{}, directories))
 		}
 		r.Header.Set("X-PDA-User", u.ID)
 		next.ServeHTTP(w, r)

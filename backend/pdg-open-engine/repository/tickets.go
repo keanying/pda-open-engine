@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。元数据事务、release.Ticket 和不可变上线内容。
- * [OUTPUT]: 按操作环境或当前提交账号读取结构化单据，创建时冻结工作区和清单。审批时只更新单据状态与记录。
+ * [OUTPUT]: 按操作环境或来源环境与提交账号读取结构化单据，创建时冻结工作区和清单。审批时只更新单据状态与记录。
  * [POS]: 与目标版本和审计共用调用方事务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,12 +21,12 @@ func (s *Catalog) Tickets(ctx context.Context, stage string) ([]release.Ticket, 
 	), stage, stage)
 }
 
-// MyTickets 直接按提交账号取单。同一张单涉及两个环境，只返回一次。
-func (s *Catalog) MyTickets(ctx context.Context, owner string) ([]release.Ticket, error) {
+// MyTickets 本人申请归属提交时的来源环境。目标环境另有审批入口。
+func (s *Catalog) MyTickets(ctx context.Context, owner, source string) ([]release.Ticket, error) {
 	return s.queryTickets(ctx, s.DB.SQL(
-		"SELECT ticket_body FROM pda.src_opr_pdg_release_f WHERE JSON_UNQUOTE(JSON_EXTRACT(CONVERT(ticket_body USING utf8mb4), '$.applicant'))=? ORDER BY created_time DESC,ticket_id",
-		"SELECT record FROM main.tickets WHERE json_extract(CAST(record AS TEXT), '$.applicant')=? ORDER BY created DESC,id",
-	), owner)
+		"SELECT ticket_body FROM pda.src_opr_pdg_release_f WHERE applicant_id=? AND source_code=? ORDER BY created_time DESC,ticket_id",
+		"SELECT record FROM main.tickets WHERE json_extract(CAST(record AS TEXT), '$.applicant')=? AND source=? ORDER BY created DESC,id",
+	), owner, source)
 }
 
 func (s *Catalog) queryTickets(ctx context.Context, query string, args ...any) ([]release.Ticket, error) {

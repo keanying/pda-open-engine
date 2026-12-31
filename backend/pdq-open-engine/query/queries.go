@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 受控查询请求、提交时的数据授权、开发参数、进程上下文、只读内存库或 DLC。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
+ * [INPUT]: 受控查询请求、提交时的数据授权、开发参数、进程上下文、只读内存库或绑定到运行环境的 DLC。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
  * [OUTPUT]: Service 统一启动查询和等待退出。记录查询标识与耗时。限制并发与保存期限。每次提交只产生一份终态和一份只读快照。
  * [POS]: PDQ 查询生命周期。HTTP 轮询结束不影响执行。日志不包含 SQL、云游标或行值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -30,6 +30,7 @@ type Service struct {
 	wg           sync.WaitGroup
 	ctx          context.Context
 	mode         string
+	runtime      string
 	zone         *time.Location
 	maxRows      int
 	timeout, ttl time.Duration
@@ -98,7 +99,7 @@ func (s *Service) Start(ctx context.Context, c execution.Config) error {
 		if err != nil {
 			return err
 		}
-		s.mode, s.cloud = "dlc", d
+		s.mode, s.cloud, s.runtime = "dlc", d, c.PDG.Runtime
 	default:
 		return errors.New("PDQ mode 仅支持 local 或 dlc")
 	}

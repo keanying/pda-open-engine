@@ -1,19 +1,18 @@
 <!--
-[INPUT]: 后端启用的环境、审批与发布权限、操作环境内可审批或发布的上线单。
-[OUTPUT]: 提供独立的操作环境、发布与审批说明、当前处理人搜索、状态筛选、分页与详情入口。
+[INPUT]: 顶栏当前环境、审批与发布权限、操作环境内可审批或发布的上线单。
+[OUTPUT]: 提供当前环境的发布与审批说明、当前处理人搜索、状态筛选、分页与详情入口。
 [POS]: PDS 加载单据时不打开 PDG 工作区，也不领取编辑锁。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
-import { loadEnvironments, listReleases, releaseDetails } from '../../api/pdg.js'
-import { stageName } from '../../store/pdgEnvironment.js'
+import { listReleases, releaseDetails } from '../../api/pdg.js'
+import { site, stageName } from '../../store/environment.js'
 import { labels, handlerNames, filterTickets, timeOf } from '../../modules/pds/tickets.js'
 import ReleaseDetail from '../../modules/pds/ReleaseDetail.vue'
 import VanishingInput from '../../components/base/VanishingInput.vue'
-const stages = ref([]),
-  stage = ref(''),
-  term = ref(''),
+const stage = site.stage
+const term = ref(''),
   status = ref('')
 const busy = ref(false),
   error = ref(''),
@@ -23,7 +22,7 @@ const orders = shallowRef([]),
   detail = shallowRef()
 const rows = computed(() => filterTickets(orders.value, term.value, status.value))
 const visible = computed(() => rows.value.slice((page.value - 1) * size.value, page.value * size.value))
-watch([term, status, stage], () => {
+watch([term, status], () => {
   page.value = 1
 })
 async function fetchPage(id = '') {
@@ -32,16 +31,11 @@ async function fetchPage(id = '') {
   busy.value = true
   try {
     if (id) {
-      detail.value = await releaseDetails(stage.value, id)
+      detail.value = await releaseDetails(stage, id)
       changed(detail.value.ticket)
       return
     }
-    const config = await loadEnvironments()
-    stages.value = config.stages
-    if (!stages.value.includes(stage.value)) {
-      stage.value = stages.value[1] || config.editor
-    }
-    orders.value = await listReleases(stage.value)
+    orders.value = await listReleases(stage)
   } catch (e) {
     error.value = e.message
   } finally {
@@ -51,11 +45,6 @@ async function fetchPage(id = '') {
 function clearFilters() {
   term.value = ''
   status.value = ''
-}
-function changeStage(event) {
-  stage.value = event.target.value
-  orders.value = []
-  fetchPage()
 }
 function changed(ticket) {
   orders.value = orders.value.map((t) => (t.id === ticket.id ? ticket : t))
@@ -67,19 +56,8 @@ onMounted(() => fetchPage())
   <main id="main" @click.stop class="px-4 sm:px-6 pb-8 space-y-4">
     <PageHeader
       title="上线单"
-      desc="在目标环境审批他人的上线单。审批通过后，提交人或有发布权限的管理员可确认发布。"
+      desc="切换到目标环境后可审批他人的上线单。审批通过后，提交人或有发布权限的管理员可确认发布。"
     >
-      <select
-        v-if="stages.length"
-        v-choice
-        :value="stage"
-        :disabled="busy"
-        class="control"
-        aria-label="操作环境"
-        @change="changeStage"
-      >
-        <option v-for="item of stages" :key="item" :value="item">{{ stageName[item] }}环境</option>
-      </select>
       <button type="button" class="minor" :disabled="busy" @click="fetchPage()">
         <i class="fa-solid fa-rotate-right"></i>刷新上线单
       </button>

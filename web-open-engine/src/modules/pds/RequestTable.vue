@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 本人通知状态、会话申请列表、PDG 本人上线单、处理人、可执行操作与审批轨迹。列表范围由页面指定。
+[INPUT]: 本人通知状态、当前环境的会话申请列表、当前环境发起的 PDG 本人上线单、处理人、可执行操作与审批轨迹。列表范围由页面指定。
 [OUTPUT]: 本人申请合并上线单，统一筛选和分页。上线操作使用 ReleaseDetail。其他申请保留审批、确认和下载。
 [POS]: PDA、PDS 与 PDQ 共用申请单。只渲染接口允许的操作，审批视图不读取导出内容。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -25,7 +25,7 @@ const busy = ref(false), saving = ref(false)
 const mine = computed(() => props.box === 'mine' && !props.kind && mayListMyReleases())
 const tickets = shallowRef([]), detail = shallowRef(), detailError = ref('')
 const states = computed(() => requestStates(mine.value, kind.value))
-const records = computed(() => mine.value ? personalRequests(rows.value, tickets.value, identity.user.id) : rows.value)
+const records = computed(() => mine.value ? personalRequests(rows.value, tickets.value, identity.user.id, identity.environment) : rows.value)
 const filtered = computed(() => filterRequests(records.value,term.value,state.value,props.kind || kind.value))
 const visible = computed(() => filtered.value.slice((page.value-1)*size.value, page.value*size.value))
 const choices = computed(() => Object.entries(kinds).filter(([id]) =>

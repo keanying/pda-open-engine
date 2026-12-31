@@ -43,14 +43,21 @@ services:
     # 程序包和历史数据所在目录。首次启用 MySQL 时导入已有的离线工作区。
     storage: .pda-data/pdg-demo
 
+# 全站环境按上线顺序启用。首项负责开发，也可只开 [pre, prod]。
+# 同一 MySQL 实例，data.mysql.database 为公共库。只连接已启用的环境库。
+environments:
+  enabled: [dev, pre, prod]
+  # 每个进程只为一个环境开启定时调度及云执行。留空用首项。
+  runtime: "${APP_ENV:-}"
+  databases:
+    dev: "${MYSQL_DATABASE_DEV:-pda_dev}"
+    pre: "${MYSQL_DATABASE_PRE:-pda_pre}"
+    prod: "${MYSQL_DATABASE_PROD:-pda_prod}"
+
 # 服务端执行。默认只编排校验任务和查询内存样例，不创建云资源。
 # 开启 dlc 前请阅读 docs/PDG与PDQ运行手册.md。凭据项只配置环境变量名。
 execution:
   pdg:
-    # 从左向右逐级上线。支持 [dev, prod] 或 [pre, prod]。首个环境承接开发。
-    environments: [dev, pre, prod]
-    # 留空时在首个环境触发定时计划。每个进程只为一个环境开启定时调度及云执行。
-    runtime: "${APP_ENV:-}"
     mode: preview
     scheduler: true
     timezone: Asia/Shanghai
@@ -95,7 +102,7 @@ execution:
 # 后端解析整字段引用。使用 MySQL 时必须设置 MYSQL_PASSWORD。
 # ${变量名:-默认值} 在未设置或为空时取默认值。密码只允许空默认值。
 data:
-  # MySQL 为业务库。仅在本机离线演示时显式改成 sqlite，连接异常不会自动切换。
+  # 公共库存放账号、会话、平台配置和跨环境上线单。仅在本机离线演示时显式改成 sqlite，连接异常不会自动切换。
   business: "${DATA_BUSINESS:-mysql}"
   timeout: 5s
   mysql:
