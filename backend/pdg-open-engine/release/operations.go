@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 两侧运维快照、上线清单和已选工作流与任务。按类型和标识匹配配置。
  * [OUTPUT]: 选择关联调度与基线。核对审批时冻结的目标值。仅把审批过的配置写入目标。
- * [POS]: 对比、预检、审批与发布共用。告警确认、实例、查询和目标独有配置留在各自环境。
+ * [POS]: 对比、预检、审批与发布共用。告警确认、实例、查询和目标独有配置留在各自环境。拒绝覆盖同标识的其他来源基线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package release
@@ -106,6 +106,9 @@ func (b *Bundle) includeSettings(source, dest domain.Project, selected func(stri
 				continue
 			}
 			old := previous[entry.ID]
+			if g.kind == "baseline" && old != nil && domain.Describe(old).OriginStage != entry.OriginStage {
+				return fmt.Errorf("基线「%s」与目标环境的独立基线标识冲突，请核对两条规则", entry.Name)
+			}
 			if old != nil && !selected(domain.Describe(old).Target) {
 				return fmt.Errorf("配置「%s」在目标环境绑定了其他对象，请同时选择原对象或先核对配置", entry.Name)
 			}

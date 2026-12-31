@@ -9,5 +9,6 @@
 0004_collections.sql 按模块和账号保存业务集合版本与每条记录。不承载审批和鉴权。
 0005_inspection.sql 增加只读检索列。提取授权角色、申请对象、工作区版本、运行状态与发起人。
 0006_instances.sql 保存与平台共享的绑定标识和最后一次跨实例提交回执。
+0007_dispatch_indexes.sql 对齐运行历史、排队、失联回收、基线摘要、过期清理和有效授权复核。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

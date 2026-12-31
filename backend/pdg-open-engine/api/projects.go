@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台身份、环境、元数据事务、domain 校验规则和 zerolog。
- * [OUTPUT]: 运维写入先检查调度和基线涉及的上线锁。读取工作区，核对新任务配置、锁和版本，提交开发、查询或运维分区。
+ * [OUTPUT]: 运维写入固定基线创建环境，检查执行模式、调度和基线涉及的上线锁。读取工作区，核对新任务配置、锁和版本，提交开发、查询或运维分区。
  * [POS]: 旧项目路径只用于兼容性测试。线上仅提供单工作区入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -183,6 +183,11 @@ func (s *Workspace) projects(w http.ResponseWriter, r *http.Request) {
 			p.FlowCount = counts[1]
 			p.Workspace = in.Data
 		case "ops":
+			in.Data, err = domain.BindBaselineOrigins(p.Ops, in.Data, stage)
+			if err != nil {
+				http.Error(w, err.Error(), 422)
+				return
+			}
 			if err := domain.ValidateOperations(in.Data, p.Workspace); err != nil {
 				http.Error(w, err.Error(), 422)
 				return
@@ -192,7 +197,12 @@ func (s *Workspace) projects(w http.ResponseWriter, r *http.Request) {
 					http.Error(w, err.Error(), 423)
 					return
 				}
-				if err := s.runner.CheckMode(*p, in.Data); err != nil {
+				runner, err := s.runner.ForStage(stage)
+				if err != nil {
+					http.Error(w, err.Error(), 404)
+					return
+				}
+				if err := runner.CheckMode(*p, in.Data); err != nil {
 					http.Error(w, err.Error(), 422)
 					return
 				}

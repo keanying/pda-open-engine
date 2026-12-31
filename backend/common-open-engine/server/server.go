@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 已校验的配置、服务生命周期、公共连接池和可选前端资源。
+ * [INPUT]: 各启用环境的云执行开关、已校验的配置、服务生命周期、公共连接池和可选前端资源。
  * [OUTPUT]: run 在监听前执行 MySQL 结构迁移，为统一身份与各环境业务库注入公共连接和各环境独立连接。-check-data 仅核对连接与已启用库的绑定。
  * [POS]: 公共 HTTP 服务。退出时先等待任务再关闭会话和数据连接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -61,7 +61,7 @@ func run(path, addr string, c config, web fs.FS, services []common.Service, chec
 	if c.Identity.Mode == "demo" && host != "localhost" && !net.ParseIP(host).IsLoopback() {
 		return errors.New("演示账号只允许本机监听")
 	}
-	cloud := c.Execution.PDG.Mode == "dlc" || c.Execution.PDQ.Mode == "dlc" || c.Execution.PDG.Oceanus.Enabled
+	cloud := c.Execution.CloudEnabled()
 	var business *storage.Database
 	if c.Data.Business == "sqlite" {
 		if cloud || (host != "localhost" && !net.ParseIP(host).IsLoopback()) {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区的已提交版本或本地校验草稿、目标、选中节点、计划、逻辑触发时间、手动发起人及新建任务配置。
- * [OUTPUT]: 选区请求始终标记为局部运行。按选区展开子工作流和任务。记录空节点的跳过原因，仅对实际试跑任务检查新增开关或已提交属性。按有效依赖派发。保留运行人、任务类型、子流程名和逐节点日志。不落盘脚本和参数值。
+ * [OUTPUT]: 实例标注所属环境、开发版本和运维版本。选区请求始终标记为局部运行。按选区展开子工作流和任务。记录空节点的跳过原因，仅对实际试跑任务检查新增开关或已提交属性。按有效依赖派发。保留运行人、任务类型、子流程名和逐节点日志。不落盘脚本和参数值。
  * [POS]: 根据同一份依赖快照生成手动和周期执行计划。云端下发前检查全部节点的兼容性。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -58,29 +58,31 @@ type line struct {
 	Text  string `json:"text"`
 }
 type Instance struct {
-	zone      *time.Location
-	ID        string              `json:"id"`
-	Workspace string              `json:"project"`
-	Target    string              `json:"target"`
-	Name      string              `json:"name"`
-	Revision  int                 `json:"revision"`
-	Mode      string              `json:"mode"`
-	Status    string              `json:"status"`
-	Start     int64               `json:"start"`
-	End       int64               `json:"end,omitempty"`
-	Planned   string              `json:"planned"`
-	Schedule  string              `json:"schedule,omitempty"`
-	Trigger   string              `json:"trigger"`
-	Initiator *Initiator          `json:"initiator,omitempty"`
-	Partial   bool                `json:"partial"`
-	Draft     bool                `json:"draft"`
-	Nodes     map[string]*node    `json:"nodes"`
-	Kind      string              `json:"kind,omitempty"`
-	FlowNames map[string]string   `json:"flowNames,omitempty"`
-	Subflows  map[string][]string `json:"subflows,omitempty"`
-	Ignored   map[string]string   `json:"ignored,omitempty"`
-	Order     []string            `json:"order"`
-	Log       []line              `json:"log"`
+	Environment string `json:"environment,omitempty"`
+	zone        *time.Location
+	ID          string              `json:"id"`
+	Workspace   string              `json:"project"`
+	Target      string              `json:"target"`
+	Name        string              `json:"name"`
+	Revision    int                 `json:"revision"`
+	OpsRevision int                 `json:"opsRevision"`
+	Mode        string              `json:"mode"`
+	Status      string              `json:"status"`
+	Start       int64               `json:"start"`
+	End         int64               `json:"end,omitempty"`
+	Planned     string              `json:"planned"`
+	Schedule    string              `json:"schedule,omitempty"`
+	Trigger     string              `json:"trigger"`
+	Initiator   *Initiator          `json:"initiator,omitempty"`
+	Partial     bool                `json:"partial"`
+	Draft       bool                `json:"draft"`
+	Nodes       map[string]*node    `json:"nodes"`
+	Kind        string              `json:"kind,omitempty"`
+	FlowNames   map[string]string   `json:"flowNames,omitempty"`
+	Subflows    map[string][]string `json:"subflows,omitempty"`
+	Ignored     map[string]string   `json:"ignored,omitempty"`
+	Order       []string            `json:"order"`
+	Log         []line              `json:"log"`
 }
 type step struct {
 	sql      string
@@ -221,8 +223,8 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 		return nil, err
 	}
 	v := Instance{
-		zone: r.Zone, ID: domain.NewID(), Workspace: p.ID, Target: target.ID, Name: target.Name,
-		Revision: p.Revision, Mode: r.Mode, Status: "running", Start: time.Now().UnixMilli(),
+		zone: r.Zone, Environment: r.stage, ID: domain.NewID(), Workspace: p.ID, Target: target.ID, Name: target.Name,
+		Revision: p.Revision, OpsRevision: p.OpsRevision, Mode: r.Mode, Status: "running", Start: time.Now().UnixMilli(),
 		Planned: at.Format(time.RFC3339), Schedule: policy.ID, Trigger: "manual", Draft: draft, Partial: selected != nil,
 		Nodes: map[string]*node{}, Order: []string{}, Ignored: map[string]string{}, Subflows: map[string][]string{},
 	}

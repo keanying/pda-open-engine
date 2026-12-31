@@ -1,6 +1,6 @@
 /**
  * [INPUT]: domain 提供工作区校验和索引。源版本、目标版本、工作流及任务选择。
- * [OUTPUT]: 按范围收集成员、目录、调度和基线。工作流和任务保留完整参数。生成合并结果与变更清单。补验旧单时比对原包。
+ * [OUTPUT]: 按范围收集成员、目录、调度和基线。工作流和任务保留完整参数。生成合并结果与变更清单。基线摘要标明创建环境。补验旧单时比对原包。
  * [POS]: 预览和提交共用打包逻辑。任务被排除时复用目标已有版本，禁止悬空引用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -29,15 +29,16 @@ type Selection struct {
 }
 
 type Item struct {
-	Binding   string          `json:"binding,omitempty"`
-	JarDigest string          `json:"jarDigest,omitempty"`
-	Kind      string          `json:"kind"`
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Table     string          `json:"table,omitempty"`
-	Status    string          `json:"status"`
-	Before    json.RawMessage `json:"before,omitempty"`
-	After     json.RawMessage `json:"after,omitempty"`
+	Binding     string          `json:"binding,omitempty"`
+	OriginStage string          `json:"originStage,omitempty"`
+	JarDigest   string          `json:"jarDigest,omitempty"`
+	Kind        string          `json:"kind"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Table       string          `json:"table,omitempty"`
+	Status      string          `json:"status"`
+	Before      json.RawMessage `json:"before,omitempty"`
+	After       json.RawMessage `json:"after,omitempty"`
 }
 
 type Manifest struct {
@@ -70,6 +71,9 @@ func (b *Bundle) add(kind string, row json.RawMessage, previous json.RawMessage,
 	v := Item{Kind: kind, ID: entry.ID, Name: entry.Name, Table: entry.Table, Before: previous, After: row, Status: "modified"}
 	if kind == "schedule" || kind == "baseline" {
 		v.Binding = entry.Target
+	}
+	if kind == "baseline" {
+		v.OriginStage = entry.OriginStage
 	}
 	switch {
 	case keep:

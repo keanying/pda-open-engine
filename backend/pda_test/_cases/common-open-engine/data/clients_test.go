@@ -1,14 +1,19 @@
 /**
  * [INPUT]: 本地测试配置和客户端构造函数。
- * [OUTPUT]: 验证无网络启动、独立连接池、配置错误、登录诊断脱敏与关闭。
+ * [OUTPUT]: 验证无网络启动、独立连接池、Redis 同键分库与旧版兼容、配置错误、登录诊断脱敏与关闭。
  * [POS]: 约束公共客户端的生命周期。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package data
 
 import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -94,5 +99,66 @@ func TestMySQLLoginError(t *testing.T) {
 	other := &mysql.MySQLError{Number: 1049, Message: "Unknown database"}
 	if cfg.MySQLLoginError(nil) != nil || cfg.MySQLLoginError(other) != other {
 		t.Fatal("不应改写非登录错误")
+	}
+}
+
+func TestRedisDatabaseMapping(t *testing.T) {
+	cfg := testConfig()
+	cfg.Redis.DB = 4
+	if err := cfg.BindRedis([]string{"pre", "prod"}); err != nil || cfg.Redis.Stages["pre"] != 6 || cfg.Redis.Stages["prod"] != 7 {
+		t.Fatal("旧配置须按固定环境偏移分库", err)
+	}
+	for _, dbs := range []map[string]string{{"pre": "1"}, {"pre": "1", "prod": "2", "prd": "3"}, {"pre": "1", "prod": "1"}, {"pre": "4", "prod": "2"}} {
+		cfg.Redis.Databases = dbs
+		if err := cfg.BindRedis([]string{"pre", "prod"}); err == nil {
+			t.Fatal("无效库号被接受", dbs)
+		}
+	}
+}
+
+// 只在显式指定的临时回环服务写入同一个随机键。失败时键也会自动过期。
+func TestRedisStageIsolation(t *testing.T) {
+	address := os.Getenv("PDA_TEST_REDIS_ADDR")
+	if address == "" {
+		t.Skip("未指定临时 Redis 地址")
+	}
+	host, _, err := net.SplitHostPort(address)
+	if err != nil || !net.ParseIP(host).IsLoopback() {
+		t.Fatal("仅允许本机临时 Redis")
+	}
+	cfg := testConfig()
+	cfg.Redis.Address = address
+	cfg.Redis.PasswordEnv = "PDA_TEST_REDIS_PASSWORD"
+	cfg.Redis.Databases = map[string]string{"dev": "5", "pre": "6", "prod": "7"}
+	if err := cfg.BindRedis([]string{"dev", "pre", "prod"}); err != nil {
+		t.Fatal(err)
+	}
+	clients, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clients.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var token [16]byte
+	if _, err := rand.Read(token[:]); err != nil {
+		t.Fatal(err)
+	}
+	key := "pda:test:stage:" + hex.EncodeToString(token[:])
+	for stage, cache := range clients.RedisStages {
+		if ok, err := cache.SetNX(ctx, key, stage, time.Minute).Result(); err != nil || !ok {
+			t.Fatal("同名键发生冲突", stage, err)
+		}
+	}
+	if n, err := clients.Redis.Exists(ctx, key).Result(); err != nil || n != 0 {
+		t.Fatal("环境键流入公共库", err)
+	}
+	for stage, cache := range clients.RedisStages {
+		if got, err := cache.Get(ctx, key).Result(); err != nil || got != stage {
+			t.Fatal("读取其他环境的值", stage, got, err)
+		}
+		if err := cache.Del(ctx, key).Err(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

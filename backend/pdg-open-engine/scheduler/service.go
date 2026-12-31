@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 配置、元数据目录、执行上下文和可选的 DLC。
- * [OUTPUT]: Start 拉起调度。按环境和工作区读取、停止实例并查询基线。
+ * [OUTPUT]: Start 为每个启用环境创建调度器，隔离并发、取消、时区、历史和执行器。
  * [POS]: HTTP 层只调用 Runner。共享业务库由宿主关闭。离线运行结束后释放 runs.db。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,6 +19,7 @@ import (
 )
 
 type Runner struct {
+	stage        string
 	ctx          context.Context
 	wg           sync.WaitGroup
 	store        *repository.Catalog
@@ -34,8 +35,44 @@ type Runner struct {
 }
 
 func Start(ctx context.Context, c execution.Config, s *repository.Catalog) (*Runner, error) {
+	// 先完成全部配置检查，再启动派发。启动失败时不会遗留后台循环。
+	c.PDG.Runtime, c.PDG.Environments = s.Runtime, s.Stages
+	all := make(map[string]*Runner, len(s.Stages))
+	for _, stage := range s.Stages {
+		r, err := newRunner(ctx, c.ForStage(stage), s)
+		if err != nil {
+			return nil, fmt.Errorf("PDG %s: %w", stage, err)
+		}
+		all[stage] = r
+	}
+	root := all[s.Runtime]
+	if root == nil {
+		return nil, errors.New("默认执行环境未启用")
+	}
+	root.environments = all
+	// MySQL 使用独立的环境库。SQLite 共用单连接离线文件，工作区标识带环境后缀。
+	if !s.DB.IsMySQL() {
+		j, err := openJournal(s.Dir, root.Zone, s.DB)
+		if err != nil {
+			return nil, fmt.Errorf("无法打开运行记录 %w", err)
+		}
+		for _, r := range all {
+			r.journal = &journal{j.db, r.Zone}
+		}
+	}
+	for _, stage := range s.Stages {
+		r := all[stage]
+		if r.Scheduled {
+			r.wg.Add(1)
+			go r.scheduleLoop()
+		}
+	}
+	return root, nil
+}
+
+func newRunner(ctx context.Context, c execution.Config, s *repository.Catalog) (*Runner, error) {
 	o := c.PDG
-	r := &Runner{ctx: ctx, store: s, Mode: "preview", Scheduled: o.Scheduler, slots: make(chan struct{}, 8), previewDelay: 250 * time.Millisecond}
+	r := &Runner{stage: o.Runtime, ctx: ctx, store: s, Mode: "preview", Scheduled: o.Scheduler, slots: make(chan struct{}, 8), previewDelay: 250 * time.Millisecond}
 	if o.Timezone == "" {
 		o.Timezone = "Asia/Shanghai"
 	}
@@ -55,39 +92,18 @@ func Start(ctx context.Context, c execution.Config, s *repository.Catalog) (*Run
 	default:
 		return nil, errors.New("PDG mode 仅支持 preview 或 dlc")
 	}
-	business := s.DB
-	if s.DB.Partitioned() {
-		business, err = s.DB.In(s.Runtime)
+	if s.DB.IsMySQL() {
+		db, err := s.DB.In(o.Runtime)
 		if err != nil {
 			return nil, err
 		}
-		r.environments = make(map[string]*Runner)
-		for _, stage := range s.Stages {
-			if stage == s.Runtime {
-				continue
-			}
-			dst, err := s.DB.In(stage)
-			if err != nil {
-				return nil, err
-			}
-			// 隔离实例和取消句柄，共用进程的并发上限。非运行端不启动定时循环。
-			r.environments[stage] = &Runner{ctx: ctx, store: s, Mode: r.Mode, Zone: r.Zone, Cloud: r.Cloud,
-				journal: &journal{dst, r.Zone}, slots: r.slots, previewDelay: r.previewDelay}
-		}
-	}
-	r.journal, err = openJournal(s.Dir, r.Zone, business)
-	if err != nil {
-		return nil, fmt.Errorf("无法打开运行记录 %w", err)
-	}
-
-	if o.Scheduler {
-		r.wg.Add(1)
-		go r.scheduleLoop()
+		r.journal = &journal{db, zone}
 	}
 	return r, nil
 }
+
 func (r *Runner) Current() (domain.Project, error) {
-	rows, err := repository.ReadCatalog(r.store.DB, r.store.Runtime)
+	rows, err := repository.ReadCatalog(r.store.DB, r.stage)
 	if err != nil {
 		return domain.Project{}, errors.New("工作区读取失败")
 	}
@@ -98,13 +114,15 @@ func (r *Runner) Current() (domain.Project, error) {
 func (r *Runner) Wait() {
 	r.wg.Wait()
 	for _, child := range r.environments {
-		child.wg.Wait()
+		if child != r {
+			child.wg.Wait()
+		}
 	}
 }
 
 // ForStage 由已校验的工作区环境选择实例。离线实例沿用工作区标识隔离。
 func (r *Runner) ForStage(stage string) (*Runner, error) {
-	if r.environments == nil || stage == r.store.Runtime {
+	if stage == r.stage {
 		return r, nil
 	}
 	child, ok := r.environments[stage]

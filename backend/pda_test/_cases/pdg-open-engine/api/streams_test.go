@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 临时元数据库、受控执行器、Flink SQL 样例和两名开发者。
+ * [INPUT]: 当前环境的独立作业绑定、临时元数据库、受控执行器、Flink SQL 样例和两名开发者。
  * [OUTPUT]: 验证云操作互斥、持久化回执、待核对状态和只读边界。
  * [POS]: 走 PDG 的真实路由，隔离腾讯云网络。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -50,7 +50,7 @@ func TestOceanusLifecycle(t *testing.T) {
 	call(t, other, "POST", endpoint, body("start"), 423, nil)
 
 	calls := 0
-	s.oceanus = testStreams{func(f execution.Flink, action string, prior execution.Receipt) execution.Receipt {
+	s.oceanus[s.Runtime] = testStreams{func(f execution.Flink, action string, prior execution.Receipt) execution.Receipt {
 		calls++
 		if action != "start" || f.Task != k || f.SQL == "" || prior.Job != "" {
 			t.Fatalf("下发内容无效 %s %v", action, f)
@@ -71,7 +71,7 @@ func TestOceanusLifecycle(t *testing.T) {
 		t.Fatal("回执未持久化")
 	}
 	step := "running"
-	replica.oceanus = testStreams{func(f execution.Flink, action string, prior execution.Receipt) execution.Receipt {
+	replica.oceanus[replica.Runtime] = testStreams{func(f execution.Flink, action string, prior execution.Receipt) execution.Receipt {
 		if prior.Version != 7 || prior.Job != "job-local" {
 			t.Fatal("下发版本发生漂移")
 		}

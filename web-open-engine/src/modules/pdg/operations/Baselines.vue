@@ -1,11 +1,11 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。上线锁、当前环境的运维授权和 PDS 申请入口、运维基线、同模式完整提交实例、服务时区和时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
-[OUTPUT]: 查询基线，查看并确认当前告警，启停、编辑和删除配置。上线锁定期间只允许确认告警。
+[OUTPUT]: 展示当前环境和基线来源，查看并确认本环境告警，启停、编辑和删除配置。上线锁定期间只允许确认告警。
 [POS]: 数据基线与运维监控共用。告警确认按日期、触发条件与失败实例隔离。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { operator, site } from '../../../store/pdgEnvironment.js'
+import { operator, site, stageName } from '../../../store/pdgEnvironment.js'
 import { can } from '../../../store/identity.js'
 import { go, ui } from '../../../store/workspace.js'
 import { computed, ref, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue'
@@ -46,6 +46,7 @@ const rows = computed(() =>
       : { status: '待连接', tone: 'gray' })
   }))
 )
+const origin = (b) => !b.originStage ? '历史配置' : b.originStage === site.stage ? '本环境创建' : stageName[b.originStage] + '环境发布'
 const alarm = (r) => r.key && !r.acknowledged
 const count = computed(() => rows.value.filter(alarm).length)
 const filtered = computed(() =>
@@ -53,7 +54,7 @@ const filtered = computed(() =>
     if (filter.value === 'alerts' && !alarm(r)) return false
     if (filter.value === 'enabled' && !r.b.enabled) return false
     if (filter.value === 'paused' && r.b.enabled) return false
-    return [r.b.name, r.b.owner, r.target?.name, r.target?.table, r.status]
+    return [r.b.name, r.b.owner, origin(r.b), r.target?.name, r.target?.table, r.status]
       .join(' ')
       .toLowerCase()
       .includes(query.value.trim().toLowerCase())
@@ -104,6 +105,7 @@ function saved(changed) {
     <h2>
       {{ embedded ? '基线监控' : '数据基线' }} <small>{{ list.length }}</small>
     </h2>
+    <span class="dg-chip gray">{{ stageName[site.stage] }}环境</span>
     <button
       class="dg-chip"
       :class="count ? 'bad' : 'gray'"
@@ -154,6 +156,7 @@ function saved(changed) {
           <tr v-for="r in visible" :key="r.b.id">
             <td>
               <b>{{ r.b.name }}</b>
+              <div class="hint">{{ origin(r.b) }}</div>
               <i v-if="releaseLocked(r.b.target)" class="fa-solid fa-lock ml-1 text-amber-700" v-tip="lockTip(r.b.target)" aria-label="上线锁定中"></i>
             </td>
             <td>
@@ -216,6 +219,6 @@ function saved(changed) {
     @close="modal = ''"
     @submit="apply('delete', active)"
   >
-    删除「{{ active.name }}」及告警规则？运行实例不会删除。
+    删除{{ stageName[site.stage] }}环境的「{{ active.name }}」及告警规则？运行实例不会删除。
   </Modal>
 </template>

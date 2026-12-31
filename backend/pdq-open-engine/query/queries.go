@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 受控查询请求、提交时的数据授权、开发参数、进程上下文、只读内存库或绑定到运行环境的 DLC。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
- * [OUTPUT]: Service 统一启动查询和等待退出。记录查询标识与耗时。限制并发与保存期限。每次提交只产生一份终态和一份只读快照。
+ * [INPUT]: 受控查询请求、提交时的数据授权、开发参数、进程上下文、只读内存库或绑定到请求环境的 DLC。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
+ * [OUTPUT]: Service 按环境创建查询池并等待退出。记录查询标识与耗时。限制并发与保存期限。每次提交只产生一份终态和一份只读快照。
  * [POS]: PDQ 查询生命周期。HTTP 轮询结束不影响执行。日志不包含 SQL、云游标或行值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,6 +26,8 @@ import (
 )
 
 type Service struct {
+	stages       map[string]*Service
+	first        string
 	mu           sync.Mutex
 	wg           sync.WaitGroup
 	ctx          context.Context
@@ -69,6 +71,30 @@ func New() *Service {
 }
 
 func (s *Service) Start(ctx context.Context, c execution.Config) error {
+	if len(c.PDG.Environments) == 0 {
+		if err := s.configure(c); err != nil {
+			return err
+		}
+		s.collect(ctx)
+		return nil
+	}
+	// 每个环境独立计数、回收、选择引擎。切换环境不影响正在运行的查询。
+	s.first = c.PDG.Environments[0]
+	s.stages = make(map[string]*Service)
+	for _, stage := range c.PDG.Environments {
+		child := New()
+		if err := child.configure(c.ForStage(stage)); err != nil {
+			return fmt.Errorf("PDQ %s: %w", stage, err)
+		}
+		s.stages[stage] = child
+	}
+	for _, child := range s.stages {
+		child.collect(ctx)
+	}
+	return nil
+}
+
+func (s *Service) configure(c execution.Config) error {
 	o := c.PDQ
 	// 数据开发中的查询与工作流使用同一个业务时区。
 	name := c.PDG.Timezone
@@ -79,7 +105,7 @@ func (s *Service) Start(ctx context.Context, c execution.Config) error {
 	if err != nil {
 		return errors.New("数据查询参数时区无效")
 	}
-	s.zone = zone
+	s.zone, s.runtime = zone, c.PDG.Runtime
 	if o.MaxRows < 0 || o.MaxRows > 10000 || o.Timeout < 0 || o.Timeout > 3600 || o.Retention < 0 || o.Retention > 60 {
 		return errors.New("PDQ 预览上限为 10000 行、超时 3600 秒、快照保存 60 分钟")
 	}
@@ -99,10 +125,14 @@ func (s *Service) Start(ctx context.Context, c execution.Config) error {
 		if err != nil {
 			return err
 		}
-		s.mode, s.cloud, s.runtime = "dlc", d, c.PDG.Runtime
+		s.mode, s.cloud = "dlc", d
 	default:
 		return errors.New("PDQ mode 仅支持 local 或 dlc")
 	}
+	return nil
+}
+
+func (s *Service) collect(ctx context.Context) {
 	s.ctx = ctx
 	s.wg.Add(1)
 	go func() {
@@ -120,7 +150,6 @@ func (s *Service) Start(ctx context.Context, c execution.Config) error {
 			}
 		}
 	}()
-	return nil
 }
 
 func randomID() string {
@@ -178,7 +207,7 @@ func (s *Service) submit(owner string, access auth.DataAccess, sql string, param
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, s.timeout)
 	q := &query{snapshot: snapshot{ID: randomID(), Mode: s.mode, Status: "running", Started: now.UnixMilli()}, owner: owner, start: now, cancel: cancel}
-	log.Info().Str("query_id", q.ID).Str("mode", q.Mode).Msg("PDQ 开始查询")
+	log.Info().Str("stage", s.runtime).Str("query_id", q.ID).Str("mode", q.Mode).Msg("PDQ 开始查询")
 	q.log("INFO", "已提交，正在检查只读语句")
 	s.jobs[q.ID] = q
 	s.wg.Add(1)
@@ -193,7 +222,7 @@ func (s *Service) submit(owner string, access auth.DataAccess, sql string, param
 func (s *Service) execute(ctx context.Context, q *query, access auth.DataAccess, sql string, params []execution.Parameter) {
 	report := func(e execution.Event) {
 		if e.TaskID != "" || e.RequestID != "" {
-			log.Info().Str("query_id", q.ID).Str("task_id", e.TaskID).Str("batch_id", e.BatchID).
+			log.Info().Str("stage", s.runtime).Str("query_id", q.ID).Str("task_id", e.TaskID).Str("batch_id", e.BatchID).
 				Str("cloud_request_id", e.RequestID).Msg("PDQ DLC 查询进度")
 		}
 		s.mu.Lock()
@@ -226,7 +255,7 @@ func (s *Service) execute(ctx context.Context, q *query, access auth.DataAccess,
 	defer s.mu.Unlock()
 	q.MS = time.Since(q.start).Milliseconds()
 	defer func() {
-		logging.Outcome(q.Status).Str("query_id", q.ID).Int("rows", q.Total).
+		logging.Outcome(q.Status).Str("stage", s.runtime).Str("query_id", q.ID).Int("rows", q.Total).
 			Int64("elapsed_ms", q.MS).Msg("PDQ 结束查询")
 	}()
 	q.expires = time.Now().Add(s.ttl)
@@ -272,4 +301,9 @@ func (s *Service) get(id, owner string, stop bool) (snapshot, *execution.Table, 
 }
 
 // Wait 在进程取消后等待查询与缓存回收协程退出。
-func (s *Service) Wait() { s.wg.Wait() }
+func (s *Service) Wait() {
+	s.wg.Wait()
+	for _, child := range s.stages {
+		child.wg.Wait()
+	}
+}

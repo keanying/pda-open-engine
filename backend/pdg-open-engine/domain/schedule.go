@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 五段 Cron、时区、调度窗口和运行策略。
- * [OUTPUT]: ReadSchedules 解码调度。Parse 校验配置。Matches 计算命中时间。
+ * [OUTPUT]: ReadSchedules 解码调度。Parse 校验 IANA 时区与配置。Matches 计算命中时间。
  * [POS]: 开发校验、手动运行和周期调度共用同一套规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -38,7 +38,9 @@ func ReadSchedules(raw []byte) ([]Schedule, error) {
 }
 
 var cronTerm = regexp.MustCompile(`^(?:\*|[0-9]+(?:-[0-9]+)?)(?:/([0-9]+))?$`)
-var allowedZones = map[string]bool{"Asia/Shanghai": true, "Asia/Hong_Kong": true, "America/New_York": true, "Europe/London": true, "UTC": true}
+
+// 先限定时区名称的字符，再由时区库验证。禁止把空格或 Cron 指令拼入表达式。
+var zoneName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$`)
 
 func (s Schedule) Parse() (Rule, error) {
 	var r Rule
@@ -63,7 +65,7 @@ func (s Schedule) Parse() (Rule, error) {
 	if s.Timezone == "" {
 		s.Timezone = "Asia/Shanghai"
 	}
-	if !allowedZones[s.Timezone] {
+	if s.Timezone == "Local" || len(s.Timezone) > 128 || !zoneName.MatchString(s.Timezone) {
 		return r, errors.New("请选择有效的调度时区")
 	}
 	zone, err := time.LoadLocation(s.Timezone)

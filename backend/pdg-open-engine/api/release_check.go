@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 来源版本、上线范围、调度器完整实例摘要和可选的提交时间上限。
- * [OUTPUT]: 预检和提交在来源库核验完整运行。旧单比对历史快照、原包及提交前的成功记录。
+ * [OUTPUT]: 预检和提交按来源环境执行模式在来源库核验完整运行。旧单比对历史快照、原包及提交前的成功记录。
  * [POS]: 详情和审批共用检查。此处不写单据，审批事务决定是否保存补验结果。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -44,18 +44,22 @@ func (s *Workspace) verifyRuns(ctx context.Context, tx *storage.Tx, src domain.P
 	if err != nil {
 		return nil, err.Error(), nil
 	}
+	runner, err := s.runner.ForStage(in.Source)
+	if err != nil {
+		return nil, "", err
+	}
 	var latest map[string]scheduler.FullRun
 	if slices.ContainsFunc(required, func(t release.RunTarget) bool { return len(t.Tasks) > 0 }) {
 		source, err := tx.In(in.Source)
 		if err != nil {
 			return nil, "", err
 		}
-		latest, err = s.runner.ReleaseRunsAt(ctx, source, src.ID, src.Revision, submittedAt)
+		latest, err = runner.ReleaseRunsAt(ctx, source, src.ID, src.Revision, submittedAt)
 		if err != nil {
 			return nil, "", err
 		}
 	}
-	check := &release.Verification{Source: in.Source, Mode: s.runner.Mode, Revision: src.Revision}
+	check := &release.Verification{Source: in.Source, Mode: runner.Mode, Revision: src.Revision}
 	var issues []string
 	for _, t := range required {
 		proof := release.RunProof{Target: t.ID, Name: t.Name, Count: len(t.Tasks), Empty: t.Empty}
@@ -119,7 +123,11 @@ func (s *Workspace) reviewProof(ctx context.Context, tx *storage.Tx, t release.T
 		check = t.ReviewVerification
 	}
 	if check != nil {
-		if len(check.Runs) == 0 || check.Revision != t.Revision || check.Source != t.Source || check.Mode != s.runner.Mode {
+		runner, err := s.runner.ForStage(t.Source)
+		if err != nil {
+			return nil, "", err
+		}
+		if len(check.Runs) == 0 || check.Revision != t.Revision || check.Source != t.Source || check.Mode != runner.Mode {
 			return nil, "整体运行凭据与当前执行模式或源版本不符", nil
 		}
 		return nil, "", nil

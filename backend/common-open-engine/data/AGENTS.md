@@ -1,7 +1,7 @@
 # data/
 > L2 | Parent: ../AGENTS.md
 
-config.go 展开连接参数。BindStages 按环境绑定独立地址、账号、密码引用和库名，沿用公共池参数。
-clients.go 为公共库和独立环境创建 MySQL 连接池。统一关闭连接与客户端。MySQLLoginError 解释登录拒绝，不回显密码。
+config.go BindStages 绑定独立 MySQL 地址、账号、密码和库名。BindRedis 约束公共库与各环境逻辑库互斥。
+clients.go 按实例创建 MySQL 池，按逻辑库创建 Redis 客户端。Check 分库检查，Close 统一释放。MySQLLoginError 隐去密码。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

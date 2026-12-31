@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 临时离线库、隔离会话、真实配置与工作区路由。
+ * [INPUT]: 同时启用的开发和生产环境、临时离线库、隔离会话、真实配置与工作区路由。
  * [OUTPUT]: 验证管理员边界、并发版本、开关持久化、审计隔离和新旧任务行为。
  * [POS]: 从 PDS 配置跨到 PDG 提交与试运行。所有执行使用本地校验。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -27,9 +27,10 @@ func TestTaskPolicyAccessAndPersistence(t *testing.T) {
 	initial := domain.DefaultTaskPolicy()
 	config := updatePolicy(0, []string{"sql", "python"}, []string{"flink"})
 	t.Run("保存与冲突", func(t *testing.T) {
-		_, h := sharedService(t, dir)
-		_, second := sharedService(t, dir)
+		_, h := sharedService(t, dir, "dev", "prod")
+		_, second := sharedService(t, dir, "dev", "prod")
 		admin := signed(h, "dev", "admin", "superadmin")
+		call(t, signed(h, "pre", "admin", "superadmin"), "GET", policyPath, nil, 404, nil)
 		var first repository.PolicyVersion
 		call(t, h, "GET", policyPath, nil, 200, &first)
 		if first.Revision != 0 || first.Changes(initial) != "" || len(first.TaskTypes) != 5 || len(first.SQLEngines) != 7 {
@@ -63,7 +64,7 @@ func TestTaskPolicyAccessAndPersistence(t *testing.T) {
 			t.Fatal("相同集合重复保存产生新版本")
 		}
 	})
-	_, h := sharedService(t, dir)
+	_, h := sharedService(t, dir, "dev", "prod")
 	var after repository.PolicyVersion
 	call(t, signed(h, "prod", "viewer", "viewer"), "GET", policyPath, nil, 200, &after)
 	if after.Revision != 1 || after.UpdatedBy != "" || len(after.SQLEngines) != 1 || after.SQLEngines[0] != "flink" {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 根配置的 data 节点和公共环境变量读取器。
- * [OUTPUT]: Config.Bind 展开连接参数，保留密码引用。BindStages 将独立连接绑定到目标环境，复用池参数。
+ * [OUTPUT]: Config.Bind 展开连接参数，保留密码引用。BindStages 绑定 MySQL 实例。BindRedis 为各环境校验并分配独立逻辑库。
  * [POS]: 主服务和独立服务共用业务库类型与连接参数。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -38,7 +38,9 @@ type Config struct {
 		Address, Username string
 		PasswordEnv       string `yaml:"password_env"`
 		DB                int
-		PoolSize          int `yaml:"pool_size"`
+		Databases         map[string]string `yaml:"databases"`
+		Stages            map[string]int    `yaml:"-"`
+		PoolSize          int               `yaml:"pool_size"`
 	}
 	Kafka struct {
 		Brokers  []string
@@ -81,6 +83,47 @@ func (c *Config) BindStages(e *config.Environments) (map[string]string, error) {
 		endpoints[stage] = v.Address
 	}
 	return endpoints, nil
+}
+
+// 旧配置从公共库号向后按固定顺序分配。显式配置必须覆盖全部启用环境。
+func (c *Config) BindRedis(enabled []string) error {
+	r := &c.Redis
+	if r.DB < 0 {
+		return fmt.Errorf("data.redis.db 必须为非负整数")
+	}
+	for stage := range r.Databases {
+		if config.StageIndex(stage) < 0 {
+			return fmt.Errorf("data.redis.databases 未知环境 %q", stage)
+		}
+	}
+	used := map[int]string{r.DB: "公共库"}
+	r.Stages = make(map[string]int, len(enabled))
+	for _, stage := range enabled {
+		index := config.StageIndex(stage)
+		if index < 0 {
+			return fmt.Errorf("未知 Redis 环境 %q", stage)
+		}
+		db := r.DB + index + 1
+		if r.Databases != nil {
+			raw := r.Databases[stage]
+			if err := r.env.Expand(&raw); err != nil {
+				return fmt.Errorf("data.redis.databases.%s: %w", stage, err)
+			}
+			var err error
+			db, err = strconv.Atoi(raw)
+			if err != nil {
+				return fmt.Errorf("data.redis.databases.%s 必须指定非负整数", stage)
+			}
+		}
+		if db < 0 {
+			return fmt.Errorf("data.redis.databases.%s 库号无效", stage)
+		}
+		if prior, ok := used[db]; ok {
+			return fmt.Errorf("Redis %s 与 %s 不能共用 DB %d", stage, prior, db)
+		}
+		used[db], r.Stages[stage] = stage, db
+	}
+	return nil
 }
 
 func validateAddress(name, address string) error {

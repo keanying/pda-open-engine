@@ -9,6 +9,7 @@
     "backend/common-open-engine/execution/dlc_test.go": "backend/test/_cases/common-open-engine/execution/dlc_test.go",
     "backend/common-open-engine/execution/oceanus_test.go": "backend/test/_cases/common-open-engine/execution/oceanus_test.go",
     "backend/common-open-engine/execution/parameters_test.go": "backend/test/_cases/common-open-engine/execution/parameters_test.go",
+    "backend/common-open-engine/execution/stages_test.go": "backend/test/_cases/common-open-engine/execution/stages_test.go",
     "backend/common-open-engine/logging/logger_test.go": "backend/test/_cases/common-open-engine/logging/logger_test.go",
     "backend/common-open-engine/server/access_test.go": "backend/test/_cases/common-open-engine/server/access_test.go",
     "backend/common-open-engine/server/config_test.go": "backend/test/_cases/common-open-engine/server/config_test.go",
@@ -32,6 +33,7 @@
     "backend/pdg-open-engine/scheduler/empty_test.go": "backend/test/_cases/pdg-open-engine/scheduler/empty_test.go",
     "backend/pdg-open-engine/scheduler/journal_mysql_test.go": "backend/test/_cases/pdg-open-engine/scheduler/journal_mysql_test.go",
     "backend/pdg-open-engine/scheduler/runner_test.go": "backend/test/_cases/pdg-open-engine/scheduler/runner_test.go",
+    "backend/pdg-open-engine/scheduler/stages_test.go": "backend/test/_cases/pdg-open-engine/scheduler/stages_test.go",
     "backend/pdq-open-engine/editor/sql_test.go": "backend/test/_cases/pdq-open-engine/editor/sql_test.go",
     "backend/pdq-open-engine/query/queries_test.go": "backend/test/_cases/pdq-open-engine/query/queries_test.go",
     "backend/test/suite_test.go": ""

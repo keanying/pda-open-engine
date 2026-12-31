@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 前端提交的目录、任务、工作流、运维及查询快照。任务类型取自任务配置目录。
- * [OUTPUT]: 限制开发目录五层，校验参数、分组、调度和依赖图。校验新增任务配置。按画布位置区分引用缺失和重复。
+ * [OUTPUT]: 限制开发目录五层，按创建环境核对基线重名。校验参数、分组、调度和依赖图。校验新增任务配置。按画布位置区分引用缺失和重复。
  * [POS]: 在替换已提交的工作区前校验，不解析或执行脚本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -264,9 +264,9 @@ var clockTime = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 // 校验调度和基线的目标。运行历史允许保留已被删除的任务。
 func ValidateOperations(data, workspace []byte) error {
 	type row struct {
-		ID, Name, Target, Cron, Cycle, Time string
-		Lead                                int
-		Events                              []string
+		ID, Name, Target, Cron, Cycle, Time, OriginStage string
+		Lead                                             int
+		Events                                           []string
 	}
 	var ops struct{ Schedules, Instances, Baselines []row }
 	if json.Unmarshal(data, &ops) != nil || ops.Schedules == nil || ops.Instances == nil || ops.Baselines == nil {
@@ -299,13 +299,14 @@ func ValidateOperations(data, workspace []byte) error {
 	for id := range network.flows {
 		available[id] = true
 	}
-	names := map[string]bool{}
+	names := map[[2]string]bool{}
 	for _, b := range ops.Baselines {
 		name := strings.TrimSpace(b.Name)
-		if names[name] || !clockTime.MatchString(b.Time) {
+		key := [2]string{b.OriginStage, name}
+		if names[key] || !clockTime.MatchString(b.Time) {
 			return errors.New("基线名称重复或保障时间无效")
 		}
-		names[name] = true
+		names[key] = true
 		// 旧版仅记录名称和时间。保留这些基线，待用户补充保障对象。
 		if b.Target == "" && b.Events == nil {
 			continue

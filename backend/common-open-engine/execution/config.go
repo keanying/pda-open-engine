@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 服务端 execution 配置和公共变量读取器。
- * [OUTPUT]: Config.Bind 绑定云端参数。Config 提供环境顺序、运行环境与执行选项。Connect 只构造显式启用的 DLC 客户端。Routes 限定可信网关入口。
+ * [OUTPUT]: Config.Bind 绑定云端参数。Config 提供环境顺序、默认执行端与分环境配置。Connect 只构造显式启用的 DLC 客户端。Routes 限定可信网关入口。
  * [POS]: PDG 与 PDQ 共用配置边界。浏览器只接收运行模式和本地标识。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,12 +21,14 @@ import (
 )
 
 type Config struct {
-	PDG struct {
+	Stages map[string]Stage
+	PDG    struct {
 		Oceanus      OceanusOptions
 		Environments []string
 		Runtime      string
 		Mode         string
 		Scheduler    bool
+		Scope        string `yaml:"scheduler_scope"`
 		Timezone     string
 		DLC          Options
 	}
@@ -75,15 +77,26 @@ type Options struct {
 }
 
 func (c *Config) Bind(env config.Environment) error {
-	for _, dlc := range []*Options{&c.PDG.DLC, &c.PDQ.DLC} {
-		dlc.Env = env
-		if err := env.Expand(&dlc.Region, &dlc.Database, &dlc.Catalog, &dlc.Engine, &dlc.ResourceGroup, &dlc.TaskType); err != nil {
-			return err
-		}
+	if err := env.Expand(&c.PDG.Runtime); err != nil {
+		return err
 	}
-	o := &c.PDG.Oceanus
+	if err := c.PDG.DLC.bind(env); err != nil {
+		return err
+	}
+	if err := c.PDQ.DLC.bind(env); err != nil {
+		return err
+	}
+	return c.PDG.Oceanus.bind(env)
+}
+
+func (o *Options) bind(env config.Environment) error {
 	o.Env = env
-	return env.Expand(&c.PDG.Runtime, &o.Environment, &o.Region, &o.Workspace)
+	return env.Expand(&o.Region, &o.Database, &o.Catalog, &o.Engine, &o.ResourceGroup, &o.TaskType)
+}
+
+func (o *OceanusOptions) bind(env config.Environment) error {
+	o.Env = env
+	return env.Expand(&o.Environment, &o.Region, &o.Workspace)
 }
 
 func (o Options) validate() error {

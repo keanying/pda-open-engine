@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 平台角色、对象锁、开发工作区、节点自检、当前页签、画布选区与执行模式。
+[INPUT]: 平台角色、对象锁、开发工作区、节点自检、当前页签、画布选区与本环境执行模式。
 [OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新接受云端更新，保留其他文件草稿。按钮和快捷键共用选区。记住子工作流的来路。页签与目录共用编辑锁与上线锁。只读文件禁止修改。提交按草稿核验编辑锁并提示被锁文件。支持批量关闭页签、改名、移动和目录定位。
 [POS]: 数据开发视图。工作流共享编辑。只为进入和提交的任务申请锁。右键主动释放后须重新进入。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -174,8 +174,7 @@ const canRun = computed(
     !running.value &&
     !busyRun.value &&
     !refreshing.value &&
-    !!mode.value &&
-    (mode.value !== 'dlc' || site.runtime === site.stage)
+    !!mode.value
 )
 const inspection = shallowRef()
 function inspect(mode) {
