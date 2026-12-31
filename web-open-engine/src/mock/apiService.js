@@ -6,15 +6,16 @@
  *   默认请求参数 apiId / page / pageSize。POST 参数可嵌套，调试按字段路径校验和过滤，示例按相同结构生成。
  *   saveApi 新建或更新。apiKey、createApiKey 和 revokeApiKey 按环境和账号隔离本地调试 Key。subscribed 和 subscribe 维护订阅。
  *   API_KEY_HEADER 统一本机预览请求、curl 和 OpenAPI 的请求头名。API_KEY_HINT 供弹窗和订阅页使用。
- *   callApi 校验请求头、订阅与参数并返回标准输出。curlOf 生成 GET 和 POST 示例。
+ *   tagPlan 解析多字段分组。callApi 校验请求头、订阅与参数并返回标准输出。curlOf 生成 GET 和 POST 示例。
  * [POS]: PDD 新建 API 弹窗、API 详情、调试弹窗共用；本机预览只读取已授权的现有记录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {list,commit} from '../store/ledger.js'
 import {identity,environmentKey} from '../store/identity.js'
 import {resources} from './resources.js'
-import {modelSpec,tags,tagValues} from './catalog.js'
+import {modelSpec,tags,metricGroups,metricDefinition} from './catalog.js'
 import {copyParams,newParam,paramFilter,paramRows,sampleParams,validateArgs} from './apiParams.js'
+import {dimensions} from './metric.js'
 import {runSql} from './sqlrun.js'
 
 export const CODES={0:'成功',3001:'查询结果为空',4001:'必填参数为空',4002:'参数类型错误',4005:'请求方法不匹配',4011:'API Key 无效',4031:'未订阅该 API',4041:'API 不存在或未上线',5001:'执行失败'}
@@ -73,11 +74,10 @@ export function fieldsOf(source){
  if(source.kind==='sql'){const r=runSql(fillSql(source.sql,{},[]));return r.ok?r.columns.map(c=>({name:c,from:'SQL'})):[]}
  const main=source.models?.[0]
  if(!main)return []
- const mf=activeFields(main)
  if(source.kind==='tag'){
-  if(!mf.length)return []
-  const key=mf.find(f=>/store_id|member_id/.test(f.field))||mf[0]
-  return [{name:key.field,from:main+' · 维度'},...(source.tags||[]).map(t=>({name:t,from:'标签'}))]
+  const plan=tagPlan(source)
+  if(plan.issue)return []
+  return [...plan.keys.map(name=>({name,from:main+' · 维度'})),...plan.columns.map(({name})=>({name,from:'标签'}))]
  }
  const result=new Map()
  for(const name of [main,...(source.joins||[]).map(j=>j.model)]){
@@ -175,24 +175,68 @@ function prepareJoin(join){
   index>=0&&main[left]!=null&&main[left]!==''&&main[left]===row[index])
  return {fields,rows,matches}
 }
+// 各指标先从原始行独立汇总，再按完整输出键对齐。不能用返回列顺序推断粒度。
+export function tagPlan(source) {
+ const main=source.models[0], columns=[], groups=[]
+ for(const name of source.tags||[]){
+  const tag=tags().find(t=>t.values[0]===name)
+  if(!tag) return {issue:'标签不存在或无权查看 · '+name}
+  const model=tag.values[3]
+  let def
+  try{def=metricDefinition(tag.spec,model)}catch(e){return {issue:name+' · '+e.message}}
+  if(def.fn==='FLAG')return {issue:'逐行标记需使用明细查询，无法和汇总指标对齐'}
+  const join=source.joins?.find(j=>j.model===model)
+  if(model!==main&&!join)return {issue:'请确认关联键 · '+model}
+  const pairs=join?joinConditions(join):[]
+  const keys=dimensions(def.grain)
+  if(pairs.some(p=>!keys.includes(p.right))||new Set(pairs.map(p=>p.left)).size!==pairs.length||new Set(pairs.map(p=>p.right)).size!==pairs.length)
+   return {issue:'关联键须一一对应，且属于关联模型的分组字段'}
+  const mapping=new Map(keys.flatMap(k=>{
+   const key=model===main?k:pairs.find(p=>p.right===k)?.left
+   return key?[[key,k]]:[]
+  }))
+  columns.push({name,model,def,mapping})
+  groups.push([...mapping.keys()])
+ }
+ const common=(groups[0]||[]).filter(k=>groups.every(g=>g.includes(k)))
+ const keys=source.dimensions??groups[0]??[]
+ if(!Array.isArray(keys)||new Set(keys).size!==keys.length||keys.some(k=>!common.includes(k))||
+    (!source.dimensions&&columns.some(c=>dimensions(c.def.grain).length!==keys.length)))
+  return {issue:'标签粒度不一致，请调整分组或移除不兼容的标签',common}
+ if(columns.some(c=>keys.includes(c.name)))return {issue:'标签名与分组字段重名，请修改名称'}
+ return {columns,keys,common}
+}
+
+function groupedData(spec,args){
+ const plan=tagPlan(spec.source)
+ if(plan.issue)throw Error(plan.issue)
+ const {keys,columns}=plan
+ if(keys.some(k=>!spec.fields.some(f=>f.name===k)))throw Error('请在返回字段中保留完整的分组键')
+ const result=new Map()
+ const matches=paramFilter(spec.params,args)
+ const required=paramRows(spec.params).map(p=>p.field).filter(Boolean)
+ for(const {model,name,def,mapping} of columns){
+  const fields=new Set(activeFields(model).map(f=>f.field))
+  const translated=Object.fromEntries([...mapping].map(([k,v])=>[k,v]))
+  if(required.some(k=>!fields.has(translated[k]??k)))throw Error('筛选字段无法应用于所有标签，请调整参数')
+  const accept=matches?row=>matches({...row,...Object.fromEntries([...mapping].map(([k,v])=>[k,row[v]]))}):null
+  const {buckets}=metricGroups(def,model,accept,keys.map(k=>mapping.get(k)))
+  for(const [id,{tuple,value}] of buckets){
+   if(!result.has(id))result.set(id,new Map(keys.map((k,i)=>[k,tuple[i]])))
+   result.get(id).set(name,value)
+  }
+ }
+ return [...result.keys()].sort().map(id=>Object.fromEntries(spec.fields.map(f=>[f.name,result.get(id).get(f.name)??null])))
+}
+
 function dataOf(spec,args){
  const src=spec.source
  if(src.kind==='sql'){const r=runSql(fillSql(src.sql,args,spec.params));if(!r.ok)throw new Error(r.error);return r.rows.map(x=>Object.fromEntries(r.columns.map((c,i)=>[c,x[i]])))}
+ if(src.kind==='tag')return groupedData(spec,args)
  const main=src.models?.[0],ms=modelSpec(main)
  let out=ms.rows.map(r=>Object.fromEntries(ms.fields.map((f,i)=>[f.field,r[i]])))
  const joins=new Map((src.joins||[]).map(j=>[j.model,prepareJoin(j)]))
- if(src.kind==='tag'){
-  const columns=(src.tags||[]).map(name=>{
-   const model=tags().find(t=>t.values[0]===name)?.values[3]
-   return {name,model,values:tagValues(name,model)||[],join:joins.get(model)}
-  })
-  out.forEach((row,i)=>{
-   for(const {name,model,values,join} of columns){
-    const index=model===main?i:join?.rows.findIndex(other=>join.matches(row,other))
-    row[name]=values[index]??''
-   }
-  })
- }else for(const join of joins.values()){
+ for(const join of joins.values()){
   out=out.flatMap(row=>{
    const hits=join.rows.filter(other=>join.matches(row,other))
    // LEFT JOIN 保留未命中的主行，同一主行的多个匹配各返回一行。
@@ -206,8 +250,6 @@ function dataOf(spec,args){
  const matches=paramFilter(spec.params,args)
  if(matches)out=out.filter(matches)
  const shaped=out.map(r=>Object.fromEntries(spec.fields.map(f=>[f.name,r[f.name]??''])))
- // 标签按维度汇总：同一维度值只返回一行
- if(src.kind==='tag'){const k=spec.fields[0]?.name,seen=new Set();return shaped.filter(r=>!seen.has(r[k])&&seen.add(r[k]))}
  return shaped
 }
 // 从请求头读取当前环境的 Key。GET 从 query 读取 apiId，POST 从 JSON 正文读取。

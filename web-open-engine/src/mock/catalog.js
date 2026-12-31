@@ -1,9 +1,11 @@
 /**
- * [INPUT]: 已登录账号的资产记录、环境授权目录、查询范围与资产引用。
+ * [INPUT]: 已登录账号的资产记录、环境授权目录、查询范围、资产引用与 metric.js 的多维聚合。
  * [OUTPUT]: 生成目录、字段投影、标签计算、来源差异、审批节点及消息正文。
  * [POS]: PDT、PDA 与 PDS 共用。仅处理已登记资产。缺失的字段与业务行不补值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import {dimensions,groupMetric,parseSql,predicates} from './metric.js'
+export {parseSql}
 import {specs,tablesBySource} from '../store/catalog.js'
 import {resources} from './resources.js'
 import {list,commit} from '../store/ledger.js'
@@ -221,63 +223,37 @@ export function specSql(spec,model){
  const col=f=>j&&!fieldsOf(model).includes(f)?'b.'+f:(j?'a.':'')+f
  const expr=spec.fn==='FLAG'?`CASE WHEN ${spec.filter||'1=1'} THEN 1 ELSE 0 END`:spec.fn==='COUNT_DISTINCT'?`COUNT(DISTINCT ${col(spec.field)})`:`${spec.fn}(${col(spec.field)})`
  const from=j?`${table} a\nLEFT JOIN ${j.values[M.table]} b ON a.${spec.join.key} = b.${spec.join.on}`:table
- const grain=spec.grain?col(spec.grain):''
+ const grain=dimensions(spec.grain).map(col).join(', ')
  const where=spec.fn!=='FLAG'&&spec.filter?`\nWHERE ${spec.filter}`:''
  return `SELECT ${grain?grain+', ':''}${expr} AS tag_value\nFROM ${from}${where}${grain&&spec.fn!=='FLAG'?'\nGROUP BY '+grain:''}`
 }
 const fieldsOf=model=>modelSpec(model).fields.map(f=>f.field)
-// 从 SQL 中识别函数、字段和粒度，用于数据阅览计算数值
-export function parseSql(sql){
- const fn=sql.match(/\b(SUM|COUNT|AVG|MAX|MIN)\s*\(\s*(DISTINCT\s+)?([\w.]+)\s*\)/i)
- const grain=sql.match(/GROUP\s+BY\s+([\w.]+)/i)?.[1]?.replace(/^\w+\./,'')||''
- const filter=sql.match(/WHERE\s+([\s\S]+?)(?:\s+GROUP\s+BY|$)/i)?.[1]?.trim()||''
- if(!fn)return null
- return {fn:fn[2]?'COUNT_DISTINCT':fn[1].toUpperCase(),field:fn[3].replace(/^\w+\./,''),grain,filter}
+export function metricDefinition(raw,model) {
+ const spec=raw?.mode==='sql'?parseSql(raw.sql,modelRow(model)?.values[M.table]):raw
+ if(!spec?.fn)throw Error('请使用单聚合查询并完整列出分组字段')
+ return spec
 }
-const num=v=>parseFloat(String(v).replace(/,/g,''))
-// 过滤条件：支持 字段 = 'x' / 字段 >= 1000 等，用 AND 连接
-function passes(filter,get){
- if(!filter)return true
- return filter.split(/\s+AND\s+/i).every(c=>{
-  const m=c.match(/([\w.]+)\s*(>=|<=|!=|=|>|<)\s*'?([^']*)'?/);if(!m)return true
-  const [,f,op,v]=m,x=get(f.replace(/^\w+\./,''));if(x===undefined)return true
-  const [a,b]=isNaN(num(v))?[String(x),v]:[num(x),num(v)]
-  return {'=':a==b,'!=':a!=b,'>':a>b,'<':a<b,'>=':a>=b,'<=':a<=b}[op]
- })
+export function metricGroups(raw,model,accept,group){
+ const spec=metricDefinition(raw,model)
+ const joined=spec.join?modelSpec(spec.join.model||spec.join.table):null
+ return groupMetric(spec,modelSpec(model),joined,accept,group)
 }
-// 数据阅览里标签列的数值：按粒度分组计算后回填到每一行（无粒度为整表值，条件标记逐行判断）
+// 明细展示保留原行位置，汇总预览只输出已命中的完整键。
 export const tagValues=(name,model)=>evalSpec(tagSpec(name),model)
-// 按定义计算数值（不写入存储，新建弹窗预览也用它）
 export function evalSpec(raw,model){
- const s=modelSpec(model);if(!raw||!s.rows.length)return null
- const spec=raw.mode==='sql'?parseSql(raw.sql||''):raw;if(!spec)return s.rows.map(()=>'—')
- const idx=Object.fromEntries(s.fields.map((f,i)=>[f.field,i]))
- // 关联模型：按关联键取对方记录
- const j=raw.join?.model?modelSpec(raw.join.model):null
- const jIdx=j?Object.fromEntries(j.fields.map((f,i)=>[f.field,i])):{}
- const getter=r=>f=>{if(f in idx)return r[idx[f]];if(j&&f in jIdx){const k=r[idx[raw.join.key]];const o=j.rows.find(x=>x[jIdx[raw.join.on]]===k);return o?o[jIdx[f]]:undefined}}
- if(spec.fn==='FLAG')return s.rows.map(r=>passes(spec.filter,getter(r))?'1':'0')
- const groups={}
- s.rows.forEach(r=>{const g=getter(r);const k=spec.grain?g(spec.grain):'*';if(!passes(spec.filter,g))return;(groups[k]||=[]).push(g(spec.field))})
- const calc=vals=>{
-  const v=vals.filter(x=>x!==undefined&&x!==''&&x!=='—')
-  if(spec.fn==='COUNT')return String(v.length)
-  if(spec.fn==='COUNT_DISTINCT')return String(new Set(v).size)
-  const n=v.map(num).filter(x=>!isNaN(x));if(!n.length)return '0'
-  const r={SUM:n.reduce((a,b)=>a+b,0),AVG:n.reduce((a,b)=>a+b,0)/n.length,MAX:Math.max(...n),MIN:Math.min(...n)}[spec.fn]
-  return r.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
- }
- return s.rows.map(r=>{const g=getter(r);const k=spec.grain?g(spec.grain):'*';return groups[k]?calc(groups[k]):'—'})
+ if(!raw||!modelSpec(model).rows.length)return null
+ try{
+  const {keys,buckets}=metricGroups(raw,model)
+  return keys.map(key=>buckets.get(key)?.value??'—')
+ }catch{return null}
 }
-// 预览：每行带粒度键（无粒度时用首列）
 export function previewSpec(raw,model){
- const s=modelSpec(model),vals=evalSpec(raw,model);if(!vals)return []
- const spec=raw.mode==='sql'?parseSql(raw.sql||''):raw,gi=s.fields.findIndex(f=>f.field===spec?.grain)
- return s.rows.map((r,i)=>({key:gi>=0?r[gi]:r[0],value:vals[i]}))
+ const {buckets}=metricGroups(raw,model)
+ return Array.from(buckets.values(),({tuple,value})=>({key:tuple.length?tuple.map(k=>k??'空值').join(' / '):'合计',value}))
 }
-// 保存标签：values 按 definition 列（标签、编码、类型、模型、等级、口径、状态），spec 为定义
 export function saveTag(values,spec,id){
- const fields=[...new Set([spec.field,spec.grain,...(spec.filter||'').match(/[a-z_]+(?=\s*(>=|<=|!=|=|>|<))/g)||[]].filter(Boolean))]
+ const def=metricDefinition(spec,values[3])
+ const fields=[...new Set([def.field,...dimensions(def.grain),...predicates(def.filter).map(f=>f.field),def.join?.key,def.join?.on].filter(Boolean))]
  const row={id:id||Date.now(),values,spec:{...spec,fields}}
  commit('definition',row);return row
 }

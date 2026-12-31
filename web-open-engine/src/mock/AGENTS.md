@@ -4,8 +4,9 @@
 mock.js 按账号、环境和授权范围检索已存资产，保存个人草稿。
 resources.js 列定义与操作清单。各集合从空列表开始。
 catalog.js 按角色和字段范围读取实际模型、标签、接口及方案引用。提供树形目录、标签定义、来源比对和授权期限。无目录时不推断结构或业务值。
-apiService.js 按环境和账号保存 API 规格与调试密钥。仅按可见数据预览。curl 使用当前站点来源。
+apiService.js 按账号和环境保存调试配置。标签先按参数筛选，再按确认的共同分组汇总。明细保留左关联。
 apiParams.js 统一请求参数树。copyParams 隔离编辑草稿，paramError 校验配置，validateArgs 定位错误路径，paramFilter 编译字段条件。sampleParams、paramRows 和 objectSchema 分别生成示例、文档路径和 OpenAPI 结构。
 sqlrun.js 仅对可见记录做本机只读预览。按已授权表和字段匹配订单规则，无匹配时保留 SQL。
 
+metric.js 解析单聚合 SQL，按完整维度分组。多行关联和未知条件停止预览。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

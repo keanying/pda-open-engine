@@ -1,6 +1,6 @@
 <!--
 [INPUT]: model 和 field 预填挂载模型与字段。name 选择已有标签。mode 指定定义方式。v-choice 选择模型、关联键和标签规则。
-[OUTPUT]: 显示挂载模型的划分状态。SQL 草稿保存在本地。模板只引用可用字段。正式提交前校验定义。
+[OUTPUT]: 显示挂载模型的划分状态。SQL 草稿保存在本地。模板只引用可用字段。按勾选顺序生成多字段分组，提交前校验关联和聚合。
 [POS]: 数据源浏览、数据领域、标签目录、模型详情和标签定义共用。CodeBlock 渲染预览。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,6 +10,7 @@ import SqlEditor from '../../components/editor/SqlEditor.vue'
 import ScriptDraftStatus from '../../components/editor/ScriptDraftStatus.vue'
 import {useScriptDraft} from '../../store/scriptDraft'
 import {ref,reactive,computed,onMounted,watch} from 'vue'
+import {dimensions} from '../../mock/metric'
 import {models,confirmed,modelRow,modelSpec,tags,tagSpec,specSql,parseSql,saveTag,previewSpec,TAG_FUNCS,maxLevel,M} from '../../mock/catalog'
 const props=defineProps({model:String,name:String,field:String,type:String,mode:{type:String,default:'visual'}})
 const emit=defineEmits(['close','saved'])
@@ -27,7 +28,7 @@ const pendingModel=computed(()=>{
 const form=reactive({
  name:old?.[0]||'',code:old?.[1]||'',type:old?.[2]||props.type||(props.field?'基础':'统计'),model:initialModel||pool.value[0]?.values[0]||'',note:old?.[5]||'',
  mode:oldSpec?.mode||props.mode,
- fn:oldSpec?.fn||(props.field?'SUM':'SUM'),field:oldSpec?.field||props.field||'',grain:oldSpec?.grain??'',filter:oldSpec?.filter||'',
+ fn:oldSpec?.fn||(props.field?'SUM':'SUM'),field:oldSpec?.field||props.field||'',grain:dimensions(oldSpec?.grain),filter:oldSpec?.filter||'',
  join:{model:oldSpec?.join?.model||'',key:oldSpec?.join?.key||'',on:oldSpec?.join?.on||''},
  sql:oldSpec?.sql||'',
 })
@@ -68,10 +69,10 @@ const conds=ref(toConds(form.filter))
 const addCond=()=>conds.value.push({field:'',op:'=',value:''})
 const lit=v=>/^-?\d+(\.\d+)?$/.test(v)?v:"'"+v.replace(/'/g,'')+"'"
 watch(conds,c=>{form.filter=c.filter(x=>x.field&&String(x.value).trim()!=='').map(x=>x.field+' '+x.op+' '+lit(String(x.value).trim())).join(' AND ')},{deep:true})
-const spec=computed(()=>form.mode==='sql'?{mode:'sql',sql:form.sql}:{mode:'visual',fn:form.fn,field:form.field,grain:form.fn==='FLAG'?'':form.grain,filter:form.filter.trim(),...(form.join.model?{join:{...form.join}}:{})})
+const spec=computed(()=>form.mode==='sql'?{mode:'sql',sql:form.sql}:{mode:'visual',fn:form.fn,field:form.field,grain:form.fn==='FLAG'?'':form.grain.join(','),filter:form.filter.trim(),...(form.join.model?{join:{...form.join}}:{})})
 const sql=computed(()=>specSql(spec.value,form.model))
-const parsed=computed(()=>form.mode==='sql'?parseSql(form.sql):spec.value)
-const level=computed(()=>{const used=[parsed.value?.field,parsed.value?.grain].filter(Boolean);return maxLevel(modelRow(form.model)?.values[M.level]||'F1',...used.map(f=>/mobile|phone|id_no/.test(f)?'F3':''))})
+const parsed=computed(()=>form.mode==='sql'?parseSql(form.sql,table(form.model)):spec.value)
+const level=computed(()=>{const used=[parsed.value?.field,...dimensions(parsed.value?.grain)].filter(Boolean);return maxLevel(modelRow(form.model)?.values[M.level]||'F1',...used.map(f=>/mobile|phone|id_no/.test(f)?'F3':''))})
 // 校验：名称、挂载模型必填，名称不重复；SQL 须为只读查询、引用挂载模型的表、能识别出聚合函数
 const error=computed(()=>{
  if(!form.name.trim())return '请填写标签名称'
@@ -80,21 +81,22 @@ const error=computed(()=>{
  if(form.mode==='sql'){
   if(!/^\s*(select|with)\b/i.test(form.sql))return 'SQL 须以 SELECT 或 WITH 开头（只读查询）'
   if(!form.sql.includes(table(form.model)))return `SQL 须引用挂载模型的表 ${table(form.model)}`
-  if(!parsed.value)return '没有识别到聚合函数（SUM / COUNT / AVG / MAX / MIN）'
+  if(!parsed.value)return '请核对来源表、单个聚合函数和全部分组字段，筛选条件用 AND 连接'
  }else{
   if(!form.field)return '请选择字段'
+  if(form.fn!=='FLAG'&&form.grain.some(k=>!allFields.value.some(f=>f.field===k)))return '分组字段已失效，请清空后重新选择'
   if(form.join.model&&(!form.join.key||!form.join.on))return '请选择关联键'
   if(form.fn==='FLAG'&&!form.filter.trim())return '条件标记至少添加一条过滤条件'
  }
- return ''
+ return preview.value.issue
 })
 const touched=ref(false)
-// 预览：按已有记录和当前定义算前几行（不落库），同一粒度只显示一次
-const previewValues=computed(()=>{
- if(error.value&&error.value!=='请填写标签名称')return []
- const seen=new Set()
- return previewSpec(spec.value,form.model).filter(r=>!seen.has(r.key)&&seen.add(r.key))
+const preview=computed(()=>{
+ if(!parsed.value?.field||!form.model)return {rows:[],issue:''}
+ try{return {rows:previewSpec(spec.value,form.model),issue:''}}
+ catch(e){return {rows:[],issue:e.message}}
 })
+const previewValues=computed(()=>preview.value.rows)
 function submit(){
  touched.value=true
  if(error.value)return
@@ -142,8 +144,18 @@ onMounted(()=>dialog.value.showModal())
      <div class="grid gap-3 sm:grid-cols-3">
       <label class="text-sm">标签函数<select v-choice v-model="form.fn" class="field" aria-label="标签函数"><option v-for="[k,l] in TAG_FUNCS" :key="k" :value="k">{{l}} {{k==='FLAG'?'':k.replace('_',' ')}}</option></select></label>
       <label class="text-sm">字段<select v-choice v-model="form.field" class="field" aria-label="字段"><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">{{f.cn}} {{f.field}}{{f.from!==form.model?' · '+f.from:''}}</option></select></label>
-      <label class="text-sm" :class="{'opacity-40':form.fn==='FLAG'}">统计粒度<select v-choice v-model="form.grain" class="field" :disabled="form.fn==='FLAG'" aria-label="统计粒度"><option value="">整表</option><option v-for="f in allFields" :key="f.from+f.field" :value="f.field">按 {{f.cn}}</option></select></label>
+      <label class="text-sm">统计粒度
+       <span class="field flex items-center truncate" :title="form.grain.join(' × ')">{{form.fn==='FLAG'?'逐行判断':form.grain.join(' × ')||'整表'}}</span></label>
      </div>
+     <fieldset v-if="form.fn!=='FLAG'" class="text-xs">
+      <legend class="mb-1 text-slate-500">分组字段 · 可多选，不选则汇总整表</legend>
+      <div class="flex flex-wrap gap-1.5 max-h-28 overflow-auto">
+       <label v-for="f in allFields" :key="f.field" class="chip cursor-pointer flex items-center gap-1" :class="form.grain.includes(f.field)?'text-indigo-600 bg-indigo-50':''">
+        <input type="checkbox" v-model="form.grain" :value="f.field">{{f.cn || f.field}}
+       </label>
+       <button v-if="form.grain.length" type="button" class="op" @click="form.grain=[]">清空分组</button>
+      </div>
+     </fieldset>
      <div id="tag-conds" class="text-sm">
       <div class="flex items-center gap-2">过滤条件<InfoTip :text="form.fn==='FLAG'?'满足全部条件时为 1':'可选，多条同时满足'"/></div>
       <div v-for="(c,i) in conds" :key="i" class="cond-row mt-1.5 flex items-center gap-2">
@@ -168,7 +180,8 @@ onMounted(()=>dialog.value.showModal())
     <div class="rounded-lg border border-slate-100 p-3">
      <div class="text-xs text-slate-500 mb-1.5">数据预览</div>
      <table v-if="previewValues.length" class="w-full text-xs"><tbody><tr v-for="(r,i) in previewValues.slice(0,4)" :key="i" class="border-t border-slate-100 first:border-0"><td class="py-1 font-mono text-slate-500">{{r.key}}</td><td class="py-1 text-right font-medium tabular-nums">{{r.value}}</td></tr></tbody></table>
-     <p v-else class="text-xs text-slate-400">暂无可预览的数据</p>
+     <p v-else-if="preview.issue" class="text-xs text-coral-600" role="alert">{{preview.issue}}</p>
+      <p v-else class="text-xs text-slate-400">暂无可预览的数据</p>
     </div>
    </aside>
   </div>

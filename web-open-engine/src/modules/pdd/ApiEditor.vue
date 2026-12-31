@@ -1,6 +1,6 @@
 <!--
 [INPUT]: CodeBlock 渲染代码。row 和 preset 提供已有 SQL。新建时正文留空。apiService 提供规格和预览，apiParams 校验参数树，catalog 提供模型和标签。v-choice 选择目录、模型和关联键。
-[OUTPUT]: 新建 / 编辑 API 弹窗（Semi Modal，三个页签逐步填写）：
+[OUTPUT]: 标签组合校验输出键，支持按共同维度重新计算。新建 / 编辑 API 弹窗（Semi Modal，三个页签逐步填写）：
  ① 数据来源：多模型和跨模型标签共用 ON 条件列表，条件以 AND 组合。自定义 SQL 支持识别占位符。
  ② 请求参数：GET 采用简单类型，POST 支持对象、基础类型数组和对象数组。ApiParamRows 递归编辑子参数，按配置展示 JSON 示例。
  ③ 返回与分页：分页开关、返回字段，按标准输出结构 {traceId, code, msg, schemaVersion, data, page, pageSize} 预览。
@@ -15,7 +15,7 @@ import SqlEditor from '../../components/editor/SqlEditor.vue'
 import ScriptDraftStatus from '../../components/editor/ScriptDraftStatus.vue'
 import {useScriptDraft} from '../../store/scriptDraft'
 import ApiParamRows from './ApiParamRows.vue'
-import {apiSpecOf,fieldsOf,saveApi,newApiId,DEFAULT_PARAMS,previewEnvelope,activeFields,joinError,sampleArgs,addSqlParams} from '../../mock/apiService'
+import {apiSpecOf,tagPlan,fieldsOf,saveApi,newApiId,DEFAULT_PARAMS,previewEnvelope,activeFields,joinError,sampleArgs,addSqlParams} from '../../mock/apiService'
 import {copyParams,newParam,paramError} from '../../mock/apiParams'
 import {models,tags,M} from '../../mock/catalog'
 import {apiDirs} from '../../store/workspace'
@@ -34,6 +34,7 @@ const form=reactive({
  method:props.row?.values[2]||'POST',
  dir:props.preset?.dir??apiDirs.map[props.row?.values[0]]??'',
  kind:old?.source.kind||presetKind,
+ dimensions:old?.source.dimensions,
  tags:old?.source.tags?[...old.source.tags]:props.preset?.kind==='tag'&&tags().some(t=>t.values[0]===props.preset.asset)?[props.preset.asset]:[],
  models:old?.source.models?[...old.source.models]:[props.preset?.kind==='model'&&pool.value.includes(props.preset.asset)?props.preset.asset:pool.value[0]],
  joins:old?.source.joins||[],
@@ -50,6 +51,7 @@ const KINDS=[['tag','数据标签','fa-tags','不同模型的标签组合成一�
 // 标签来源：主模型取第一个选中标签所在的模型；其他模型的标签要配关联键
 const tagModel=t=>tags().find(x=>x.values[0]===t)?.values[3]
 const tagModels=computed(()=>[...new Set(form.tags.map(tagModel).filter(Boolean))])
+watch(()=>JSON.stringify([form.tags,form.joins]),()=>{form.dimensions=undefined})
 watch(()=>[form.kind,tagModels.value.join()],()=>{
  if(form.kind!=='tag')return
  const main=tagModels.value[0]||form.models[0]
@@ -76,8 +78,9 @@ function addJoin(){
 }
 const source=computed(()=>form.kind==='sql'?{kind:'sql',sql:form.sql}:{
  kind:form.kind,models:[form.models[0]],joins:form.joins,
- ...(form.kind==='tag'?{tags:[...form.tags]}:{})
+ ...(form.kind==='tag'?{tags:[...form.tags],dimensions:form.dimensions}:{})
 })
+const grouping=computed(()=>form.kind==='tag'?tagPlan(source.value):{})
 const allFields=computed(()=>fieldsOf(source.value))
 // 只改 ON 条件时保留已勾选的返回字段。
 watch(()=>JSON.stringify(allFields.value.map(f=>f.name)),()=>{form.fields=null})
@@ -104,6 +107,8 @@ const sourceIssue=computed(()=>{
  if(form.kind!=='sql'&&!form.models[0])return '请选择数据模型'
  const invalidJoin=joinError(source.value)
  if(invalidJoin)return invalidJoin
+ if(grouping.value.issue)return grouping.value.issue
+ if(grouping.value.keys?.some(k=>!chosen.value.includes(k)))return '返回字段必须保留全部分组键'
  if(form.kind==='sql'&&!/^\s*(--[^\n]*\n\s*)*(select|with)\b/i.test(form.sql))return 'SQL 须为只读查询（SELECT / WITH）'
  return ''
 })
@@ -151,6 +156,12 @@ onMounted(()=>dialog.value.showModal())
      <div class="text-sm">选择标签<InfoTip text="可跨模型组合。第一个标签所在的模型为主模型。"/></div>
      <div class="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3 max-h-48 overflow-y-auto rounded-lg border border-slate-100 p-2">
       <label v-for="t in tagPool" :key="t.id" class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 text-sm"><input v-model="form.tags" type="checkbox" :value="t.values[0]"><span class="truncate">{{t.values[0]}}</span><small class="ml-auto text-11 text-slate-400 truncate">{{t.values[3]}}</small></label>
+     </div>
+     <div v-if="form.tags.length" class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+      <span v-if="grouping.issue" class="text-coral-600" role="alert">{{grouping.issue}}</span>
+      <span v-else>每行代表 {{grouping.keys.join(' × ') || '整表合计'}}</span>
+      <button v-if="grouping.issue && grouping.common" type="button" class="op" @click="form.dimensions=[...grouping.common]">按{{grouping.common.join(' × ')||'整表'}}重算</button>
+      <button v-if="form.dimensions" type="button" class="op" @click="form.dimensions=undefined">恢复原粒度</button>
      </div>
     </template>
     <label v-else-if="form.kind==='model'" class="block text-sm">主模型<select v-choice v-model="form.models[0]" class="field max-w-md" aria-label="主模型" @change="changeMain"><option v-for="m in pool" :key="m">{{m}}</option></select></label>
