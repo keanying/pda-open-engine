@@ -13,7 +13,7 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
   - test/ 集中放置 Go 用例和测试辅助包。用例按 `_cases/模块/包/` 分目录，新增文件须登记 `overlay.json`。保留 `go test ./...` 入口。
   - common-open-engine/ 分为 auth、config、data、execution、logging、metrics、records、server 和 storage。storage 在监听前按库迁移。records 分环境保存账号的业务记录。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
   - pda-open-engine-app/ 组合五个服务，编译时嵌入 Vue 构建产物。
-  - pdd-open-engine/ 数据服务。发布指标 API，按环境密钥和版本订阅调用。
+  - pdd-open-engine/ 数据服务。发布指标 API，按环境密钥和版本订阅调用。开发会话可预览已订阅的响应。PDS 单独记录预览。
   - pdt-open-engine/ 标签中心。登记共享指标、业务本体和计算任务。PDG 按环境刷新，PDQ 与 PDD 复用同一批次。
   - metrics 位于 common-open-engine/。跨模型分组和筛选固定 PDT 确认的概念版本。PDQ 与 PDD 共用映射及单位校验。见 docs/业务本体与指标语义.md。
   - PDT 可检查对照表，人工确认上下级单链。指标草稿可试算各层，预览与登记核对依赖版本。PDQ 与 PDD 只开放所有指标支持的层级。按各层分别聚合，固定批次一次切换。见 docs/本体关系画布与层级查询.md。
@@ -27,7 +27,7 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
   test/ 集中放置前端测试。执行 `pnpm --dir web-open-engine test`。`pnpm --dir web-open-engine test:metrics` 另用 playwright-core 1.55.1 与隔离实例跑浏览器场景。
   路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
   PDT 与 PDD 共用本机多维预览。按完整分组键对齐。
-  PDT 本体关系画布与 PDG 工作流共用坐标、缩放和环路检测。PDQ 与 PDD 共用层级选择和结果导航。刷新目录保留表单，固定批次翻页核对批次号。
+  PDT 本体关系画布与 PDG 工作流共用坐标、缩放和环路检测。PDQ 与 PDD 共用层级选择和结果导航。刷新目录保留表单，固定批次翻页核对批次号。PDT 和 PDQ 表格请求精确数值文本。
   PDT 标签目录和 PDQ 查询页的即席目录、PDD 服务目录收起时对齐 PDG 开发目录。
   PDG 数据开发、数据查询与 PDQ 即席查询共用 CodeMirror 编辑快捷键。
   PDG 新建 SQL、Python 和 Shell 与 PDQ 新建 SQL 共用文件头。

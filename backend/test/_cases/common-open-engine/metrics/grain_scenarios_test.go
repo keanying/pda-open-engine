@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 售票、退款、买家与城市目标，覆盖无明细、空金额、退款冲正及不同聚合顺序。
- * [OUTPUT]: 检查总计与分组口径、嵌套公式、目标层去重和各层行键。
+ * [OUTPUT]: 检查表格与接口的数值精度、总计与分组口径、嵌套公式、目标层去重和各层行键。
  * [POS]: 复用 scene 和 geoScene。用独立结果核对真实 SQL 聚合，不改业务库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@ package metrics
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
 	"testing"
 )
 
@@ -50,6 +51,26 @@ func TestTotalsDistinguishMissingAndNull(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestExactNumbersOnlyForWebTables(t *testing.T) {
+	data := result{Rows: []row{
+		{"key": "A", "amount": json.Number("100")},
+		{"key": "B", "amount": json.Number("9007199254740993"), "average": json.Number("442342.2222222222"), "missing": nil},
+	}}
+	r := request{Request: httptest.NewRequest("POST", "/metrics/query", nil)}
+	r.Header.Set("X-PDA-Metric-Numbers", "text")
+	page := r.tableResponse(data, 2, 1, nil)
+	rows := page["data"].([]row)
+	if len(rows) != 1 || rows[0]["key"] != "B" || rows[0]["amount"] != "9007199254740993" || rows[0]["average"] != "442342.2222222222" || rows[0]["missing"] != nil || page["page"] != 2 || page["total"] != 2 {
+		t.Fatal(page)
+	}
+	r.Header.Del("X-PDA-Metric-Numbers")
+	for _, regular := range []row{r.tableResponse(data, 2, 1, nil), response(data, 2, 1, nil)} {
+		if regular["data"].([]row)[0]["amount"] != json.Number("9007199254740993") {
+			t.Fatal("默认接口应保留数字类型", regular)
+		}
 	}
 }
 

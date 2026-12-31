@@ -13,9 +13,9 @@ MetricDefinition.vue 编辑聚合与公式，标出下游影响和待复核单�
 MetricPlanner.vue 组装查询、任务与服务。就地刷新目录，显示引用差异。按已执行的口径翻页或转 API。
 MetricSelection.vue 选择层级、分组和筛选。提示共同层级、依赖版本、缺行补零和映射路径。
 MetricRows.vue 展示分页数据和批次状态。预览与查询复用下钻、祖先路径及上卷。
-MetricRegistry.vue 展示失败保留和范围变化。维护版本、批次、订阅与密钥。只对可见有效口径显示调用示例。
-MetricHistory.vue 按操作检索指标、概念、归属检查、层级变更和调用记录。
-metricPlan.js 查找上下游依赖，比较实际引用版本。构造查询，统一任务、结果与服务的分组和状态提示。
+MetricRegistry.vue 展示范围变化和刷新状态，维护版本、订阅与密钥。仅已订阅的开发人员可预览。
+MetricHistory.vue 审计层级、指标和服务。预览与正式调用分别检索。监控仅展示正式调用。
+metricPlan.js 查找上下游依赖，比较实际引用。按字节数校验多值条件。统一查询、任务与服务的分组和状态提示。
 MetricOntology.vue 展示可见来源与层级引用。确认直连或对照表，编辑与停用映射。
 ontology.js 根据字段与维度名推荐候选项。校验绑定，筛出覆盖全部指标的概念。
 MetricHierarchy.vue 确认概念连线及来源。检查归属后定位问题边。编辑时清除旧报告，保存时独立确认。
@@ -23,6 +23,6 @@ HierarchyCanvas.vue 在画布上连线、定位节点或问题边。存储布局
 hierarchyCanvas.css 定义节点、端口和连线。区分待配置与需复核。适配窄屏和折返布局。
 hierarchy.js 校验单链，解释归属检查，推荐字段。生成节点、端口和曲线，按从细到粗提交。
 HierarchySelect.vue 预览、查询和发布共用的起始层级选择。任务及发布还可限定最细粒度。
-hierarchyQuery.js 求共同粒度、分组和路径。固定转 API 的范围。生成上级编码与带批次的分页示例。
-MetricCallExample.vue 根据服务版本、上级编码和页码生成 cURL 及高亮请求体。固定批次续页附带批次号。
+hierarchyQuery.js 求共同粒度与祖先范围。生成示例和预览共用的路径、多值筛选与分页请求。
+MetricCallExample.vue 用同一份输入生成请求与登录预览。展示发布接口的真实响应 JSON。更改参数后清空响应。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -123,12 +123,22 @@ export function conceptVersions(keys,concepts){
   return Object.fromEntries([...new Set(keys)].filter(k=>Object.hasOwn(concepts,k)).map(k=>[k,concepts[k].revision]))
 }
 
+// 同一个维度的多个候选值按行填写。按 UTF-8 字节数对齐服务端限制。
+export function filterValues(text) {
+  const values=[...new Set(text.split('\n').map(s=>s.trim()).filter(Boolean))]
+  if(values.length>100)throw Error('每个筛选字段最多提供 100 个值')
+  const encoder=new TextEncoder()
+  if(values.some(v=>encoder.encode(v).length>512))throw Error('每个筛选值最多 512 字节')
+  return values
+}
+
 export function queryBody(draft, keys, filterKeys=keys) {
   const {metrics,group,filters,periods} = draft
   if (!metrics.length) throw Error('请至少选择一个指标')
   const invalid = [...group.filter(k=>!keys.includes(k)),...filters.map(f=>f.key).filter(k=>!filterKeys.includes(k))]
   if (invalid.length) throw Error('请调整分组或筛选，当前组合不支持 '+invalid.join('、'))
-  const pairs = filters.map(({key,value})=>[key,[...new Set(value.split('\n').map(s=>s.trim()).filter(Boolean))]])
+  if(filters.length>24)throw Error('最多选择 24 个筛选字段')
+  const pairs = filters.map(({key,value})=>[key,filterValues(value)])
   if (pairs.some(p=>!p[1].length)) throw Error('请填写筛选值，每行一个')
   if (new Set(pairs.map(([k])=>k)).size!==pairs.length) throw Error('每个维度只能筛选一次，多个值请分行填写')
   return {metrics:[...metrics],group:[...group],

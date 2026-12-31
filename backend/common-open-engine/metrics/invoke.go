@@ -1,12 +1,13 @@
 /**
- * [INPUT]: PDS 验证的应用身份、固定版本订阅及 GET 或 POST 参数。
- * [OUTPUT]: 返回层级导航、批次状态及追踪编号。校验明细筛选和翻页批次。
+ * [INPUT]: PDS 验证的应用身份或开发会话、固定版本订阅及 GET 或 POST 参数。
+ * [OUTPUT]: 以同一执行口径返回接口结果和带追踪号的预览 JSON。校验明细筛选和翻页批次。
  * [POS]: 执行前核对冻结的本体版本与 PDD 计划。权限校验与 PDQ 共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
 
 import (
+	"encoding/json"
 	"errors"
 	"net/url"
 	"slices"
@@ -118,63 +119,96 @@ func invoke(r request) (any, error) {
 		return nil, denied
 	}
 	var in invocation
-	if in.parse(r) != nil || !pagination(&in.Page, &in.Size) {
+	if in.parse(r) != nil {
 		return envelope(4002, "参数类型、名称或分页范围无效"), nil
 	}
+	return r.serviceResult(in, r.Method, 0), nil
+}
+
+// 预览只接受已发布服务的输入。浏览器不接收应用密钥，不执行调用方提供的查询定义。
+func previewService(r request) (any, error) {
+	if !canEdit(r.user) || auth.Current(r.Request).Session == "application" {
+		return nil, denied
+	}
+	var in struct {
+		Revision int64      `json:"revision"`
+		Method   string     `json:"method"`
+		Request  invocation `json:"request"`
+	}
+	if r.URL.RawQuery != "" || r.decode(&in) != nil || in.Revision < 1 || (in.Method != "GET" && in.Method != "POST") {
+		return nil, invalid
+	}
+	result := r.serviceResult(in.Request, in.Method, in.Revision)
+	// 直接排版原始 JSON 数字，避免浏览器把超出安全整数范围的金额改写。
+	raw, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		return nil, unavailable
+	}
+	return row{"traceId": result["traceId"], "code": result["code"], "msg": result["msg"], "json": string(raw)}, nil
+}
+
+// 正式调用取已订阅的当前版本。预览还要核对用户打开详情时的版本。
+func (r request) serviceResult(in invocation, method string, revision int64) row {
+	if !pagination(&in.Page, &in.Size) {
+		return envelope(4002, "参数类型、名称或分页范围无效")
+	}
 	if in.Code == "" {
-		return envelope(4001, "请提供 apiId"), nil
+		return envelope(4001, "请提供 apiId")
 	}
 	r.audit.Subject = in.Code
 	a, pub, err := r.publication("service", in.Code)
 	r.audit.Revision = a.Revision
 	if errors.Is(err, unavailable) {
-		return errResponse(err), nil
+		return errResponse(err)
 	}
 	if err != nil || pub.Disabled {
-		return envelope(4041, "接口尚未发布"), nil
+		return envelope(4041, "接口尚未发布")
+	}
+	if revision > 0 && a.Revision != revision {
+		return envelope(4091, "接口版本已变更，请刷新后核对订阅")
 	}
 	if err = r.subscribed(r.Context(), a, r.user.ID); err != nil {
-		return errResponse(err), nil
+		return errResponse(err)
 	}
 	version := a.Revision
-	if pub.Method != r.Method {
-		return envelope(4005, "调用方式与发布版本不一致"), nil
+	if pub.Method != method {
+		return envelope(4005, "调用方式与发布版本不一致")
 	}
 	if pub.Plan.Query.Where == nil {
 		pub.Plan.Query.Where = map[string][]string{}
 	}
 	if len(in.Params)+len(pub.Plan.Query.Where) > maxFilterFields {
-		return envelope(4002, "固定和动态筛选合计不能超过 24 个字段"), nil
+		return envelope(4002, "固定和动态筛选合计不能超过 24 个字段")
 	}
 	for k, v := range in.Params {
 		if !slices.Contains(pub.Parameters, k) {
-			return envelope(4002, "请核对可用筛选参数及取值数量"), nil
+			return envelope(4002, "请核对可用筛选参数及取值数量")
 		}
 		if err := validateFilter(v); err != nil {
-			return envelope(4002, err.Error()), nil
+			return envelope(4002, err.Error())
 		}
 		pub.Plan.Query.Where[k] = v
 	}
 	p, err := r.currentPlan(r.Context(), r.user, pub.Plan)
 	if err != nil {
-		return errResponse(err), nil
+		return errResponse(err)
 	}
 	var data result
 	var current *refreshState
 	if pub.Mode == "realtime" {
 		if in.Batch != "" {
-			return envelope(4002, "实时接口没有固定批次"), nil
+			return envelope(4002, "实时接口没有固定批次")
 		}
 		data, err = r.explore(r.Context(), p, in.Navigation)
 	} else {
 		if in.Page > 1 && in.Batch == "" {
-			return envelope(4002, "固定批次翻页需传回第一页的 batch"), nil
+			return envelope(4002, "固定批次翻页需传回第一页的 batch")
 		}
 		var state refreshState
 		if pub.Job != nil {
 			a, _, err = r.linked(*pub.Job)
 			if err != nil {
-				return errResponse(err), nil
+				return errResponse(err)
 			}
 		}
 		state, err = r.state(r.Context(), a)
@@ -184,12 +218,14 @@ func invoke(r request) (any, error) {
 		}
 	}
 	if err != nil {
-		return errResponse(err), nil
+		return errResponse(err)
 	}
 	out := response(data, in.Page, in.Size, current)
 	out["revision"] = version
-	log.Ctx(r.Context()).Info().Str("trace_id", out["traceId"].(string)).Str("api", in.Code).Int64("revision", version).Str("stage", r.stage).Str("account", r.user.ID).Int("groups", len(data.Rows)).Msg("数据服务调用")
-	return out, nil
+	if revision == 0 {
+		log.Ctx(r.Context()).Info().Str("trace_id", out["traceId"].(string)).Str("api", in.Code).Int64("revision", version).Str("stage", r.stage).Str("account", r.user.ID).Int("groups", len(data.Rows)).Msg("数据服务调用")
+	}
+	return out
 }
 func errResponse(err error) row {
 	switch {

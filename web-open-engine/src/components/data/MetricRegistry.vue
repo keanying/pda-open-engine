@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 冻结的本体版本、当前环境的任务或服务版本、最近计算状态和 PDS 角色。
-[OUTPUT]: 搜索分页、刷新、改版、停用、版本订阅、可钻层级和按路径调用示例。显示行范围差异与失败后保留的批次。
+[OUTPUT]: 搜索分页、刷新、改版、停用、版本订阅、可钻层级和按路径预览已订阅的响应。显示行范围差异与失败后保留的批次。
 [POS]: PDT 维护计算任务，PDD 维护接口。服务端密钥只在生成后显示一次。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -95,7 +95,7 @@ function credential(action){
      <p v-if="item.refresh?.ready" class="text-slate-500 text-xs">最近成功批次 · {{new Date(item.refresh.ready).toLocaleString()}} · {{item.refresh.batch}}</p>
     </template>
     <template v-if="api&&!item.disabled">
-     <MetricCallExample v-if="item.query&&!item.stale" :key="item.code+':'+item.revision" :item="item" :levels="exposed(item)"/>
+     <MetricCallExample v-if="item.query&&!item.stale" :key="item.code+':'+item.revision" :item="item" :levels="exposed(item)" :act="act" :previewable="mayEdit&&item.subscribed"/>
      <div v-if="can('grant')" class="flex flex-wrap items-center gap-2">
       <input v-model.trim="account" class="field flex-1 min-w-32" aria-label="订阅账号 ID" placeholder="输入订阅账号 ID" @input="confirm=''">
       <button type="button" class="minor" :disabled="!account||!!item.stale" @click="confirm='grant'">授权订阅</button>

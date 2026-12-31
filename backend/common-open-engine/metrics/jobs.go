@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDT 编排的指标、概念与层级版本、分组、固定筛选及计算周期。
- * [OUTPUT]: 标记失效引用及范围变更。按批次号向 PDQ 和 PDD 提供同一份结果。
+ * [OUTPUT]: 标记失效引用及范围变更。按批次号向 PDQ 和 PDD 提供同一份结果。PDQ 可请求精确数值文本。
  * [POS]: 任务与接口各自维护版本。两端引用任务时共用一个批次指针。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -114,7 +114,7 @@ func readJob(r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return response(data, in.Page, in.Size, &state), nil
+	return r.tableResponse(data, in.Page, in.Size, &state), nil
 }
 
 func (r request) publications(kind string, index ontologyIndex) ([]row, error) {

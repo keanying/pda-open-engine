@@ -1,6 +1,6 @@
 /**
  * [INPUT]: metricBrowser 的隔离应用、真实身份、浏览器和景区经营样本。
- * [OUTPUT]: 验证画布、预览、钻取、版本冲突恢复、订阅与调用。把手册与 SQL 对账，跨三页检查批次。
+ * [OUTPUT]: 验证画布、预览、钻取、版本冲突恢复、订阅与调用。把手册与 SQL 对账，跨三页检查批次。核对响应 JSON、精确金额与订阅撤销。
  * [POS]: 显式执行 pnpm test:metrics。与纯函数用例分开，不向生产实例发送请求。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -257,7 +257,12 @@ test('景区经营 · 画布到指标预览、实时接口和分层批次',async
   await check('levels-example-json')
   const wire=await post('pdd/invoke',JSON.parse(await jsonPreview.innerText()),{xpftkey:key})
   assert.deepEqual(wire.data,detail.data)
+  await click('预览响应')
+  await ready()
+  const preview=modal.getByLabel('响应 JSON')
+  assert.deepEqual(JSON.parse(await preview.innerText()).data,wire.data)
   await modal.getByRole('checkbox',{name:'限定上级'}).uncheck()
+  await preview.waitFor({state:'hidden'})
   await page.waitForFunction(()=>!document.querySelector('pre[data-language="json"]').innerText.includes('path'))
   const noScope=await post('pdd/invoke',JSON.parse(await jsonPreview.innerText()),{xpftkey:key})
   assert.equal(noScope.total,3)
@@ -342,6 +347,11 @@ test('景区经营 · 画布到指标预览、实时接口和分层批次',async
   assert.equal(page2.page,2)
   assert.equal(page2.batch,snap)
   assert.deepEqual(page2.data,[getBody.data[1]])
+  await click('预览响应')
+  await ready()
+  const previewPage=JSON.parse(await modal.getByLabel('响应 JSON').innerText())
+  assert.equal(previewPage.batch,snap)
+  assert.deepEqual(previewPage.data,page2.data)
   await close()
   const apiKey=(await post('pdd/metrics/key',{action:'rotate'})).key
 
@@ -477,4 +487,78 @@ test('手册逐行对账 · 三层四种读取方式，跨三页钻取和批次�
     }
     await close()
   }
+})
+
+test('接口响应预览 · 多值筛选、精确金额、无数据与撤销订阅',async t=>{
+  const {open,modal,page,close,click,post,subscribe,check,ready,changeRows,choose,checkBox}=await setup(t)
+  const apiId='scenic_filter'
+  await post('pdd/metrics/publish',{
+    apiId,method:'GET',mode:'realtime',name:'按景区查净额',
+    query:{metrics:['net'],group:['scenic'],concepts:{scenic:1}},parameters:['scenic']
+  })
+  await open('endpoints','指标 API')
+  await click('按景区查净额')
+  assert.equal(await modal.getByRole('button',{name:'预览响应'}).count(),0)
+  await subscribe(apiId)
+  await click('刷新状态')
+  await ready()
+  const filter=modal.getByLabel('筛选参数 scenic')
+  const response=modal.getByLabel('响应 JSON')
+  await filter.fill('A\nB\nA')
+  await modal.locator('pre').filter({hasText:'params.scenic=A&params.scenic=B'}).waitFor()
+  const pending=page.waitForRequest(r=>r.url().endsWith('/pdd/metrics/preview'))
+  await click('预览响应')
+  const sent=await pending
+  assert.deepEqual(sent.postDataJSON().request.params,{scenic:['A','B']})
+  assert.equal(sent.headers().xpftkey,undefined)
+  await ready()
+  assert.deepEqual(JSON.parse(await response.innerText()).data,[{net:13000,scenic:'A'},{net:7000,scenic:'B'}])
+  await page.setViewportSize({width:390,height:800})
+  await response.scrollIntoViewIfNeeded()
+  await check('preview-json-mobile')
+  await filter.fill('不存在')
+  assert.equal(await response.count(),0)
+  await click('预览响应')
+  await ready()
+  assert.equal(JSON.parse(await response.innerText()).code,3001)
+  changeRows("UPDATE ticket SET cents=9007199254740993 WHERE poi='003'")
+  await filter.fill('B')
+  await click('预览响应')
+  await ready()
+  assert.match(await response.innerText(),/9007199254740993/)
+  await subscribe(apiId,true)
+  await click('预览响应')
+  await ready()
+  const revoked=JSON.parse(await response.innerText())
+  assert.equal(revoked.code,4031)
+  assert.deepEqual(revoked.data,[])
+  assert.ok(!JSON.stringify(revoked).includes('9007199254740993'))
+  await click('刷新状态')
+  await ready()
+  assert.equal(await response.count(),0)
+  await close()
+  // 相同的净额还会经过预览表格、实时查询和批次表格。逐个核对最后一分。
+  await page.setViewportSize({width:1366,height:840})
+  await open('definition','共享指标')
+  await choose('授权指标','net')
+  await click('预览前 20 行')
+  await ready()
+  const exactAmount=async()=>assert.match(await modal.getByRole('table').innerText(),/9007199254740993/)
+  await exactAmount()
+  await close()
+  await post('pdt/metrics/jobs',{code:'all_scenic',name:'景区净额',mode:'precomputed',
+    query:{metrics:['net'],group:['scenic'],concepts:{scenic:1}}})
+  await post('pdt/metrics/jobs/refresh',{jobId:'all_scenic',revision:1})
+  await open('query','指标查询')
+  await checkBox('净支付')
+  await checkBox('景区 · scenic')
+  await click('查询指标')
+  await ready()
+  await exactAmount()
+  await choose('计算方式','materialized')
+  await choose('计算任务','all_scenic')
+  await click('查询指标')
+  await ready()
+  await exactAmount()
+  await close()
 })

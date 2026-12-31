@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 临时只读数据文件、分环境账号、真实认证中间件和三模块路由。
- * [OUTPUT]: 复用真实 HTTP 测试环境。验证本体变更、审计隔离、任务共用批次、发布快照、订阅、调度去重、批次更新、撤销与跨环境隔离。
+ * [OUTPUT]: 为开发者、运维和管理员复用真实 HTTP 测试环境。验证本体变更、审计隔离、任务共用批次、发布快照、订阅、调度去重、批次更新、撤销与跨环境隔离。
  * [POS]: 从 HTTP 登录进入，不绕过 PDS，不需要外部数仓。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -42,6 +42,7 @@ func setupMetrics(t *testing.T, sourceSQL string, catalog auth.Catalog) (*metric
 	}
 	cfg := auth.Config{Mode: "demo", Stages: []string{"dev", "pre"}, Users: []auth.Account{
 		{ID: "admin", Name: "管理员", Roles: []string{"superadmin"}}, {ID: "alice", Name: "开发者", Roles: []string{"developer"}},
+		{ID: "maintainer", Name: "运维", Roles: []string{"ops"}},
 	}, Catalogs: map[string]auth.Catalog{"dev": catalog}}
 	id, err := auth.Open(base, cfg, false)
 	if err != nil {

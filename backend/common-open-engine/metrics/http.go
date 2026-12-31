@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDS 鉴权后的模块路由、结构化定义、查询或发布请求。
- * [OUTPUT]: PDT 展示待复核公式，校验草稿依赖，登记指标、本体与任务，检查归属及分层预览，PDQ 查询，PDD 发布、订阅、轮换密钥与调用。
+ * [OUTPUT]: PDT 展示待复核公式，校验草稿依赖，登记指标、本体与任务，检查归属及分层预览，PDQ 查询，按需保留表格数值原文。PDD 发布、订阅、轮换密钥、响应预览与调用。
  * [POS]: 三个模块只挂载各自操作。固定环境和身份来自中间件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -103,6 +103,7 @@ func RegisterPDD(mux *http.ServeMux) {
 	handle(mux, "GET /metrics/history", "", history)
 	handle(mux, "GET /metrics", "", catalog)
 	handle(mux, "POST /metrics/publish", "service.publish", publish)
+	handle(mux, "POST /metrics/preview", "service.preview", previewService)
 	handle(mux, "POST /metrics/refresh", "service.refresh", refresh)
 	handle(mux, "POST /metrics/subscription", "subscription.grant", subscribe)
 	handle(mux, "POST /metrics/key", "key.rotate", credential)
@@ -250,7 +251,28 @@ func preview(r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return response(data, 1, 20, nil), nil
+	return r.tableResponse(data, 1, 20, nil), nil
+}
+
+// 网页表格只展示数值。先分页再转成原始数字文本，避免浏览器按双精度数舍入。
+// 不改动原始结果、批次或 PDD 调用协议。
+func (r request) tableResponse(data result, page, size int, state *refreshState) row {
+	out := response(data, page, size, state)
+	if r.Header.Get("X-PDA-Metric-Numbers") != "text" {
+		return out
+	}
+	rows := out["data"].([]row)
+	cells := make([]row, len(rows))
+	for i, source := range rows {
+		cells[i] = maps.Clone(source)
+		for key, value := range cells[i] {
+			if n, ok := value.(json.Number); ok {
+				cells[i][key] = n.String()
+			}
+		}
+	}
+	out["data"] = cells
+	return out
 }
 
 // 只冻结实际依赖的版本。可选版本声明用于识别页面打开后的口径变更。
@@ -298,5 +320,5 @@ func query(r request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return response(data, in.Page, in.Size, nil), nil
+	return r.tableResponse(data, in.Page, in.Size, nil), nil
 }

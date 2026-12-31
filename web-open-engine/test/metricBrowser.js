@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Vite 构建产物、Go 主入口、shared/samples/geography.sql 和本机 Chromium 浏览器。
- * [OUTPUT]: 创建临时 SQLite 实例，使用真实登录、授权、指标与概念登记接口准备环境。
+ * [OUTPUT]: 创建临时 SQLite 实例，使用真实登录、授权、指标与概念登记接口准备环境。允许权限管理员授予或撤销样例订阅。
  * [POS]: metricScenarios.js 独占的回环测试。退出后关闭进程并清除该次测试目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -122,7 +122,7 @@ export async function metricBrowser(t){
   await req(context,'POST','pdg/session',{id:'alice'})
   const post=(path,data,headers)=>req(context,'POST',path,data,headers)
   await seed(post)
-  const subscribe=apiId=>req(ctxAdmin,'POST','pdd/metrics/subscription',{apiId,revision:1,account:'alice'})
+  const subscribe=(apiId,remove=false)=>req(ctxAdmin,'POST','pdd/metrics/subscription',{apiId,revision:1,account:'alice',remove})
   const get=(search,key)=>req(context,'GET','pdd/invoke'+search,undefined,{xpftkey:key})
   const page=await context.newPage()
   page.setDefaultTimeout(8000)

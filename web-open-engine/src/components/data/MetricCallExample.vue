@@ -1,17 +1,21 @@
 <!--
-[INPUT]: 服务版本、可下钻的层级、固定筛选和调用方填写的上级编码、分页和可用批次。
-[OUTPUT]: 展示当前层级与页码的 cURL 和 POST 请求体。只生成示例，不调用数据服务。
-[POS]: PDD 指标 API 详情。复用运行时前缀、复制控件和 JSON 高亮。
+[INPUT]: 已订阅的服务版本、层级、上级编码、开放筛选、分页和批次。
+[OUTPUT]: 展示同一组参数的 cURL 和 POST 请求体。手动预览原始响应 JSON。更改参数时清除旧响应。
+[POS]: PDD 指标 API 详情。用登录会话预览。正式调用仍由服务端持密钥发起。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,ref,watch} from 'vue'
-import {invocationExample} from '../../api/metrics.js'
-import {examplePosition,examplePage} from './hierarchyQuery.js'
+import {invocationExample,metricRequest} from '../../api/metrics.js'
+import {examplePosition,exampleRequest} from './hierarchyQuery.js'
 import CopyButton from './CopyButton.vue'
 import CodeBlock from '../editor/CodeBlock.vue'
 
-const props=defineProps({item:Object,levels:Array})
+// 大响应保留完整文本，避免创建过多着色节点。
+const highlightLimit=128*1024
+const props=defineProps({item:Object,levels:Array,previewable:Boolean,act:Function})
+const filters=ref(Object.create(null)),response=ref(null)
+const missing=computed(()=>scoped.value?parents.value.filter(l=>!l.fixed&&!values.value[l.code]):[])
 const level=ref(''),scoped=ref(true),values=ref(Object.create(null))
 const json=ref(false),sample=ref(null),error=ref('')
 const parents=computed(()=>{
@@ -24,19 +28,31 @@ const position=computed(()=>level.value&&!scoped.value?{level:level.value}
   :examplePosition(props.item.query,props.levels,level.value,values.value))
 
 const page=ref(1),size=ref(50)
-watch([position,size,()=>props.item.refresh?.batch],()=>{page.value=1})
-watch([position,page,size,()=>props.item],async([nav],_,cleanup)=>{
+watch([position,size,filters,()=>props.item.refresh?.batch],()=>{page.value=1},{deep:true})
+watch([position,page,size,filters,()=>props.item],async([nav],_,cleanup)=>{
   let active=true
   cleanup(()=>{active=false})
   error.value=''
+  sample.value=response.value=null
   try{
-    const paging=examplePage(props.item,page.value,size.value)
-    const example=await invocationExample(props.item,{...nav,...paging})
-    if(active)sample.value=example
+    const request=exampleRequest(props.item,nav,page.value,size.value,filters.value)
+    const example=await invocationExample(props.item,request)
+    if(active)sample.value={...example,request}
   }catch(e){
     if(active){error.value=e.message||'调用地址不可用';sample.value=null}
   }
-},{immediate:true})
+},{immediate:true,deep:true})
+
+function preview(){
+  if(!props.previewable||!sample.value||missing.value.length)return
+  const selected=sample.value
+  props.act(async()=>{
+    response.value=null
+    const {revision,method}=props.item
+    const result=await metricRequest('pdd','/preview',{revision,method,request:selected.request})
+    if(sample.value===selected)response.value=result
+  })
+}
 </script>
 <template>
  <section class="space-y-2">
@@ -62,6 +78,17 @@ watch([position,page,size,()=>props.item],async([nav],_,cleanup)=>{
    </template>
    <span v-else class="text-slate-500">查询授权范围内的全部分组，保留固定筛选。</span>
   </div>
+  <div v-if="item.parameters?.length" class="space-y-2">
+   <div class="flex items-center gap-2">
+    <strong>开放筛选</strong>
+    <InfoTip text="每行填写一个值，留空不筛选。GET 重复传参，POST 使用数组。固定筛选始终有效。"/>
+   </div>
+   <div class="grid gap-2 sm:grid-cols-2">
+    <label v-for="k in item.parameters" :key="k" class="text-xs min-w-0 break-all">{{k}}
+     <textarea v-model="filters[k]" :aria-label="'筛选参数 '+k" rows="2" class="field font-mono" placeholder="可选，每行一个值"></textarea>
+    </label>
+   </div>
+  </div>
   <details class="text-xs text-slate-600">
    <summary class="cursor-pointer">分页参数 · 第 {{page||'—'}} 页，每页 {{size||'—'}} 行</summary>
    <div class="mt-2 flex flex-wrap gap-3 items-center">
@@ -72,15 +99,30 @@ watch([position,page,size,()=>props.item],async([nav],_,cleanup)=>{
    </div>
   </details>
   <p v-if="error" role="alert" class="text-rose-600">{{error}}</p>
-  <div v-else-if="sample" class="flex gap-2 items-start">
-   <div class="min-w-0 flex-1">
-    <CodeBlock v-if="json" class="sql-block !text-xs max-h-52 overflow-auto" language="json" aria-label="请求体 JSON" :text="sample.body"/>
-    <pre v-else class="whitespace-pre-wrap break-all font-mono text-xs">{{sample.curl}}</pre>
-   </div>
-   <div class="flex shrink-0 flex-col gap-1 items-end">
-    <CopyButton class="minor" :text="json?sample.body:sample.curl" hint="复制调用示例"/>
-    <button v-if="sample.body" type="button" class="op text-xs" @click="json=!json">{{json?'看 cURL':'看 JSON'}}</button>
-   </div>
+  <div v-else-if="sample" class="grid gap-3 border-t border-slate-200 pt-2" :class="{'md:grid-cols-2':response}">
+   <section class="space-y-1.5 min-w-0">
+    <div class="flex flex-wrap items-center gap-2 min-h-7 text-xs">
+     <strong>请求 · {{item.method}}</strong>
+     <button v-if="sample.body" type="button" class="op" @click="json=!json">{{json?'看 cURL':'看 JSON'}}</button>
+     <CopyButton class="op" :text="json?sample.body:sample.curl" hint="复制调用示例"/>
+     <template v-if="previewable">
+      <button class="minor ml-auto" type="button" :disabled="!!missing.length" @click="preview">预览响应</button>
+      <InfoTip text="以当前账号读取已订阅的接口，结果受字段和行范围限制。预览单独审计，不验证外部应用的密钥。"/>
+     </template>
+    </div>
+    <p v-if="previewable&&missing.length" class="text-xs text-amber-800">请填写{{missing.map(l=>l.name).join('、')}}编码或取消限定上级。</p>
+    <CodeBlock v-if="json" class="sql-block !text-xs max-h-72 overflow-auto" language="json" aria-label="请求体 JSON" :text="sample.body"/>
+    <pre v-else class="sql-block whitespace-pre-wrap break-all font-mono !text-xs max-h-72 overflow-auto">{{sample.curl}}</pre>
+   </section>
+   <section v-if="previewable&&response" class="space-y-1.5 min-w-0">
+    <div class="flex flex-wrap items-center gap-2 min-h-7 text-xs">
+     <strong>响应 · JSON</strong>
+     <span :class="response.code>=4000?'text-rose-600':response.code?'text-amber-800':'text-emerald-700'" role="status">{{response.code}} · {{response.msg}}</span>
+     <button type="button" class="op ml-auto" @click="response=null">收起响应</button>
+    </div>
+    <CodeBlock v-if="response.json.length<=highlightLimit" class="sql-block !text-xs max-h-72 overflow-auto" language="json" aria-label="响应 JSON" :text="response.json"/>
+    <pre v-else class="sql-block !text-xs max-h-72 overflow-auto" aria-label="响应 JSON">{{response.json}}</pre>
+   </section>
   </div>
  </section>
 </template>

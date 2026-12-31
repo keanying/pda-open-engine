@@ -1,9 +1,11 @@
 /**
  * [INPUT]: 已展开的指标、可见的概念和层级、当前层级选择及结果路径。
- * [OUTPUT]: 取所有来源都能达到的层级，过滤重复维度，组装翻页、上下钻取、转接口及分页调用示例的参数。
+ * [OUTPUT]: 取所有来源都能达到的层级，过滤重复维度，组装翻页、上下钻取、转接口、分页调用示例与预览共用的多值参数。
  * [POS]: PDT、PDQ 和 PDD 共用。后端独立检查层级版本、方向和字段权限。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import {filterValues} from './metricPlan.js'
+
 export function hierarchyOptions(book,dependencies=[]) {
   const byCode=new Map(book.concepts.map(c=>[c.code,c]))
   const sources=dependencies.filter(d=>!d.body.formula)
@@ -112,6 +114,19 @@ export function examplePage(service,page,size) {
     result.batch=service.refresh.batch
   }
   return result
+}
+
+// 请求示例、复制的 cURL 和会话预览共用相同的输入。未填写的开放参数不参与过滤。
+export function exampleRequest(service,nav,page,size,values){
+  const entries=[]
+  for(const key of service.parameters||[]){
+    const items=filterValues(Object.hasOwn(values,key)?values[key]:'')
+    if(items.length)entries.push([key,items])
+  }
+  if(Object.keys(service.query?.where||{}).length+entries.length>24)throw Error('固定和动态筛选合计不能超过 24 个字段')
+  const request={apiId:service.code,...nav,...examplePage(service,page,size)}
+  if(entries.length)request.params=Object.fromEntries(entries)
+  return request
 }
 
 export function examplePosition(query,levels,level,values={}) {
