@@ -1,6 +1,6 @@
 <!--
 [INPUT]: store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。
-[OUTPUT]: 收起后显示即席目录。在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。运行光标所在的语句。可停止、查看日志和分页结果。
+[OUTPUT]: 空目录可直接新建根查询。收起后显示即席目录。在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。运行光标所在的语句。可停止、查看日志和分页结果。
 [POS]: PDQ 即席查询入口。queryRun 跟踪服务端只读查询。按授权展示转为 API 与申请导出。转为 API 只传 SQL 正文。导出只传快照编号和列信息。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -57,7 +57,7 @@ const body=computed(()=>sql.value.slice(header.value.length))
 watch(task,(next,prev)=>{
  if(next&&next.id===prev?.id&&next.values[0]!==prev.values[0])sql.value=renameSQLFile(sql.value,next.values[0])
 },{flush:'sync'})
-// 从模型 / 标签 / 其他页面带过来的查询：建在「临时查询」里
+// 从模型 / 标签 / 其他页面带过来的查询：新建到根目录
 onMounted(()=>{
  let pre=ui.sql&&ui.asset?ui.sql:'',name=ui.asset
  if(name&&!pre){
@@ -66,7 +66,7 @@ onMounted(()=>{
   if(m)pre=modelSQL(name)
   else if(t&&tagSpec(name))pre=`-- 标签「${name}」的定义\n`+specSql(tagSpec(name),t.values[3])
  }
- if(pre){const r=addTask('临时查询',name+' · 查询',pre);selectTask(r.id)}
+ if(pre){const r=addTask('',name+' · 查询',pre);selectTask(r.id)}
  ui.asset='';ui.sql=''
 })
 // --- 查询输出 ---
@@ -174,7 +174,9 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-1">
  <SideLayout title="即席目录" icon="fa-folder-tree" width="220px">
-  <template #actions><button class="op-icon" v-tip="'新建文件夹'" aria-label="新建文件夹" @click.stop="tree.add('','dir')"><i aria-hidden="true" class="fa-solid fa-folder-plus text-xs"></i></button></template>
+  <template #actions>
+   <button class="op-icon" v-tip="'新建查询'" aria-label="新建查询" @click.stop="tree.add('','task')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i></button>
+   <button class="op-icon" v-tip="'新建文件夹'" aria-label="新建文件夹" @click.stop="tree.add('','dir')"><i aria-hidden="true" class="fa-solid fa-folder-plus text-xs"></i></button></template>
   <template #side><QueryTree ref="tree" :model-value="current" @update:model-value="selectTask"/></template>
 
   <div v-fill class="query-workspace">
@@ -201,7 +203,9 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
     </div>
     <div class="sql-box">
      <QueryEditor v-if="task" ref="editor" :key="current" v-model="sql" @run="run"/>
-     <EmptyState v-else text="还没有查询" hint="在左侧文件夹悬停点「+」新建查询"/>
+     <EmptyState v-else text="还没有查询">
+       <button class="primary" @click.stop="selectTask(addTask().id)"><i class="fa-solid fa-plus" aria-hidden="true"></i>新建查询</button>
+      </EmptyState>
     </div>
    </section>
 

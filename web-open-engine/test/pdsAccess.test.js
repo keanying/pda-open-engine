@@ -1,9 +1,10 @@
 /**
- * [INPUT]: Node 测试框架、隔离的浏览器存储、PDS 角色和本地审批规则。
+ * [INPUT]: fixtures 显式提供测试目录。Node 测试框架、隔离的浏览器存储、PDS 角色和本地审批规则。
  * [OUTPUT]: 验证模块准入、数据范围、授权草稿、账号隔离、回收筛选、到期边界、字段分级、查询、API 调用和明文导出资格。
  * [POS]: 独立进程模拟登录账号。样例与平台授权分开验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { installRecords } from './fixtures.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { routes } from '../src/router/routes.js'
@@ -20,6 +21,7 @@ Object.defineProperty(globalThis, 'localStorage', { value: {
   getItem: key => store.get(key) ?? null,
   setItem: (key, value) => store.set(key, value)
 } })
+installRecords()
 const user = { id: 'u01', name: '一号', roles: ['analyst'] }
 Object.assign(identity, { mode: 'platform', user })
 const { mock } = await import('../src/mock/mock.js')

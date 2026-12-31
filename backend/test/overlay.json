@@ -13,6 +13,7 @@
     "backend/common-open-engine/logging/logger_test.go": "backend/test/_cases/common-open-engine/logging/logger_test.go",
     "backend/common-open-engine/server/access_test.go": "backend/test/_cases/common-open-engine/server/access_test.go",
     "backend/common-open-engine/server/config_test.go": "backend/test/_cases/common-open-engine/server/config_test.go",
+    "backend/common-open-engine/server/init_admin_test.go": "backend/test/_cases/common-open-engine/server/init_admin_test.go",
     "backend/common-open-engine/server/server_test.go": "backend/test/_cases/common-open-engine/server/server_test.go",
     "backend/common-open-engine/storage/environments_test.go": "backend/test/_cases/common-open-engine/storage/environments_test.go",
     "backend/common-open-engine/storage/instances_test.go": "backend/test/_cases/common-open-engine/storage/instances_test.go",

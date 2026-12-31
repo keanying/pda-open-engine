@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 列定义、本地演示标记、样例数据、业务动作与本地列表接口。positionPopup 定位行操作菜单。v-choice 选择列表筛选和表单枚举。
+[INPUT]: 列定义、当前登录人、业务动作与当前环境的列表。positionPopup 定位行操作菜单。v-choice 选择列表筛选和表单枚举。
 [OUTPUT]: Semi 风格列表：检索、筛选、排序、状态标签、头像、空状态、贴底分页、操作收纳和记录弹窗；名称点击、新增和行操作可由父组件接管，可覆盖下拉选项、展示值，工具栏插槽可加按钮，可高亮当前打开的行。
 [POS]: 按资源标识共享列表，日志只读。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,6 +8,7 @@
 import {ref,computed,watch,nextTick,onMounted,onUnmounted} from 'vue'
 import {positionPopup} from '../base/floating'
 import {resources} from '../../mock/resources'
+import {identity} from '../../store/identity.js'
 import {list,commit} from '../../store/ledger'
 import {ui,go,startFlow} from '../../store/workspace'
 // onOpen / onCreate：父组件接管名称点击和新增（如 API 目录打开详情抽屉、新增打开新建弹窗）；scope：父组件限定可见行（如按目录）
@@ -32,14 +33,14 @@ function reset(){keyword.value=filter.value='';page.value=1;sort.value=-1}
 function show(action,row){
  error.value=''
  mode.value=action
- draft.value=row?JSON.parse(JSON.stringify(row)):{values:props.columns.map((c,i)=>i===0?'':variants(c)?.[0]||({版本:'v1',状态:'草稿',负责人:'林晓',路径:'/api/v1/'}[c]||''))}
+ draft.value=row?JSON.parse(JSON.stringify(row)):{values:props.columns.map((c,i)=>i===0?'':variants(c)?.[0]||({版本:'v1',状态:'草稿',负责人:identity.user?.name,创建人:identity.user?.name,创建时间:new Date().toLocaleString(),连接:'未检测',路径:'/api/v1/'}[c]||''))}
  if(props.source==='plans'&&!row)draft.value.sql=ui.sql
  if(action==='复制'){delete draft.value.id;draft.value.values[0]+=' 副本';mode.value='新增'}
  dialog.value.showModal()
 }
 const editing=computed(()=>['新增','编辑'].includes(mode.value))
 const choices={方式:['全量','增量'],必填:['是','否'],位置:['Query','Body','Header'],展示方式:['脱敏','明文','不可见'],等级:['F1','F2','F3','F4'],方法:['GET','POST'],期限:['7 日','30 日','90 日','N 年']}
-const status={'取消':'已取消','撤销':'已撤销','结束会话':'已结束','重试':'成功','重跑':'成功','立即运行':'成功','采集':'采集成功','测试连接':'正常','标为已读':'已读','发布':'已发布','提交审核':'审核中','下线':'已下线','通过':'已通过','驳回':'已驳回','关闭告警':'已关闭','吊销':'已吊销','续期':'已续期','标记误报':'误报','启用':'启用','停用':'停用','撤回':'已撤回','订阅':'已订阅','确认':'已确认','轮换凭证':'已轮换','共享':'已共享'}
+const status={'取消':'已取消','撤销':'已撤销','结束会话':'已结束','标为已读':'已读','发布':'已发布','提交审核':'审核中','下线':'已下线','通过':'已通过','驳回':'已驳回','关闭告警':'已关闭','吊销':'已吊销','续期':'已续期','标记误报':'误报','启用':'启用','停用':'停用','撤回':'已撤回','订阅':'已订阅','确认':'已确认'}
 // 个别资源的状态名不同：标签停用后为「已停用」
 const statusBy={definition:{停用:'已停用'}}
 const target=a=>statusBy[props.source]?.[a]||status[a]
@@ -50,7 +51,6 @@ function variants(label){
   const key=label==='角色'?'roles':'business'
   return list(key,resources[key].seed).map(r=>r.values[0])
  }
- if(label==='类型')return [...new Set(props.seed.map(r=>r[props.columns.indexOf(label)]))]
  return choices[label]
 }
 function readAll(){
@@ -73,8 +73,6 @@ function save(){
   const val=target(mode.value)||mode.value
   if(i>=0)r.values[i]=val
   else r.flag=val
-  if(mode.value==='共享')r.values[2]='销售数据组'
-  if(mode.value==='轮换凭证')r.values[0]='mock_'+Date.now()
  }
  commit(props.source,r,mode.value==='删除')
  if(mode.value==='新增')reset()
@@ -97,7 +95,7 @@ function use(r,action){
  }
  show(action,r)
 }
-const once=['重试','重跑','立即运行','采集','测试连接','续期','轮换凭证']
+const once=['续期']
 const stateIndex=computed(()=>props.columns.findIndex(x=>/状态|连接|结果/.test(x)))
 const people=computed(()=>props.columns.map((c,i)=>i>0&&/负责人|用户|申请人|所有者|操作人|成员/.test(c)))
 function ops(r){
@@ -146,7 +144,7 @@ defineExpose({show})
 <section class="panel ledger flex flex-col" :data-source="source">
  <div class="flex flex-wrap items-center gap-2 mb-3">
   <h2 class="font-semibold text-base text-slate-900 mr-auto">{{title}} <small class="text-xs text-slate-400 font-normal">{{scoped.length}}</small>
-   <span v-if="localOnly" class="pill ml-2" v-tip="'样例只保存在当前浏览器，不影响线上策略'">本地演示</span>
+   <span v-if="localOnly" class="pill ml-2" v-tip="'只保存在当前浏览器，不影响线上策略'">仅本机</span>
   </h2>
   <button v-if="source==='messages'" class="minor" @click.stop="readAll">全部标为已读</button>
   <label class="search-box"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" :aria-label="'查询'+title" placeholder="输入关键词查询"></label>

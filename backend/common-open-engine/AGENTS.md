@@ -1,7 +1,7 @@
 # common-open-engine/
 > L2 | Parent: ../AGENTS.md
 
-service.go 定义 Service 契约。OpenStorage 接收模块目录和带环境路由的数据库连接。
+service.go 定义 Service 契约。OpenStorage 接收模块目录、环境连接和旧文件导入开关。
 response.go 使用 WriteJSON 输出不缓存的 JSON。
 auth/ 共用会话、账号和基础角色。按环境保存业务授权版本、审批单和导出快照。
 config/ 读取进程变量与变量文件。校验环境顺序、运行端、库名和独立连接引用。

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 已授权范围、申请来源、模型字段与标签目录、全局当前环境。
-[OUTPUT]: 只为本人申请指定字段和行、标签或受控环境的临时运维权限。
+[OUTPUT]: 区分空目录与已获权。只为本人申请指定字段和行、标签或受控环境的临时运维权限。
 [POS]: PDS 统一受理跨模块申请。服务端裁定申请范围、期限与审批人。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -30,6 +30,8 @@ const items = computed(() => {
 })
 const fields = computed(() => fieldsOf(form.asset))
 const isOps = computed(() => form.kind === 'ops')
+const resource = computed(() => form.kind === 'tag' ? '标签' : '模型')
+const hasCatalog = computed(() => (form.kind === 'tag' ? labels : tables).length > 0)
 const periods = computed(() => isOps.value ? [1,7] : [7,30,90])
 const all = computed(() => form.fields.length === fields.value.length)
 function chooseType() {
@@ -113,8 +115,8 @@ async function submit() {
             <textarea class="field w-full" aria-label="使用用途" v-model="form.reason" placeholder="请说明使用场景和需要的范围" rows="3" maxlength="500" />
           </label>
         </template>
-        <EmptyState v-else-if="!error" :text="isOps ? '没有可申请的受控环境' : '已有全部' + (form.kind==='tag'?'标签':'模型') + '权限'"
-          :hint="isOps ? '请从顶栏切换到需要临时运维权限的受控环境。' : '如需调整已有范围，请联系平台管理员。'" />
+        <EmptyState v-else-if="!error" :text="isOps ? '没有可申请的受控环境' : hasCatalog ? '已有全部' + resource + '权限' : '当前环境暂无可申请的' + resource"
+          :hint="isOps ? '请从顶栏切换到需要临时运维权限的受控环境。' : hasCatalog ? '如需调整已有范围，请联系平台管理员。' : '请联系平台管理员配置当前环境的授权目录。'" />
       </fieldset>
       <p v-if="error" role="alert" class="text-rose-600">{{ error }}</p>
       <footer class="flex flex-wrap items-center gap-3 border-t pt-4">

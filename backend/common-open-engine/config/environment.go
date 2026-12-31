@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 进程环境、配置文件路径和可选的 -env 文件路径。
- * [OUTPUT]: Load 读取一个变量文件。Environment.Get 优先取进程变量。
+ * [OUTPUT]: Load 读取一个变量文件。Get 优先取进程变量。Defined 区分空值和未配置。
  * [POS]: 公共配置层。文件值只供本次启动使用，不写回进程和磁盘。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -103,6 +103,17 @@ func parseValue(raw string) (string, bool) {
 	}
 	rest = strings.TrimSpace(rest)
 	return value, rest == "" || strings.HasPrefix(rest, "#")
+}
+
+func (e Environment) Defined(key string) bool {
+	if _, ok := os.LookupEnv(key); ok {
+		return true
+	}
+	if e.lookup == nil {
+		return false
+	}
+	_, ok := e.lookup(key)
+	return ok
 }
 
 func (e Environment) Get(key string) string {

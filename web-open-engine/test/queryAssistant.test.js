@@ -1,9 +1,10 @@
 /**
- * [INPUT]: AI小数本地规则、SQL 着色器的语句边界和订单样例查询。
+ * [INPUT]: fixtures 显式提供测试目录。AI小数本地规则、SQL 着色器的语句边界和订单样例查询。
  * [OUTPUT]: 验证追问、修改、纠错、结果口径和多语句定位。
  * [POS]: 使用内存存储。只在测试中执行生成的 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { installRecords } from './fixtures.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {assist,runSql} from '../src/mock/sqlrun.js'
@@ -14,6 +15,7 @@ Object.defineProperty(globalThis,'localStorage',{value:{
  getItem:key=>storage.get(key)??null,
  setItem:(key,value)=>storage.set(key,value)
 }})
+installRecords()
 
 test('光标定位跳过注释、引号和参数内的分号，保留说明与其他语句',()=>{
  const first="SELECT 'a;''b', \"x;y\", "+'`a;b`, ${a;b}'

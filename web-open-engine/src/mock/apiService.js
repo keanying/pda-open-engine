@@ -1,13 +1,13 @@
 /**
  * [INPUT]: 当前环境和账号、ledger 的 API 和订阅、catalog 的模型与标签、sqlrun 的只读查询和 apiParams 的请求参数树。
- * [OUTPUT]: API 规格与模拟调用：
+ * [OUTPUT]: 按已有 API 规格校验本地数据预览。
  *   apiSpecOf 读取模型、标签或 SQL 来源，兼容旧的单键关联。每个 LEFT JOIN 的 conditions 全部命中才算匹配；
  *   addSqlParams 和 fillSql 共用嵌套路径，支持对象子字段和 IN 列表；
  *   默认请求参数 apiId / page / pageSize。POST 参数可嵌套，调试按字段路径校验和过滤，示例按相同结构生成。
  *   saveApi 新建或更新。apiKey、createApiKey 和 revokeApiKey 按环境和账号隔离本地调试 Key。subscribed 和 subscribe 维护订阅。
- *   API_KEY_HEADER 统一模拟请求、curl 和 OpenAPI 的请求头名。API_KEY_HINT 供弹窗和订阅页使用。
+ *   API_KEY_HEADER 统一本机预览请求、curl 和 OpenAPI 的请求头名。API_KEY_HINT 供弹窗和订阅页使用。
  *   callApi 校验请求头、订阅与参数并返回标准输出。curlOf 生成 GET 和 POST 示例。
- * [POS]: PDD 新建 API 弹窗、API 详情、调试弹窗共用；只在浏览器里模拟。
+ * [POS]: PDD 新建 API 弹窗、API 详情、调试弹窗共用；本机预览只读取已授权的现有记录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {list,commit} from '../store/ledger.js'
@@ -20,7 +20,7 @@ import {runSql} from './sqlrun.js'
 export const CODES={0:'成功',3001:'查询结果为空',4001:'必填参数为空',4002:'参数类型错误',4005:'请求方法不匹配',4011:'API Key 无效',4031:'未订阅该 API',4041:'API 不存在或未上线',5001:'执行失败'}
 export {PARAM_TYPES} from './apiParams.js'
 export const SCHEMA_VERSION='1.0.0'
-export const BASE_URL='http://pda.intra.local'
+export const BASE_URL=globalThis.location?.origin || ''
 export const DEFAULT_PARAMS=[
  {name:'apiId',type:'string',nullable:false,desc:'API ID，默认带上',fixed:true},
  {name:'page',type:'number',nullable:true,desc:'页码，默认 1',fixed:true,paging:true},
@@ -56,17 +56,10 @@ export function joinError(source){
  return ''
 }
 
-// 早期样例没有规格：按路径给一份
-const SEEDS={
- '/api/v1/sales/store-daily':{source:{kind:'tag',tags:['支付金额合计','客单价','复购人数'],models:['订单明细模型'],joins:[]},params:[{name:'storeId',type:'string',nullable:true,desc:'门店编号',field:'store_id'},{name:'payStatus',type:'string',nullable:false,desc:'支付状态',field:'pay_status'}],paging:true},
- '/api/v1/member/first':{source:{kind:'model',models:['订单明细模型','会员档案'],joins:[{model:'会员档案',left:'member_id',right:'member_id'}]},params:[{name:'memberId',type:'string',nullable:false,desc:'会员编号',field:'member_id'}],paging:false},
- '/api/v1/sales/summary':{source:{kind:'sql',sql:"SELECT store_id, SUM(pay_amt) AS pay_amt_sum, COUNT(order_id) AS order_cnt\nFROM dwd_order_detail\nWHERE channel = :channel\nGROUP BY store_id\nORDER BY pay_amt_sum DESC"},params:[{name:'channel',type:'string',nullable:true,desc:'下单渠道，为空不过滤'}],paging:true},
- '/api/v1/orders':{source:{kind:'model',models:['订单明细模型'],joins:[]},params:[{name:'storeId',type:'string',nullable:true,desc:'门店编号',field:'store_id'},{name:'minAmt',type:'number',nullable:true,desc:'实付金额下限',field:'pay_amt',op:'>='}],paging:true},
-}
 const idOf=row=>'API'+String(row.id).slice(-6).padStart(6,'0')
 export function apiSpecOf(row){
  if(!row)return null
- const base=row.spec||SEEDS[row.values[1]]||{source:{kind:'model',models:['订单明细模型'],joins:[]},params:[{name:'storeId',type:'string',nullable:true,desc:'门店编号',field:'store_id'}],paging:true}
+ const base=row.spec||{source:{kind:'model',models:[],joins:[]},params:[],paging:true}
  const spec={id:row.spec?.id||idOf(row),method:row.values[2],...base}
  if(base.source.kind!=='sql')spec.source={...base.source,joins:(base.source.joins||[]).map(j=>({
   model:j.model,conditions:joinConditions(j).map(c=>({...c}))
@@ -94,7 +87,7 @@ export function fieldsOf(source){
 }
 export function saveApi({name,path,method,dir,spec,status},id){
  const old=rows().find(r=>r.id===id)
- const row={id:old?.id||Date.now(),values:[name,path,method,old?.values[3]||'v1',status||old?.values[4]||'草稿',old?.values[5]||'林晓'],spec:{...spec,id:old?apiSpecOf(old).id:spec.id}}
+ const row={id:old?.id||Date.now(),values:[name,path,method,old?.values[3]||'v1',status||old?.values[4]||'草稿',old?.values[5]||identity.user?.name||''],spec:{...spec,id:old?apiSpecOf(old).id:spec.id}}
  if(!row.spec.id)row.spec.id=idOf(row)
  commit('endpoints',row);return row
 }
@@ -112,12 +105,12 @@ export function createApiKey(){
  return value
 }
 export function revokeApiKey(){localStorage.removeItem(keyName())}
-const subs=()=>list('apiSubs',identity.user ? [] : [['API000001'],['API000003']])
+const subs=()=>list('apiSubs')
 export const subscribed=id=>subs().some(s=>s.values[0]===id)
 export function subscribe(id,on=true){const s=subs().find(x=>x.values[0]===id);if(on&&!s)commit('apiSubs',{id:Date.now(),values:[id]});if(!on&&s)commit('apiSubs',s,true)}
 export const findApi=apiId=>rows().find(r=>apiSpecOf(r).id===apiId)
 
-// ---------- 模拟调用 ----------
+// ---------- 本机预览 ----------
 const trace=()=>Array.from({length:26},()=>'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random()*36)]).join('')
 // 识别和替换共用占位符语法，跳过字符串和行注释。例：:filters.city、:items[].storeId。
 const slots=/'(?:''|[^'])*'|--[^\n]*|:([A-Za-z_]\w*(?:(?:\[\])?\.[A-Za-z_]\w*)*)/g

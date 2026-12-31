@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。目录或画布的操作、候选目录、PDS 新建任务配置、TaskIcon 工作流标识。v-choice 选择工作流、目录和任务属性。
-[OUTPUT]: 可直接新建并加入子工作流。新建前复核开关。Flink 固定实时。新增文件与成员直接同步到共享工作流。任务保留编辑锁。新建代码时填写文件头。
+[OUTPUT]: 可直接新建并加入子工作流。新建前复核开关和任务标识。Flink 固定实时。新增文件与成员直接同步到共享工作流。任务保留编辑锁。新建代码时填写文件头。
 [POS]: 为画布选择任务或子工作流。删除任务时清理引用。被引用的工作流须先从父画布移除。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -292,7 +292,7 @@ async function submit() {
             >任务标识<input
               v-model.trim="form.table"
               required
-              placeholder="如 dwd_order_detail_di"
+              placeholder="字母、数字和下划线，不能以数字开头"
               maxlength="128"
           /></label>
           <label

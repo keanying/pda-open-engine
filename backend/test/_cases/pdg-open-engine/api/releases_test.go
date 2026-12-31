@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 隔离的多环境工作区与角色授权的审批和发布请求。
+ * [INPUT]: testdb 显式准备工作流。隔离的多环境工作区与角色授权的审批和发布请求。
  * [OUTPUT]: 核对源环境整体运行、上线锁、冻结版本、调度、程序包、本人可见范围、审批与发布权限。使用登录会话验证元数据、本人申请、同名账号和管理员隔离。
  * [POS]: 用 SQLite 与 MySQL 同实例或跨实例事务检查发布后目标版本与历史事件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -68,7 +68,7 @@ func TestMySQLSplitRelease(t *testing.T) {
 	if err = s.Configure(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.OpenWithStore(t.TempDir(), db); err != nil {
+	if err = s.OpenWithStore(testdb.WorkspaceFixture(t, t.TempDir()), db, true); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.Start(ctx, cfg); err != nil {

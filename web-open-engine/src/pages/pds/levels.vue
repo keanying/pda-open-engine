@@ -1,6 +1,6 @@
 <!--
 [INPUT]: PDS 可授权模型、字段和标签目录。
-[OUTPUT]: 按等级、类型、名称或编码筛选，进入对应授权页面。
+[OUTPUT]: 使用配置中的数据源。未声明等级的标签显示未分级。按等级、类型、名称或编码筛选，进入对应授权页面。
 [POS]: 安全中心展示元数据等级。等级不授予查询权。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -11,10 +11,10 @@ import { tables, fieldCatalog, labels } from '../../modules/pds/access.js'
 const grades = { F1:'公共', F2:'受限', F3:'敏感', F4:'高敏' }
 const links = { 模型:'modelAccess', 字段:'fieldAccess', 标签:'tagAccess' }
 const catalog = [
-  ...tables.map(([name,code,,,source,level]) => ({type:'模型',name,code,source,level})),
+  ...tables.map(([name,code,source,,,level]) => ({type:'模型',name,code,source,level})),
   ...fieldCatalog.map(({model,code,field,name,level,masked}) =>
     ({type:'字段',name,code:code+'.'+field,source:model,level,masked})),
-  ...labels.map(([name,code,,source,level]) => ({type:'标签',name,code,source,level}))
+  ...labels.map(([name,code]) => ({type:'标签',name,code,level:'未分级'}))
 ]
 const term = ref(''), grade = ref(''), type = ref('')
 const page = ref(1), size = ref(10)
@@ -60,7 +60,7 @@ function reset() { term.value=grade.value=type.value='' }
             </tr>
           </tbody>
         </table>
-        <EmptyState v-if="!rows.length" text="没有匹配的资源"><button class="minor" @click="reset">清空筛选</button></EmptyState>
+        <EmptyState v-if="!rows.length" :text="catalog.length ? '没有匹配的资源' : '当前环境暂无可授权资源'"><button v-if="catalog.length" class="minor" @click="reset">清空筛选</button></EmptyState>
       </div>
       <Pager v-model:page="page" v-model:size="size" :total="rows.length" />
     </section>

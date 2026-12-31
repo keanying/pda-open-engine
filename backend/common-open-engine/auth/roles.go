@@ -1,5 +1,5 @@
 /**
- * [INPUT]: shared 的八类角色定义、登录配置及账号授权快照。
+ * [INPUT]: shared 的八类角色定义、环境授权目录及账号授权快照。
  * [OUTPUT]: 生成角色默认权限，校验功能和模块上限。按开发角色和打包授权推导本人发布资格。按环境判定运维资格。
  * [POS]: PDS 控制角色分配。PDG 按具体功能鉴权，数据权限与角色分开保存。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -95,7 +95,7 @@ func (a Account) MayManage(target Account, role string) bool {
 	return target.ID != a.ID && (len(target.Roles) == 0 || !privileged(target.Roles[0])) && !privileged(role)
 }
 
-func (p *accessPolicy) validate(account Account) error {
+func (p *accessPolicy) validate(account Account, catalog Catalog) error {
 	if len(p.Roles) != 1 {
 		return errors.New("请选择一个平台角色")
 	}
@@ -130,11 +130,11 @@ func (p *accessPolicy) validate(account Account) error {
 	if role == "ordinary" && (p.Data.AllTags || p.Data.AllModels || len(p.Data.Models) > 0 || len(p.Data.Tags) > 0) {
 		return errors.New("普通角色仅可进入工作台，不能分配业务数据")
 	}
-	return p.Data.validate()
+	return p.Data.validate(catalog)
 }
 
 // 原授权快照缺少功能列表。迁移时仅保留与角色上限相交的权限。
-func (p *accessPolicy) restore(u Account) error {
+func (p *accessPolicy) restore(u Account, catalog Catalog) error {
 	if p.Features == nil {
 		role, spec, ok := profile(p.Roles)
 		if !ok || p.Data == nil {
@@ -158,9 +158,9 @@ func (p *accessPolicy) restore(u Account) error {
 		p.Features = slices.DeleteFunc(p.Features, func(k string) bool { return !slices.Contains(u.Features, k) })
 	}
 	if p.Data != nil {
-		p.Data.Tags = slices.DeleteFunc(p.Data.Tags, func(code string) bool { return !tagCodes[code] })
+		catalog.restrict(p.Data)
 	}
-	return p.validate(u)
+	return p.validate(u, catalog)
 }
 
 func emptyData() *DataAccess { return &DataAccess{Models: []string{}, Tags: []string{}} }

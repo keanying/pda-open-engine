@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前账号授权与可读字段查询。模型名称、可选的聚焦字段与初始页签。
+[INPUT]: 可见的来源差异和实际下游。当前账号授权与可读字段查询。模型名称、可选的聚焦字段与初始页签。
 [OUTPUT]: 模型详情抽屉：表名、类型、数据源、业务域 › 数据域、等级，来源异常时顶部显示变更明细、暂停计算的标签、受影响下游和已通知对象，可确认变更或归档；内容复用 ModelView（数据阅览、字段、标签、血缘）；点击标签叠加打开标签详情。
 [POS]: 模型管理、数据资产 / 我的资产 / 数据源浏览点击模型或字段时打开。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -33,7 +33,7 @@ const newTag=ref(false)
   <ul v-if="issue.changes.length" class="mt-2 space-y-0.5"><li v-for="c in issue.changes" :key="c[1]"><span class="pill !bg-white mr-1">{{c[0]}}</span><code>{{c[1]}}</code><span v-if="c[2]" class="ml-1 text-slate-500">{{c[2]}}</span></li></ul>
   <p v-else class="mt-2">最近一次同步未在数据源中找到该表。表恢复后自动取消标记；确认不再使用时归档（移出目录，记录保留）。</p>
   <p class="mt-2">暂停计算的标签：{{issue.paused.join('、')||'无'}}<template v-if="issue.consumers.length">；受影响：{{issue.consumers.map(c=>c[0]+'「'+c[1]+'」').join('、')}}</template></p>
-  <p class="mt-1 text-rose-600">已通知：{{issue.notified.join('、')}}</p>
+  <p v-if="issue.owner" class="mt-1">数据负责人 {{issue.owner}}</p>
  </section>
  <ModelView :model="current" :field="field" :tab="tab||(field?'fields':'data')" @open-tag="tag=$event"/>
  <template #footer>

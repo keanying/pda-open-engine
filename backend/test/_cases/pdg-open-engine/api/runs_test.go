@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 真实工作区路由、临时目录和本地预览模式。
+ * [INPUT]: testdb 显式准备工作流。真实工作区路由、临时目录和本地预览模式。
  * [OUTPUT]: 核对手动发起人、防伪造、跨账号读取、历史任务日志、列表裁剪、选区、完整运行、空节点、草稿隔离、取消和执行模式边界。
  * [POS]: 通过 HTTP 验证 API 与调度器的交接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -17,6 +17,7 @@ import (
 	"pda-open-engine/backend/common-open-engine/execution"
 	"pda-open-engine/backend/pdg-open-engine/domain"
 	"pda-open-engine/backend/pdg-open-engine/scheduler"
+	"pda-open-engine/backend/test/testdb"
 )
 
 const runsPath = "/workspace/retail-mini/runs"
@@ -24,7 +25,7 @@ const runsPath = "/workspace/retail-mini/runs"
 func openTestRunner(t *testing.T, dir string) (*scheduler.Runner, *http.ServeMux) {
 	t.Helper()
 	s := new(Workspace)
-	if err := s.Open(dir); err != nil {
+	if err := s.OpenWithStore(testdb.WorkspaceFixture(t, dir), nil, true); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

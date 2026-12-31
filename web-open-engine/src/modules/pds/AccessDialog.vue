@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 平台角色与当前环境授权、初始页签和管理员编辑资格。
-[OUTPUT]: 按角色上限编辑模块、功能、模型、字段、行、标签及查询能力。按版本保存。
+[INPUT]: 当前环境的授权目录。平台角色与当前环境授权、初始页签和管理员编辑资格。
+[OUTPUT]: 按角色上限编辑模块、功能、模型、字段、行、标签及查询能力。按行保留过滤值。按版本保存。
 [POS]: 组织管理和各权限入口共用同一份草稿。取消不影响已生效的权限。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -116,10 +116,11 @@ async function submit() {
         <button v-if="canChange" class="minor" type="button" @click="page='modules'">选择角色</button>
       </EmptyState>
       <fieldset v-else-if="page === 'models'" :disabled="!editable || busy">
-        <legend>本地查询模型</legend>
+        <legend>可授权模型</legend>
         <p>未授权模型时可执行 SELECT 1。取消模型授权并保存会清除该模型的字段和行设置。</p>
         <label class="inline"><input type="checkbox" v-model="data.allModels" />全部模型（含后续新增）</label>
         <div class="options">
+          <p v-if="!tables.length">当前环境没有可授权模型</p>
           <label v-for="[name, code] of tables" :key="code" class="inline choice">
             <input v-if="data.allModels" type="checkbox" checked disabled />
             <input v-else v-model="data.models" type="checkbox" :value="code" />
@@ -132,6 +133,7 @@ async function submit() {
         <p>标签可见范围与底层模型查询权限分开配置。查询标签引用的字段仍需获得授权。</p>
         <label class="inline"><input v-model="data.allTags" type="checkbox" />全部标签（含后续新增）</label>
         <div class="options">
+          <p v-if="!labels.length">当前环境没有可授权标签</p>
           <label v-for="[name, code] of labels" :key="code" class="inline choice">
             <input v-if="data.allTags" type="checkbox" checked disabled />
             <input v-else v-model="data.tags" type="checkbox" :value="code" />
@@ -172,7 +174,7 @@ async function submit() {
               </select>
             </label>
             <label>允许值（每行一个，最多 100 个）
-              <textarea v-model="data.rows[model].values" rows="4" placeholder="输入允许值，例如 SH001" />
+              <textarea v-model="data.rows[model].values" rows="4" placeholder="输入过滤字段的原始值，每行一个" />
             </label>
           </template>
         </fieldset>

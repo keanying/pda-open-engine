@@ -1,5 +1,5 @@
 /**
- * [INPUT]: editorSave、scriptDraft 和 queries。使用 Vue 作用域、可控时钟和内存存储。
+ * [INPUT]: editorSave、scriptDraft 和 queries。从空目录创建文件，使用 Vue 作用域、可控时钟和内存存储。
  * [OUTPUT]: 验证保存时机、快捷键、失败重试、当前文件、草稿隔离与清理。
  * [POS]: Web 编辑器测试。独立进程模拟浏览器事件，不触发运行、审批或发布。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -107,7 +107,8 @@ test('写入失败时拦截切页和刷新，保留修改供重试',t=>{
 })
 
 test('PDQ 按标签页记住文件。空正文可保存，删除后不恢复旧任务',()=>{
- const first=tasks()[0].id
+ assert.equal(activeTaskId(),0)
+ const first=addTask('','第一个查询.sql').id
  const {id}=addTask('临时查询','保存测试.sql')
  assert.equal(activeTaskId(),id)
  rememberTask(first)

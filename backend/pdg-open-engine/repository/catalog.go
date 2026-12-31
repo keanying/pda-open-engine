@@ -1,7 +1,7 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。domain 工作区、环境顺序、旧 projects.json 和初始数据源目录。
  * [OUTPUT]: 按已验证的环境路由工作区。读写工作区分区、对象索引、开发版本和审计记录。离线库同时初始化全局任务配置。
- * [POS]: 平台事务按需访问环境实例。首次启动在一个事务内导入本机旧数据。
+ * [POS]: 平台事务按需访问环境实例。已初始化的库沿用原数据。新库仅在显式启用时导入旧文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package repository
@@ -24,7 +24,6 @@ import (
 	"pda-open-engine/backend/common-open-engine/execution"
 	"pda-open-engine/backend/common-open-engine/storage"
 	"pda-open-engine/backend/pdg-open-engine/domain"
-	"pda-open-engine/shared/samples"
 )
 
 const schema = `CREATE TABLE IF NOT EXISTS origin (
@@ -91,7 +90,7 @@ func BeginWrite(ctx context.Context, db *storage.Database) (*storage.Tx, error) 
 	return tx, nil
 }
 
-func (s *Catalog) connectCatalog(dir string) ([]byte, error) {
+func (s *Catalog) connectCatalog(dir string, importLegacy bool) ([]byte, error) {
 	if len(s.Stages) == 0 {
 		s.Stages = []string{"dev"}
 		s.Runtime = "dev"
@@ -116,6 +115,9 @@ func (s *Catalog) connectCatalog(dir string) ([]byte, error) {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return data, err
 	}
+	if !importLegacy {
+		return emptySeed()
+	}
 	if s.DB.IsMySQL() {
 		if raw, err := legacySeed(dir); err != nil || raw != nil {
 			return raw, err
@@ -123,13 +125,17 @@ func (s *Catalog) connectCatalog(dir string) ([]byte, error) {
 	}
 	data, err = os.ReadFile(filepath.Join(dir, "seed.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		return samples.PDG, nil
+		return emptySeed()
 	}
 	return data, err
 }
 
+func emptySeed() ([]byte, error) {
+	return json.Marshal(initialData{Project: domain.WorkspaceRows(nil)[0]})
+}
+
 // 导入与初始化标记在一个事务内。任一步失败，下次启动仍从原文件导入。
-func (s *Catalog) openCatalog(seed []byte) error {
+func (s *Catalog) openCatalog(seed []byte, importLegacy bool) error {
 	tx, err := s.Transaction(context.Background(), true)
 	if err != nil {
 		return err
@@ -147,32 +153,34 @@ func (s *Catalog) openCatalog(seed []byte) error {
 		return err
 	}
 	if n == 1 {
-		if _, err := os.Stat(filepath.Join(s.Dir, ".writing")); !errors.Is(err, os.ErrNotExist) {
-			return errors.New("旧目录处于写入状态，禁止迁移")
-		}
-		if tx.IsMySQL() {
-			migrated, err := s.importLegacy(tx, seed)
-			if err != nil {
+		rows := []domain.Project{s.Initial}
+		if importLegacy {
+			if _, err := os.Stat(filepath.Join(s.Dir, ".writing")); !errors.Is(err, os.ErrNotExist) {
+				return errors.New("旧目录处于写入状态，禁止迁移")
+			}
+			if tx.IsMySQL() {
+				migrated, err := s.importLegacy(tx, seed)
+				if err != nil {
+					return err
+				}
+				if migrated {
+					for _, stage := range s.Stages {
+						if err = storage.ImportDevelopment(tx, stage); err != nil {
+							return err
+						}
+					}
+					return s.ensureStages(tx)
+				}
+			}
+			data, err := os.ReadFile(filepath.Join(s.Dir, "projects.json"))
+			if err == nil {
+				rows = nil
+				if json.Unmarshal(data, &rows) != nil || rows == nil {
+					return errors.New("原工作区格式无效，迁移已回滚")
+				}
+			} else if !errors.Is(err, os.ErrNotExist) {
 				return err
 			}
-			if migrated {
-				for _, stage := range s.Stages {
-					if err = storage.ImportDevelopment(tx, stage); err != nil {
-						return err
-					}
-				}
-				return s.ensureStages(tx)
-			}
-		}
-		rows := []domain.Project{s.Initial}
-		data, err := os.ReadFile(filepath.Join(s.Dir, "projects.json"))
-		if err == nil {
-			rows = nil
-			if json.Unmarshal(data, &rows) != nil || rows == nil {
-				return errors.New("原工作区格式无效，迁移已回滚")
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
 		}
 		stage := s.Stages[0]
 		if _, err = tx.Exec(tx.SQL(
@@ -187,7 +195,7 @@ func (s *Catalog) openCatalog(seed []byte) error {
 				return errors.New("旧工作区标识无效或重复")
 			}
 			seen[p.ID] = true
-			p.HasMetadata = p.ID == s.Initial.ID
+			p.HasMetadata = s.Initial.HasMetadata && p.ID == s.Initial.ID
 			counts, err := domain.Validate(p.Workspace)
 			if err != nil {
 				return fmt.Errorf("旧工作区 %s 校验失败: %w", p.ID, err)
@@ -277,10 +285,14 @@ func (s *Catalog) ActiveSummary(tx *storage.Tx, stage string) (domain.Summary, e
 	if err != nil {
 		return info, err
 	}
+	preferredID := ""
+	if s.Initial.HasMetadata {
+		preferredID = s.Initial.ID
+	}
 	err = d.QueryRow(d.SQL(
 		"SELECT summary_body FROM pda.src_opr_pdg_workspace_f WHERE stage_code=? ORDER BY (workspace_id=?) DESC,workspace_no LIMIT 1",
 		"SELECT summary FROM main.catalog WHERE stage=? ORDER BY (id=?) DESC,rowid LIMIT 1",
-	), stage, s.Initial.ID).Scan(&raw)
+	), stage, preferredID).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.WorkspaceRows(nil)[0].Summary, nil
 	}

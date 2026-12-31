@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 同目录的 pdg.json、pdq.json 和 tags.json。
- * [OUTPUT]: 提供内嵌工作流、只读模型及可授权标签。
- * [POS]: 只包含静态数据，浏览器和服务端分别读取同一份 JSON。
+ * [OUTPUT]: 为测试提供工作流、只读模型及标签。
+ * [POS]: 仅在测试显式导入。生产应用使用空库与配置目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package samples

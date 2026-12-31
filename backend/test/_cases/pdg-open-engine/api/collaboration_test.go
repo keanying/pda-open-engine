@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 隔离的元数据库、历史 JSON、两个独立 HTTP 服务与不同登录会话。
+ * [INPUT]: testdb 显式准备工作流。隔离的元数据库、历史 JSON、两个独立 HTTP 服务与不同登录会话。
  * [OUTPUT]: 验证多账号共享工作流、迁移、任务抢锁、释放、只读边界、提交令牌、调度互斥与任务引擎固定。
  * [POS]: 通过实际服务路由回归并发访问，隔离线上工作区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -19,6 +19,7 @@ import (
 	"pda-open-engine/backend/common-open-engine/execution"
 	"pda-open-engine/backend/pdg-open-engine/domain"
 	"pda-open-engine/backend/pdg-open-engine/scheduler"
+	"pda-open-engine/backend/test/testdb"
 	"pda-open-engine/shared/samples"
 )
 
@@ -30,7 +31,7 @@ func sharedService(t *testing.T, dir string, stages ...string) (*Workspace, http
 	if err := s.Configure(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Open(dir); err != nil {
+	if err := s.OpenWithStore(testdb.WorkspaceFixture(t, dir), nil, true); err != nil {
 		t.Fatal(err)
 	}
 	ctx, stop := context.WithCancel(context.Background())
@@ -105,7 +106,7 @@ func TestImportOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := new(Workspace)
-	if err := s.Open(dir); err != nil {
+	if err := s.OpenWithStore(dir, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	s.Wait()

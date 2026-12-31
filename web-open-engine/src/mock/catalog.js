@@ -1,10 +1,10 @@
 /**
- * [INPUT]: PDS 数据授权、本地列表（业务域、数据域、数据源、模型、标签）与 shared/samples/pdq.json 中的脱敏样例。
- * [OUTPUT]: 按可读列生成模型查询。业务域→数据域树、模型的下游服务、数据源的表与汇总引用、模型字段与样例数据、标签引用的字段、任务日志、审批规则（按申请类型、数据等级和明文范围生成审批链，区分查询与 API 调用，校验有效期和导出资格）与节点和消息正文。
- * [POS]: 来源变化：syncTables 比对删表与结构变化，tagIssue / modelIssue 给出暂停计算的标签、受影响下游与通知对象。模型预划分：matchDomain / syncTables（规则配在数据域上，命中为待确认，确认后进目录）。授权期限：addPeriod / expiryState / grant（N 年最长 3 年，通过时起算，续期顺延）。PDT 资产组织、PDA 任务 / 审批 / 消息详情共用的演示数据，只读计算，不写存储。
+ * [INPUT]: 已登录账号的资产记录、环境授权目录、查询范围与资产引用。
+ * [OUTPUT]: 生成目录、字段投影、标签计算、来源差异、审批节点及消息正文。
+ * [POS]: PDT、PDA 与 PDS 共用。仅处理已登记资产。缺失的字段与业务行不补值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import specs from '../../../shared/samples/pdq.json' with { type: 'json' }
+import {specs,tablesBySource} from '../store/catalog.js'
 import {resources} from './resources.js'
 import {list,commit} from '../store/ledger.js'
 import {identity,canField,canModel,canTag} from '../store/identity.js'
@@ -114,8 +114,7 @@ export function matchDomain(table){
 // 同步时比对数据源：表被删 → 「来源已删除」，依赖标签暂停计算，数据负责人确认后归档（表恢复则自动取消）；
 // 新增字段自动同步；字段被删或改类型 → 「来源已变更」，只有引用这些字段的标签暂停计算，负责人「确认变更」后恢复（引用已删字段的标签须改口径）。
 // 通知数据域负责人（处理）和受影响标签、API、查询方案的负责人（影响），都进消息中心「资产」类。
-export const DRIFT={dwd_order_detail:{added:[['coupon_amt','优惠金额','DECIMAL(12,2)','订单使用优惠券抵扣的金额']],removed:['channel'],retyped:[['pay_amt','DECIMAL(12,2)','VARCHAR(20)']]}}
-const consumers={订单明细模型:[['API','门店支付金额日汇总接口'],['查询方案','门店支付金额 · 近 30 日']],会员标签旧表:[['API','会员标签画像'],['查询方案','会员分层月报']]}
+export const DRIFT=Object.create(null)
 export const SRC_BAD=['来源已删除','来源已变更']
 const drifted=m=>DRIFT[m?.values[M.table]]&&['来源已变更','已确认变更'].includes(m?.values[M.src])
 // 标签受来源影响的说明；空串表示正常
@@ -137,10 +136,10 @@ export function modelIssue(name){
  const m=modelRow(name),st=m?.values[M.src]
  if(!m||!SRC_BAD.includes(st))return null
  const d=st==='来源已变更'?DRIFT[m.values[M.table]]:null
- const owner=findDomain(m.values[M.domain])?.owner||'王振宇'
+ const owner=findDomain(m.values[M.domain])?.owner||''
  const paused=tagsOf(name).filter(t=>tagIssue(t.values[0])).map(t=>t.values[0])
  return {state:st,table:m.values[M.table],source:m.values[M.source],changes:d?[...d.added.map(f=>['新增',f[0]+' '+f[2],'已自动同步']),...d.removed.map(f=>['删除',f,'']),...d.retyped.map(([f,a,b])=>['改类型',f+' '+a+' → '+b,''])]:[],
-  paused,consumers:consumers[name]||[],owner,notified:[owner+'（数据负责人）',...(paused.length||(consumers[name]||[]).length?['林晓（下游负责人）']:[])]}
+  paused,consumers:modelServices(name).map(r=>[r.kind,r.name]),owner}
 }
 // 处理来源问题：确认变更 → 已确认变更；归档 → 已归档（移出目录，记录保留）
 export function setSource(name,v){const m=modelRow(name);if(m)commit('models',{...m,values:m.values.map((x,i)=>i===M.src?v:x)})}
@@ -148,18 +147,19 @@ function notify(title){commit('messages',{id:Date.now()+Math.random(),values:[ti
 // 同步数据源表：把还没有登记为模型的表加入模型管理，并按规则预划分；同时比对已登记表的删除与结构变化
 export function syncTables(){
  const out={added:[],pending:0,free:0,deleted:[],changed:[],restored:[]}
- const exist=new Set(Object.values(tablesBySource).flat().map(t=>t[0]))
+ if(!Object.keys(tablesBySource).length)return {...out,unavailable:true}
  for(const m of models()){
   const st=m.values[M.src],t=m.values[M.table],set=v=>commit('models',{...m,values:m.values.map((x,i)=>i===M.src?v:x)})
-  if(st==='已归档')continue
-  if(!exist.has(t)){if(st!=='来源已删除'){set('来源已删除');out.deleted.push(m.values[0]);notify(m.values[0]+' 来源表已删除')}continue}
+  const source=tablesBySource[m.values[M.source]]
+  if(st==='已归档'||!source)continue
+  if(!source.some(([table])=>table===t)){if(st!=='来源已删除'){set('来源已删除');out.deleted.push(m.values[0]);notify(m.values[0]+' 来源表已删除')}continue}
   if(st==='来源已删除'){set('正常');out.restored.push(m.values[0]);continue}
   if(DRIFT[t]&&st==='正常'){set('来源已变更');out.changed.push(m.values[0]);notify(m.values[0]+' 来源结构已变更')}
  }
  for(const [source,tables] of Object.entries(tablesBySource))for(const [table,cn,,level,count] of tables){
-  if(modelRow(table))continue
+  if(!canModel(table)||modelRow(table))continue
   const hit=matchDomain(table)
-  commit('models',{id:Date.now()+out.added.length,values:[cn,table,source,hit?.business||'',hit?.domain||'',level||'F2',String(count||5),hit?'待确认':'未划分','正常']})
+  commit('models',{id:Date.now()+out.added.length,values:[cn,table,source,hit?.business||'',hit?.domain||'',level||'F2',String(count??0),hit?'待确认':'未划分','正常']})
   out.added.push(table);hit?out.pending++:out.free++
  }
  return out
@@ -171,12 +171,6 @@ export const tagsOf=model=>tags().filter(t=>t.values[3]===model)
 export const tagDomain=name=>list('tagDirs',[]).find(t=>t.values[0]===name)?.values[1]||modelRow(tags().find(t=>t.values[0]===name)?.values[3]||'')?.values[M.domain]||''
 export const tagsIn=domain=>tags().filter(t=>tagDomain(t.values[0])===domain)
 
-// 字段：字段名、中文名、类型、说明；样例数据按字段顺序
-const generic=(row)=>{
- const t=row.values[M.table]
- return {fields:[['id','主键','BIGINT','记录主键'],['biz_date','业务日期','DATE','数据所属业务日期'],['name','名称','VARCHAR(64)',`${row.values[0]}名称`],['amount','数值','DECIMAL(18,2)','业务数值，按表注释解释'],['updated_at','更新时间','DATETIME','最近一次同步时间']],
-  rows:[1,2,3].map(i=>[String(i),'2025-06-1'+(6+i%2),`${row.values[0]} ${i}`,(i*123.4).toFixed(2),'2025-06-18 06:0'+i]),generic:!specs[t]||specs[t].generic}
-}
 // 按原始字段顺序先筛行再投影，过滤字段本身不必公开。
 function visibleSpec(table, spec){
  const access=identity.user?.data
@@ -190,7 +184,8 @@ function visibleSpec(table, spec){
 export function modelSpec(name){
  const row=modelRow(name); if(!row)return {fields:[],rows:[]}
  const base=Object.hasOwn(specs,row.values[M.table])?specs[row.values[M.table]]:null
- const s=!base||base.generic?generic(row):base
+ if(!base)return {fields:[],rows:[]}
+ const s=base
  const fields=s.fields.map(([field,cn,type,desc])=>({field,cn,type,desc,tag:fieldTag(row.values[0],field)}))
  if(!drifted(row))return visibleSpec(row.values[M.table],{...s,fields})
  // 来源结构变化：新增字段已同步；删除、改类型的字段标出变化
@@ -199,7 +194,7 @@ export function modelSpec(name){
   if(d.removed.includes(f.field))f.change='已删除'
   const r=d.retyped.find(x=>x[0]===f.field);if(r){f.change='改类型';f.was=r[1];f.type=r[2]}
  }
- return visibleSpec(row.values[M.table],{...s,fields:[...fields,...d.added.map(([field,cn,type,desc])=>({field,cn,type,desc,tag:null,change:'新增'}))],rows:s.rows.map(r=>[...r,...d.added.map(()=>'0.00')])})
+ return visibleSpec(row.values[M.table],{...s,fields:[...fields,...d.added.map(([field,cn,type,desc])=>({field,cn,type,desc,tag:null,change:'新增'}))],rows:s.rows.map(r=>[...r,...d.added.map(()=>null)])})
 }
 // 已知模型和字段均来自本地目录。受限模型只向查询页投影可读字段。
 export function modelSQL(name) {
@@ -212,23 +207,12 @@ export function modelSQL(name) {
 // 字段所在模型：按字段名在已知模型中查找
 export function fieldModel(field){return models().find(m=>canField(m.values[M.table],field)&&(specs[m.values[M.table]]?.fields||[]).some(f=>f[0]===field))?.values[0]||''}
 // 基础标签直接对应模型字段。其他标签按定义记录引用字段。
-const tagFieldMap={
- 支付金额合计:['pay_amt','pay_status','pay_time'],支付人数:['member_id','pay_status'],客单价:['pay_amt','member_id','pay_status'],
- 大额订单:['pay_amt'],复购人数:['member_id','pay_time'],单笔实付金额:['pay_amt']
-}
-export const tagFields=name=>tagSpec(name)?.fields||tagFieldMap[name]||[]
+export const tagFields=name=>tagSpec(name)?.fields||[]
 // ---------- 标签定义（挂在模型上）：SQL 新建或可视化新建 ----------
 // spec：{mode:'sql'|'visual', fn, field, grain, filter, join:{model,key,on}, sql, fields}
 // fn：SUM / COUNT / COUNT_DISTINCT / AVG / MAX / MIN / FLAG（条件标记，满足过滤条件为 1）
 export const TAG_FUNCS=[['SUM','求和'],['COUNT','计数'],['COUNT_DISTINCT','去重计数'],['AVG','平均值'],['MAX','最大值'],['MIN','最小值'],['FLAG','条件标记']]
-const seedSpecs={
- 支付金额合计:{mode:'visual',fn:'SUM',field:'pay_amt',grain:'store_id',filter:"pay_status = 'SUCCESS'"},
- 支付人数:{mode:'visual',fn:'COUNT_DISTINCT',field:'member_id',grain:'store_id',filter:"pay_status = 'SUCCESS'"},
- 客单价:{mode:'visual',fn:'AVG',field:'pay_amt',grain:'store_id',filter:"pay_status = 'SUCCESS'"},
- 大额订单:{mode:'visual',fn:'FLAG',field:'pay_amt',grain:'',filter:'pay_amt >= 1000'},
- 复购人数:{mode:'sql',sql:"SELECT store_id, COUNT(DISTINCT member_id) AS repurchase_users\nFROM dwd_order_detail\nWHERE pay_status = 'SUCCESS'\nGROUP BY store_id"}
-}
-export function tagSpec(name){const t=tags().find(x=>x.values[0]===name);return t?(t.spec||seedSpecs[name]||null):null}
+export function tagSpec(name){return tags().find(x=>x.values[0]===name)?.spec||null}
 // 由 spec 生成 SQL（可视化新建时预览，也是保存后的计算口径）
 export function specSql(spec,model){
  const m=modelRow(model),table=m?.values[M.table]||'table'
@@ -242,7 +226,7 @@ export function specSql(spec,model){
  return `SELECT ${grain?grain+', ':''}${expr} AS tag_value\nFROM ${from}${where}${grain&&spec.fn!=='FLAG'?'\nGROUP BY '+grain:''}`
 }
 const fieldsOf=model=>modelSpec(model).fields.map(f=>f.field)
-// 从 SQL 中识别函数、字段和粒度，用于数据阅览计算样例值
+// 从 SQL 中识别函数、字段和粒度，用于数据阅览计算数值
 export function parseSql(sql){
  const fn=sql.match(/\b(SUM|COUNT|AVG|MAX|MIN)\s*\(\s*(DISTINCT\s+)?([\w.]+)\s*\)/i)
  const grain=sql.match(/GROUP\s+BY\s+([\w.]+)/i)?.[1]?.replace(/^\w+\./,'')||''
@@ -261,14 +245,14 @@ function passes(filter,get){
   return {'=':a==b,'!=':a!=b,'>':a>b,'<':a<b,'>=':a>=b,'<=':a<=b}[op]
  })
 }
-// 数据阅览里标签列的样例值：按粒度分组计算后回填到每一行（无粒度为整表值，条件标记逐行判断）
+// 数据阅览里标签列的数值：按粒度分组计算后回填到每一行（无粒度为整表值，条件标记逐行判断）
 export const tagValues=(name,model)=>evalSpec(tagSpec(name),model)
-// 按定义计算样例值（不写入存储，新建弹窗预览也用它）
+// 按定义计算数值（不写入存储，新建弹窗预览也用它）
 export function evalSpec(raw,model){
  const s=modelSpec(model);if(!raw||!s.rows.length)return null
  const spec=raw.mode==='sql'?parseSql(raw.sql||''):raw;if(!spec)return s.rows.map(()=>'—')
  const idx=Object.fromEntries(s.fields.map((f,i)=>[f.field,i]))
- // 关联模型：按关联键取对方样例行
+ // 关联模型：按关联键取对方记录
  const j=raw.join?.model?modelSpec(raw.join.model):null
  const jIdx=j?Object.fromEntries(j.fields.map((f,i)=>[f.field,i])):{}
  const getter=r=>f=>{if(f in idx)return r[idx[f]];if(j&&f in jIdx){const k=r[idx[raw.join.key]];const o=j.rows.find(x=>x[jIdx[raw.join.on]]===k);return o?o[jIdx[f]]:undefined}}
@@ -302,29 +286,30 @@ function fieldTag(model,field){return fieldTags(model,field).find(t=>t.values[2]
 
 // ---------- 数据源：表与被引用 ----------
 // 数据源列：数据源、类型、地址、库名、连接、引用数、创建人、创建时间
-const tablesBySource={
- 订单源库:[['dwd_order_detail','订单明细','1,284,330'],['ods_order_refund','订单退款','86,214'],['dwd_order_coupon','订单优惠券','412,087','F2','6']],
- 交易集群:[['dwd_pay_flow','支付流水','2,031,775']],
- 门店分析库:[['dim_store','门店档案','312'],['ods_store_stock','门店库存','48,902'],['ads_store_daily','门店日汇总','95,140']],
- 会员主库:[['dim_member','会员档案','628,401']],
- 会员数仓:[['dwd_member_event','会员行为日志','12,860,224'],['tmp_points_import','积分导入临时表','3,120']],
- 商品库:[['dim_goods','商品明细','8,812'],['ods_sku_price','商品价格','52,604','F1','4']]
-}
 export function sourceTables(source){
  const now=(tablesBySource[source]||[]).map(([table,cn,count])=>{const m=modelRow(table);return {table,cn,count,model:m?.values[0]||'',domain:m&&confirmed(m)?m.values[M.domain]:'',pending:m?.values[M.assign]==='待确认'?m.values[M.domain]:'',src:m?.values[M.src]||''}})
  const gone=models().filter(m=>m.values[M.source]===source&&m.values[M.src]==='来源已删除').map(m=>({table:m.values[M.table],cn:m.values[0],count:'—',model:m.values[0],domain:m.values[M.domain],pending:'',src:'来源已删除'}))
  return [...now,...gone]
 }
 // 服务按模型登记。浏览模型只看自身依赖，数据源列表汇总各模型的引用。
-const serviceRefs={
- 订单明细模型:[['API','门店支付金额日汇总接口'],['API','会员首单支付金额'],['查询方案','门店支付金额 · 近 30 日'],['查询方案','复购校验.sql']],
- 支付流水:[['查询方案','支付渠道对账']],
- 门店日汇总:[['API','门店日报接口']]
-}
 export function modelServices(model){
- return (serviceRefs[model]||[]).map(([kind,name])=>({
-  kind,name,detail:kind==='API'?'PDD 已发布接口':'PDQ 查询方案',page:kind==='API'?'endpoints':'plans'
- }))
+ const row=modelRow(model)
+ if(!row)return []
+ const table=row.values[M.table]
+ const usesTable=sql=>!!table&&(sql||'').split(/[^\w]+/).includes(table)
+ const services=[]
+ if(!identity.user||identity.user.modules?.includes('PDD')){
+  for(const api of rows('endpoints')){
+   const src=api.spec?.source
+   if(src?.models?.includes(model)||src?.joins?.some(j=>j.model===model)||usesTable(src?.sql)){
+    services.push({kind:'API',name:api.values[0],detail:api.values[4],page:'endpoints'})
+   }
+  }
+ }
+ if(!identity.user||identity.user.modules?.includes('PDQ')){
+  for(const plan of rows('plans'))if(usesTable(plan.sql))services.push({kind:'查询方案',name:plan.values[0],detail:plan.values[1],page:'plans'})
+ }
+ return services
 }
 export function sourceRefs(source){
  const ms=models().filter(m=>m.values[M.source]===source)
@@ -334,35 +319,11 @@ export function sourceRefs(source){
  return out
 }
 
-// ---------- 任务日志 ----------
-export function taskLog(name,kind,status){
- const base=new Date(2025,5,18,6,0,0).getTime()
- const t=s=>new Date(base+s*1000).toTimeString().slice(0,8)
- const lines=[[0,'INFO',`任务「${name}」已提交 · 类型 ${kind||'计算'} · 提交人 林晓`],[1,'INFO','进入执行队列，排队位置 1，预计等待 0s'],[2,'INFO','获取执行资源：计算队列 default · 并发 4'],[3,'INFO','校验权限：按申请人授权范围执行，F3 字段按脱敏策略输出']]
- let s=4
- const steps=kind==='导出'?['生成导出 SQL，字段 6 个，范围 华东区门店 · 近 30 日','分批读取 1/3：50,000 行','分批读取 2/3：50,000 行','分批读取 3/3：28,114 行','写入文件 销售报表.xlsx（4.2 MB）']:
-  kind==='查询'?['解析 SQL：命中模型 订单明细模型、门店档案','下推过滤条件 pay_status = SUCCESS','扫描分区 dt=2025-05-19 ~ 2025-06-17（30 个）','聚合 group by store_id, pay_date']:
-  ['读取上游 订单明细模型 分区 dt=2025-06-17','按口径计算：SUM(pay_amt) WHERE pay_status = SUCCESS','增量合并：新增 12,404 行，更新 318 行','写入结果表 tag_result_daily']
- for(const x of steps)lines.push([s+=Math.ceil(2+x.length%5),'INFO',x])
- if(status==='失败'){
-  lines.push([s+=3,'WARN','连接 订单源库 响应缓慢（12s），继续等待'])
-  lines.push([s+=2,'ERROR','执行失败：读取 ods_order_refund 超时（30s），连接 订单源库 127.0.0.1:3306 无响应'])
-  lines.push([s+=1,'ERROR','已重试 3 次仍失败，任务终止。处理建议：检查数据源连接后点「重试」'])
- }else if(/运行|排队|进行/.test(status||'')){
-  lines.push([s+=2,'INFO','执行中… 已完成 62%'])
- }else if(/取消/.test(status||'')){
-  lines.push([s+=2,'WARN','用户 林晓 取消了任务，已释放执行资源'])
- }else{
-  lines.push([s+=2,'INFO',`完成：耗时 ${s}s，输出 128,114 行`])
- }
- return lines.map(([sec,level,text])=>({time:t(sec),level,text}))
-}
-
 // ---------- 审批规则与节点 ----------
 // 访问申请按数据等级递增：F1 免审批，F2 数据负责人，F3 再加权限管理员，F4 再加超级管理员。
 // 导出申请（F1～F4 都要审批）：F1 由数据负责人审批；F2 及以上在同等级访问流程上补上权限管理员（已含则不重复）。
 // 任一节点驳回即结束；修改后重新提交，从第一级重新审批。
-export const APPROVERS={数据负责人:'王振宇',权限管理员:'周敏',超级管理员:'陈立'}
+export const APPROVERS={数据负责人:'数据负责人',权限管理员:'权限管理员',超级管理员:'超级管理员'}
 // 明文：只有 F2、F3 的脱敏字段可申请（F1 不脱敏，F4 不可申请）。
 // 明文查看 / 查询至少「数据负责人 → 权限管理员」两级，期限只能选 7 日或 30 日；
 // 明文导出在导出审批链后再加超级管理员，且申请人须已有该字段有效的明文查看权限。
@@ -379,10 +340,9 @@ export function approvalChain(kind,level='F2',plain=false){
 }
 const RANK={F1:1,F2:2,F3:3,F4:4}
 export const maxLevel=(...ls)=>ls.filter(Boolean).reduce((a,b)=>RANK[b]>RANK[a]?b:a,'F1')
-// 脱敏字段与等级：来自 PDS 字段脱敏，再补导出页用到的字段
+// 脱敏字段与等级来自当前账号可见的字段策略。
 export function maskedFields(){
  const seen=new Map(list('masking',resources.masking.seed).map(r=>[r.values[0],r.values[1]]))
- if(!seen.has('店长手机号'))seen.set('店长手机号','F3')
  return [...seen].map(([field,level])=>({field,level,allowed:plainAllowed(level)}))
 }
 export const fieldLevel=f=>maskedFields().find(x=>x.field===f)?.level||'F2'
@@ -467,9 +427,8 @@ export function approvalBlocker(r,records,now=new Date()){
  return ''
 }
 // 资产等级：标签、模型、字段按名称查找；导出报表等未登记的按 F2
-const fieldLevels={实付金额:'F2',手机号:'F3',会员手机号:'F3',门店支付人数趋势:'F2',平台运营报表:'F1'}
 export function assetLevel(name){
- return tags().find(t=>t.values[0]===name)?.values[4]||modelRow(name)?.values[M.level]||fieldLevels[name]||'F2'
+ return tags().find(t=>t.values[0]===name)?.values[4]||modelRow(name)?.values[M.level]||fieldLevel(name)
 }
 export const recordLevel=r=>r.level||assetLevel(r.name)
 export const recordChain=r=>approvalChain(r.kind,recordLevel(r),!!r.plain?.length)
@@ -478,9 +437,9 @@ export function approvalNodes(r){
  const chain=recordChain(r),step=r.step||0,trail=r.trail||[]
  const st=r.status
  const finished=/已通过|已撤销|已续期|可下载|生成中/.test(st)
- const nodes=[{name:'提交申请',who:r.applicantName||'林晓',role:'申请人',note:r.reason?'用途：'+r.reason:'',time:r.time,state:'done'}]
+ const nodes=[{name:'提交申请',who:r.applicantName||'—',role:'申请人',note:r.reason?'用途：'+r.reason:'',time:r.time,state:'done'}]
  chain.forEach((role,i)=>{
-  const n={name:role+'审批',who:APPROVERS[role],role,note:'',time:''}
+  const n={name:role+'审批',who:trail[i]?.who||APPROVERS[role],role,note:'',time:''}
   if(finished||i<step){n.state='done';n.time=trail[i]?.time||r.time;n.note='同意'+(trail[i]?.comment?'：'+trail[i].comment:'')}
   else if(i===step&&st==='审批中'){n.state='current';n.note='等待 '+n.who+' 处理'}
   else if(i===(r.rejectedAt??step)&&st==='已驳回'){n.state='rejected';n.time=r.decidedAt||'';n.note=r.comment||'请补充用途和数据范围'}
@@ -499,14 +458,6 @@ export function approvalNodes(r){
 }
 
 // ---------- 消息正文与按类型的操作 ----------
-const messageBody={
- 审批已通过:['「支付金额合计」F2 查询权限申请已通过，授权 30 日，到期日 2025-07-17。','审批人：王振宇、周敏'],
- 订单明细模型变更:['订单明细模型新增字段 coupon_amt（优惠金额），pay_amt 的口径说明已更新。','受影响：支付金额合计 v3、2 个 API、14 个查询方案'],
- 权限到期提醒:['「会员手机号」脱敏查询权限将在 1 日后（'+ymd(Date.now()+DAY)+'）到期。','到期后相关查询将无法返回该字段。续期需重新审批，通过后从原到期日顺延。'],
- 数据源异常:['数据源「会员主库」连接测试失败：连接超时（30s）。','最近一次成功采集：2025-06-17 23:00。依赖该数据源的 3 个模型可能无法更新。'],
- 接口发布成功:['「门店支付金额日汇总接口」v2 已发布，订阅应用已收到变更通知。','发布人：王振宇'],
- 版本回滚:['「会员首单支付」接口已从 v3 回滚到 v2。','原因：v3 返回字段 activeDays 与调用方约定不一致']
-}
 const actionsBy={
  审批:[['查看审批记录','approvals']],
  权限:[['去续期','approvals'],['查看审批记录','approvals']],
@@ -517,8 +468,8 @@ export function messageDetail(values){
  const [title,kind]=values
  const hit=/^(.+?) 来源(表已删除|结构已变更)$/.exec(title)
  const issue=hit&&modelIssue(hit[1])
- const body=issue?[`模型「${hit[1]}」（${issue.source} · ${issue.table}）${issue.state==='来源已删除'?'的来源表在最近一次同步中未找到。':'的表结构有变化：'+issue.changes.map(c=>c[0]+' '+c[1]).join('；')+'。'}`,`暂停计算的标签：${issue.paused.join('、')||'无'}；受影响：${issue.consumers.map(c=>c[0]+'「'+c[1]+'」').join('、')||'无'}。已通知 ${issue.notified.join('、')}。`]:messageBody[title]||[`${title}。`,'']
+ const body=issue?[`模型「${hit[1]}」（${issue.source} · ${issue.table}）${issue.state==='来源已删除'?'的来源表在最近一次同步中未找到。':'的表结构有变化：'+issue.changes.map(c=>c[0]+' '+c[1]).join('；')+'。'}`,`暂停计算的标签：${issue.paused.join('、')||'无'}；受影响：${issue.consumers.map(c=>c[0]+'「'+c[1]+'」').join('、')||'无'}。`]:[values[3]||title,'']
  let actions=actionsBy[kind]||[]
  if(/接口|回滚/.test(title))actions=[['查看 API 目录','endpoints']]
- return {title,kind,body,actions,time:'2025-06-18 09:'+String(10+title.length).padStart(2,'0')}
+ return {title,kind,body,actions,time:values[4]||''}
 }

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 内嵌脱敏样例、内存 HTTP 服务、独立会话与可取消上下文。
+ * [INPUT]: 空库和显式载入的脱敏数据、内存 HTTP 服务、独立会话与可取消上下文。
  * [OUTPUT]: 覆盖聚合、关联、语句边界、超时、取消、跨环境并发、配额、快照与云端隔离、模型与字段授权、行过滤、撤权、过期和分页。
  * [POS]: PDQ 在无腾讯云凭据与外部数据库时的执行回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -17,7 +17,29 @@ import (
 
 	"pda-open-engine/backend/common-open-engine/auth"
 	"pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/shared/samples"
 )
+
+func queryFixture(t *testing.T) *Service {
+	t.Helper()
+	s := New()
+	if err := json.Unmarshal(samples.PDQ, &s.tables); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestLocalStartsWithoutBusinessTables(t *testing.T) {
+	s := New()
+	ctx := context.Background()
+	out, err := s.localQuery(ctx, auth.DataAccess{}, "SELECT 42", 1)
+	if err != nil || len(out.Rows) != 1 || out.Rows[0][0] != "42" {
+		t.Fatal("无表查询失败", out, err)
+	}
+	if _, err = s.localQuery(ctx, auth.DataAccess{AllModels: true}, "SELECT * FROM dwd_order_detail", 1); err == nil || !strings.Contains(err.Error(), "未接入业务表") {
+		t.Fatal("本地查询不应隐式接入订单数据", err)
+	}
+}
 
 func TestLocalQueries(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -31,7 +53,7 @@ GROUP BY s.city ORDER BY SUM(o.pay_amt) DESC; -- end`, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := localQuery(ctx, auth.DataAccess{AllModels: true}, sql, 2)
+	result, err := queryFixture(t).localQuery(ctx, auth.DataAccess{AllModels: true}, sql, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,16 +64,16 @@ GROUP BY s.city ORDER BY SUM(o.pay_amt) DESC; -- end`, true)
 	if r[0] != "上海" || r[1] != "1548" || r[2] != "2" || r[3] != nil || r[4] != "a;--#" || r[5] != "9007199254740993" {
 		t.Fatal(r)
 	}
-	out, err := localQuery(ctx, auth.DataAccess{AllModels: true}, "SELECT buyer_mobile FROM dwd_order_detail ORDER BY order_id LIMIT 1", 10)
+	out, err := queryFixture(t).localQuery(ctx, auth.DataAccess{AllModels: true}, "SELECT buyer_mobile FROM dwd_order_detail ORDER BY order_id LIMIT 1", 10)
 	if err != nil || out.Rows[0][0] != "138****1024" {
 		t.Fatal(out, err)
 	}
-	out, err = localQuery(ctx, auth.DataAccess{AllModels: true}, "SELECT * FROM dim_store WHERE 0", 10)
+	out, err = queryFixture(t).localQuery(ctx, auth.DataAccess{AllModels: true}, "SELECT * FROM dim_store WHERE 0", 10)
 	if err != nil || len(out.Columns) != 6 || len(out.Rows) != 0 || out.Truncated {
 		t.Fatal(out, err)
 	}
 	for _, q := range []string{"DELETE FROM dim_store", "ATTACH DATABASE 'x' AS externaldb", "PRAGMA table_info(dim_store)", "SELECT name FROM sqlite_master", "SELECT * FROM pragma_table_info('dim_store')", "SELECT randomblob(100000000)", "SELECT * FROM not_a_table", "SELECT 1;SELECT 2", "SELECT ?"} {
-		if _, err = localQuery(ctx, auth.DataAccess{AllModels: true}, q, 10); err == nil {
+		if _, err = queryFixture(t).localQuery(ctx, auth.DataAccess{AllModels: true}, q, 10); err == nil {
 			t.Errorf("unexpected local access %s", q)
 		}
 	}
@@ -95,7 +117,7 @@ func queryRequest(t *testing.T, h http.Handler, method, path, body string, sessi
 }
 
 func TestQuerySnapshotAndAccess(t *testing.T) {
-	s := New()
+	s := queryFixture(t)
 	s.maxRows = 3
 	m := http.NewServeMux()
 	s.Register(m)
@@ -173,7 +195,7 @@ func TestQueryCancellation(t *testing.T) {
 }
 
 func TestParameterizedQuery(t *testing.T) {
-	s := New()
+	s := queryFixture(t)
 	v, err := s.submit("dev", auth.DataAccess{AllModels: true}, "SELECT COUNT(*) FROM dwd_order_detail WHERE store_id=${store} AND pay_amt>${min}", execution.Parameter{Name: "store", Type: "string", Value: "SH001"}, execution.Parameter{Name: "min", Type: "number", Value: "1000"})
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +221,7 @@ func TestAccountDataRestrictions(t *testing.T) {
 		Fields: map[string][]string{"dwd_order_detail": {"pay_amt"}},
 		Rows:   map[string]auth.RowScope{"dwd_order_detail": {Field: "store_id", Values: []string{"SH001"}}},
 	}
-	result, err := localQuery(ctx, access, "SELECT SUM(pay_amt), COUNT(*) FROM dwd_order_detail", 5)
+	result, err := queryFixture(t).localQuery(ctx, access, "SELECT SUM(pay_amt), COUNT(*) FROM dwd_order_detail", 5)
 	if err != nil || len(result.Rows) != 1 || result.Rows[0][0] != "1548" || result.Rows[0][1] != "2" {
 		t.Fatalf("行过滤必须早于聚合 %v %v", result, err)
 	}
@@ -212,20 +234,20 @@ func TestAccountDataRestrictions(t *testing.T) {
 		"SELECT pay_amt FROM dwd_order_detail ORDER BY member_id",
 		"SELECT (SELECT COUNT(*) FROM dim_store) FROM dwd_order_detail",
 	} {
-		if _, err := localQuery(ctx, access, sql, 10); err == nil || !strings.Contains(err.Error(), "无权") {
+		if _, err := queryFixture(t).localQuery(ctx, access, sql, 10); err == nil || !strings.Contains(err.Error(), "无权") {
 			t.Errorf("未拒绝 %s: %v", sql, err)
 		}
 	}
-	if _, err := localQuery(ctx, auth.DataAccess{}, "SELECT 1", 1); err != nil {
+	if _, err := queryFixture(t).localQuery(ctx, auth.DataAccess{}, "SELECT 1", 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := localQuery(ctx, auth.DataAccess{}, "SELECT COUNT(*) FROM dwd_order_detail", 1); err == nil {
+	if _, err := queryFixture(t).localQuery(ctx, auth.DataAccess{}, "SELECT COUNT(*) FROM dwd_order_detail", 1); err == nil {
 		t.Fatal("未授权账号不应获得行数")
 	}
 }
 
 func TestEnvironmentIsolatesResults(t *testing.T) {
-	s := New()
+	s := queryFixture(t)
 	defer s.Wait()
 	m := http.NewServeMux()
 	s.Register(m)
@@ -255,7 +277,7 @@ func TestEnvironmentIsolatesResults(t *testing.T) {
 }
 
 func TestRevisionIsolatesResults(t *testing.T) {
-	s := New()
+	s := queryFixture(t)
 	defer s.Wait()
 	m := http.NewServeMux()
 	s.Register(m)

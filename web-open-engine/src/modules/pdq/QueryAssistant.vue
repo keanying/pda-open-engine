@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 当前查询名、SQL 正文、QueryEditor 的主光标和编辑接口。sqlrun.assist 提供本地建议。
-[OUTPUT]: 追问缺少的条件，直接更新当前语句。修改或撤销后通知页面清除旧结果。
+[INPUT]: 当前查询名、SQL 正文、QueryEditor 的主光标和编辑接口。sqlrun 只对可见订单模型提供本机建议。
+[OUTPUT]: 无匹配模型时保留原文。有可用模型时追问缺少的条件，直接更新当前语句。修改或撤销后通知页面清除旧结果。
 [POS]: 即席查询按文件挂载。关闭面板保留草稿。对话只在本页生效，不触发查询。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,21 +8,22 @@
 import {ref,shallowRef,computed,watch,nextTick,onMounted} from 'vue'
 import VanishingInput from '../../components/base/VanishingInput.vue'
 import {statementAt} from '../../components/editor/sqlLanguage.js'
-import {assist} from '../../mock/sqlrun.js'
+import {assist,orderModel} from '../../mock/sqlrun.js'
 
 const props=defineProps({open:Boolean,name:String,body:String,editor:Object})
 const emit=defineEmits(['close','changed'])
 const draft=ref(''),messages=ref([]),box=ref(),prompt=ref()
 const context=shallowRef(null),lastEdit=shallowRef(null)
+const available=computed(()=>orderModel(props.body))
 const examples=[
  ['fa-chart-column','各门店支付成功的实付金额'],
  ['fa-users','各渠道的会员数'],
  ['fa-arrow-down-wide-short','实付金额前 3 的门店'],
  ['fa-wrench','检查并修正当前 SQL']
 ]
-const hints=computed(()=>messages.value.length
+const hints=computed(()=>!available.value?['描述查询需求']:messages.value.length
  ?['继续补充查询条件','试试：改成按渠道','试试：只看小程序']
- :['描述查询需求','试试：各门店实付金额','试试：各渠道会员数'])
+ :['描述查询需求','输入指标、分组和筛选条件'])
 function focusPrompt(){
  prompt.value?.focus()
  if(box.value)box.value.scrollTop=box.value.scrollHeight
@@ -85,14 +86,15 @@ function undo(){
  <div class="flex items-center gap-2 px-4 py-2 bg-slate-50 text-xs text-slate-500 shrink-0">
   <i aria-hidden="true" class="fa-regular fa-file-code text-brand-500"></i>
   <span class="truncate">{{name}}</span>
-  <span class="ml-auto whitespace-nowrap text-slate-500">本地模拟</span>
+  <span class="ml-auto whitespace-nowrap text-slate-500">本地规则</span>
  </div>
  <div ref="box" role="log" aria-label="AI小数对话" class="conversation flex-1 min-h-0 overflow-y-auto p-4">
   <div v-if="!messages.length">
    <h3 class="font-semibold text-slate-900 mb-1">想查什么数据？</h3>
    <p class="text-slate-500">我会直接修改光标所在的语句。点击「运行」后才会查询。</p>
-   <h4 class="mt-5 mb-2 text-xs font-medium text-slate-500">试试订单明细模型</h4>
-   <div class="grid gap-2">
+   <p v-if="!available" class="mt-4 text-xs text-slate-500">当前语句未匹配到可用的订单模型，暂不提供自动改写。</p>
+   <h4 v-else class="mt-5 mb-2 text-xs font-medium text-slate-500">{{available}}</h4>
+   <div v-if="available" class="grid gap-2">
     <button v-for="[icon,label] in examples" :key="label" type="button" class="example" @click="send(label)">
      <i aria-hidden="true" class="fa-solid text-brand-500" :class="icon"></i>
      <span>{{label}}</span>

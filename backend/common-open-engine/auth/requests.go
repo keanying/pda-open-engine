@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 角色能力、当前授权版本、模型目录和审批记录。
+ * [INPUT]: 角色能力、当前授权版本、环境授权目录和审批记录。
  * [OUTPUT]: 定义数据、运维与导出申请，计算有效范围和可执行操作。
  * [POS]: 领域规则不读写数据库。登录与审批接口使用同一份规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -52,7 +52,7 @@ type application struct {
 	Role          string     `json:"role"`
 }
 
-func (p RequestInput) valid(u Account, stages []string) error {
+func (p RequestInput) valid(u Account, stages []string, catalog Catalog) error {
 	if strings.TrimSpace(p.Reason) == "" || utf8.RuneCountInString(p.Reason) > 500 {
 		return errors.New("请填写用途，最多 500 字")
 	}
@@ -83,12 +83,12 @@ func (p RequestInput) valid(u Account, stages []string) error {
 		if p.Row != nil {
 			data.Rows = map[string]RowScope{p.Asset: *p.Row}
 		}
-		return data.validate()
+		return data.validate(catalog)
 	case "tag":
 		if u.Data.AllTags || slices.Contains(u.Data.Tags, p.Asset) {
 			return errors.New("已获得该标签权限")
 		}
-		return (DataAccess{Tags: []string{p.Asset}}).validate()
+		return (DataAccess{Tags: []string{p.Asset}}).validate(catalog)
 	default:
 		return errors.New("无效申请类型。导出须从已完成的查询发起")
 	}

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: SearchResults、当前账号的资产归属规则和本地授权记录。
+[INPUT]: SearchResults、当前账号的资产归属规则和当前环境的授权记录。
 [OUTPUT]: 我的资产按归属切换页签。窄屏将页签分为两列。按数据模型、数据标签或 API 筛选资产。
 [POS]: PDA 个人资产入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -33,7 +33,7 @@ function reset(){kind.value='全部';query.value=''}
     <template #label><i aria-hidden="true" class="fa-solid text-xs text-slate-400" :class="KINDS.find(k=>k[0]===kind)[2]"></i>{{KINDS.find(k=>k[0]===kind)[1]}}</template>
     <DropdownItem v-for="[k,l,ic] in KINDS" :key="k" :active="kind===k" @click="kind=k"><i aria-hidden="true" class="fa-solid dd-ico" :class="ic"></i>{{l}}</DropdownItem>
    </Dropdown>
-   <VanishingInput class="w-full sm:w-[20rem]" label="搜索我的资产" :placeholders="['搜索名称、编码或说明','试试：支付金额合计']" @submit="query=$event"/>
+   <VanishingInput class="w-full sm:w-[20rem]" label="搜索我的资产" :placeholders="['搜索名称、编码或说明']" @submit="query=$event"/>
   </div>
   <div v-if="query||kind!=='全部'" class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
    <span>筛选</span>

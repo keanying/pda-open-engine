@@ -1,22 +1,24 @@
 /**
-[INPUT]: Node 测试框架、列表接口与本地查询。
+[INPUT]: fixtures 显式提供测试目录。Node 测试框架、列表接口与本地查询。
 [OUTPUT]: 回归验证样例数据、搜索、筛选、标签授权、审批、模型预划分、下游依赖、来源变化、目录和标签计算。
 [POS]: 使用进程内存储，测试不修改用户数据。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 */
+import { installRecords } from './fixtures.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {preview} from '../src/mock/queries.js'
+import {runSql} from '../src/mock/sqlrun.js'
 import {list,commit} from '../src/store/ledger.js'
 import {resources} from '../src/mock/resources.js'
 import {mock} from '../src/mock/mock.js'
-import {approvalChain,approvalNodes,plainAllowed,hasPlain,addPeriod,expiryState,grant,matchDomain,modelsIn,syncTables,models,M,tagIssue,modelIssue,setSource,sourceRefs,modelServices,modelSpec,tagValues,saveTag,specSql,parseSql,flatDomains,domainPath,moveTargets,folderEmpty,moveFolder,renameFolder,moveModel,tagDomain,moveTag} from '../src/mock/catalog.js'
+import {approvalChain,approvalNodes,plainAllowed,hasQuery,hasPlain,addPeriod,expiryState,grant,matchDomain,modelsIn,syncTables,models,M,tagIssue,modelIssue,setSource,sourceRefs,modelServices,modelSpec,tagValues,saveTag,specSql,parseSql,flatDomains,domainPath,moveTargets,folderEmpty,moveFolder,renameFolder,moveModel,tagDomain,moveTag} from '../src/mock/catalog.js'
 
 const store=new Map()
 Object.defineProperty(globalThis,'localStorage',{value:{
  getItem:key=>store.get(key)??null,
  setItem:(key,value)=>store.set(key,value)
 }})
+installRecords()
 test('列表字段与样例列数一致',()=>{
  for(const [key,config] of Object.entries(resources)){
   assert.equal(key,config.source)
@@ -45,26 +47,23 @@ test('模型下游不混入同一数据源的其他模型，数据源引用数�
  assert.deepEqual(modelServices('门店库存'),[])
  assert.equal(modelServices('门店日汇总')[0].name,'门店日报接口')
 })
-test('审批记录按编号更新，查询权限改变标签输出',()=>{
- const ui={records:mock.list(),filters:[],metrics:['支付金额合计','支付人数']}
- assert.throws(()=>preview('analysis',{...ui,metrics:[]}),/请至少选择一个标签/)
- assert.throws(()=>preview('analysis',{...ui,metrics:['支付金额合计']}),/当前标签需要查询授权/)
- assert.ok(!('支付金额合计' in preview('analysis',ui)[0]))
- const approval=ui.records.find(r=>r.kind==='权限申请'&&r.name==='支付金额合计')
- ui.records=mock.save({...approval,status:'已通过'})
- assert.equal(preview('analysis',ui)[0].支付金额合计,230)
- assert.equal(ui.records.filter(r=>r.id===approval.id).length,1)
+test('申请记录不预填。显式提交后按编号更新查询范围',()=>{
+ assert.deepEqual(mock.list(),[])
+ const [record]=mock.save({kind:'权限申请',name:'支付金额合计',operations:['查询'],status:'审批中'})
+ assert.equal(hasQuery(mock.list(),record.name),false)
+ const records=mock.save({...record,status:'已通过'})
+ assert.equal(hasQuery(records,record.name),true)
+ assert.equal(hasQuery(records,'客单价'),false)
+ assert.equal(records.filter(r=>r.id===record.id).length,1)
 })
-test('模型过滤支持逻辑组、空结果和字段投影',()=>{
- const rules=[{field:'city',op:'=',value:'上海'},{field:'pay_amount',op:'>',value:'400'}]
- const ui={columns:['city'],filters:[{logic:'AND',rules}]}
- assert.deepEqual(preview('modelQuery',ui),[])
- ui.filters[0].logic='OR'
- assert.deepEqual(preview('modelQuery',ui).map(r=>r.city),['上海','上海','杭州','南京'])
- assert.equal(preview('aggregate',{measures:[{field:'pay_amount',op:'求和'}]})[0].结果,2360)
-})
-test('模拟 SQL 拒绝写操作',async()=>{
- await assert.rejects(mock.query('delete from sample'),/只读/)
+test('本地投影只读传入行，支持过滤、空结果和聚合',()=>{
+ const data=[['上海',230],['上海',320],['杭州',580],['南京',1230]]
+ const resolveTable=()=>({fields:[{field:'city'},{field:'amount'}],rows:data.map(([city,amount])=>({city,amount}))})
+ const select=sql=>runSql(sql,{resolveTable})
+ assert.deepEqual(select("SELECT city FROM tmp WHERE city='上海' AND amount>400").rows,[])
+ assert.deepEqual(select("SELECT city FROM tmp WHERE city IN ('上海','杭州','南京')").rows,data.map(([v])=>[v]))
+ assert.equal(select('SELECT SUM(amount) FROM tmp').rows[0][0],'2,360.00')
+ assert.match(select('delete from tmp').error,/只读/)
 })
 
 test('审批链按申请类型和数据等级生成',()=>{

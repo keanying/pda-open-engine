@@ -1,6 +1,6 @@
 /**
- * [INPUT]: testdb 本机空库、临时旧库和调度实例。
- * [OUTPUT]: 验证任务配置与完整运行摘要迁移、审计、调度去重、心跳、取消、结果裁剪、上线凭据与作业回执。
+ * [INPUT]: testdb 显式准备工作流。testdb 本机空库、临时旧库和调度实例。
+ * [OUTPUT]: 验证显式导入后关闭导入开关仍能保留任务配置与完整运行摘要、审计、调度去重、心跳、取消、结果裁剪、上线凭据与作业回执。
  * [POS]: 使用真实 MySQL 和本机临时 SQLite，不连接云执行器。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -29,7 +29,7 @@ func TestMySQLJournal(t *testing.T) {
 	}
 	dir := t.TempDir()
 	var legacy repository.Catalog
-	if err := legacy.Open(dir); err != nil {
+	if err := legacy.OpenWithStore(testdb.WorkspaceFixture(t, dir), nil, true); err != nil {
 		t.Fatal(err)
 	}
 	defer legacy.DB.Close()
@@ -73,7 +73,7 @@ func TestMySQLJournal(t *testing.T) {
 	blocked := func(want string) {
 		t.Helper()
 		var other repository.Catalog
-		err := other.OpenWithStore(dir, db)
+		err := other.OpenWithStore(dir, db, true)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("应拒绝带有%s的旧库，得到 %v", want, err)
 		}
@@ -110,10 +110,10 @@ func TestMySQLJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	var store, other repository.Catalog
-	if err := store.OpenWithStore(dir, db); err != nil {
+	if err := store.OpenWithStore(dir, db, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := other.OpenWithStore(dir, db); err != nil {
+	if err := other.OpenWithStore(dir, db, false); err != nil {
 		t.Fatal("重复启动失败", err)
 	}
 	// 导入后读取原开关，再通过另一实例写入，核对变更流水。

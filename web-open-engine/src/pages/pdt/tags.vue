@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 当前账号的数据授权、本地业务域 / 数据域、已确认划分的模型和标签；ModelView 的数据阅览、字段、标签与血缘。
 [OUTPUT]: 收起显示即席目录。目录树按业务域、数据域、模型组织。单独授权的标签可直接打开。右侧阅览模型并提供查询和新建标签入口。窄屏将模型信息和操作分行显示。
-[POS]: PDT 路由内容，导航和顶部搜索由 App 提供；新建的标签在「标签定义」中维护；待确认划分和已归档的模型不进目录，来源异常的模型在树上标红。
+[POS]: PDT 路由内容，导航和顶部搜索由 App 提供；新建的标签在「标签定义」中维护；待确认划分和已归档的模型不进目录，来源异常的模型在树上标红并显示暂停计算的标签。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -96,7 +96,7 @@ function query(){ui.asset=model.value;ui.sql=modelSQL(model.value);go('query')}
       <DropdownItem @click="newTag('sql')"><i aria-hidden="true" class="fa-solid fa-code dd-ico"></i><span>SQL 新建<small class="block text-11 text-slate-400 font-normal">单函数或关联其他表</small></span></DropdownItem>
      </Dropdown>
     </div>
-    <p v-if="issue" class="mb-3 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs text-rose-700" @click.stop><i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i><b>{{issue.state}}</b>：暂停计算的标签 {{issue.paused.join('、')||'无'}}；已通知 {{issue.notified.join('、')}}<button class="ml-2 underline" @click="go('models')">去模型管理处理</button></p>
+    <p v-if="issue" class="mb-3 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs text-rose-700" @click.stop><i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i><b>{{issue.state}}</b>：暂停计算的标签 {{issue.paused.join('、')||'无'}}<button class="ml-2 underline" @click="go('models')">去模型管理处理</button></p>
     <ModelView :key="model" :model="model" @open-tag="tag=$event"/>
    </section>
   </div>

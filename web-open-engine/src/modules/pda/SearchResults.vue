@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 关键词、类型、等级、登录账号的收藏和实时授权状态。
-[OUTPUT]: 资产表格：点击行打开详情（模型看字段与数据阅览，字段定位到所在模型，标签看口径与血缘，API 看请求与返回），行内主操作、按类型跳转查询、订阅或申请权限，支持收藏，按表格宽度隐藏次要列，分页贴底。
+[OUTPUT]: 资产表格：点击行打开详情（模型看字段与数据阅览，字段仅定位到实际所属模型，标签看口径与血缘，API 看请求与返回），行内主操作、按类型跳转查询、订阅或申请权限，支持收藏，按表格宽度隐藏次要列，分页贴底。
 [POS]: 数据资产、我的资产共用（types 限定类型、groups 限定数据域范围），传递查询上下文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -54,7 +54,11 @@ const extras=item=>{
 // 点击行打开对应详情：模型看字段和数据阅览，字段打开所在模型并定位该字段，标签看口径与血缘，API 看请求与返回
 const detail=ref(null)
 function show(item){
- if(item.type==='字段'){const m=fieldModel(item.code);detail.value={kind:'模型',name:m||'订单明细模型',field:item.code};return}
+ if(item.type==='字段'){
+  const name=fieldModel(item.code)
+  if(name)detail.value={kind:'模型',name,field:item.code}
+  return
+ }
  detail.value={kind:item.type,name:item.name,values:item.values}
 }
 </script>

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 业务数据库、程序包目录、脱敏样例和 domain 校验规则。
- * [OUTPUT]: OpenWithStore 打开业务库与案例元数据。Open 供本机离线测试。
- * [POS]: 首次启动读取 seed.json 或内嵌数据。失败时关闭已建立的连接。
+ * [INPUT]: 业务数据库、旧文件导入开关、可选 seed.json、程序包目录与 domain 校验。
+ * [OUTPUT]: OpenWithStore 打开已保存的工作区。新库默认只建根目录。
+ * [POS]: 校验初始工作区。只压缩显式提供的元数据。打开失败时关闭连接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package repository
@@ -19,6 +19,11 @@ import (
 	"pda-open-engine/backend/pdg-open-engine/domain"
 )
 
+type initialData struct {
+	Project  domain.Project
+	Metadata json.RawMessage
+}
+
 type Catalog struct {
 	DB                   *storage.Database
 	Stages               []string
@@ -28,9 +33,9 @@ type Catalog struct {
 	Metadata, Compressed []byte
 }
 
-func (s *Catalog) Open(dir string) error { return s.OpenWithStore(dir, nil) }
+func (s *Catalog) Open(dir string) error { return s.OpenWithStore(dir, nil, false) }
 
-func (s *Catalog) OpenWithStore(dir string, db *storage.Database) (failure error) {
+func (s *Catalog) OpenWithStore(dir string, db *storage.Database, importLegacy bool) (failure error) {
 	s.DB = db
 	defer func() {
 		if failure != nil && s.DB != nil {
@@ -41,16 +46,13 @@ func (s *Catalog) OpenWithStore(dir string, db *storage.Database) (failure error
 		return err
 	}
 	s.Dir = dir
-	data, err := s.connectCatalog(dir)
+	data, err := s.connectCatalog(dir, importLegacy)
 	if err != nil {
 		return err
 	}
-	var seed struct {
-		Project  domain.Project
-		Metadata json.RawMessage
-	}
+	var seed initialData
 	if json.Unmarshal(data, &seed) != nil || len(seed.Metadata) == 0 || seed.Project.ID == "" || !filepath.IsLocal(seed.Project.ID) || strings.ContainsAny(seed.Project.ID, "/\\") {
-		return errors.New("无法识别开发案例")
+		return errors.New("无法识别初始开发工作区")
 	}
 	counts, err := domain.Validate(seed.Project.Workspace)
 	if err != nil {
@@ -59,10 +61,14 @@ func (s *Catalog) OpenWithStore(dir string, db *storage.Database) (failure error
 	if err = domain.ValidateOperations(seed.Project.Ops, seed.Project.Workspace); err != nil {
 		return err
 	}
-	seed.Project.HasMetadata = true
+	seed.Project.HasMetadata = !bytes.Equal(seed.Metadata, []byte("null"))
 	seed.Project.TaskCount = counts[0]
 	seed.Project.FlowCount = counts[1]
-	s.Initial, s.Metadata = seed.Project, seed.Metadata
+	s.Initial, s.Metadata, s.Compressed = seed.Project, nil, nil
+	if !seed.Project.HasMetadata {
+		return s.openCatalog(data, importLegacy)
+	}
+	s.Metadata = seed.Metadata
 	var buffer bytes.Buffer
 	writer := gzip.NewWriter(&buffer)
 	if _, err = writer.Write(s.Metadata); err != nil {
@@ -72,5 +78,5 @@ func (s *Catalog) OpenWithStore(dir string, db *storage.Database) (failure error
 		return err
 	}
 	s.Compressed = buffer.Bytes()
-	return s.openCatalog(data)
+	return s.openCatalog(data, importLegacy)
 }

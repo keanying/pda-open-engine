@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 受控查询请求、提交时的数据授权、开发参数、进程上下文、只读内存库或绑定到请求环境的 DLC。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
+ * [INPUT]: 受控查询请求、提交时的数据授权、开发参数、进程上下文、默认空白的只读内存库或绑定到请求环境的 DLC。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
  * [OUTPUT]: Service 按环境创建查询池并等待退出。记录查询标识与耗时。限制并发与保存期限。每次提交只产生一份终态和一份只读快照。
  * [POS]: PDQ 查询生命周期。HTTP 轮询结束不影响执行。日志不包含 SQL、云游标或行值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -37,6 +37,7 @@ type Service struct {
 	maxRows      int
 	timeout, ttl time.Duration
 	cloud        *execution.DLC
+	tables       map[string]localTable
 	jobs         map[string]*query
 }
 
@@ -243,8 +244,8 @@ func (s *Service) execute(ctx context.Context, q *query, access auth.DataAccess,
 	}
 	if err == nil {
 		if s.cloud == nil {
-			report(execution.Event{Message: "本地只读样例 · 手机号已脱敏"})
-			table, err = localQuery(ctx, access, text, s.maxRows)
+			report(execution.Event{Message: "本地只读查询"})
+			table, err = s.localQuery(ctx, access, text, s.maxRows)
 		} else if strings.ContainsAny(text, ";\\") {
 			err = errors.New("DLC 单条查询不接受含分号或反斜线的字面量")
 		} else {

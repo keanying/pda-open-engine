@@ -1,6 +1,6 @@
 <!--
-[INPUT]: resources 提供任务列与样例。
-[OUTPUT]: 任务列表与执行日志：点击任务在右侧查看日志，可取消、重试。
+[INPUT]: resources 提供任务列。
+[OUTPUT]: 任务列表与执行日志：点击任务在右侧查看日志，仅展示已记录的状态。
 [POS]: PDA 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->

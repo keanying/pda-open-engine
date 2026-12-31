@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号、ledger 提供列表、最新存储快照和单条写入。mock.currentUser 和 sqlFile 提供文件头。
- * [OUTPUT]: 无业务数据的账号从 SELECT 1 开始。维护三级文件夹、查询文件和选中项。另一窗口改过同一文件时另存副本。
+ * [OUTPUT]: 空目录只在用户新建或打开资产时写入文件。维护三级文件夹、查询文件和选中项。另一窗口改过同一文件时另存副本。
  * [POS]: 查询文件全文存在 queryTasks。仅选中项使用 sessionStorage，避免不同窗口互相切换文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,19 +8,11 @@ import {list,readList,writeList,commit} from './ledger.js'
 import {mock} from '../mock/mock.js'
 import {createSQLFile,renameSQLFile} from './sqlFile.js'
 export const MAX_QUERY_DEPTH=3
-const minimal=!!identity.user && (identity.user.managed || (!identity.user.data?.allModels && !identity.user.data?.models?.length))
-const dirSeed=minimal?[['临时查询']]:[['销售分析'],['销售分析/门店'],['销售分析/门店/日报'],['会员分析'],['临时查询']]
-const taskSeed=minimal?[['我的查询','临时查询',createSQLFile('我的查询',mock.currentUser.name,new Date(),'SELECT 1'),'']]:[
- ['门店实付金额排行','销售分析/门店',"-- 各门店支付成功的实付金额，降序\nSELECT store_id, SUM(pay_amt) AS pay_amt_sum\nFROM dwd_order_detail\nWHERE pay_status = 'SUCCESS'\nGROUP BY store_id\nORDER BY pay_amt_sum DESC",'06-17 10:20'],
- ['门店日报 · 订单数','销售分析/门店/日报',"SELECT store_id, COUNT(order_id) AS order_cnt\nFROM dwd_order_detail\nGROUP BY store_id",'06-17 09:02'],
- ['渠道会员数','会员分析',"SELECT channel, COUNT(DISTINCT member_id) AS member_cnt\nFROM dwd_order_detail\nGROUP BY channel\nORDER BY member_cnt DESC",'06-16 18:40'],
- ['订单明细抽样','临时查询',"SELECT *\nFROM dwd_order_detail\nLIMIT 20",'06-16 15:11'],
-]
 const now=(d=new Date())=>{return `${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${d.toTimeString().slice(0,5)}`}
-export const dirs=()=>list('queryDirs',dirSeed)
-export const tasks=()=>list('queryTasks',taskSeed)
-const latestTasks=()=>readList('queryTasks',taskSeed)
-import {identity,scoped} from './identity.js'
+export const dirs=()=>list('queryDirs')
+export const tasks=()=>list('queryTasks')
+const latestTasks=()=>readList('queryTasks')
+import {scoped} from './identity.js'
 const selectionKey=scoped('pda.query.current')
 export function activeTaskId(){
  let id
@@ -57,7 +49,7 @@ export function renameDir(path,name){
  return ''
 }
 export function removeDir(path){if(!dirEmpty(path))return '文件夹里还有内容';const d=dirs().find(x=>x.values[0]===path);if(d)commit('queryDirs',d,true);return ''}
-export function addTask(folder,name='未命名查询',sql=minimal?'SELECT 1':'SELECT *\nFROM dwd_order_detail\nLIMIT 100'){
+export function addTask(folder='',name='未命名查询',sql=''){
  return createTask(latestTasks(),folder,name,(n,created)=>createSQLFile(n,mock.currentUser.name,created,sql))
 }
 function createTask(rows,folder,name,content){

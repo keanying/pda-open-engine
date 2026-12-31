@@ -1,5 +1,5 @@
 <!--
-[INPUT]: resources 提供 API 列与样例，workspace 提供 API 目录树，mock/apis 提供请求与返回规格。
+[INPUT]: resources 提供 API 列。workspace 提供当前环境的目录树。apiService 提供 API Key。
 [OUTPUT]: 收起后显示服务目录。左侧目录树（全部 / 多级目录 / 未分组；标题「+」新建目录，目录悬停「+」新建子目录、删除，点三角或目录文字可展开 / 收起），
          右侧按目录（含子目录）筛选的 API 列表；「新建 API」「配置」打开 ApiEditor 弹窗（数据标签 / 数据模型 / 自定义 SQL），「调试」打开 ApiDebug，页头「API Key」管理当前环境的 Key；点击接口名称查看详情。
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。

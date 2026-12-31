@@ -1,6 +1,6 @@
 <!--
-[INPUT]: source 指定初始数据源。mock/catalog 提供模型、样例与引用。CodeBlock 和 CopyButton 展示并复制 DDL。v-choice 选择数据源和数据模型。
-[OUTPUT]: 选择数据源或模型后先展示数据阅览。随后是 DDL、下游依赖和标签。
+[INPUT]: source 指定初始数据源。mock/catalog 提供模型、授权字段与引用。CodeBlock 和 CopyButton 展示并复制 DDL。v-choice 选择数据源和数据模型。
+[OUTPUT]: 选择数据源或模型后先展示数据阅览。仅在字段类型齐全时提供 DDL。可查看下游依赖和标签。
 [POS]: 数据源管理页的浏览弹窗。查看详情时 suspended 只收起弹窗，保留当前选择。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -34,8 +34,9 @@ const tags=computed(()=>tagsOf(model.value))
 const tagCols=computed(()=>tags.value.map(t=>({name:t.values[0],values:tagValues(t.values[0],model.value)})).filter(t=>t.values))
 const ddl=computed(()=>{
  const f=spec.value.fields.filter(x=>x.change!=='已删除')
+ if(!f.length||f.some(x=>!x.type))return ''
  const w=Math.max(...f.map(x=>x.field.length),4)
- return `CREATE TABLE ${mrow.value[M.table]} (\n`+f.map((x,i)=>`  ${x.field.padEnd(w)} ${String(x.type||'VARCHAR(64)').toUpperCase()} COMMENT '${x.cn}'${i<f.length-1?',':''}`).join('\n')+`\n) COMMENT='${model.value}';`
+ return `CREATE TABLE ${mrow.value[M.table]} (\n`+f.map((x,i)=>`  ${x.field.padEnd(w)} ${String(x.type).toUpperCase()} COMMENT '${x.cn}'${i<f.length-1?',':''}`).join('\n')+`\n) COMMENT='${model.value}';`
 })
 const downstream=computed(()=>[
  ...tags.value.map(t=>({kind:'标签',name:t.values[0],detail:t.values[2]+'标签 · '+t.values[6]})),
@@ -57,7 +58,7 @@ const tabs=computed(()=>[
  <div class="work-body">
   <header class="semi-modal-h !pb-3">
    <h2 tabindex="-1" autofocus>{{fresh?'数据源已添加':'数据源浏览'}}</h2>
-   <InfoTip :text="(fresh?'采集元数据后，表会出现在这里。':'')+'选择模型后默认打开「数据阅览」。点击其他页签查看 DDL、下游依赖或标签。'"/>
+   <InfoTip :text="(fresh?'同步已配置的模型后，表会出现在这里。':'')+'选择模型后默认打开「数据阅览」。点击其他页签查看 DDL、下游依赖或标签。'"/>
    <button type="button" class="op-icon ml-auto" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
   </header>
   <div class="grid grid-cols-2 shrink-0 gap-3 px-4 pb-2 text-xs text-slate-500 lg:hidden">
@@ -90,7 +91,7 @@ const tabs=computed(()=>[
      <span class="min-w-0 flex-1"><b class="block truncate text-sm font-medium" :class="{'line-through text-slate-400':t.src==='来源已删除'}">{{t.model}}</b><code class="block truncate text-11 text-slate-400">{{t.table}}</code></span>
      <span v-if="tagsOf(t.model).length" class="cat-tag"><i aria-hidden="true" class="fa-solid fa-tag"></i>{{tagsOf(t.model).length}}</span>
     </button>
-    <EmptyState v-if="!modelled.length" :text="tables.length?'表还没有建模':'还没有采集到表'" :hint="tables.length?'到模型管理把表划分到数据域':'在数据源列表点「采集」，采集到的表会预划分到模型管理'"/>
+    <EmptyState v-if="!modelled.length" :text="tables.length?'表还没有建模':'暂无可见表'" :hint="tables.length?'到模型管理把表划分到数据域':'请检查当前环境的模型目录与权限，再到模型管理同步'"/>
    </nav>
    <!-- 模型内容 -->
    <section class="min-h-0 min-w-0 flex flex-col p-3 sm:p-4">
@@ -108,14 +109,17 @@ const tabs=computed(()=>[
         <th v-for="f in spec.fields" :key="f.field" scope="col" class="text-left whitespace-nowrap">{{f.cn}}<code class="block text-10 font-normal text-slate-400">{{f.field}}</code></th>
         <th v-for="t in tagCols" :key="t.name" scope="col" class="tag-col text-left whitespace-nowrap"><i aria-hidden="true" class="fa-solid fa-tag text-10 mr-1"></i>{{t.name}}</th>
        </tr></thead>
-       <tbody><tr v-for="(r,i) in spec.rows" :key="i">
+       <tbody><tr v-if="!spec.rows.length"><td :colspan="spec.fields.length+tagCols.length||1" class="py-5 text-center text-slate-500">暂无可预览的数据</td></tr><tr v-for="(r,i) in spec.rows" :key="i">
         <td v-for="(v,j) in r" :key="j" class="whitespace-nowrap">{{v===''||v==null?'—':v}}</td>
         <td v-for="t in tagCols" :key="t.name" class="tag-col whitespace-nowrap text-right tabular-nums">{{t.values[i]}}</td>
        </tr></tbody>
       </table>
       <div v-else-if="tab==='ddl'" id="src-ddl" class="flex flex-col gap-1">
-       <CopyButton class="minor !h-7 self-end" hint="复制建表语句（DDL）" label="复制" :text="ddl"/>
-       <CodeBlock class="sql-block" :text="ddl"/>
+       <template v-if="ddl">
+        <CopyButton class="minor !h-7 self-end" hint="复制建表语句（DDL）" label="复制" :text="ddl"/>
+        <CodeBlock class="sql-block" :text="ddl"/>
+       </template>
+       <EmptyState v-else text="暂无建表语句" hint="当前目录缺少完整的字段类型。"/>
       </div>
       <div v-else-if="tab==='down'">
        <div v-if="downstream.length" class="rounded-lg border border-slate-100 divide-y divide-slate-100">

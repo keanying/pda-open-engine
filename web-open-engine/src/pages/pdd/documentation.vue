@@ -1,6 +1,6 @@
 <!--
 [INPUT]: CodeBlock 渲染代码。CopyButton 复制 curl。当前 API 行、apiService 的规格、请求头名与示例、apiParams 的参数路径和 OpenAPI 结构。v-choice 选择已发布接口。
-[OUTPUT]: 按接口定义展示多条件关联、嵌套请求参数、curl、标准输出和错误码。下载的 OpenAPI 声明同一 API Key 请求头，保留数组元素和各层必填字段。
+[OUTPUT]: 空目录引导用户前往 API 目录。按接口定义展示多条件关联、嵌套请求参数、curl、标准输出和错误码。下载的 OpenAPI 声明同一 API Key 请求头，保留数组元素和各层必填字段。
 [POS]: PDD 运行与治理 · 接口文档；API 详情的「接口文档」跳到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -16,7 +16,7 @@ import {apiSpecOf,API_KEY_HEADER,DEFAULT_PARAMS,CODES,SCHEMA_VERSION,sampleArgs,
 import {objectSchema,paramRows} from '../../mock/apiParams'
 const rows=list('endpoints',resources.endpoints.seed)
 const sections=['概述','调用方式','请求参数','请求示例','标准输出','错误码']
-const pick=ref((ui.endpoint&&rows.find(r=>r.values[0]===ui.endpoint[0]))?.id||(rows.find(r=>r.values[4]==='已发布')||rows[0]).id)
+const pick=ref((ui.endpoint&&rows.find(r=>r.values[0]===ui.endpoint[0]))?.id||(rows.find(r=>r.values[4]==='已发布')||rows[0])?.id)
 const row=computed(()=>rows.find(r=>r.id===pick.value)||rows[0])
 const spec=computed(()=>apiSpecOf(row.value))
 const SRC={tag:'数据标签',model:'数据模型',sql:'自定义 SQL'}
@@ -39,7 +39,7 @@ function save(){
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
  <PageHeader title="接口文档" desc="按 API 规格自动生成：参数类型、是否可为空、标准输出和错误码与 API 配置保持一致。"/>
- <div class="grid grid-cols-1 xl:grid-cols-[232px_minmax(0,1fr)] gap-4">
+ <div v-if="row" class="grid grid-cols-1 xl:grid-cols-[232px_minmax(0,1fr)] gap-4">
   <aside id="toc" class="panel self-start xl:sticky xl:top-24 text-sm space-y-3">
    <label class="block text-xs text-slate-400">API<select v-choice v-model="pick" class="field" aria-label="选择 API"><option v-for="r in rows" :key="r.id" :value="r.id">{{r.values[0]}}</option></select></label>
    <nav class="space-y-0.5" aria-label="文档目录"><button v-for="(name,i) in sections" :key="name" :class="active===i?'bg-brand-50 text-brand-600':'text-slate-600'" class="block w-full text-left px-3 py-1.5 rounded-md hover:bg-slate-50" @click.stop="jump(i)">{{name}}</button></nav>
@@ -98,6 +98,9 @@ function save(){
    </section>
   </article>
  </div>
- <ApiDebug v-if="debugging" :row="row" @close="debugging=false"/>
+ <section v-else class="panel">
+  <EmptyState text="暂无接口文档" hint="创建 API 后可在此查看接口说明。"><a class="minor" href="#/endpoints">前往 API 目录</a></EmptyState>
+ </section>
+ <ApiDebug v-if="debugging && row" :row="row" @close="debugging=false"/>
 </main>
 </template>

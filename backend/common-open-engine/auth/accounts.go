@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 统一账号目录、平台角色与环境授权库。离线使用会话所在的 SQLite 文件。
+ * [INPUT]: 统一账号目录、平台角色、授权目录与环境授权库。离线使用会话所在的 SQLite 文件。
  * [OUTPUT]: 分两次批量查询账号角色和环境授权。建号与初始授权同事务提交。
  * [POS]: 账号存储层。配置提供预置账号，PDS 维护新增账号与授权历史。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -43,7 +43,7 @@ func (s *Identity) effective(id, name string, revision int64, body []byte) (Acco
 		u.Revision = revision
 		return u, nil
 	}
-	if err := policy.restore(u); err != nil {
+	if err := policy.restore(u, s.catalog()); err != nil {
 		return Account{}, err
 	}
 	u.Revision, u.Modules, u.Data, u.Features, u.Roles = revision, policy.Modules, policy.Data, policy.Features, policy.Roles

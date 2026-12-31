@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已恢复的环境会话、当前环境可访问的业务集合及有变更的个人记录。
- * [OUTPUT]: 挂载前加载集合。按版本成批写入。切换前等待保存。保留冲突副本，复核丢失的写入回执。
+ * [OUTPUT]: 挂载前加载集合。服务端空集合优先于旧缓存。按版本成批写入。切换前等待保存。保留冲突副本，复核丢失的写入回执。
  * [POS]: 只同步服务端返回的集合。登录凭据、查询行集、密钥和编辑器草稿不进入此通道。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -66,11 +66,10 @@ export async function openRecords(session) {
 }
 
 export function readRecords(name, fallback) {
-  if (!base || !Object.hasOwn(base, name)) return fallback()
-  const source = pending.get(name) || base[name]
-  // 版本 0 表示从未保存过。明确删空的集合不得再次使用旧记录或样例。
-  if (!source.revision && !pending.has(name)) return fallback()
-  return copy(source.rows)
+  if (!base) return fallback()
+  // 版本 0 和手动清空同样表示空集合，旧缓存不能写回新库。
+  if (!Object.hasOwn(base, name)) return []
+  return copy((pending.get(name) || base[name]).rows)
 }
 
 export function writeRecords(name, rows) {

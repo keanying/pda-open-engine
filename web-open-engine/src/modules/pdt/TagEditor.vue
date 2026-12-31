@@ -1,6 +1,6 @@
 <!--
 [INPUT]: model 和 field 预填挂载模型与字段。name 选择已有标签。mode 指定定义方式。v-choice 选择模型、关联键和标签规则。
-[OUTPUT]: 显示挂载模型的划分状态。SQL 草稿保存在本地。正式提交前校验定义。
+[OUTPUT]: 显示挂载模型的划分状态。SQL 草稿保存在本地。模板只引用可用字段。正式提交前校验定义。
 [POS]: 数据源浏览、数据领域、标签目录、模型详情和标签定义共用。CodeBlock 渲染预览。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -37,19 +37,28 @@ const joinFields=computed(()=>form.join.model?fieldsOf(form.join.model):[])
 const allFields=computed(()=>[...mainFields.value.map(f=>({...f,from:form.model})),...joinFields.value.filter(f=>!mainFields.value.some(x=>x.field===f.field)).map(f=>({...f,from:form.join.model}))])
 watch(()=>form.model,()=>{if(!mainFields.value.some(f=>f.field===form.field))form.field=mainFields.value.find(f=>/amt|cnt|id/.test(f.field))?.field||mainFields.value[0]?.field||''},{immediate:true})
 const table=m=>modelRow(m)?.values[M.table]||''
-// SQL 模板：单函数（在挂载模型上用一个聚合函数）或关联其他表
+// 只有用户选择模板时才写入 SQL。关联模板要求两表存在同名字段。
+const joinTemplate=computed(()=>{
+ for(const row of pool.value){
+  if(row.values[0]===form.model)continue
+  const fields=fieldsOf(row.values[0])
+  const key=mainFields.value.find(f=>fields.some(other=>other.field===f.field))
+  if(key)return {table:row.values[M.table],key:key.field}
+ }
+ return null
+})
 function template(kind){
- const t=table(form.model),f=form.field||'pay_amt'
- const other=pool.value.find(m=>m.values[0]!==form.model)
- form.sql=kind==='join'&&other?`SELECT a.store_id, SUM(a.${f}) AS tag_value\nFROM ${t} a\nLEFT JOIN ${other.values[M.table]} b ON a.store_id = b.store_id\nWHERE a.pay_status = 'SUCCESS'\nGROUP BY a.store_id`
-  :`SELECT store_id, SUM(${f}) AS tag_value\nFROM ${t}\nWHERE pay_status = 'SUCCESS'\nGROUP BY store_id`
+ const t=table(form.model),field=mainFields.value.find(f=>f.field===form.field)?.field||mainFields.value[0]?.field
+ if(!t||!field)return
+ const other=joinTemplate.value
+ if(kind==='join'&&other){
+  form.sql=`SELECT a.${other.key}, COUNT(a.${field}) AS tag_value\nFROM ${t} a\nLEFT JOIN ${other.table} b ON a.${other.key} = b.${other.key}\nGROUP BY a.${other.key}`
+ }else form.sql=`SELECT COUNT(${field}) AS tag_value\nFROM ${t}`
 }
-if(form.mode==='sql'&&!form.sql)template('single')
 const identity=editing.value?['tag',editing.value.id]:['tag','new',props.model||'',props.field||'',props.type||'']
 const draft=useScriptDraft(form,'mode',dialog,identity)
 function openSQL(){
  if(form.mode==='sql')return
- if(!form.sql&&!draft.state.value)template('single')
  form.mode='sql'
 }
 // 过滤条件：逐条添加（字段下拉 + 运算符 + 值），多条之间为 AND；拼成 field op value 交给标签计算
@@ -80,7 +89,7 @@ const error=computed(()=>{
  return ''
 })
 const touched=ref(false)
-// 预览：用样例数据按当前定义算前几行（不落库），同一粒度只显示一次
+// 预览：按已有记录和当前定义算前几行（不落库），同一粒度只显示一次
 const previewValues=computed(()=>{
  if(error.value&&error.value!=='请填写标签名称')return []
  const seen=new Set()
@@ -148,7 +157,7 @@ onMounted(()=>dialog.value.showModal())
      </div>
     </div>
     <div v-else id="tag-sql" class="space-y-2">
-     <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">模板<button type="button" class="chip" @click="template('single')">单函数</button><button type="button" class="chip" @click="template('join')">关联其他表</button><InfoTip :text="'须引用 '+table(form.model)+'，输出一个聚合列。'"/></div>
+     <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">模板<button type="button" class="chip" :disabled="!mainFields.length" @click="template('single')">单函数</button><button type="button" class="chip" :disabled="!joinTemplate" @click="template('join')">关联其他表</button><InfoTip :text="'须引用 '+table(form.model)+'，输出一个聚合列。'"/></div>
      <div class="h-44"><SqlEditor v-model="form.sql" label="标签 SQL"/></div>
      <p v-if="parsed" class="text-xs text-slate-500">识别为：<b class="text-slate-700">{{TAG_FUNCS.find(f=>f[0]===parsed.fn)?.[1]}}</b> {{parsed.field}}<template v-if="parsed.grain">，按 {{parsed.grain}} 统计</template><template v-if="parsed.filter">，条件 {{parsed.filter}}</template></p>
     </div>
@@ -157,9 +166,9 @@ onMounted(()=>dialog.value.showModal())
    <aside class="min-w-0 space-y-3">
     <div class="rounded-lg bg-slate-50 p-3"><div class="flex items-center text-xs text-slate-500 mb-1.5">生成的 SQL<span class="ml-auto pill">{{level}}</span></div><CodeBlock id="tag-sql-preview" class="text-11 leading-5 font-mono text-slate-700 whitespace-pre-wrap break-all" :text="sql||'—'"/></div>
     <div class="rounded-lg border border-slate-100 p-3">
-     <div class="text-xs text-slate-500 mb-1.5">样例预览</div>
+     <div class="text-xs text-slate-500 mb-1.5">数据预览</div>
      <table v-if="previewValues.length" class="w-full text-xs"><tbody><tr v-for="(r,i) in previewValues.slice(0,4)" :key="i" class="border-t border-slate-100 first:border-0"><td class="py-1 font-mono text-slate-500">{{r.key}}</td><td class="py-1 text-right font-medium tabular-nums">{{r.value}}</td></tr></tbody></table>
-     <p v-else class="text-xs text-slate-400">补全定义后显示</p>
+     <p v-else class="text-xs text-slate-400">暂无可预览的数据</p>
     </div>
    </aside>
   </div>

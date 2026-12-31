@@ -89,7 +89,7 @@ func (c *Config) BindStages(env config.Environment) error {
 	return nil
 }
 
-// 旧版顶层 DLC 与 Oceanus 凭据只属于 APP_ENV。其他环境默认本地校验和只读样例。
+// 旧版顶层 DLC 与 Oceanus 凭据只属于 APP_ENV。其他环境默认本地校验和无业务表的只读查询。
 func (c Config) ForStage(name string) Config {
 	override := c.Stages[name]
 	runtime := c.PDG.Runtime

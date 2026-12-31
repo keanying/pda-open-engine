@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 内嵌项目、临时目录和 HTTP 测试请求。
- * [OUTPUT]: 验证精简样例、目录深度、旧存储兼容、读写冲突、基线告警与程序包往返。
+ * [INPUT]: testdb 显式准备工作流。内嵌项目、临时目录和 HTTP 测试请求。
+ * [OUTPUT]: 验证空库忽略旧文件、显式导入后重启保留已入库内容、目录深度、旧存储兼容、读写冲突、基线告警与程序包往返。
  * [POS]: 只操作临时数据，使用隔离的 SQLite 元数据，不接外部作业引擎。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,6 +19,7 @@ import (
 
 	"pda-open-engine/backend/common-open-engine/auth"
 	"pda-open-engine/backend/pdg-open-engine/domain"
+	"pda-open-engine/backend/test/testdb"
 	"pda-open-engine/shared/samples"
 )
 
@@ -53,7 +54,7 @@ func call(t *testing.T, h http.Handler, method, path string, in any, status int,
 func testStore(t *testing.T, dir string) *http.ServeMux {
 	t.Helper()
 	service := new(Workspace)
-	if err := service.Open(dir); err != nil {
+	if err := service.OpenWithStore(testdb.WorkspaceFixture(t, dir), nil, true); err != nil {
 		t.Fatal(err)
 	}
 	h := http.NewServeMux()
@@ -61,6 +62,75 @@ func testStore(t *testing.T, dir string) *http.ServeMux {
 	t.Cleanup(service.Wait)
 	return h
 }
+func TestFreshCatalogIsEmpty(t *testing.T) {
+	dir := t.TempDir()
+	empty := domain.WorkspaceRows(nil)[0]
+	for restart := 0; restart < 2; restart++ {
+		service := &Workspace{}
+		service.Stages = []string{"dev", "pre", "prod"}
+		if err := service.Open(dir); err != nil {
+			t.Fatal(err)
+		}
+		h := http.NewServeMux()
+		service.Register(h, nil)
+		call(t, h, "GET", "/metadata", nil, 404, nil)
+		for _, stage := range service.Stages {
+			var p domain.Project
+			call(t, signed(h, stage, "dev", "developer"), "GET", "/workspace", nil, 200, &p)
+			if p.ID == "" || p.HasMetadata || p.TaskCount != 0 || p.FlowCount != 0 ||
+				!domain.SameJSON(p.Workspace, empty.Workspace) || !domain.SameJSON(p.Ops, empty.Ops) || !domain.SameJSON(p.Queries, empty.Queries) {
+				t.Fatalf("环境 %s 意外载入业务数据: %+v", stage, p.Summary)
+			}
+		}
+		service.Wait()
+	}
+}
+
+func TestBootstrapFilesAreOptIn(t *testing.T) {
+	dir := testdb.WorkspaceFixture(t, t.TempDir())
+	if err := os.WriteFile(filepath.Join(dir, "projects.json"), []byte("非工作区文件"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var fresh Workspace
+	if err := fresh.Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	fresh.Wait()
+	if fresh.Initial.HasMetadata || fresh.Initial.TaskCount != 0 || fresh.Initial.FlowCount != 0 {
+		t.Fatal("未显式启用导入时不应读取历史文件")
+	}
+}
+
+func TestExistingCatalogPreserved(t *testing.T) {
+	dir := testdb.WorkspaceFixture(t, t.TempDir())
+	read := func(importLegacy bool) domain.Project {
+		t.Helper()
+		var s Workspace
+		if err := s.OpenWithStore(dir, nil, importLegacy); err != nil {
+			t.Fatal(err)
+		}
+		defer s.Wait()
+		h := http.NewServeMux()
+		s.Register(h, nil)
+		var p domain.Project
+		call(t, h, "GET", "/workspace", nil, 200, &p)
+		return p
+	}
+	before := read(true)
+	if before.TaskCount == 0 || !before.HasMetadata || before.FlowCount == 0 {
+		t.Fatal("旧工作区未导入")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "seed.json"), []byte("已变更"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	after := read(false)
+	if before.ID != after.ID || before.Revision != after.Revision || !after.HasMetadata ||
+		!domain.SameJSON(before.Workspace, after.Workspace) || !domain.SameJSON(before.Ops, after.Ops) ||
+		!domain.SameJSON(before.Queries, after.Queries) {
+		t.Fatal("重启改写了已入库的工作区、调度或查询")
+	}
+}
+
 func TestSample(t *testing.T) {
 	dir := t.TempDir()
 	h := testStore(t, dir)

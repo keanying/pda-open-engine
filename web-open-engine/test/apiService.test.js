@@ -1,9 +1,10 @@
 /**
- * [INPUT]: PDD 的 API 规格、请求头、参数树、模型样例和内存存储。
+ * [INPUT]: fixtures 显式提供测试目录。PDD 的 API 规格、请求头、参数树、模型样例和内存存储。
  * [OUTPUT]: 验证按环境隔离的密钥、请求传递与 curl、关联、嵌套请求、过滤、接口文档、JSON 高亮和旧规格兼容性。
  * [POS]: 使用 Node 测试框架隔离本地记录，不读取浏览器数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { installRecords, legacyJoin } from './fixtures.js'
 import {highlightJson} from '../src/components/editor/highlightJson.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
@@ -18,6 +19,7 @@ Object.defineProperty(globalThis,'localStorage',{value:{
  setItem:(key,value)=>storage.set(key,value),
  removeItem:key=>storage.delete(key)
 }})
+installRecords()
 const apiKey=createApiKey()
 const orderModel=()=>({kind:'model',models:['订单明细模型'],joins:[]})
 const eq=(left,right=left)=>({left,right})
@@ -74,7 +76,7 @@ test('GET 和 POST 的 curl 都只在 xpftkey 请求头携带密钥',()=>{
 })
 
 test('旧关联和无元素类型的历史数组可读，取消编辑不会污染原规格',()=>{
- const old=apiSpecOf({id:2,values:resources.endpoints.seed[1]})
+ const old=apiSpecOf({id:2,values:resources.endpoints.seed[1],spec:legacyJoin})
  assert.deepEqual(old.source.joins[0].conditions,[eq('member_id')])
  assert.equal(previewEnvelope(old).data[0].level,'金卡')
  const params=[{name:'values',type:'array',nullable:true}]

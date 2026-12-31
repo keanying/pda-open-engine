@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 统一环境选择与个人记录、会话和授权菜单、路由、模块图标、消息与编辑器保存。
 [OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，在全局搜索旁提供全站环境入口和记录同步失败提示、系统健康悬浮卡片和记录入口。
-[POS]: 受限页由 EmptyState 撑满主内容区，居中显示插画与管理员提示。浏览器标题由 index.html 固定。切页时清理图表。图表根据容器尺寸重排。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
+[POS]: 受限页由 EmptyState 撑满主内容区，居中显示插画与管理员提示。浏览器标题由 index.html 固定。搜索框只给出可检索的资源类型。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -9,7 +9,6 @@ import {computed,defineAsyncComponent,ref,onMounted,onUnmounted,watch} from 'vue
 import {routes,aliases,menus} from './router/routes'
 import {ui,go} from './store/workspace'
 import {flushEditors} from './store/editorSave'
-import {charts} from './mock/charts'
 import { pending, unread, refreshInbox } from './store/inbox'
 import {mock} from './mock/mock'
 import {identity,leaveWorkspace,canPage,canModule,securityMenu,mayListMyReleases,mayRelease} from './store/identity'
@@ -61,7 +60,7 @@ const contacts=identity.accessContacts.filter(name=>name!=='平台管理员' && 
 const administrator=contacts?'平台管理员（'+contacts+'）':'平台管理员'
 const active=computed(()=>route.value.page==='projectQuery'?'development':route.value.page)
 const moduleName=computed(()=>menus.PDA.find(m=>m.badge===group.value)?.label||'数据平台引擎')
-const hints=['搜索模型、字段、标签、API','试试：支付金额合计','试试：订单明细模型','试试：buyer_mobile','试试：门店支付金额日汇总接口']
+const hints=['搜索模型、字段、标签、API']
 function openRecords(){
  if(!canModule('PDA') || !allowed.value)location.hash='/review'
  else actions.value?.records()
@@ -71,31 +70,11 @@ function globalSearch(keyword){
  ui.search()
 }
 const description={PDA:'平台入口',PDK:'首版预留',PDT:'数据资产管理',PDD:'数据服务化',PDQ:'数据自助消费',PDS:'数据安全治理',PDG:'开发与调度'}
-let plots=[]
-function clearPlots(){plots.forEach(dispose=>dispose());plots=[]}
-async function renderCharts(){
- const page=route.value.page
- if(!allowed.value||!charts[page])return
- const {default:Plotly}=await import('plotly.js-basic-dist-min')
- if(route.value.page!==page)return
- charts[page]((id,...args)=>{
-  const el=document.getElementById(id)
-  if(!el)return
-  Plotly.newPlot(el,...args)
-  // 侧栏伸缩只改变容器宽度，不触发浏览器的 resize 事件。
-  const observer=new ResizeObserver(()=>{
-   if(el.clientWidth&&el.clientHeight)Plotly.Plots.resize(el)
-  })
-  observer.observe(el)
-  plots.push(()=>{observer.disconnect();Plotly.purge(el)})
- })
-}
 function change(){
  if(!flushEditors()){
   history.replaceState(null,'','#/'+route.value.page)
   return
  }
- clearPlots()
  route.value=resolve()
  closeNav()
  window.scrollTo(0,0)
@@ -119,7 +98,6 @@ onMounted(()=>{
  desktop.addEventListener('change',closeNav)
 })
 onUnmounted(()=>{
- clearPlots()
  window.removeEventListener('focus',updateInbox)
  window.removeEventListener('hashchange',change)
  window.removeEventListener('keydown',hotkey)
@@ -208,7 +186,7 @@ onUnmounted(()=>{
   <SelectPanel/>
   <Actions v-if="allowed" ref="actions" :route="route"/>
   <div v-if="allowed" class="pt-3" @click="group!=='PDG'&&actions.handle($event)" @submit.prevent>
-   <component :is="views[route.page]" :key="route.page" @vue:mounted="renderCharts"/>
+   <component :is="views[route.page]" :key="route.page"/>
   </div>
   <main v-else id="main" class="flex flex-1 min-w-0 px-4 sm:px-6 py-3">
    <EmptyState denied class="panel w-full grow" text="没有权限"

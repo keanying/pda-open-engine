@@ -1,5 +1,5 @@
 <!--
-[INPUT]: ledger 的执行快照、sqlFile 文件头和只读视图、queryRun 的状态与快照接口。静态演示记录沿用 runSql。v-choice 选择执行状态。
+[INPUT]: ledger 的执行快照、sqlFile 文件头和只读视图、queryRun 的状态与快照接口。旧记录缺少 SQL 时保留原始摘要。v-choice 选择执行状态。
 [OUTPUT]: 预览 SQL 正文并按需展开原文件头。日志与结果沿用即席查询的复制提示。切换记录时停止旧轮询。结果失效时保留执行摘要。
 [POS]: PDQ 查询历史。另开文件时从历史正文创建新任务，保留原快照。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,7 +11,6 @@ import TaskLog from '../../components/data/TaskLog.vue'
 import QueryResults from '../../modules/pdq/QueryResults.vue'
 import {list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
-import {runSql} from '../../mock/sqlrun'
 import {cancelQuery,failure} from '../../api/queryExecution'
 import {followQuery} from '../../modules/pdq/queryRun'
 import {addTask} from '../../store/queries'
@@ -19,9 +18,6 @@ import {sqlHeader,fileView} from '../../store/sqlFile'
 import {ui,go} from '../../store/workspace'
 const grid=ref()
 const rows=list('history',resources.history.seed)
-// 早期样例没有保存 SQL，按名称给一段示例
-const SAMPLE={门店日报:"SELECT store_id, COUNT(order_id) AS order_cnt\nFROM dwd_order_detail\nGROUP BY store_id",复购统计:"SELECT member_id, COUNT(order_id) AS order_cnt\nFROM dwd_order_detail\nWHERE pay_status = 'SUCCESS'\nGROUP BY member_id\nHAVING order_cnt > 1",订单分析:"SELECT channel, SUM(pay_amt) AS pay_amt_sum\nFROM dwd_order_detail\nGROUP BY channel",销售趋势:"SELECT pay_time, SUM(pay_amt) AS pay_amt_sum\nFROM dwd_order_detail\nGROUP BY pay_time\nORDER BY pay_time",会员明细:"SELECT member_id, buyer_mobile\nFROM dim_member_x\nLIMIT 50",验证SQL:"SELECT *\nFROM dwd_order_detail\nLIMIT 5"}
-const sqlOf=r=>r.sql||SAMPLE[r.values[0]]||'SELECT *\nFROM dwd_order_detail\nLIMIT 20'
 const keyword=ref(''),state=ref(''),page=ref(1),size=ref(10)
 const filtered=computed(()=>rows.filter(r=>(!keyword.value||r.values[0].includes(keyword.value.trim()))&&(!state.value||r.values[4]===state.value)))
 const visible=computed(()=>filtered.value.slice((page.value-1)*size.value,page.value*size.value))
@@ -31,12 +27,12 @@ const picked=computed(()=>visible.value.find(r=>r.id===pickedId.value))
 watch(visible,items=>{
  if(!items.some(r=>r.id===pickedId.value))pickedId.value=items[0]?.id
 })
-const snapshot=computed(()=>picked.value?sqlOf(picked.value):'')
+const snapshot=computed(()=>picked.value?.sql||'')
 const header=computed(()=>sqlHeader(snapshot.value))
 const expanded=ref(false)
 const preview=computed(()=>fileView(snapshot.value,header.value,!expanded.value).text)
 watch(pickedId,()=>expanded.value=false)
-// 只有系统预置的无 SQL 样例需要生成演示结果。实际历史禁止重放查询。
+// 查询历史不重放。仅查看原快照。
 const run=ref({}),busy=ref(false),stopping=ref(false)
 const log=computed(()=>run.value.log||picked.value?.log||[])
 watch(pickedId,async(id,_,cleanup)=>{
@@ -50,7 +46,7 @@ watch(pickedId,async(id,_,cleanup)=>{
  if(!entry.queryId){
   run.value=entry.sql
    ? {status:'旧版记录未保留结果快照',error:'可以在即席查询中打开原语句重新运行'}
-   : runSql(snapshot.value)
+   : {status:'未保留查询快照',error:'此记录没有 SQL 原文或结果快照'}
   return
  }
  if(['failed','canceled','unknown','expired'].includes(entry.status)){
@@ -85,7 +81,8 @@ async function stop(){
  }
 }
 function reopen(){
- addTask('临时查询',picked.value.values[0]+' · 历史',snapshot.value)
+ if(!snapshot.value)return
+ addTask('',picked.value.values[0]+' · 历史',snapshot.value)
  ui.asset=''
  go('query')
 }
@@ -121,11 +118,12 @@ function reopen(){
      <button v-if="header" class="minor !h-8" :aria-expanded="expanded" aria-controls="history-sql" @click="expanded=!expanded">
       <i aria-hidden="true" class="fa-regular fa-file-lines text-xs"></i>{{expanded?'收起文件注释':'显示文件注释'}}
      </button>
-     <button class="minor !h-8" @click="reopen"><i aria-hidden="true" class="fa-solid fa-terminal text-xs"></i>在即席查询中打开</button>
+     <button v-if="snapshot" class="minor !h-8" @click="reopen"><i aria-hidden="true" class="fa-solid fa-terminal text-xs"></i>在即席查询中打开</button>
     </div>
    </div>
    <div id="history-sql" :class="expanded?'h-[min(28rem,55vh)]':'h-40'">
-    <SqlEditor :key="picked.id+'-'+expanded" :model-value="preview" readonly label="历史 SQL"/>
+    <p v-if="!snapshot" class="text-xs text-slate-500">未记录 SQL 原文</p>
+     <SqlEditor v-else :key="picked.id+'-'+expanded" :model-value="preview" readonly label="历史 SQL"/>
    </div>
    <div class="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
     <div class="min-w-0">

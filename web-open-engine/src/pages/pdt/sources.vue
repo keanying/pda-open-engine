@@ -1,5 +1,5 @@
 <!--
-[INPUT]: resources 提供数据源列表。mock/catalog 计算引用数。SourceExplorer 浏览模型。
+[INPUT]: resources 定义数据源字段。mock/catalog 计算引用数。SourceExplorer 浏览模型。
 [OUTPUT]: 新增或点击数据源后，按数据阅览、DDL、下游依赖、标签的顺序展示模型内容。
 [POS]: PDT 数据源管理页。模型和标签详情关闭后恢复浏览位置。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -30,7 +30,7 @@ watch(()=>rows.length,()=>{const added=rows.find(r=>!known.has(r.id));known=new 
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="数据源管理" desc="登记来源、测试连接、采集元数据。点击数据源选择模型，默认打开数据阅览。可切换至 DDL、下游依赖和标签。"/>
+ <PageHeader title="数据源管理" desc="登记来源。在模型管理中同步当前环境已配置的表。点击数据源选择模型，默认打开数据阅览。可切换至 DDL、下游依赖和标签。"/>
  <DataList v-bind="res" :display="display" :on-open="v=>open=v[0]" :active="open"/>
  <SourceExplorer v-if="open||hold" :source="open||hold" :suspended="!!hold" :fresh="fresh" @close="open='';if(!hold)fresh=false" @open-model="detail('m',$event)" @open-tag="detail('t',$event)" @go="go"/>
  <ModelDetail v-if="model" :model="model" @close="model='';back()"/>

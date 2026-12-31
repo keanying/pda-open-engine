@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 公共服务契约和 api.Workspace。
- * [OUTPUT]: Service 声明 PDG 的环境、业务库、路由与运行生命周期。
+ * [OUTPUT]: Service 声明 PDG 的环境、业务库、旧文件导入开关、路由与运行生命周期。
  * [POS]: 主入口与独立入口复用同一组回调。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */

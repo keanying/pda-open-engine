@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实会话恢复和集合保存模块，模拟同源路由、用户和浏览器会话存储。
- * [OUTPUT]: 验证非 PDG 登录、同账号跨环境、本窗口草稿、冲突与异步回执。
+ * [OUTPUT]: 验证首次加载不恢复旧版缓存。验证非 PDG 登录、同账号跨环境、本窗口草稿、冲突与异步回执。
  * [POS]: 全站环境契约回归。PDG 特有的跨库操作另见 pdgEnvironment.test.js。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -95,6 +95,17 @@ test('响应环境不匹配、目标账号变化或环境停用时，不刷新�
 
 const row = v => [{ id: 1, values: [v] }]
 const collection = (revision, rows) => ({ queryTasks: { name: 'queryTasks', revision, rows } })
+
+test('服务端新库、未授权集合均不读旧示例，已入库记录照常返回', async t => {
+  const existing = row('旧库真实查询')
+  const data = { ...collection(0, []), history: { name:'history', revision:1, rows:existing } }
+  setup(t, async () => Response.json(data))
+  const records = await import('../src/store/records.js?initial')
+  await records.openRecords(await restoreEnvironment(session()))
+  assert.deepEqual(records.readRecords('queryTasks', () => row('旧样例')), [])
+  assert.deepEqual(records.readRecords('endpoints', () => row('未授权')), [])
+  assert.deepEqual(records.readRecords('history', () => []), existing)
+})
 
 test('明确清空后不还原样例。上一版写入途中再次修改，按返回的下一版本继续提交', async t => {
   const requests = []

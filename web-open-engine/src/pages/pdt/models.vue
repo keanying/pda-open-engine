@@ -1,5 +1,5 @@
 <!--
-[INPUT]: resources 提供模型列。按账号授权筛选模型；mock/catalog 提供业务域 / 数据域树、预划分规则与同步。v-choice 选择业务域和数据域。
+[INPUT]: 当前环境已配置的来源表目录。resources 提供模型列。按账号授权筛选模型；mock/catalog 提供业务域 / 数据域树、预划分规则与同步。v-choice 选择业务域和数据域。
 [OUTPUT]: 字段数按授权投影。模型列表：只有物理表模型，即已登记数据源采集到的全部表。同步数据源表时按数据域的表名匹配预划分：命中的标为「待确认」并带建议的业务域 / 数据域，可逐个或批量「确认划分」，也可「划分域」改选；未命中的为「未划分」。同步同时比对来源：表被删标「来源已删除」可「归档」，字段被删或改类型标「来源已变更」可「确认变更」，新增字段自动同步；已归档的默认隐藏。按数据域 / 待确认 / 未划分筛选；点击模型打开字段、数据阅览与血缘；不提供手工新建模型。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供；业务域、数据域及表名匹配在「数据领域」中维护。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -61,8 +61,9 @@ let timer
 function flash(t){note.value=t;clearTimeout(timer);timer=setTimeout(()=>note.value='',3000)}
 function sync(){
  const r=syncTables()
+ if(r.unavailable)return flash('当前环境未配置来源表，已保留现有模型')
  const parts=[r.added.length?`新增 ${r.added.length} 张表（${r.pending} 张预划分待确认，${r.free} 张未划分）`:'',r.deleted.length?`${r.deleted.length} 张来源表已删除`:'',r.changed.length?`${r.changed.length} 张表结构变更`:'',r.restored.length?`${r.restored.length} 张来源表已恢复`:''].filter(Boolean)
- flash(parts.length?'同步完成：'+parts.join('，')+(r.deleted.length||r.changed.length?'；已通知数据负责人和下游负责人':''):'已同步全部数据源，没有变化')
+ flash(parts.length?'同步完成：'+parts.join('，'):'当前环境的目录没有变化')
  if(r.deleted.length||r.changed.length)domainFilter.value=BAD
  else if(r.pending)domainFilter.value=PENDING
 }

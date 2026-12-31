@@ -1,5 +1,5 @@
 <!--
-[INPUT]: resources 提供计算任务列与样例。
+[INPUT]: TaskList 从当前环境读取计算任务。
 [OUTPUT]: 计算任务列表与执行日志：点击任务在右侧查看日志，可立即运行、取消。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

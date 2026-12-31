@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 查询任务、本地模拟账号、SQL 文件头与样例查询。
+ * [INPUT]: 查询任务、测试账号、显式构造的旧文件与查询行。
  * [OUTPUT]: 验证自动带入、手填内容、折叠编辑、另建文件、重命名和执行时的正文边界。
  * [POS]: 使用独立内存存储，旧文件和新模板都不连接真实数据库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,12 +7,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mock} from '../src/mock/mock.js'
-import {runSql} from '../src/mock/sqlrun.js'
+import {runSql as execute} from '../src/mock/sqlrun.js'
+import {commit} from '../src/store/ledger.js'
 import {addTask,renameTask,saveTask,tasks} from '../src/store/queries.js'
 import {
  createSQLFile,sqlHeader,sqlBody,withSQLBody,fileView,fileFields,alignChange,emptyChange
 } from '../src/store/sqlFile.js'
 
+const runSql=sql=>execute(sql,{resolveTable:code=>code==='dwd_order_detail'?{
+ fields:[{field:'store_id'},{field:'order_id'}],
+ rows:[1,2,3,4,1].map((store_id,order_id)=>({store_id,order_id}))
+}:null})
 const storage=new Map()
 Object.defineProperty(globalThis,'localStorage',{value:{
  getItem:key=>storage.get(key)??null,
@@ -129,6 +134,7 @@ test('AI 写入只替换正文，保留原有文件头，普通 SQL 和旧任务
  assert.equal(runSql(header).ok,false)
  assert.equal(runSql('# 第一行\n'+body).ok,true)
  assert.equal(runSql(header+'DELETE FROM dwd_order_detail').ok,false)
+ commit('queryTasks',{id:1,values:['历史文件','',body,'']})
  const old=tasks().find(t=>t.id===1)
  const original=old.values[2]
  renameTask(old.id,'旧查询')

@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 统一身份中间件、临时 SQLite、独立 MySQL 与真实会话 Cookie。
- * [OUTPUT]: 核验八类角色、开发本人发布入口、本人隔离、临时授权生效、重复保存、授权审计、审批竞争、导出投影和快照撤销。
+ * [INPUT]: 环境授权目录、统一身份中间件、临时 SQLite、独立 MySQL 与真实会话 Cookie。
+ * [OUTPUT]: 核验空目录、范围收窄、八类角色、开发本人发布入口、本人隔离、临时授权生效、重复保存、授权审计、审批竞争、导出投影和快照撤销。
  * [POS]: PDS 服务端回归用例。通过 overlay 访问认证包，不修改业务库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,8 +21,47 @@ const modelBody = `{"kind":"model","asset":"dim_store","fields":["city"],"row":{
 const tagBody = `{"kind":"tag","asset":"TAG_PAY_AMT_SUM","reason":"金额对账","days":30}`
 const opsBody = `{"kind":"ops","asset":"pre","days":1,"reason":"预发值班"}`
 
+func testCatalogs() map[string]Catalog {
+	c := Catalog{Models: map[string]CatalogModel{"dim_store": {Name: "门店", Level: "F2", Fields: []string{"store_id", "city"}}}, Tags: map[string]string{"TAG_PAY_AMT_SUM": "支付金额合计"}}
+	return map[string]Catalog{"dev": c, "pre": c, "prod": c}
+}
+
+func TestOnlyConfiguredCatalogIsVisible(t *testing.T) {
+	cfg := roleConfig()
+	delete(cfg.Catalogs, "prod")
+	s, err := Open(t.TempDir(), cfg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	cookie := loginRole(t, s, "analyst")
+	for _, stage := range cfg.Stages {
+		headers := map[string]string{stageHeader: stage}
+		w := authRequest(t, s, "GET", "pdg/session", "", cookie, headers, 200)
+		var data struct{ Catalog Catalog }
+		if json.Unmarshal(w.Body.Bytes(), &data) != nil || (len(data.Catalog.Models) != 0) != (stage != "prod") || (len(data.Catalog.Tags) != 0) != (stage != "prod") {
+			t.Fatalf("环境 %s 的授权目录错误", stage)
+		}
+	}
+	for _, body := range []string{modelBody, tagBody} {
+		authRequest(t, s, "POST", requestPath, body, cookie, map[string]string{stageHeader: "prod"}, 422)
+	}
+	if w := authRequest(t, s, "GET", "pdg/session", "", nil, nil, 200); strings.Contains(w.Body.String(), "dim_store") {
+		t.Fatal("匿名会话泄漏目录")
+	}
+	account, err := s.environments["prod"].effective("analyst", "", 1, []byte(`{"roles":["analyst"],"modules":["PDQ"],"features":["query"],"data":{"models":["dim_store"],"fields":{"dim_store":["city"]},"tags":["TAG_PAY_AMT_SUM"]}}`))
+	if err != nil || !account.HasModule("PDQ") || account.Data.Model("dim_store") || len(account.Data.Tags) > 0 {
+		t.Fatal("已下架范围不能阻塞登录或继续生效", account, err)
+	}
+	rule := DataAccess{AllModels: true, Rows: map[string]RowScope{"dim_store": {Field: "removed", Values: []string{"A"}}}}
+	s.catalog().restrict(&rule)
+	if rule.Model("dim_store") || rule.AllModels {
+		t.Fatal("行字段下架不能放宽权限")
+	}
+}
+
 func roleConfig() Config {
-	cfg := Config{Mode: "demo", Stages: []string{"dev", "pre", "prod"}}
+	cfg := Config{Mode: "demo", Catalogs: testCatalogs(), Stages: []string{"dev", "pre", "prod"}}
 	for _, role := range []string{"ordinary", "developer", "business", "product", "analyst", "admin", "superadmin", "ops"} {
 		cfg.Users = append(cfg.Users, Account{ID: role, Name: role, Roles: []string{role}})
 	}
@@ -336,7 +375,7 @@ func TestLegacyRoleCeiling(t *testing.T) {
 	for _, roles := range [][]string{{"developer", "viewer"}, {"developer", "reviewer"}, {"publisher", "reviewer"}} {
 		a := configured(Account{ID: "test", Managed: true, Roles: roles})
 		p := accessPolicy{Roles: a.Roles, Modules: a.Modules, Features: a.Features, Data: a.Data}
-		if p.validate(a) != nil || a.HasFeature("grant") || a.HasFeature("system") {
+		if p.validate(a, s.catalog()) != nil || a.HasFeature("grant") || a.HasFeature("system") {
 			t.Fatal(a)
 		}
 	}

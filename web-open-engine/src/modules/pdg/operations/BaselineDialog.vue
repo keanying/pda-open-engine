@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 上线锁、公共 FormDialog 提供弹窗。当前环境和创建来源、服务时区、开发对象与运维快照。v-choice 筛选保障对象，DatePicker 选择保障时间。
-[OUTPUT]: 保存保障对象、每日截止时间、负责人和页面告警规则。
+[OUTPUT]: 保存基线名称、保障对象、每日截止时间、负责人和页面告警规则。
 [POS]: 只写运维版本。草稿中的新对象需先在数据开发提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -60,7 +60,7 @@ async function save() {
     <p class="hint">当前环境 · {{ stageName[site.stage] }}　仅监控本环境实例，随保障对象发布到下一环境。</p>
     <div class="dg-grid">
       <label
-        >基线名称<input v-model.trim="form.name" maxlength="100" required autofocus placeholder="如 门店日报"
+        >基线名称<input v-model.trim="form.name" maxlength="100" required autofocus placeholder="填写基线名称"
       /></label>
       <label>负责人<input v-model.trim="form.owner" maxlength="60" placeholder="填写值班人或团队" /></label>
     </div>

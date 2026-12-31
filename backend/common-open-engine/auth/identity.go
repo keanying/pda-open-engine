@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
- * [OUTPUT]: 校验请求环境。鉴权前核对未完成的跨实例提交。用环境连接核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。StageMembers 仅返回指定环境和角色的账号标识和姓名。
+ * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号与授权目录配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
+ * [OUTPUT]: 启动前校验预置账号。校验请求环境。鉴权前核对未完成的跨实例提交。用环境连接核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。StageMembers 仅返回指定环境和角色的账号标识和姓名。
  * [POS]: 独立服务与主入口使用同一个会话库。环境切换不签发新身份。访问日志只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -62,6 +62,7 @@ type Config struct {
 	Secure        bool   `yaml:"secure_cookie"`
 	GatewayEnv    string `yaml:"gateway_key_env"`
 	Users         []Account
+	Catalogs      map[string]Catalog
 	Stages        []string `yaml:"-" json:"-"`
 	Runtime       string   `yaml:"-" json:"-"`
 }
@@ -148,6 +149,9 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 	if c.Mode == "demo" && cloud {
 		return nil, errors.New("演示身份不能开启真实云执行")
 	}
+	if err := c.CheckPasswords(); err != nil {
+		return nil, err
+	}
 	if c.TTL == 0 {
 		c.TTL = 480
 	}
@@ -162,6 +166,14 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 		return nil, err
 	}
 	c.Stages, c.Runtime = stages, runtime
+	for stage, catalog := range c.Catalogs {
+		if !slices.Contains([]string{"dev", "pre", "prod"}, stage) {
+			return nil, errors.New("identity.catalogs 仅支持 dev、pre、prod")
+		}
+		if err := catalog.check(stage); err != nil {
+			return nil, err
+		}
+	}
 	s := &Identity{config: c, mu: &sync.Mutex{}, users: map[string]Account{}, hashes: map[string][]byte{}, failures: map[string][]time.Time{}}
 	if c.Mode == "gateway" {
 		s.gateway = c.Env.Get(c.GatewayEnv)
@@ -178,11 +190,7 @@ func OpenWithStore(base string, c Config, cloud bool, business *storage.Database
 		}
 		s.users[u.ID] = configured(u)
 		if c.Mode == "platform" {
-			hash := []byte(c.Env.Get(u.HashEnv))
-			if cost, err := bcrypt.Cost(hash); err != nil || cost < 10 || cost > 16 {
-				return nil, fmt.Errorf("请为平台账号 %s 设置有效的 bcrypt 哈希环境变量", u.ID)
-			}
-			s.hashes[u.ID] = hash
+			s.hashes[u.ID] = []byte(c.Env.Get(u.HashEnv))
 		}
 	}
 	if business != nil {
@@ -306,7 +314,7 @@ func (s *Identity) session(w http.ResponseWriter, r *http.Request, who Principal
 	if r.Method == "GET" {
 		if who.ID != "" {
 			result["user"] = who
-			if !s.accessContacts(w, r, result) {
+			if !s.accessContacts(w, r, result, who.Account) {
 				return
 			}
 		}
@@ -350,7 +358,7 @@ func (s *Identity) session(w http.ResponseWriter, r *http.Request, who Principal
 		sum := sha256.Sum256([]byte(cookie.Value))
 		digest = hex.EncodeToString(sum[:])
 		result["user"] = user
-		if !s.accessContacts(w, r, result) {
+		if !s.accessContacts(w, r, result, user) {
 			return
 		}
 	}

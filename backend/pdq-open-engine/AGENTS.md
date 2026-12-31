@@ -4,6 +4,6 @@
 module.go 组合两组接口。由公共宿主启动与停止查询。
 cmd/ 独立 HTTP 服务入口。
 editor/ 只解析 SQL 文本，提供词表和排版。
-query/ 各环境各自执行只读查询，按会话和授权版本返回快照。
+query/ 各环境各自执行只读查询。本地执行器无预置业务表，按会话和授权版本返回快照。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

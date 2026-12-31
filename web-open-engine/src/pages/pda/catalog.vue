@@ -1,5 +1,5 @@
 <!--
-[INPUT]: SearchResults；mock/catalog 的业务域与多级数据域文件夹。
+[INPUT]: SearchResults 和资源类型提示。mock/catalog 的业务域与多级数据域文件夹。
 [OUTPUT]: 数据资产按全部、数据模型、数据标签切换。业务域和数据域点击展开，鼠标移出收起。数据域筛选覆盖下级目录，支持关键词搜索和清除。
 [POS]: PDA 汇总资产并跳转来源；全局搜索也落到这里（统一搜索已去掉）。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -26,7 +26,7 @@ const groups=computed(()=>domain.value?subtree(domain.value):business.value?doma
 const types=computed(()=>cat.value==='全部'?['模型','标签']:[cat.value])
 function pickBusiness(b){business.value=b;domain.value=''}
 function reset(){cat.value='全部';business.value='';domain.value='';query.value=''}
-const hints=['搜索模型、标签名称或编码','试试：支付金额合计','试试：订单明细模型','试试：dwd_pay_flow']
+const hints=['搜索模型、标签名称或编码']
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">

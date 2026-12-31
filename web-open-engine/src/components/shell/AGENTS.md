@@ -5,7 +5,7 @@ Platform.vue 从模块入口恢复统一会话。先恢复当前环境、账号�
 EnvironmentSwitch.vue 在全局搜索旁切换环境。预检目标登录，保存原环境草稿后重新载入当前路由。
 ModuleIcon.vue 为顶栏和抽屉映射模块图标。PDA 和业务模块共用本地图标字体族。PDK 沿用 Font Awesome。
 ModuleSwitch.vue 用 ModuleIcon 展示已启用模块。选中项显示图标和代码。v-tip 在悬停和键盘聚焦时显示模块名。
-Actions.vue 处理跨模块跳转、查询预览、草稿和头像记录弹窗。本地草稿与本人审批记录分开。
+Actions.vue 共用草稿和记录弹窗。旧查询与调试入口跳转到对应业务页面。
 Status.vue 通过 store/health.js 检查服务。顶栏心跳反映异常。悬停或聚焦时显示模块详情与刷新入口。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

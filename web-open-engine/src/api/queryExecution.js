@@ -1,6 +1,6 @@
 /**
  * [INPUT]: api/http.js 的同源 PDQ 接口、已显示的执行模式和可选开发参数。
- * [OUTPUT]: 提交一次，跟踪状态，取消任务，读取指定快照的结果页。
+ * [OUTPUT]: 标明本地只读或 DLC。提交一次，跟踪状态，取消任务，读取指定快照的结果页。
  * [POS]: PDG 和 PDQ 共用。由调用页决定历史归属，不在这里保存查询或结果。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,7 +18,7 @@ export const labels = {
   expired: '已失效',
   success: '成功'
 }
-export const engineName = (mode) => (mode === 'dlc' ? '腾讯云 DLC' : '本地只读样例')
+export const engineName = (mode) => (mode === 'dlc' ? '腾讯云 DLC' : '本地只读')
 export const active = (v) => ['running', 'canceling'].includes(v.status)
 
 export function requestQuery(sql, mode, params) {

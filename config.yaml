@@ -1,5 +1,5 @@
 # [INPUT]: 后端优先读取进程变量，再读取 -env 指定文件或同目录 .env。前端只读取公开的地址配置。
-# [OUTPUT]: 定义地址、分环境连接、登录、日志和调度范围。
+# [OUTPUT]: 定义地址、分环境连接与授权目录、登录、日志和调度范围。
 # [POS]: 主入口、独立服务和前端代理共享此配置。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 # domain 同时指定本地监听主机和端口。API 使用同源路径。
@@ -15,19 +15,16 @@ logging:
   # 控制台和每日 JSON 文件使用相同级别。支持 debug、info、warn、error。
   level: info
   health: false
-# demo 仅供本地样例。platform 从配置的环境变量读取 bcrypt 哈希。企业网关见运行手册。
+# 首次运行 -init-admin 在本机设置 admin 密码。其余账号由管理员在 PDS 创建。
 identity:
-  mode: demo
+  mode: platform
   storage: .pda-data/identity
   ttl_minutes: 480
   secure_cookie: false
   gateway_key_env: PDA_SSO_GATEWAY_KEY
+  # 每个环境单独声明可授权的模型和标签。未配置时目录为空。
+  catalogs: {}
   users:
-    - {id: lin, name: 林晓, roles: [developer], hash_env: PDA_LIN_HASH}
-    - {id: wang, name: 王振宇, roles: [developer], hash_env: PDA_WANG_HASH}
-    - {id: zhou, name: 周敏, roles: [ops], hash_env: PDA_ZHOU_HASH}
-    - {id: chen, name: 陈辰, roles: [admin], hash_env: PDA_CHEN_HASH}
-    - {id: guest, name: 只读访客, roles: [ordinary], hash_env: PDA_GUEST_HASH}
     - {id: admin, name: 平台管理员, roles: [superadmin], hash_env: PDA_ADMIN_HASH}
 services:
   pdd:
@@ -40,8 +37,9 @@ services:
     domain: http://127.0.0.1:8084
   pdg:
     domain: http://127.0.0.1:8085
-    # 程序包和历史数据所在目录。首次启用 MySQL 时导入已有的离线工作区。
+    # 保留程序包原路径。仅首次迁移旧文件时启用 import_legacy，已有库不重复导入。
     storage: .pda-data/pdg-demo
+    import_legacy: false
 
 # 全站环境按上线顺序启用。首项负责开发，也可只开 [pre, prod]。
 # data.mysql 指向公共库。各环境可以使用不同的 MySQL 实例。
@@ -68,7 +66,7 @@ environments:
       username: "${MYSQL_USERNAME_PROD:-}"
       password: "${MYSQL_PASSWORD_PROD:-}"
 
-# 服务端执行。默认只编排校验任务和查询内存样例，不创建云资源。
+# 服务端执行。默认只校验编排和执行无预置业务表的本地只读查询，不创建云资源。
 # 开启 dlc 前请阅读 docs/PDG与PDQ运行手册.md。凭据项只配置环境变量名。
 execution:
   # 各环境独立派发。按需增加 timezone、mode、dlc、oceanus 与 pdq，见运行手册。
@@ -129,7 +127,7 @@ execution:
 # 后端解析整字段引用。使用 MySQL 时必须设置 MYSQL_PASSWORD。
 # ${变量名:-默认值} 在未设置或为空时取默认值。密码只允许空默认值。
 data:
-  # 公共库存放账号、会话、平台配置和跨环境上线单。仅在本机离线演示时显式改成 sqlite，连接异常不会自动切换。
+  # 公共库存放账号、会话、平台配置和跨环境上线单。仅在本机离线运行时显式改成 sqlite，连接异常不会自动切换。
   business: "${DATA_BUSINESS:-mysql}"
   timeout: 5s
   mysql:

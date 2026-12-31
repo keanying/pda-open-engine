@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 已登录的平台管理员、同源 JSON 请求与账号存储层。
- * [OUTPUT]: 返回当前环境的授权联系人与账号清单。建号和基础角色全站生效。按版本修改环境授权。
+ * [INPUT]: 共用的初始密码校验、已登录的平台管理员、同源 JSON 请求与账号存储层。
+ * [OUTPUT]: 按权限提供环境授权目录、联系人及账号清单。建号和基础角色全站生效。按版本修改环境授权。
  * [POS]: 统一会话下的 PDS 管理接口。建号按单角色模板初始化。授予业务数据需独立提交。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,7 +17,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/rs/zerolog/log"
-	"golang.org/x/crypto/bcrypt"
 
 	common "pda-open-engine/backend/common-open-engine"
 )
@@ -43,7 +42,7 @@ func accountError(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 // 仅向已登录用户展示仍能授权的联系人，不输出账号目录。
-func (s *Identity) accessContacts(w http.ResponseWriter, r *http.Request, result map[string]any) bool {
+func (s *Identity) accessContacts(w http.ResponseWriter, r *http.Request, result map[string]any, u Account) bool {
 	users, err := s.directory(r.Context())
 	if err != nil {
 		accountError(w, r, err)
@@ -56,6 +55,9 @@ func (s *Identity) accessContacts(w http.ResponseWriter, r *http.Request, result
 		}
 	}
 	result["accessContacts"] = names
+	if u.HasFeature("grant") || u.HasModule("PDT") || u.HasModule("PDQ") || u.HasModule("PDA") {
+		result["catalog"] = s.catalog()
+	}
 	return true
 }
 
@@ -124,7 +126,7 @@ func (s *Identity) accounts(w http.ResponseWriter, r *http.Request, who Principa
 	if !u.Managed {
 		ceiling = s.users[id]
 	}
-	if err := form.validate(ceiling); err != nil {
+	if err := form.validate(ceiling, s.catalog()); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
@@ -174,13 +176,9 @@ func (s *Identity) createAccount(w http.ResponseWriter, r *http.Request, who Pri
 	}
 	var hash []byte
 	if s.config.Mode == "platform" {
-		if utf8.RuneCountInString(strings.TrimSpace(form.Password)) < 8 || len(form.Password) > 72 {
-			http.Error(w, "初始密码至少 8 个字符，最多 72 个字节", 400)
-			return
-		}
-		hash, err = bcrypt.GenerateFromPassword([]byte(form.Password), bcrypt.DefaultCost)
+		hash, err = InitialPassword([]byte(form.Password))
 		if err != nil {
-			accountError(w, r, err)
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 	} else if form.Password != "" {

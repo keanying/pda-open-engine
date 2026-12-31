@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 当前环境的 MySQL 连接池或 SQLite 申请分表、身份来源与申请范围。
+ * [INPUT]: 当前环境的 MySQL 连接池或 SQLite 申请分表、身份来源、环境授权目录与申请范围。
  * [OUTPUT]: 读取本人和分类待办，按唯一键防重，用旧状态保护审批与回收。限频清理过期导出。
  * [POS]: 首次分表时保留旧库，按运维目标分配历史申请。查询结果与单据信息分列，只有下载路径读取内容。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -90,7 +90,9 @@ func (s *Identity) withGrants(ctx context.Context, u Account) (Account, error) {
 	if err != nil {
 		return Account{}, err
 	}
-	return applyGrants(u, list, now), nil
+	u = applyGrants(u, list, now)
+	s.catalog().restrict(u.Data)
+	return u, nil
 }
 
 func (s *Identity) liveAccount(ctx context.Context, id string) (Account, error) {

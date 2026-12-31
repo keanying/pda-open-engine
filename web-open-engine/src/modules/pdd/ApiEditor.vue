@@ -1,5 +1,5 @@
 <!--
-[INPUT]: CodeBlock 渲染代码。row 和 preset 指定编辑行或创建来源。apiService 提供规格和预览，apiParams 校验参数树，catalog 提供模型和标签。v-choice 选择目录、模型和关联键。
+[INPUT]: CodeBlock 渲染代码。row 和 preset 提供已有 SQL。新建时正文留空。apiService 提供规格和预览，apiParams 校验参数树，catalog 提供模型和标签。v-choice 选择目录、模型和关联键。
 [OUTPUT]: 新建 / 编辑 API 弹窗（Semi Modal，三个页签逐步填写）：
  ① 数据来源：多模型和跨模型标签共用 ON 条件列表，条件以 AND 组合。自定义 SQL 支持识别占位符。
  ② 请求参数：GET 采用简单类型，POST 支持对象、基础类型数组和对象数组。ApiParamRows 递归编辑子参数，按配置展示 JSON 示例。
@@ -37,7 +37,7 @@ const form=reactive({
  tags:old?.source.tags?[...old.source.tags]:props.preset?.kind==='tag'&&tags().some(t=>t.values[0]===props.preset.asset)?[props.preset.asset]:[],
  models:old?.source.models?[...old.source.models]:[props.preset?.kind==='model'&&pool.value.includes(props.preset.asset)?props.preset.asset:pool.value[0]],
  joins:old?.source.joins||[],
- sql:old?.source.sql||props.preset?.sql||"SELECT store_id, SUM(pay_amt) AS pay_amt_sum\nFROM dwd_order_detail\nWHERE store_id = :storeId\nGROUP BY store_id",
+ sql:old?.source.sql??props.preset?.sql??'',
  params:old?.params||[],
  paging:old?old.paging:true,
  fields:old?.fields.map(f=>f.name)??null,

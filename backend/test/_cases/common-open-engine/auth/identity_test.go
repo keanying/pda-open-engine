@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 临时会话库、独立 MySQL 测试库与并发审批、进程隔离的测试账号和受信网关请求。
+ * [INPUT]: 显式授权目录、临时会话库、独立 MySQL 测试库与并发审批、进程隔离的测试账号和受信网关请求。
  * [OUTPUT]: 验证跨模块复用、身份失效、授权联系人、管理员建号授权、审批候选人、模块与数据边界、角色边界和网关头清除。
  * [POS]: 模拟主入口和独立服务共享会话，不依赖企业身份源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -207,7 +207,7 @@ func TestRoleMembers(t *testing.T) {
 }
 func TestAdminProvisionsAndRevokes(t *testing.T) {
 	dir := t.TempDir()
-	cfg := Config{Mode: "demo", Users: []Account{{ID: "root", Name: "管理员", Roles: []string{"admin"}}}}
+	cfg := Config{Mode: "demo", Catalogs: testCatalogs(), Users: []Account{{ID: "root", Name: "管理员", Roles: []string{"admin"}}}}
 	s, err := Open(dir, cfg, false)
 	if err != nil {
 		t.Fatal(err)
@@ -335,7 +335,7 @@ func TestMySQLManagedAccounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PDA_TEST_HASH", string(hash))
-	cfg := Config{Mode: "platform", Users: []Account{{ID: "director", Name: "测试管理员", Roles: []string{"admin"}, HashEnv: "PDA_TEST_HASH"}}}
+	cfg := Config{Mode: "platform", Catalogs: testCatalogs(), Users: []Account{{ID: "director", Name: "测试管理员", Roles: []string{"admin"}, HashEnv: "PDA_TEST_HASH"}}}
 	open := func() *Identity {
 		t.Helper()
 		s, err := OpenWithStore("", cfg, false, db)

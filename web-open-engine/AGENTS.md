@@ -2,7 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 ## 根目录与构建
-package.json 通过 packageManager 指定 pnpm 10.28.0。`pnpm run build` 按锁文件同步依赖，再执行 Vite 构建。优先使用本地缓存。仅允许 esbuild 运行依赖构建脚本。PDG 和 PDQ 共用 CodeMirror 和多选快捷键。PDG 通过独立线程格式化脚本。PDQ 用后端词表补全并调用 SQL 格式化接口。两模块共用服务端只读查询和快照分页。
+package.json 通过 packageManager 指定 pnpm 10.28.0。`pnpm run build` 按锁文件同步依赖，再执行 Vite 构建。优先使用本地缓存。仅允许 esbuild 运行依赖构建脚本。PDG 和 PDQ 共用 CodeMirror 和多选快捷键。PDG 通过独立线程格式化脚本。PDQ 用后端词表补全并调用 SQL 格式化接口。两模块共用服务端只读查询和快照分页。运营概览使用当前账号可见记录，无图表数据依赖。
 pnpm-lock.yaml 锁定前端依赖。安装时用 `pnpm install --frozen-lockfile`。变更依赖时同步提交此文件。
 vite.config.js 从根配置生成代理和运行时配置。生产构建将字体和 Semi 插画许可写入 licenses/。
 tailwind.config.js 定义扫描范围、圆角、颜色和字号。界面与代码首选 JetBrains Mono，中文使用系统字体。

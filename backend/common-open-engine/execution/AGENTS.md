@@ -8,6 +8,6 @@ dlc.go 串联提交、查状态和停止。区分终态、取数失败和提交�
 result.go 在服务端消费 DLC 游标。限制行列与字节数。保留空值和数字精度。
 probe.go 用固定只读 SQL 走通 DLC 提交、轮询与取数。默认进程内离线运行。
 oceanus.go 按需从启动变量读取凭据。校验已有作业绑定。为 SQL 或 JAR 创建版本并控制作业状态。
-stages.go 校验调度范围和启用环境的执行参数。ForStage 隔离云配置，RouteStages 按环境头选择网关和处理器。
+stages.go 校验调度范围和启用环境的执行参数。ForStage 隔离云配置，未配置的环境使用本地执行器，RouteStages 按环境头选择网关和处理器。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

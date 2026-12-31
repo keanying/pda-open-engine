@@ -1,6 +1,6 @@
 <!--
 [INPUT]: v-tip 操作提示。store/queries 读写文件。editorSave 识别保存快捷键。
-[OUTPUT]: 即席查询的文件夹导航：文件夹最多 3 层（可折叠，点文字也可展开 / 收起），查询任务为叶子；悬停文件夹出现「+」（新建查询 / 新建子文件夹，第 3 层不能再建子文件夹）；右键文件夹：新建查询 / 新建子文件夹 / 更名 / 删除（有内容时置灰）；右键查询：更名 / 删除。更名、新建都在行内输入，回车确认、Esc 取消。
+[OUTPUT]: 根目录可新建查询和文件夹。文件夹最多 3 层（可折叠，点文字也可展开 / 收起），查询任务为叶子；悬停文件夹出现「+」（新建查询 / 新建子文件夹，第 3 层不能再建子文件夹）；右键文件夹：新建查询 / 新建子文件夹 / 更名 / 删除（有内容时置灰）；右键查询：更名 / 删除。更名、新建都在行内输入，回车确认、Esc 取消。
 [POS]: PDQ 即席查询左侧面板；和 PDT 数据领域的 DomainTree 同一套交互。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -27,7 +27,7 @@ const rows=computed(()=>{
   for(const t of n.tasks)out.push({type:'task',key:'t:'+t.id,task:t,depth:n.depth+1})
  }
  const root=queryTree()
- if(editing.value?.parent==='')out.push({type:'new',key:'new',depth:1,kind:'dir'})
+ if(editing.value?.parent==='')out.push({type:'new',key:'new',depth:1,kind:editing.value.kind})
  walk(root)
  return out
 })

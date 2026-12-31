@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 各启用环境的云执行开关、已校验的配置、服务生命周期、公共连接池和可选前端资源。
- * [OUTPUT]: run 在监听前执行 MySQL 结构迁移，为统一身份与各环境业务库注入公共连接和各环境独立连接。-check-data 仅核对连接与已启用库的绑定。
+ * [OUTPUT]: run 在打开连接前检查平台密码。按配置传递旧文件导入开关。监听前执行 MySQL 结构迁移，为统一身份与各环境业务库注入公共连接和各环境独立连接。-check-data 仅核对连接与已启用库的绑定。
  * [POS]: 公共 HTTP 服务。退出时先等待任务再关闭会话和数据连接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,6 +27,11 @@ import (
 )
 
 func run(path, addr string, c config, web fs.FS, services []common.Service, check bool) (result error) {
+	if !check {
+		if err := c.Identity.CheckPasswords(); err != nil {
+			return err
+		}
+	}
 	clients, err := data.Open(c.Data)
 	if err != nil {
 		return err
@@ -101,14 +106,15 @@ func run(path, addr string, c config, web fs.FS, services []common.Service, chec
 		if s.OpenStorage == nil {
 			continue
 		}
-		dir := c.Services[s.ID].Storage
+		endpoint := c.Services[s.ID]
+		dir := endpoint.Storage
 		if dir == "" {
 			return fmt.Errorf("请在 services.%s.storage 配置存储目录", s.ID)
 		}
 		if !filepath.IsAbs(dir) {
 			dir = filepath.Join(filepath.Dir(path), dir)
 		}
-		if err := s.OpenStorage(dir, business); err != nil {
+		if err := s.OpenStorage(dir, business, endpoint.ImportLegacy); err != nil {
 			return fmt.Errorf("%s 初始化存储失败: %w", s.ID, err)
 		}
 	}

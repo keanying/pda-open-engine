@@ -1,9 +1,10 @@
 /**
- * [INPUT]: 实际路由、PDS 功能和授权目录、消息事件与内存存储。
+ * [INPUT]: 测试专用字段目录、实际路由、PDS 功能和授权、消息事件与内存存储。
  * [OUTPUT]: 校验八种角色的权限清单、建号预览、预期页面、合并后的本人申请菜单、运维、本人发布与全量发布隔离、回收和安全告警。
  * [POS]: 前端权限回归。服务端操作边界和审计由后端用例另行验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import './fixtures.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { menus, routes } from '../src/router/routes.js'

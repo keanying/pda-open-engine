@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 登录账号、PDS 本人申请、已读事件、有效资产和个人草稿。
-[OUTPUT]: 展示问候与申请提醒。完整工作台在页头下方直接展示最近工作与待办。
+[OUTPUT]: 展示问候、真实工作记录与申请提醒。完整工作台在页头下方直接展示最近工作与待办。
 [POS]: PDA 工作台按账号展示业务内容。模块切换由 App 的顶栏与导航抽屉提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -155,13 +155,13 @@ function hint(record){
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
+                <tr v-if="!tasks.length"><td colspan="5" class="p-5 text-center text-slate-500">暂无任务</td></tr>
                 <tr v-for="task in tasks.slice(0,5)" :key="task.id" :id="'task-'+task.id">
                   <td class="px-5 py-4 font-medium">{{task.values[0]}}</td>
                   <td>{{task.values[1]}} · {{task.values[2]}}</td>
                   <td><span class="pill">{{task.values[3]}}</span></td>
-                  <td class="text-slate-500">{{task.id>100?new Date(task.id).toLocaleTimeString():'演示数据'}}</td>
-                  <td class="text-right px-5"><button v-if="['运行中','失败'].includes(task.values[3])" class="text-brand-600">{{task.values[3]==='运行中'?'取消':'重试'}}</button>
-                  <a v-else :href="task.values[2]==='导出'?'#/export':'#/tasks'" class="text-brand-600">查看</a></td>
+                  <td class="text-slate-500">{{task.id>=1e12?new Date(task.id).toLocaleString():'—'}}</td>
+                  <td class="text-right px-5"><a :href="task.values[2]==='导出'?'#/export':'#/tasks'" class="text-brand-600">查看</a></td>
                 </tr>
               </tbody>
             </table>
@@ -183,8 +183,8 @@ function hint(record){
           </ul>
         </div>
       </section>
-      <section id="row-assets" class="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <div id="favorites" class="xl:col-span-2 bg-white rounded-card shadow-sm shadow-slate-900/[0.04]">
+      <section id="row-assets">
+        <div id="favorites" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04]">
           <div class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
             <div>
               <h2 class="font-semibold text-slate-900">我的收藏资产</h2>
@@ -221,47 +221,11 @@ function hint(record){
             </table>
           </div>
         </div>
-        <div id="operations" class="panel">
-          <div class="flex items-center justify-between">
-            <h2 class="font-semibold text-slate-900">平台运营 · 近 7 日</h2>
-            <a href="#/overview" class="text-xs text-brand-600 hover:underline">详情</a>
-          </div>
-          <div class="grid grid-cols-2 gap-3 mt-4">
-            <div class="rounded-xl bg-slate-50 p-3">
-              <div class="text-11 text-slate-500">活跃用户</div>
-              <div class="text-lg font-semibold text-slate-900 mt-0.5">1,962 <span class="text-11 font-medium text-emerald-600">+8.4%</span></div>
-            </div>
-            <div class="rounded-xl bg-slate-50 p-3">
-              <div class="text-11 text-slate-500">资产使用率</div>
-              <div class="text-lg font-semibold text-slate-900 mt-0.5">71.3% <span class="text-11 font-medium text-emerald-600">+2.1</span></div>
-            </div>
-          </div>
-          <div class="mt-5">
-            <div class="text-xs font-medium text-slate-500 mb-2.5">热门标签 · 查询人数</div>
-            <div class="space-y-2.5">
-              <div id="hot-tag-1"><div class="flex justify-between text-xs"><span class="text-slate-700">支付金额合计</span><span class="text-slate-500 font-mono">842</span></div><div class="mt-1 h-1.5 bg-slate-100 rounded-full"><div class="h-1.5 rounded-full bg-violet-500 w-full"></div></div></div>
-              <div id="hot-tag-2"><div class="flex justify-between text-xs"><span class="text-slate-700">支付人数</span><span class="text-slate-500 font-mono">716</span></div><div class="mt-1 h-1.5 bg-slate-100 rounded-full"><div class="h-1.5 rounded-full bg-violet-400 w-[85%]"></div></div></div>
-              <div id="hot-tag-3"><div class="flex justify-between text-xs"><span class="text-slate-700">客单价</span><span class="text-slate-500 font-mono">503</span></div><div class="mt-1 h-1.5 bg-slate-100 rounded-full"><div class="h-1.5 rounded-full bg-violet-300 w-[60%]"></div></div></div>
-            </div>
-          </div>
-          <div class="mt-5">
-            <div class="text-xs font-medium text-slate-500 mb-2.5">热门 API · 调用量</div>
-            <div class="space-y-2.5">
-              <div id="hot-api-1"><div class="flex justify-between text-xs"><span class="text-slate-700 font-mono truncate pr-2">/sales/store-summary</span><span class="text-slate-500 font-mono">6.2M</span></div><div class="mt-1 h-1.5 bg-slate-100 rounded-full"><div class="h-1.5 rounded-full bg-emerald-500 w-full"></div></div></div>
-              <div id="hot-api-2"><div class="flex justify-between text-xs"><span class="text-slate-700 font-mono truncate pr-2">/member/profile-tags</span><span class="text-slate-500 font-mono">4.1M</span></div><div class="mt-1 h-1.5 bg-slate-100 rounded-full"><div class="h-1.5 rounded-full bg-emerald-400 w-[66%]"></div></div></div>
-            </div>
-          </div>
-          <div class="mt-5 p-3 rounded-xl border border-dashed border-slate-300 flex items-center gap-3">
-            <i aria-hidden="true" class="fa-solid fa-box-archive text-slate-400"></i>
-            <div class="text-xs text-slate-600 flex-1">闲置资产 <span class="font-semibold text-slate-800">37</span> 个 · 30 日无查询或调用</div>
-            <a href="#/overview" class="text-xs text-brand-600 hover:underline shrink-0">查看闲置资产</a>
-          </div>
-        </div>
       </section>
       </template>
       <footer v-if="full" id="footer" class="pt-2 pb-4 text-11 text-slate-400 flex flex-wrap gap-x-4 gap-y-1 justify-between">
         <span>所有等级的数据导出均须审批 · 批准导出不自动解除字段脱敏</span>
-        <span>PDA 数据平台引擎 · 规划稿 V1.0</span>
+        <span>PDA 数据平台引擎</span>
       </footer>
     </main>
 </template>

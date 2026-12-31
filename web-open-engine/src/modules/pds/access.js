@@ -1,12 +1,12 @@
 /**
- * [INPUT]: 统一身份返回的授权版本、内嵌模型目录、字段说明和标签编码。
+ * [INPUT]: 统一身份返回的授权版本、当前环境的模型目录、字段说明和标签编码。
  * [OUTPUT]: 按单一角色生成模块、功能和数据授权草稿和提交快照。校验模型、字段及单字段行范围。按行分隔原始值，保留值内逗号。
  * [POS]: PDS 账号列表与授权表单复用。服务端独立验证每次变更。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import specs from '../../../../shared/samples/pdq.json' with { type: 'json' }
+import { tables, labels, specs } from '../../store/catalog.js'
 import { profiles } from '../../store/identity.js'
-import { resources } from '../../mock/resources.js'
+export { tables, labels }
 
 export const sections = {
   modules: '模块权限', features: '功能授权', models: '模型权限', fields: '字段权限', rows: '行级权限', tags: '标签权限'
@@ -14,9 +14,7 @@ export const sections = {
 export const products = {
   PDA: '平台其他页面', PDT: '标签中心', PDQ: '即席分析', PDD: '数据服务', PDG: '数据开发'
 }
-export const tables = resources.models.seed.filter(([, code]) => Object.hasOwn(specs, code))
-export const fieldsOf = code => specs[code]?.fields || []
-export const labels = resources.definition.seed
+export const fieldsOf = code => specs[code]?.fields ?? []
 // 只取目录元数据。优先使用字段标注的更高等级。
 export const fieldCatalog = tables.flatMap(([model, code, , , ,base]) =>
   fieldsOf(code).map(([field, name, , note]) => ({

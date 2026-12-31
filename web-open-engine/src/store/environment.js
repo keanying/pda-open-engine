@@ -1,9 +1,10 @@
 /**
- * [INPUT]: 已验证的会话、服务端启用顺序和当前标签页的账号偏好。
+ * [INPUT]: 当前环境的模型和标签目录。已验证的会话、服务端启用顺序和当前标签页的账号偏好。
  * [OUTPUT]: 业务页面挂载前恢复所属环境。切换先确认目标会话，再保存原环境草稿和释放租约。
  * [POS]: 统一顶栏和 PDG 共用。刷新前不改变请求作用域，避免旧窗口把草稿写入新库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { installCatalog } from './catalog.js'
 import { reactive } from 'vue'
 import { identity, accountKey, leaveWorkspace } from './identity.js'
 import { serviceRequest } from '../api/http.js'
@@ -49,11 +50,13 @@ export async function restoreEnvironment(session) {
     const current = stage === session.environment ? session : await confirmStage(stage)
     select(current, stage)
     identity.user = current.user
+    installCatalog(current.catalog)
     identity.accessContacts = current.accessContacts || []
     return current
   } catch (error) {
     identity.environment = ''
     identity.user = null
+    installCatalog()
     throw error
   }
 }

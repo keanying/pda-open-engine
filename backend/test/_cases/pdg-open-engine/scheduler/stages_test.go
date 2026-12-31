@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 三环境工作区、两个调度器、同一分钟和临时数据库。
+ * [INPUT]: testdb 显式准备工作流。三环境工作区、两个调度器、同一分钟和临时数据库。
  * [OUTPUT]: 验证环境并发、非预设时区、跨进程去重、派发前版本重验、停用开关和单库阻塞隔离。
  * [POS]: 共享调度场景同时覆盖 SQLite 和独立 MySQL 拓扑。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -42,7 +42,7 @@ func exerciseStages(t *testing.T, db *storage.Database) {
 	if err := catalog.Configure(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if err := catalog.OpenWithStore(t.TempDir(), db); err != nil {
+	if err := catalog.OpenWithStore(testdb.WorkspaceFixture(t, t.TempDir()), db, true); err != nil {
 		t.Fatal(err)
 	}
 	defer catalog.DB.Close()

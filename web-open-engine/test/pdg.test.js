@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 零售样例、任务图标 SVG 和 PDG 的纯函数。
- * [OUTPUT]: 验证自动排布、模块顺序、目录操作、工作流选区、运行中卡片与进度、任务图标、时间参数、实例图、运行人、任务日志隔离、调度与基线。覆盖文件头、多选、查询及草稿历史。
+ * [OUTPUT]: 验证自动排布、模块顺序、目录操作、工作流选区、运行中卡片与进度、任务图标、日期参数解析、实例图、运行人、任务日志隔离、调度与基线。覆盖文件头、多选、查询及草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -62,7 +62,6 @@ import {
 } from '../src/modules/pdg/tasks/tasks.js'
 import { paramError, invalidParameters, envOf } from '../src/modules/pdg/tasks/parameters.js'
 import { resolveParameter } from '../src/modules/pdg/tasks/timeParams.js'
-import { injectParams, sampleModel } from '../src/modules/pdg/query/queryData.js'
 
 const { project, metadata } = JSON.parse(
   readFileSync(new URL('../../shared/samples/pdg.json', import.meta.url), 'utf8')
@@ -489,10 +488,10 @@ test('画布保留独立分支，显示服务端失败、跳过和待核对节�
   assert.equal(statusMap(items, run).get('task:dim_retail_store').status, 'unknown')
 })
 
-test('参数名校验、日期表达式跨年替换，未知变量保持原文', () => {
+test('参数名校验与日期表达式跨年解析', () => {
   const p = [{ type: 'expression', name: 'bizdate', value: '$[yyyyMMdd-1]' }]
   assert.equal(envOf(p), 'bizdate=$[yyyyMMdd-1]')
-  assert.equal(injectParams('${bizdate} / ${unknown}', p, new Date(2026, 0, 1)), '20251231 / ${unknown}')
+  assert.equal(resolveParameter(p[0], new Date(2026, 0, 1)), '20251231')
   assert.match(paramError([...p, ...p]), /重复/)
   assert.match(
     invalidParameters({ flows: [], tasks: [{ name: '任务', parameters: [{ name: '2a' }] }] }).message,
@@ -508,7 +507,7 @@ test('日期和时间支持固定格式、跨年偏移和月末取值，相对�
   assert.equal(resolveParameter({ ...p, value: 'T-1', format: 'yyyy/MM/dd' }, now), '2027/12/31')
   assert.equal(resolveParameter({ ...p, value: 'T', format: 'yyyyMM' }, now), '202801')
   const point = { ...p, type: 'datetime-local', unit: 'minute', value: 'T+11', format: 'yyyy-MM-dd HH:mm:ss' }
-  assert.equal(injectParams('${date}', [point], now), '2028-02-01 00:00:58')
+  assert.equal(resolveParameter(point, now), '2028-02-01 00:00:58')
   assert.equal(
     resolveParameter({ ...p, type: 'time', unit: 'second', value: 'T+3', format: 'HHmmss' }, now),
     '235001'
@@ -541,7 +540,7 @@ test('模板区分流批模式，JAR 地址和入口类分别校验', () => {
   assert.equal(validateJar({ uri: 'a.jar', mainClass: 'app.Main' }), null)
 })
 
-test('字段血缘、质检和动态依赖来自同一张表，预览数据独立生成', () => {
+test('字段血缘、质检和动态依赖来自同一张表，不合成业务行', () => {
   const t = tasks.get('dwd_paid_order')
   const { table, rules } = lookup(metadata, t)
   assert.deepEqual(table.columns[2].refs, [['ods_store_orders', 'pay_amt']])
@@ -551,11 +550,8 @@ test('字段血缘、质检和动态依赖来自同一张表，预览数据独�
   assert.equal(dependencies([f], t.id)[0].upstream.length, 2)
   f.edges = f.edges.filter((e) => e[1] !== t.id)
   assert.equal(dependencies([f], t.id)[0].upstream.length, 0)
-  const sample = sampleModel(table)
-  assert.equal(sample.fields.length, 4)
-  assert.equal(sample.rows.length, 12)
-  assert(sample.generated)
-  assert.equal(sampleModel({ columns: [{ name: 'email', type: 'string' }] }).rows[0].email, '******')
+  assert.equal(table.columns.length, 4)
+  assert.equal(table.rows, undefined)
 })
 
 test('顶部模块菜单和导航抽屉始终以 PDS 结尾', () => {

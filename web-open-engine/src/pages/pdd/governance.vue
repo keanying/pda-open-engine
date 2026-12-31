@@ -1,5 +1,5 @@
 <!--
-[INPUT]: resources 提供策略列与样例。
+[INPUT]: resources 提供策略列。DataList 从当前环境读取策略。
 [OUTPUT]: 策略检索与业务操作。
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

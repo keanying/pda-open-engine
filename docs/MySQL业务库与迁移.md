@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 顶层 environments、data.mysql、.env.example、两套 DDL 和旧数据。
-[OUTPUT]: 说明环境连接与公共库、分库索引、按库迁移、跨实例提交、缓存隔离和恢复。
+[OUTPUT]: 说明空库初始化与旧文件导入边界。说明环境连接与公共库、分库索引、按库迁移、跨实例提交、缓存隔离和恢复。
 [POS]: 主程序与独立模块遵守同一份分库约定。上线操作见 PDG 协作手册。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -139,10 +139,12 @@ environments:
 
 ### 从离线目录首次导入
 
-1. 将 `services.pdg.storage` 指向旧目录。相对路径从配置文件所在目录解析。默认值是 `.pda-data/pdg-demo`。首个启动的 PDG 进程决定导入来源。
+默认 `services.pdg.import_legacy: false`。新库仅写入空工作区及系统必需的版本、绑定和目录。不会导入本机旧文件或测试样例。已初始化的库继续使用原有工作区。已存在的计划仍按环境开关和原有配置调度。需要首次导入时，按以下顺序操作。
+
+1. 将 `services.pdg.storage` 指向旧目录。在同一节设置 `import_legacy: true`。相对路径从配置文件所在目录解析。默认值是 `.pda-data/pdg-demo`。首个启动的 PDG 进程决定导入来源。
 2. 先用一个主程序或独立 PDG 进程启动。第一次初始化工作区时，优先读取 `metadata.db` 和同目录已有的 `runs.db`。导入工作区、版本、对象、单据、审批、审计、作业回执、执行记录、调度分钟与基线摘要。若 `runs.db` 有 `run_checks` 表，同时导入归档的完整运行摘要。若原库有 `task_policy` 表，同时导入各版新建任务配置。无历史配置时默认全部启用。
-3. 缺少 `metadata.db` 时，从 `projects.json` 读取工作区。案例元数据取自 `seed.json` 或内嵌脱敏样例。没有工作区文件时按案例初始化。新启用的后续环境从空目录开始。
-4. 重新登录。在 PDG 核对任务、工作流、版本和运行历史。在 PDS 核对历史上线单。确认后再启用其余服务。
+3. 缺少 `metadata.db` 时从 `projects.json` 读取工作区。`seed.json` 可提供初始工作区和元数据。两者都不存在时初始化为空。新启用的后续环境从空目录开始。
+4. 重新登录。在 PDG 核对任务、工作流、版本和运行历史。在 PDS 核对历史上线单。确认后将 `import_legacy` 设回 `false`，再启用其余服务。
 
 旧文件原地保留。登录会话和编辑租约不跨库复制。发现 `.writing`、未过期租约或活动实例时停止导入。先在原系统核实任务终态与写入状态。导入数据和首次初始化标志一起提交，失败后修复原因再启动。
 
@@ -179,7 +181,7 @@ FROM pda.src_opr_pda_decision_f;
 | `pda.src_opr_pda_decision_f` | 保存待完成的事务编号、决定、参与环境与实例标识，不保存连接密码 |
 | `pda.src_opr_pds_role_f` | 账号全局基础角色、角色版本、授权序号、操作人和时间 |
 | `pda.src_opr_pds_task_policy_f` | 新建任务配置版本、启用类型和 SQL 引擎、修改人和时间 |
-| `pda.src_opr_pdg_origin_f` | 工作区初始案例和写事务的互斥行 |
+| `pda.src_opr_pdg_origin_f` | 工作区初始快照和写事务的互斥行 |
 | `pda.src_opr_pdg_stage_f` | 已初始化的环境 |
 | `pda.src_opr_pdg_release_f` | 源与目标环境、单据、审批轨迹和冻结上线包 |
 | `pda.src_opr_pdg_audit_f` | 操作账号、环境、对象与动作 |
@@ -281,7 +283,7 @@ REDIS_DB_PROD=3
 
 相邻环境的差异摘要只写源环境的 Redis 逻辑库，保留五分钟。开发对比预发用开发库，预发对比生产用预发库。键包含实例标识、绑定、库、环境、工作区标识、版本与更新时间的摘要。任一侧版本变化都会换键。缓存不含脚本正文、配置、凭据或审批决定。Redis 不可用时，按 MySQL 中的同一份版本快照计算。预检、提交、审批和发布均读取业务库。
 
-仅本机离线演示可在 `.env` 设置 `DATA_BUSINESS=sqlite`。只允许回环监听，不能开启真实 DLC 或 Oceanus。此时会话在 `identity.storage`，元数据和实例在 `services.pdg.storage`。该模式不回写 MySQL。PDQ 的 `local` 仍在内存 SQLite 上只读查询脱敏样例，与业务库独立。
+仅本机离线运行可在 `.env` 设置 `DATA_BUSINESS=sqlite`。只允许回环监听，不能开启真实 DLC 或 Oceanus。此时会话在 `identity.storage`，元数据和实例在 `services.pdg.storage`。该模式不回写 MySQL。PDQ 的 `local` 使用无预置业务表的内存 SQLite，与业务库独立。
 
 ## 集成测试
 

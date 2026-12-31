@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 查询版本、已校验的目录变更、PDA 文件头和保存钩子。
- * [OUTPUT]: 按环境、账号和工作区恢复查询草稿、文件夹、打开的文件与历史。手动保存校验服务端版本。
+ * [OUTPUT]: 初次打开只创建空根目录。按环境、账号和工作区恢复查询草稿、文件夹、打开的文件与历史。手动保存校验服务端版本。
  * [POS]: 查询草稿独立保存。移动采用原文件内容，改名由 design 同步文件头。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,9 +12,7 @@ import { createSQLFile, sqlBody } from '../../../store/sqlFile'
 import { project, saveSection, notify, describe, uid } from '../workspace/session'
 import { paramError } from '../tasks/parameters'
 const root = 'qroot'
-const template =
-  'SELECT store_id, COUNT(order_id) AS order_cnt\nFROM dwd_order_detail\nGROUP BY store_id\nORDER BY order_cnt DESC;'
-function file(name, folderId, code = template) {
+function file(name, folderId, code = '') {
   return {
     id: uid(),
     name,
@@ -28,7 +26,7 @@ function file(name, folderId, code = template) {
 function fresh() {
   return {
     folders: [{ name: '查询目录', id: root, parentId: '' }],
-    tasks: [file('门店订单数', root)],
+    tasks: [],
     history: []
   }
 }
@@ -46,7 +44,7 @@ export function useQueries() {
     ui = get(key + '.ui')
   const remote = p.queries?.folders ? p.queries : fresh()
   const files = shallowRef(saved?.files || remote)
-  const dirty = ref(!!saved || !p.queries?.folders),
+  const dirty = ref(!!saved),
     busy = ref(false)
   const conflict = ref(!!saved && saved.rev !== p.queryRevision)
   let version = saved?.rev ?? p.queryRevision,

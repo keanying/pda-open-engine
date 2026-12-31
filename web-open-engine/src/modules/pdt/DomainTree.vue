@@ -1,11 +1,12 @@
 <!--
-[INPUT]: v-model 当前节点（"b:业务域" 或 "d:数据域"）、是否可编辑、节点计数函数；mock/catalog 的业务域 / 数据域文件夹。
+[INPUT]: v-model 当前节点（"b:业务域" 或 "d:数据域"）、是否可编辑、节点计数函数；当前登录身份和业务域、数据域文件夹。
 [OUTPUT]: 文件夹树：业务域为第 1 层，数据域可逐层嵌套，最多 MAX_DEPTH（5）层；点三角或点有下级的文字展开 / 收起。可编辑时：悬停「+」新建下级文件夹（到第 5 层不再显示），右键（或悬停「⋯」）菜单「更名 / 删除 / 移动」——文件夹内还有下级文件夹、模型或标签时删除置灰，需先把内容移走；移动只列出不会超过 5 层、且不是自身或下级的位置。
 [POS]: 数据领域页管理目录（标签目录的浏览树见 CatalogTree）；数据领域页右侧可调 add / rename / move。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {ref,computed,nextTick} from 'vue'
+import {identity} from '../../store/identity.js'
 import {commit,list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 import {domainTree,folderContent,folderEmpty,moveTargets,moveFolder,renameFolder,domainPath,findDomain,MAX_DEPTH} from '../../mock/catalog'
@@ -54,11 +55,11 @@ function confirm(){
  }
  if(names().includes(name))return error.value='名称已存在'
  const id=Date.now(),code=id.toString(36).toUpperCase().slice(-5)
- if(!e.parent)commit('business',{id,values:[name,'B_'+code,'林晓','']})
+ if(!e.parent)commit('business',{id,values:[name,'B_'+code,identity.user?.name||'','']})
  else{
   const [k,p]=[e.parent.slice(0,1),e.parent.slice(2)]
   const business=k==='b'?p:findDomain(p).business
-  commit('domains',{id,values:[name,'D_'+code,business,'林晓','','',k==='b'?'':p]})
+  commit('domains',{id,values:[name,'D_'+code,business,identity.user?.name||'','','',k==='b'?'':p]})
  }
  editing.value=null;pick((e.parent?'d:':'b:')+name)
 }

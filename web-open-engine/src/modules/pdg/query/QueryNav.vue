@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 公共 FormDialog 提供弹窗。查询文档、可选的数仓表和 PDA 样例表。v-choice 选择查询文件的父目录。
+[INPUT]: 公共 FormDialog 提供弹窗。查询文件及所在环境的可用表结构。v-choice 选择查询文件的父目录。
 [OUTPUT]: 浏览查询目录和表结构。独立触发改名与移动，展开保存路径。
 [POS]: 仅读取目录，写入统一交由 queryFiles。表名可以生成独立的预览查询。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

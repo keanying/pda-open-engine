@@ -1,6 +1,6 @@
 /**
  * [INPUT]: -config、-env 启动参数、服务列表、配置文件和可选的前端文件系统。
- * [OUTPUT]: Run 统一安装日志，再进入服务、各库连接检查或默认执行端的 DLC 探针。
+ * [OUTPUT]: Run 单独执行 -init-admin。其余模式安装日志，再进入服务、各库连接检查或默认执行端的 DLC 探针。
  * [POS]: 所有进程使用相同的日志生命周期。仅在最外层退出进程。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"os"
 	"time"
@@ -27,7 +28,20 @@ func Run(id string, web fs.FS, services ...common.Service) {
 	check := flag.Bool("check-data", false, "检查数据连接后退出")
 	probe := flag.String("check-dlc", "", "验证 pdg 或 pdq 的 DLC 提交与取数，默认离线")
 	live := flag.Bool("live", false, "仅和 -check-dlc 一起使用，向已配置的真实引擎提交一次只读探针")
+	initAdmin := flag.Bool("init-admin", false, "在本机终端首次设置 admin 密码并退出")
 	flag.Parse()
+	if *initAdmin {
+		if *check || *probe != "" || *live || flag.NArg() != 0 {
+			fmt.Fprintln(os.Stderr, "-init-admin 只能搭配 -config 或 -env，请勿传入密码参数")
+			os.Exit(1)
+		}
+		if err := initializeAdmin(*path, *envPath, terminalPassword); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stderr, "已为 admin 设置初始密码。请按原配置启动服务。")
+		return
+	}
 	if err := start(*path, *envPath, id, web, services, *check, *probe, *live); err != nil {
 		os.Exit(1)
 	}

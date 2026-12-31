@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 服务端按页快照或本地样例、v-tip 操作提示和 resultCopy 剪贴板工具。
+[INPUT]: 服务端按页快照或查询记录、v-tip 操作提示和 resultCopy 剪贴板工具。
 [OUTPUT]: 按需读取当前页。仅允许复制已加载的本页。悬停和键盘聚焦显示范围。
 [POS]: 数据开发查询、即席查询和历史详情共用。父级通过 copyPage 复制含表头的当前页。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

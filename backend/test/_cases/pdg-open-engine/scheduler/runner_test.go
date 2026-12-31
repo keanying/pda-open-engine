@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 临时目录、零售案例、两个共享存储的调度器和可控逻辑时间。
+ * [INPUT]: testdb 显式准备工作流。临时目录、零售案例、两个共享存储的调度器和可控逻辑时间。
  * [OUTPUT]: 验证系统调度归属、同名节点日志隔离、总日志裁剪、停止、周期去重、时区、队列、失联、基线保留、提交时的完整运行依据和云端隔离。
  * [POS]: 直接测试调度器和实例库。HTTP 行为由 api/runs_test.go 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,12 +16,13 @@ import (
 	"pda-open-engine/backend/common-open-engine/execution"
 	"pda-open-engine/backend/pdg-open-engine/domain"
 	"pda-open-engine/backend/pdg-open-engine/repository"
+	"pda-open-engine/backend/test/testdb"
 )
 
 func openTestRunner(t *testing.T, dir string) *Runner {
 	t.Helper()
 	catalog := new(repository.Catalog)
-	if err := catalog.Open(dir); err != nil {
+	if err := catalog.OpenWithStore(testdb.WorkspaceFixture(t, dir), nil, true); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { catalog.DB.Close() })
