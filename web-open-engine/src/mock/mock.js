@@ -1,9 +1,10 @@
 /**
- * [INPUT]: 当前环境的业务记录、授权目录与登录身份。
+ * [INPUT]: PDD 可见接口、当前环境的业务记录、授权目录与登录身份。
  * [OUTPUT]: 列出可访问的模型、标签、字段和接口。保留本人草稿。
  * [POS]: 历史页面共用的检索适配层。不生成账号、示例资产或查询结果。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import {endpointAssets} from '../store/endpointIndex.js'
 import {resources} from './resources.js'
 import {list,commit} from '../store/ledger.js'
 import {tagDomain,assetAccess,models,modelSpec,findDomain} from './catalog.js'
@@ -18,14 +19,17 @@ function assets(){
   }
  }
  for(const [key,type] of Object.entries({definition:'标签',models:'模型',endpoints:'API'})){
-  for(const {values:v} of list(key,resources[key].seed)){
+  const rows=key==='endpoints'?endpointAssets():list(key,resources[key].seed)
+  for(const row of rows){
+   const v=row.values
    if(key==='models'&&!canModel(v[1]) || key==='definition'&&!canTag(v[1]) ||
       key==='endpoints'&&identity.user&&!canModule('PDD'))continue
    const [name]=v
    const domain=key==='models'?(v[7]==='待确认'?'':v[4]):key==='definition'?tagDomain(name):''
    const level=key==='definition'?v[4]:key==='models'?v[5]:'F2'
-   result.push({name,type,values:v,code:v[1],level,
-    domain:domain||'未划分',owner:key==='endpoints'?v[5]:findDomain(domain)?.owner||'',
+   const endpoint=row.endpoint
+   result.push({name,type,values:v,code:v[1],level,...(key==='endpoints'?{api:row,apiId:endpoint?.apiId}:{}),
+    domain:domain||'未划分',owner:key==='endpoints'?(endpoint&&endpoint.owner===identity.user?.id?identity.user.name:v[5]):findDomain(domain)?.owner||'',
     description:key==='definition'?v[5]:key==='models'?'物理表模型 · '+v[2]+'.'+v[1]:v[2]+' '+v[1]})
   }
  }

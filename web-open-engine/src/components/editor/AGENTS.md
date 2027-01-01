@@ -7,7 +7,7 @@ EditorShortcuts.vue 从状态栏打开快捷键说明。即席查询另列出 SQ
 ScriptDraftStatus.vue 显示 SQL 本地草稿状态。支持立即保存、重试和二次确认放弃。
 highlightJson.js 共享 JSON 词法规则。转义并高亮编辑片段。为指标表格读取完整 JSON 中的数字原文。
 sqlLanguage.js 按 PDQ 词表生成着色区间。CodeMirror 和 CodeBlock 共用词法规则。计算候选项与替换范围。statementAt 跳过引号与注释内的分号，按正文光标定位语句。
-sqlTools.js 合并并发词表请求。把待格式化的 SQL 发给 PDQ。
+sqlTools.js 合并并发词表请求。按模块权限使用 PDQ、PDD 或 PDT 的词表和排版接口。
 editor.css 统一代码中文字宽与查找面板样式。
 editorSetup.js 组合 CodeMirror 选区、文件头、主题与状态栏。页面负责保存和运行。
 editorSelection.js 按屏幕坐标框选。支持多光标、同词选择和按行拆分。

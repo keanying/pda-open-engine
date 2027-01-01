@@ -1,17 +1,24 @@
 /**
  * [INPUT]: bin/starrocks-local 中的本地账号、固定回环服务和 metricSeed 的景区定义。
- * [OUTPUT]: 分开登录管理员、开发者与限定景区的账号，登记口径和版本。应用调用不带会话。
+ * [OUTPUT]: 分开登录管理员、开发者与限定景区的账号，登记口径和版本。执行独立对账 SQL。首次创建专用密钥。普通与指标 API 的应用调用都不带会话。
  * [POS]: StarRocks 真实场景与可见浏览器共用。校验既有口径。只为专用测试账号分配初始授权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
 import {existsSync,readFileSync,writeFileSync} from 'node:fs'
-import {resolve} from 'node:path'
+import {join,resolve} from 'node:path'
+import {execFileSync} from 'node:child_process'
 import {request} from 'playwright-core'
 import {seedMetrics} from './metricSeed.js'
 
 export const work=resolve(import.meta.dirname,'../../bin/starrocks-local')
+export const kit=resolve(import.meta.dirname,'../../backend/test/starrocks')
+export function sql(text){
+  const cmd=['compose','--project-name','pda-starrocks-local','--env-file',join(work,'docker.env'),'-f',join(kit,'compose.yaml'),
+    'exec','-T','starrocks','mysql','-h127.0.0.1','-P9030','-uroot','-N','-B','--default-character-set=utf8mb4','pda_sr_analytics']
+  return execFileSync('docker',cmd,{input:text+'\n',encoding:'utf8',windowsHide:true,timeout:30000}).trim()
+}
 export const baseURL='http://127.0.0.1:8089'
 const env={'X-PDA-Environment':'dev'}
 const levels=[
@@ -98,7 +105,7 @@ export async function session(browserContext){
     const keyPath=resolve(work,'xpftkey.local')
     async function key(){
       if(existsSync(keyPath))return readFileSync(keyPath,'utf8').trim()
-      const {key}=await post('pdd/metrics/key',{action:'rotate'})
+      const {key}=await post('pdd/metrics/key',{action:'create'})
       writeFileSync(keyPath,key,{flag:'wx',mode:0o600})
       return key
     }
@@ -115,11 +122,15 @@ export async function session(browserContext){
       })
     }
     const scoped=async()=>scopedUser(admin,client(await create()))
-    return {post,catalog,app,admin,invoke,scoped,close}
+    const endpoints=()=>user('GET','pdd/endpoints')
+    const call=async(method,path,input,options={})=>app(method,path.slice(1)+(method==='GET'?'?'+new URLSearchParams(input):''),method==='GET'?undefined:input,{
+      headers:{xpftkey:await key()},...options
+    })
+    return {post,catalog,app,admin,invoke,scoped,close,endpoints,call,key}
   }catch(error){await close();throw error}
 }
 
-async function definitions({post,catalog}){
+export async function definitions({post,catalog}){
   const current=await catalog()
   assert.equal(current.ready,true)
   const create=async (route,input)=>{

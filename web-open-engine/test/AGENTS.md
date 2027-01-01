@@ -2,17 +2,18 @@
 > L2 | Parent: ../AGENTS.md
 
 使用 Node 内置测试框架。执行 `pnpm test` 运行单元用例。`pnpm test:metrics` 单独构建并运行浏览器场景。
-`pnpm test:starrocks` 和 `pnpm test:starrocks:browser` 只在独立联调实例运行。先读 ../../docs/StarRocks本机联调.md。
+`pnpm test:starrocks`、`pnpm test:starrocks:endpoints`、`pnpm test:starrocks:endpoints:browser` 和 `pnpm test:starrocks:browser` 只在独立联调实例运行。先读 ../../docs/StarRocks本机联调.md。
 
 - emptyStart.test.js 验证空库不回填数据。仅显式创建文件。授权目录无业务行，切换后清空。
 - fixtures.js 为测试显式装载字段、标签、服务和授权场景。生产入口不引用。
 - mock.test.js 验证资产、查询、审批、标签计算和各模型的下游依赖。用内存存储隔离用户数据。
 - pdaHome.test.js 渲染基础和完整工作台。验证首页无模块卡片，最近工作和待办紧接页头。
+- endpoints.test.js 核对正式请求与会话隔离、精确响应、跨页目录和 cURL 脱敏。
 - apiService.test.js 验证本机密钥、请求头、嵌套参数、关联和兼容性。核对大额数字原文、SQL 输出裁剪与调试示例。
 - calendar.test.js 检查闰日、月末、分钟和秒精度。核对 PDG 固定时间预览。
 - health.test.js 检查服务清单、异常状态和请求失败提示。验证工作区重试恢复。
 - floating.test.js 模拟视口和浮层尺寸。验证菜单与提示的翻转、边界、箭头对齐和高度恢复。
-- sqlEditor.test.js 验证后端词表驱动的补全和着色。检查 SQL 函数与运算符、SQL 与 JSON 引号原文、光标、注释、TSV 转义和异步复制反馈。
+- sqlEditor.test.js 验证按授权模块加载词表、排版、补全和着色。检查 SQL 函数与运算符、SQL 与 JSON 引号原文、光标、注释、TSV 转义和异步复制反馈。
 - editorHeader.test.js 验证文件头的键盘导航、折叠、粘贴、删除和撤销。覆盖无文件头的旧代码。
 - sqlFile.test.js 注入测试行和旧查询。验证自动带入、手填字段、折叠行号与原文还原、保存、更名、历史另开和正文隔离。
 - queryAssistant.test.js 校验语句定位、连续追问、纠错和生成 SQL 的样例结果。
@@ -39,7 +40,9 @@ metricBrowser.js 为指标与页面交互用例创建隔离实例和浏览器。
 metricScenarios.js 用真实页面核对连线、钻取、改版和授权。对照表格、原文与大额数字。验证换批、恢复与多分组搜索。
 metricGuide.js 读取手册中的 JSON 和 GET 参数。将四种读取方式的九行结果与独立 SQL 对照。返回换批验证的初始值。
 metricSeed.js 为 SQLite 和 StarRocks 登记相同的景区、退款、目标和概念映射。
-starrocksClient.js 使用专用开发者与受限账号。通过正式接口确认口径并订阅，分离应用调用和开发会话。
+starrocksClient.js 使用专用开发者与受限账号。共享独立 SQL 对账入口与首次密钥签发。通过正式接口确认口径并订阅，分离应用调用和开发会话。
+endpointBrowser.js 在联调页面实测普通 API 的三种来源。核对请求不带会话、金额精度、线上文档、调用追踪号和窄屏布局。
+endpointScenarios.js 在 8089 对账普通 API 的草稿、发布、订阅、鉴权、换版、日月组合与真实调用。
 starrocksScenarios.js 对账实时、预计算和两个定时任务。核对授权与异常隔离。复原退款、成交和编码三行。
 starrocksBrowser.js 点击本体与画布，核对定时 GET 同批次下钻和实时 POST 筛选。比对表格与响应原文。支持可见窗口与无头截图。
 workbenchScenarios.js 在临时库检查标签、分步发布、返回列、接口调试、文档下载与订阅。验证目录定位、窄屏布局及取消转发布。

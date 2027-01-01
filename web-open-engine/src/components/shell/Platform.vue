@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 同源统一会话、授权联系人与登录模式。浏览器凭据由 HTTP Cookie 承载。
-[OUTPUT]: 主入口和独立模块复用平台身份，提供本机账号选择、平台密码登录与网关身份提示。
+[OUTPUT]: 登录页标题只显示图标和平台名称。主入口和独立模块复用平台身份，提供本机账号选择、平台密码登录与网关身份提示。
 [POS]: 按标签页恢复环境、对应授权和个人记录后再加载 App。授权或临时范围变更时重新加载。过期时卸载旧账号页面，重新加载时保留原路由。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -138,10 +138,7 @@ onBeforeUnmount(() => {
     <form class="login-card" @submit.prevent="authenticate(true)">
       <header>
         <img src="../../../favicon.svg" alt="" width="42" height="42" />
-        <div>
-          <h1>数据平台引擎</h1>
-          <small>PDA · 统一登录</small>
-        </div>
+        <h1>数据平台引擎</h1>
       </header>
       <template v-if="mode === 'demo'">
         <h2>选择本机演示账号</h2>
@@ -209,7 +206,6 @@ h1 {
   font-weight: 700;
   letter-spacing: 0.03em;
 }
-small,
 .login-accounts span {
   font-size: 12px;
   color: #64748b;

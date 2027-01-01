@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 环境业务库、登录来源及已通过校验的定义。
- * [OUTPUT]: 追加保存概念、层级、指标、任务和服务。目录序号串行化跨实例指标变更。凭据只存摘要，订阅绑定版本。
+ * [OUTPUT]: 按版本追加指标、任务和服务。首次签发凭据只插入，禁止覆盖。目录序号串行化跨实例指标变更。凭据只存摘要，订阅绑定版本。
  * [POS]: 仅操作元数据。环境库迁移和 SQLite 保持相同唯一键。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -194,6 +194,19 @@ func (s store) appendPlan(ctx context.Context, kind, code, by string, revision i
 func randomID() string       { var b [32]byte; rand.Read(b[:]); return hex.EncodeToString(b[:]) }
 func digest(s string) string { v := sha256.Sum256([]byte(s)); return hex.EncodeToString(v[:]) }
 
+// 两个页面同时读取“未创建”时，只允许一方签发。
+func (s store) issue(ctx context.Context, id string) (string, error) {
+	key := randomID()
+	_, err := s.db.ExecContext(ctx, s.sql("INSERT INTO pda.src_opr_pdd_credential_f (stage_code,provider_type,account_id,key_digest) VALUES(?,?,?,?)"), s.args(id, digest(key))...)
+	if err != nil {
+		if exists, _ := s.hasCredential(ctx, id); exists {
+			return "", conflict
+		}
+		return "", unavailable
+	}
+	return key, nil
+}
+
 func (s store) rotate(ctx context.Context, id string, revoke bool) (string, error) {
 	if revoke {
 		_, err := s.db.ExecContext(ctx, s.sql("DELETE FROM pda.src_opr_pdd_credential_f WHERE "+scopeSQL+" AND account_id=?"), s.args(id)...)
@@ -209,6 +222,14 @@ func (s store) rotate(ctx context.Context, id string, revoke bool) (string, erro
 	}
 	return key, nil
 }
+func (s store) hasCredential(ctx context.Context, id string) (bool, error) {
+	var count int
+	if err := s.db.QueryRowContext(ctx, s.sql("SELECT COUNT(*) FROM pda.src_opr_pdd_credential_f WHERE "+scopeSQL+" AND account_id=?"), s.args(id)...).Scan(&count); err != nil {
+		return false, unavailable
+	}
+	return count > 0, nil
+}
+
 func (s store) identify(ctx context.Context, key string) (string, error) {
 	if len(key) != 64 {
 		return "", nil

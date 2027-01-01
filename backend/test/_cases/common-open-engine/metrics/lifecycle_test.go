@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 临时只读数据文件、分环境账号、真实认证中间件和三模块路由。
+ * [INPUT]: 临时只读数据文件、分环境账号、真实认证中间件、普通 API 和指标路由。
  * [OUTPUT]: 为开发者、运维和管理员复用真实 HTTP 测试环境。验证本体变更、审计隔离、任务共用批次、发布快照、订阅、调度去重、批次更新、撤销与跨环境隔离。
  * [POS]: 从 HTTP 登录进入，不绕过 PDS，不需要外部数仓。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -59,6 +59,9 @@ func setupMetrics(t *testing.T, sourceSQL string, catalog auth.Catalog) (*metric
 	for mod, reg := range map[string]func(*http.ServeMux){"pdt": RegisterPDT, "pdq": RegisterPDQ, "pdd": RegisterPDD} {
 		inner := http.NewServeMux()
 		reg(inner)
+		if mod == "pdd" {
+			RegisterEndpoints(inner)
+		}
 		mux.Handle("/api/"+mod+"/", http.StripPrefix("/api/"+mod, inner))
 	}
 	handler := id.Wrap("/api", rt.Wrap(mux))

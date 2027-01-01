@@ -2,7 +2,8 @@
 > L2 | Parent: ../AGENTS.md
 
 compute_test.go 验证跨表统计日、门店、多粒度去重、公式精度、行权限和分片。
-lifecycle_test.go 提供开发者、运维与管理员的隔离登录环境。验证发布、订阅、批次和跨环境访问。
+endpoint_test.go 用版本路径核对普通 API 的草稿、参数、授权、订阅和版本隔离。验证字段归属、动态筛选与绑定顺序。
+lifecycle_test.go 同时挂载指标与普通 API。提供开发者、运维与管理员的隔离登录环境。验证发布、订阅、批次和跨环境访问。
 ontology_test.go 核对景区异码归并、授权裁剪、无效映射和单位冲突。
 hierarchy_test.go 用共享景区样本验证跨市去重、时间分组、混合粒度、归属冲突及行权限。
 hierarchy_http_test.go 提供共享样例的认证夹具。核对登记、查询、批次、订阅、权限和版本。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: metricBrowser 的隔离应用与真实登录会话。仅写临时库，使用授权模型元数据。
- * [OUTPUT]: 验证标签入口、本体目录、普通 API 调试与文档、指标目录返回和窄屏交互。
+ * [OUTPUT]: 验证标签入口、本体目录、普通 API 草稿、真实无会话调用、订阅与文档、指标目录返回和窄屏交互。
  * [POS]: 补充指标对账用例。从页面操作进入，核对下载文件和显示的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -42,7 +42,7 @@ async function setup(t){
 }
 
 test('普通接口与标签 · 按需看代码、切换结果、密钥遮蔽、字段裁剪、文档下载和订阅翻页',async t=>{
- const {page,url,modal,click,action,input,enter,close,resize,bounds}=await setup(t)
+ const {page,url,modal,click,action,input,enter,close,resize,bounds,post}=await setup(t)
  const model={id:1,values:['门票售票明细','ticket','测试来源','经营','门票','F2','3','已确认','正常']}
  const endpoints=Array.from({length:10},(_,i)=>({
   id:i+1,values:['票务汇总查询 '+(i+1),'/api/v1/ticket-sales-'+(i+1),'GET','alice','已发布']
@@ -51,6 +51,10 @@ test('普通接口与标签 · 按需看代码、切换结果、密钥遮蔽、�
   headers:{'X-PDA-Environment':'dev'},data:{environment:'dev',changes:[{name:'models',revision:0,rows:[model]},{name:'endpoints',revision:0,rows:endpoints}]}
  })
  assert.ok(saved.ok(),String(saved.status()))
+ for(let i=1;i<=10;i++)await post('pdd/endpoints/save',{publish:true,spec:{
+  id:'tickets_'+i,name:'按售票点查询 '+i,path:'/v1/ticket-sales-'+i,method:'GET',
+  source:{kind:'model',models:['ticket']},params:[],paging:true,fields:[{name:'poi'}]
+ }})
  await enter('definition','新建标签')
  const menu=page.getByRole('menu')
  assert.equal(await menu.getByRole('menuitem').count(),5)
@@ -105,30 +109,45 @@ test('普通接口与标签 · 按需看代码、切换结果、密钥遮蔽、�
  const columns=async name=>Object.keys(JSON.parse(await input(name).innerText()).data[0])
  assert.deepEqual(await columns('标准输出预览'),['orders'])
  await bounds()
- await click('保存并上线')
- await click('门票汇总',page)
+ await click('保存草稿')
  const drawer=page.getByRole('dialog',{name:'门票汇总 详情'})
  await click('调试',drawer)
- await click('创建 API Key')
+ await click('试运行')
+ assert.equal(await modal.locator('.metrics-grid td').innerText(),'6')
+ await close()
+ await click('发布',drawer)
+ await click('确认发布')
+ await action('订阅',drawer).waitFor()
+ await click('调试',drawer)
  await click('立即订阅')
- await click('本机预览')
- assert.equal(await modal.locator('.metrics-grid td').innerText(),'0')
+ await click('创建 API Key')
+ await action('复制密钥').waitFor()
+ const requested=page.waitForResponse(res=>res.url()===url+'/api/v1/tickets')
+ await click('发送请求')
+ const response=await requested
+ const sent=await response.request().allHeaders()
+ assert.equal(sent.cookie,undefined)
+ assert.equal(sent['x-pda-account'],undefined)
+ assert.equal(sent['x-pda-environment'],'dev')
+ assert.equal(sent.xpftkey?.length,64)
+ assert.equal(await modal.locator('.metrics-grid td').innerText(),'6')
  await click('响应 JSON')
  assert.deepEqual(await columns('响应 JSON'),['orders'])
  await click('cURL')
- assert.ok((await input('cURL 请求示例').innerText()).includes('<API Key>'))
- await modal.locator('summary').filter({hasText:'请求凭证'}).click()
+ const curl=await input('cURL 请求示例').innerText()
+ assert.ok(curl.includes('$PDA_API_KEY')&&curl.includes('X-PDA-Environment: dev'))
+ assert.ok(!curl.includes(sent.xpftkey))
  assert.equal(await input('API Key').getAttribute('type'),'password')
- await modal.getByRole('checkbox',{name:'包含密钥'}).check()
- assert.ok(!(await input('cURL 请求示例').innerText()).includes('<API Key>'))
+ assert.equal(await modal.getByRole('checkbox',{name:'包含密钥'}).count(),0)
  await click('数据预览')
  await input('请求体 JSON').fill('{')
  assert.equal(await modal.locator('.metrics-grid').count(),0)
- assert.ok(await action('本机预览').isDisabled())
- await modal.getByRole('radio',{name:'GET'}).click()
+ assert.ok(await action('发送请求').isDisabled())
+ await input('请求体 JSON').fill(response.request().postData())
+ await input('API Key').fill('invalid')
  await resize(390)
- await click('本机预览')
- await modal.getByText(/只支持 POST/).waitFor()
+ await click('发送请求')
+ await modal.getByText(/4011 · 调用凭据无效/).waitFor()
  await bounds()
  await close()
  await action('取消订阅',drawer).waitFor()
@@ -148,6 +167,7 @@ test('普通接口与标签 · 按需看代码、切换结果、密钥遮蔽、�
  await click('OpenAPI',page)
  const file=await pending
  const schema=JSON.parse(await readFile(await file.path(),'utf8'))
+ assert.equal(schema.paths['/api/v1/tickets'].post.parameters[0].name,'X-PDA-Environment')
  assert.deepEqual(schema.paths['/api/v1/tickets'].post.responses[200].content['application/json'].example,result)
  await bounds(page.locator('#doc'))
  await enter('subscriptions')
@@ -160,7 +180,7 @@ test('普通接口与标签 · 按需看代码、切换结果、密钥遮蔽、�
  await click('取消订阅',list)
  await list.getByText('还没有订阅',{exact:true}).waitFor()
  await list.getByRole('tab',{name:/已上线 API/}).click()
- await click('调试',list.locator('tbody tr').first())
+ await click('调用',list.locator('tbody tr').first())
  await click('立即订阅')
  await close()
  await action('取消订阅',list).waitFor()

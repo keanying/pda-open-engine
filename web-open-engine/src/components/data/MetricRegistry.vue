@@ -1,10 +1,11 @@
 <!--
 [INPUT]: 当前环境的任务或接口目录、登录授权、可用的本体映射和从查询转入的口径。
-[OUTPUT]: 搜索、筛选与翻页。独立显示单项调试、管理、编辑和账号密钥。返回后保留目录位置。
+[OUTPUT]: 同步普通 API 的密钥状态。搜索、筛选与翻页。独立显示单项调试、管理、编辑和账号密钥。返回后保留目录位置。
 [POS]: PDT 与 PDD 共享。向 MetricWorkbench 提供当前标题和返回动作。订阅和管理以服务端校验为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import {directory as endpointDirectory} from '../../store/endpoints.js'
 import {computed,ref,watch,onUnmounted,nextTick} from 'vue'
 import {can,identity} from '../../store/identity.js'
 import {metricRequest} from '../../api/metrics.js'
@@ -134,6 +135,7 @@ function credential(action){
     key.value=''
     const result=await metricRequest('pdd','/key',{action})
     key.value=result.key
+    if(endpointDirectory.engine)endpointDirectory.hasKey=!!result.key
     confirm.value=''
   },action==='rotate'?'已生成新密钥，请及时复制':'服务端密钥已撤销')
 }
@@ -142,7 +144,7 @@ function credential(action){
 <template>
  <MetricPlanner v-if="editor" :asset="editor" :module="module" :book="book" :act="act" :reload="reload" @done="finishEdit"/>
  <section v-else-if="keyOpen" class="keys">
-  <p>此密钥适用于当前环境中本账号订阅的所有指标接口。请只保存在可信服务端。</p>
+  <p>此密钥适用于当前环境中本账号订阅的普通与指标接口。请只保存在可信服务端。</p>
   <div v-if="key" class="key-result">
    <strong>仅显示一次，请立即复制</strong>
    <code>{{key}}</code>

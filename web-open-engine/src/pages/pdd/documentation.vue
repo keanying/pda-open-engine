@@ -1,21 +1,30 @@
 <!--
-[INPUT]: ApiContract 按章节展示接口说明。当前 API 行、apiService 的规格、请求头名与示例、apiParams 的参数路径和 OpenAPI 结构。v-choice 选择已发布接口。
-[OUTPUT]: 空目录引导用户前往 API 目录。按接口定义展示多条件关联、嵌套请求参数、curl、标准输出和错误码。下载的 OpenAPI 声明同一 API Key 请求头，保留数组元素和各层必填字段。
+[INPUT]: ApiContract 按章节展示接口说明。当前环境的线上版本、apiService 的规格、请求头名与示例、apiParams 的参数路径和 OpenAPI 结构。v-choice 选择已发布接口。
+[OUTPUT]: 空目录引导用户前往 API 目录。按接口定义展示多条件关联、嵌套请求参数、curl、标准输出和错误码。下载的 OpenAPI 声明环境与 API Key 请求头，保留数组元素和各层必填字段。
 [POS]: PDD 运行与治理 · 接口文档；API 详情的「接口文档」跳到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import ApiContract from '../../modules/pdd/ApiContract.vue'
-import {ref,computed} from 'vue'
+import {ref,computed,watch} from 'vue'
 import ApiDebug from '../../modules/pdd/ApiDebug.vue'
-import {download,list} from '../../store/ledger'
-import {resources} from '../../mock/resources'
+import {download} from '../../store/ledger'
+import {identity} from '../../store/identity.js'
+import {onlineRows,endpointRows,useEndpointDirectory} from '../../store/endpoints.js'
+import EndpointStatus from '../../modules/pdd/EndpointStatus.vue'
 import {ui} from '../../store/workspace'
 import {apiSpecOf,API_KEY_HEADER,DEFAULT_PARAMS,sampleArgs,sampleEnvelope} from '../../mock/apiService'
 import {objectSchema} from '../../mock/apiParams'
-const rows=list('endpoints',resources.endpoints.seed)
-const pick=ref((ui.endpoint&&rows.find(r=>r.values[0]===ui.endpoint[0]))?.id||(rows.find(r=>r.values[4]==='已发布')||rows[0])?.id)
-const row=computed(()=>rows.find(r=>r.id===pick.value)||rows[0])
+const directory=useEndpointDirectory()
+const rows=computed(()=>directory.engine?onlineRows.value:endpointRows.value)
+const pick=ref(ui.endpointId)
+watch(rows,value=>{
+ if(!value.length)return
+ if(!value.some(r=>r.id===pick.value)){
+  pick.value=value.find(r=>r.values[0]===ui.endpoint?.[0])?.id??value[0]?.id
+ }
+},{immediate:true})
+const row=computed(()=>rows.value.find(r=>r.id===pick.value)||rows.value[0])
 const spec=computed(()=>apiSpecOf(row.value))
 const params=computed(()=>[...DEFAULT_PARAMS.filter(p=>!p.paging||spec.value.paging),...spec.value.params])
 const args=computed(()=>sampleArgs(spec.value))
@@ -26,6 +35,10 @@ function save(){
  const operation={summary:title,operationId:spec.value.id,security:[{apiKey:[]}],responses:{200:{description:'标准输出',content:{'application/json':{example:sampleEnvelope(spec.value)}}}}}
  if(method==='POST')operation.requestBody={required:true,content:{'application/json':{schema,example:args.value}}}
  else operation.parameters=params.value.map(p=>({name:p.name,in:'query',required:!p.nullable,schema:schema.properties[p.name],description:p.desc}))
+ if(directory.engine){
+  operation.parameters=[{name:'X-PDA-Environment',in:'header',required:true,schema:{type:'string'},example:identity.environment},...(operation.parameters||[])]
+  operation.responses[401]={description:'调用凭据无效'}
+ }
  download('openapi.json',JSON.stringify({openapi:'3.0.3',info:{title,version:row.value.values[3]},components:{securitySchemes:{apiKey:{type:'apiKey',in:'header',name:API_KEY_HEADER}}},paths:{[path]:{[method.toLowerCase()]:operation}}},null,2))
 }
 </script>
@@ -34,6 +47,7 @@ function save(){
  <PageHeader title="接口文档" desc="选择接口，查看调用方式、参数和示例。">
   <select v-if="row" v-choice v-model="pick" class="field doc-pick" aria-label="选择 API"><option v-for="r in rows" :key="r.id" :value="r.id">{{r.values[0]}}</option></select>
  </PageHeader>
+ <EndpointStatus/>
  <article id="doc" v-if="row" class="panel min-w-0 space-y-4">
    <header class="flex flex-col lg:flex-row lg:items-start gap-4 lg:justify-between">
     <div class="min-w-0">
@@ -51,8 +65,8 @@ function save(){
    </header>
    <ApiContract :key="row.id" :spec="spec" :path="row.values[1]"/>
  </article>
- <section v-else class="panel">
-  <EmptyState text="暂无接口文档" hint="创建 API 后可在此查看接口说明。"><a class="minor" href="#/endpoints">前往 API 目录</a></EmptyState>
+ <section v-else-if="directory.loaded" class="panel">
+  <EmptyState text="暂无接口文档" hint="发布 API 后可在此查看线上接口说明。"><a class="minor" href="#/endpoints">前往 API 目录</a></EmptyState>
  </section>
  <ApiDebug v-if="debugging && row" :row="row" @close="debugging=false"/>
 </main>

@@ -1,7 +1,7 @@
 <!--
-[INPUT]: 列定义、当前登录人、业务动作与当前环境的列表。positionPopup 定位行操作菜单。v-choice 选择列表筛选和表单枚举。
+[INPUT]: 分组通过完整行区分同名 API。 列定义、当前登录人、业务动作与环境列表。items 接受外部目录行。positionPopup 定位行操作菜单。v-choice 选择列表筛选和表单枚举。
 [OUTPUT]: Semi 风格列表：检索、筛选、排序、状态标签、头像、空状态、贴底分页、操作收纳和记录弹窗；名称点击、新增和行操作可由父组件接管，可覆盖下拉选项、展示值，工具栏插槽可加按钮，可高亮当前打开的行。
-[POS]: 按资源标识共享列表，日志只读。
+[POS]: 外部目录由父页提供行操作。个人记录保留内置编辑和删除。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -13,15 +13,15 @@ import {list,commit} from '../../store/ledger'
 import {ui,go,startFlow} from '../../store/workspace'
 // onOpen / onCreate：父组件接管名称点击和新增（如 API 目录打开详情抽屉、新增打开新建弹窗）；scope：父组件限定可见行（如按目录）
 // onAction(动作,行) 返回 true 表示父组件已处理；options 覆盖弹窗下拉选项；display(值数组,列号) 覆盖单元格展示（含等级标签）；active 高亮行名称；creatable=false 隐藏新增按钮（模型只来自数据源采集）；flagFor(值数组) 在名称后显示红色异常标记；actionsFor(值数组) 按行给出操作（模型管理：待确认行多「确认划分」）
-const props=defineProps({source:String,localOnly:Boolean,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function,scope:Function,createText:String,onAction:Function,options:Object,display:Function,active:String,creatable:{type:Boolean,default:true},actionsFor:Function,flagFor:Function})
-const rows=list(props.source,props.seed)
+const props=defineProps({source:String,items:Array,localOnly:Boolean,title:String,columns:Array,seed:Array,actions:Array,readonly:Boolean,onOpen:Function,onCreate:Function,scope:Function,createText:String,onAction:Function,options:Object,display:Function,active:String,creatable:{type:Boolean,default:true},actionsFor:Function,flagFor:Function})
+const rows=computed(()=>props.items??list(props.source,props.seed))
 const keyword=ref(''),page=ref(1),size=ref(5),sort=ref(-1),direction=ref(1)
 const dialog=ref(),mode=ref(''),draft=ref({}),error=ref(''),filter=ref('')
 const index=computed(()=>props.columns.findIndex(x=>/状态|类型|等级|角色|分类|方式/.test(x)))
-const options=computed(()=>[...new Set(rows.map(r=>r.values[index.value]).filter(Boolean))])
-const scoped=computed(()=>props.scope?rows.filter(r=>props.scope(r.values)):rows)
+const options=computed(()=>[...new Set(rows.value.map(r=>r.values[index.value]).filter(Boolean))])
+const scoped=computed(()=>props.scope?rows.value.filter(r=>props.scope(r.values,r)):rows.value)
 const filtered=computed(()=>{
- const result=scoped.value.filter(r=>(!filter.value||r.values[index.value]===filter.value)&&r.values.join(' ').toLowerCase().includes(keyword.value.trim().toLowerCase()))
+ const result=scoped.value.filter(r=>(!filter.value||r.values[index.value]===filter.value)&&[...r.values,r.endpoint?.apiId].join(' ').toLowerCase().includes(keyword.value.trim().toLowerCase()))
  if(sort.value>=0)result.sort((a,b)=>direction.value*String(a.values[sort.value]).localeCompare(String(b.values[sort.value]),'zh',{numeric:true}))
  return result
 })
@@ -54,7 +54,7 @@ function variants(label){
  return choices[label]
 }
 function readAll(){
- for(const row of [...rows])if(row.values[2]!=='已读')commit(props.source,{...row,values:[...row.values.slice(0,2),'已读']})
+ for(const row of [...rows.value])if(row.values[2]!=='已读')commit(props.source,{...row,values:[...row.values.slice(0,2),'已读']})
 }
 function save(){
  if(mode.value==="详情")return dialog.value.close()
@@ -63,10 +63,10 @@ function save(){
   r.values=r.values.map(x=>x.trim())
   if(!r.values[0])return error.value='请填写'+props.columns[0]
   if(props.source==='endpoints'&&!/^\/[^\s]+$/.test(r.values[1]))return error.value='请填写以 / 开头的接口路径'
-  if(rows.some(x=>x.id!==r.id&&x.values[0]===r.values[0]))return error.value='名称已存在，请使用其他名称'
+  if(rows.value.some(x=>x.id!==r.id&&x.values[0]===r.values[0]))return error.value='名称已存在，请使用其他名称'
   if(props.source==='plans')r.sql=r.sql||ui.sql
   if(props.source==='definition'&&!r.values[1])r.values[1]='TAG_'+Date.now()
-  if(props.source==='definition'&&r.values[1]&&rows.some(x=>x.id!==r.id&&x.values[1]===r.values[1]))return error.value='标签编码重复'
+  if(props.source==='definition'&&r.values[1]&&rows.value.some(x=>x.id!==r.id&&x.values[1]===r.values[1]))return error.value='标签编码重复'
   r.id??=Date.now()
  }else if(mode.value!=='删除'){
   const i=props.columns.findIndex(x=>/状态|连接|结果/.test(x))
@@ -100,8 +100,9 @@ const stateIndex=computed(()=>props.columns.findIndex(x=>/状态|连接|结果/.
 const people=computed(()=>props.columns.map((c,i)=>i>0&&/负责人|用户|申请人|所有者|操作人|成员/.test(c)))
 function ops(r){
  const done=a=>!once.includes(a)&&target(a)&&r.values[stateIndex.value]===target(a)
- const all=[...(props.actionsFor?.(r.values)||props.actions||[]).filter(a=>!done(a)),...(props.readonly?['详情']:['编辑'])]
- const tail=props.readonly?[]:['删除']
+ const chosen=props.actionsFor?.(r.values,r)||props.actions||[]
+ const all=props.items?chosen:[...chosen.filter(a=>!done(a)),...(props.readonly?['详情']:['编辑'])]
+ const tail=props.items||props.readonly?[]:['删除']
  if(all.length+tail.length<=3)return {inline:[...all,...tail],more:[]}
  return {inline:all.slice(0,2),more:[...all.slice(2),...tail]}
 }
@@ -158,7 +159,7 @@ defineExpose({show})
    <thead><tr><th v-for="(c,i) in columns" :key="i" :aria-sort="sort===i?(direction===1?'ascending':'descending'):undefined"><button class="sort" @click.stop="order(i)">{{c}}<i aria-hidden="true" class="fa-solid" :class="sort!==i?'fa-sort':direction===1?'fa-sort-up':'fa-sort-down'"></i></button></th><th>操作</th></tr></thead>
    <tbody><tr v-for="r in visible" :key="r.id" :class="{'is-active':active&&r.values[0]===active}">
     <td v-for="(v,i) in r.values" :key="i" :data-label="columns[i]">
-     <template v-if="i===0"><button @click.stop="onOpen?onOpen(r.values):show('详情',r)" class="cell-link" :title="v">{{v}}</button><small v-if="r.flag" class="pill ml-2">{{r.flag}}</small><small v-if="flagFor?.(r.values)" class="pill ml-2 !bg-rose-50 !text-rose-600 whitespace-nowrap"><i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i>{{flagFor(r.values)}}</small></template>
+     <template v-if="i===0"><button @click.stop="onOpen?onOpen(r.values,r):show('详情',r)" class="cell-link" :title="v">{{v}}</button><small v-if="r.flag" class="pill ml-2">{{r.flag}}</small><small v-if="flagFor?.(r.values)" class="pill ml-2 !bg-rose-50 !text-rose-600 whitespace-nowrap"><i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i>{{flagFor(r.values)}}</small></template>
      <StatusTag v-else-if="i===stateIndex" :text="v"/>
      <span v-else-if="i===index&&v" class="pill">{{display?.(r.values,i)??v}}</span>
      <UserCell v-else-if="people[i]&&v" :name="v"/>

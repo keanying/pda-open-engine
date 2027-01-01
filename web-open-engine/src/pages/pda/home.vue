@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 登录账号、PDS 本人申请、已读事件、有效资产和个人草稿。
+[INPUT]: 登录账号、PDS 本人申请、已读事件、有效资产和 PDD 草稿 ID。
 [OUTPUT]: 展示问候、真实工作记录与申请提醒。完整工作台在页头下方直接展示最近工作与待办。
 [POS]: PDA 工作台按账号展示业务内容。模块切换由 App 的顶栏与导航抽屉提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -22,7 +22,7 @@ const mine = full ? '#/approvals' : '#/review'
 function viewFavorite(item) {
  if(item.type==='API'){
   if(item.values[4]!=='已发布')return go('endpoints')
-  ui.subscriptionTarget=item.code
+  ui.subscriptionTarget=item.apiId||item.code
   return go('subscriptions')
  }
  ui.keyword=item.code
@@ -48,11 +48,11 @@ const recent = computed(() => {
     id:r.id, name:r.values[0], summary:r.values[1], time:r.values[3], kind:'查询'
  })) : []
  const drafts = assets.value.filter(x=>x.type==='API' && x.values[4]==='草稿' && x.owner===mock.currentUser.name)
-   .map(x=>({id:x.code,name:x.name,summary:x.description,kind:'API 草稿'}))
+   .map(x=>({id:x.apiId||x.code,apiId:x.apiId,name:x.name,summary:x.description,kind:'API 草稿'}))
  return [...files.sort((a,b)=>b.time.localeCompare(a.time)),...drafts].filter(x=>ui.recent==='全部'||x.kind===ui.recent).slice(0,5)
 })
 function resume(item) {
- if (item.kind==='API 草稿') return startFlow('edit',{name:item.name})
+ if (item.kind==='API 草稿') return startFlow('edit',{name:item.name,apiId:item.apiId})
  ui.asset=ui.sql=''
  rememberTask(item.id)
  go('query')

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 环境目录、PDS 当前账号、已保存的结构化指标、关系层级和 period.go 的周期规则。
- * [OUTPUT]: 校验依赖图、筛选和单位。区分授权不足与单位冲突，按依赖顺序输出计划。
+ * [OUTPUT]: 校验依赖图、筛选和单位。区分授权不足与单位冲突，按依赖顺序输出计划。普通接口的动态筛选只在本次调用生效。
  * [POS]: PDT、PDQ 与 PDD 共用。不同模型只有已确认的本体映射可对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"pda-open-engine/backend/common-open-engine/auth"
+	"pda-open-engine/backend/common-open-engine/metrics/endpoint"
 )
 
 var (
@@ -80,6 +81,7 @@ type compiled struct {
 	units       map[string]string
 	order       []string
 	scope       map[string]auth.RowScope
+	dynamic     endpoint.Filter
 }
 
 func validField(c auth.Catalog, u auth.Account, model, field string) bool {

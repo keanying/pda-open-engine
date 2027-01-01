@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 用户选择的输出列、分组、公开参数、任务引用和预期版本。
- * [OUTPUT]: 核验本体参数和下钻范围并冻结指标图。区分手动刷新目标，授权前复核任务版本。
+ * [OUTPUT]: 核验本体参数和下钻范围并冻结指标图。区分手动刷新目标，授权前复核任务版本。普通与指标 API 共用密钥签发、轮换和撤销。
  * [POS]: 发布不接受自行构造的依赖快照。调用端只能选择已发布接口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -180,6 +180,11 @@ func credential(r request) (any, error) {
 	}
 	if err := r.decode(&in); err != nil {
 		return nil, err
+	}
+	if in.Action == "create" {
+		r.audit.Action = "key.create"
+		key, err := r.issue(r.Context(), r.user.ID)
+		return row{"key": key}, err
 	}
 	if in.Action != "rotate" && in.Action != "revoke" {
 		return nil, invalid

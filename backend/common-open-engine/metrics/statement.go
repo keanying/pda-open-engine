@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已授权的模型、层级路径、概念绑定、行范围与分组条件。
- * [OUTPUT]: 为每个物理指标生成带参数的独立聚合。检查映射和空值。先核对来源日期，再按共同周期筛选与分组。
+ * [OUTPUT]: 为每个物理指标生成带参数的独立聚合。检查映射和空值。按共同周期分组。普通接口的参数按每个模型的实际分组表达式下推。
  * [POS]: 先按下级编码归并再逐层对齐。层级检查与查询复用同一份归属 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -107,8 +107,10 @@ func (w warehouse) statement(p compiled, d Definition) (string, []any) {
 	refs := w.sources(p, d)
 	args := refs.args
 	var clauses, keys, filters []string
+	groupFields := map[string]string{}
 	for _, key := range q.Group {
-		keys = append(keys, periodColumn(refs.fields[key], p.groupPeriod(key)))
+		groupFields[key] = periodColumn(refs.fields[key], p.groupPeriod(key))
+		keys = append(keys, groupFields[key])
 	}
 	if scope, ok := p.scope[d.Model]; ok {
 		clauses = append(clauses, membership("src."+quote(scope.Field), scope.Values, &args))
@@ -119,6 +121,10 @@ func (w warehouse) statement(p compiled, d Definition) (string, []any) {
 	}
 	for _, k := range slices.Sorted(maps.Keys(q.Where)) {
 		filters = append(filters, membership(periodColumn(refs.fields[k], p.timeKeys[k]), q.Where[k], &args))
+	}
+	if dynamic, values := p.dynamic.SQL(groupFields); dynamic != "" {
+		filters = append(filters, dynamic)
+		args = append(args, values...)
 	}
 	invalid := strings.Join(refs.invalid, " OR ")
 	badDate := strings.Join(refs.badDates, " OR ")

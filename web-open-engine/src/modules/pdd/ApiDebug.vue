@@ -1,6 +1,6 @@
 <!--
-[INPUT]: apiService 提供 API 规格、当前环境的 Key、请求头名、订阅与本机预览。CodeSample 展示示例，MetricResultTable 展示返回行。
-[OUTPUT]: 本机调试切换数据、响应原文与 cURL。改参后清空旧结果。凭证默认隐藏，示例默认使用占位符。
+[INPUT]: 普通 API 的草稿或线上版本、当前环境和参数树。CodeSample 与 MetricResultTable 展示响应。
+[OUTPUT]: 会话试运行和密钥调用分离。请求变化时丢弃旧响应。原文与表格保持相同精度。
 [POS]: PDD 的 API 目录、订阅管理、接口文档和 API 详情共用调试弹窗。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,55 +9,104 @@ import CodeSample from '../../components/data/CodeSample.vue'
 import MetricResultTable from '../../components/data/MetricResultTable.vue'
 import SqlEditor from '../../components/editor/SqlEditor.vue'
 import {ref,computed,onMounted,nextTick,watch} from 'vue'
-import {apiSpecOf,apiKey,createApiKey,subscribed,subscribe,callApi,sampleArgs,curlOf,API_KEY_HEADER,BASE_URL,CODES} from '../../mock/apiService'
+import {apiSpecOf,apiKey,callApi,sampleArgs,curlOf,API_KEY_HEADER,BASE_URL,CODES} from '../../mock/apiService'
+import {directory,endpointKey,isSubscribed,setSubscription,reloadEndpoints} from '../../store/endpoints.js'
+import {debugEndpoint,endpointCurl,endpointResult,invokeEndpoint} from '../../api/endpoints.js'
+import CopyButton from '../../components/data/CopyButton.vue'
 const props=defineProps({row:Object})
 const emit=defineEmits(['close'])
 const dialog=ref(),output=ref()
 const showKey=ref(false),includeKey=ref(false),view=ref('data')
-const modified=ref(false)
-watch(view,()=>{includeKey.value=false})
-const spec=computed(()=>apiSpecOf(props.row))
-const key=ref(apiKey())
-const method=ref(spec.value.method)
-const args=sampleArgs(spec.value)
+const busy=ref(false),error=ref(''),modified=ref(false)
+const remote=!!props.row.endpoint
+const online=props.row.values[4]==='已发布'
+const live=ref(remote&&online)
+const canTry=remote&&props.row.endpoint.editable
+const spec=apiSpecOf(props.row)
+const sub=ref(isSubscribed(props.row))
+const key=ref(remote?'':apiKey())
+const generated=ref(false)
+const method=ref(spec.method)
+const args=sampleArgs(spec)
 const body=ref(JSON.stringify(args,null,2))
 const query=ref(Object.entries(args).map(([k,v])=>({k,v:v==null?'':String(v)})))
 const parsed=computed(()=>{
- if(method.value==='GET')return {ok:true,value:Object.fromEntries(query.value.filter(q=>q.k.trim()).map(q=>[q.k.trim(),q.v]))}
- try{return {ok:true,value:JSON.parse(body.value||'{}')}}catch(e){return {ok:false,error:'JSON 格式错误：'+e.message}}
+ if(method.value==='GET'){
+  const pairs=query.value.filter(q=>q.k.trim()).map(q=>[q.k.trim(),q.v])
+  if(new Set(pairs.map(([k])=>k)).size!==pairs.length)return {ok:false,error:'同名参数只能传一次'}
+  return {ok:true,value:Object.fromEntries(pairs)}
+ }
+ try{
+  const value=JSON.parse(body.value)
+  return value&&typeof value==='object'&&!Array.isArray(value)?{ok:true,value}:{ok:false,error:'请求体须为 JSON 对象'}
+ }catch(e){return {ok:false,error:'JSON 格式错误，'+e.message}}
 })
 const res=ref(null),ms=ref(0)
-const columns=computed(()=>[...new Set(res.value?.data.flatMap(r=>Object.keys(r))||[])])
-watch([key,method,body,query],()=>{
+const columns=computed(()=>spec.fields.map(f=>f.name))
+const label=computed(()=>live.value?'发送请求':remote?'试运行':'本机预览')
+const blocked=computed(()=>busy.value||!parsed.value.ok||live.value&&(!key.value.trim()||!sub.value))
+let epoch=0
+watch([key,live,method,body,query],()=>{
+ epoch++
  if(res.value)modified.value=true
  res.value=null
-},{deep:true})
-watch(key,()=>{includeKey.value=false})
+ error.value=''
+},{deep:true,flush:'sync'})
+watch([view,key,live],()=>{includeKey.value=false;showKey.value=false})
+const payload=()=>({path:spec.path,method:method.value,query:parsed.value.value,body:body.value,key:key.value.trim()})
+async function run(action){
+ if(busy.value)return
+ busy.value=true
+ error.value=''
+ try{await action()}
+ catch(e){
+  error.value=e.message
+  if(remote&&e.status===409)await reloadEndpoints()
+ }finally{busy.value=false}
+}
 function preview(){
- if(!parsed.value.ok)return
- const t=performance.now()
- res.value=callApi({headers:{[API_KEY_HEADER]:key.value.trim()},method:method.value,body:parsed.value.value,query:parsed.value.value})
- ms.value=Math.round(performance.now()-t)
- modified.value=false
- if(view.value!=='json')view.value='data'
- nextTick(()=>{
+ if(blocked.value)return
+ run(async()=>{
+  const t=performance.now(),at=epoch
+  const req=payload()
+  let result
+  if(remote){
+   const raw=live.value?await invokeEndpoint(req):await debugEndpoint(props.row,method.value==='POST'?body.value:req.query)
+   result=endpointResult(raw)
+  }else{
+   result=callApi({headers:{[API_KEY_HEADER]:req.key},method:req.method,body:req.query,query:req.query})
+  }
+  if(at!==epoch||!dialog.value?.open)return
+  res.value=result
+  ms.value=Math.round(performance.now()-t)
+  modified.value=false
+  if(view.value!=='json')view.value='data'
+  await nextTick()
+  if(!output.value)return
   output.value.scrollTop=0
   if(window.matchMedia('(max-width:770px)').matches)output.value.scrollIntoView({block:'nearest'})
  })
 }
-const curl=computed(()=>curlOf({apiKey:includeKey.value&&key.value.trim()||'<API Key>',method:method.value,path:props.row.values[1],args:parsed.value.ok?parsed.value.value:{}}))
-function makeKey(){key.value=createApiKey()}
-const sub=ref(subscribed(spec.value.id))
-function doSub(){subscribe(spec.value.id);sub.value=true}
-const online=computed(()=>props.row.values[4]==='已发布')
-
+const curl=computed(()=>remote?endpointCurl({method:method.value,query:parsed.value.value,path:props.row.values[1],body:body.value}):
+ curlOf({apiKey:includeKey.value&&key.value.trim()||'<API Key>',method:method.value,path:props.row.values[1],args:parsed.value.ok?parsed.value.value:{}}))
+function makeKey(){
+ run(async()=>{
+  key.value=await endpointKey('create')
+  generated.value=remote
+ })
+}
+function doSub(){run(async()=>{await setSubscription(props.row,true);sub.value=true})}
 onMounted(()=>dialog.value.showModal())
 </script>
 <template>
  <dialog ref="dialog" class="semi-modal api-debug" :aria-label="'调试 '+row.values[0]" @close="emit('close')" @click.stop>
   <header class="semi-modal-h">
    <h2 tabindex="-1" autofocus>调试 · {{row.values[0]}}</h2>
-   <span v-tip="spec.id" class="tag">本机</span>
+   <span v-tip="spec.id" class="tag">{{remote?directory.engine:'本机'}}</span>
+   <div v-if="online&&canTry" class="seg" aria-label="运行方式">
+    <button type="button" :class="{on:!live}" :aria-pressed="!live" @click="live=false">试运行</button>
+    <button type="button" :class="{on:live}" :aria-pressed="live" @click="live=true">正式调用</button>
+   </div>
    <button type="button" class="op-icon ml-auto" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
   </header>
   <div class="debug-grid">
@@ -65,20 +114,24 @@ onMounted(()=>dialog.value.showModal())
     <div class="request-form">
      <div class="address">
       <div class="seg" role="radiogroup" aria-label="请求方法">
-       <button v-for="m in ['GET','POST']" :key="m" type="button" role="radio" :aria-checked="method===m" :class="{on:method===m}" @click="method=m">{{m}}</button>
+       <button v-for="m in remote?[method]:['GET','POST']" :key="m" type="button" role="radio" :aria-checked="method===m" :class="{on:method===m}" @click="method=m">{{m}}</button>
       </div>
       <code v-tip="BASE_URL+row.values[1]">{{row.values[1]}}</code>
      </div>
-     <p v-if="!key" class="message">当前环境需要 API Key。<button type="button" class="op" @click="makeKey">创建 API Key</button></p>
-     <p v-else-if="!online" class="message">当前状态为「{{row.values[4]}}」，上线后才能调用。</p>
-     <p v-else-if="!sub" class="message">订阅后才能调用当前接口。<button type="button" class="op" @click="doSub">立即订阅</button></p>
-     <details @toggle="!$event.target.open&&(showKey=false)">
-      <summary>请求凭证 <span>{{key?'已填写':'未填写'}}</span></summary>
-      <div class="key-input">
-       <label>{{API_KEY_HEADER}}<input v-model="key" class="field font-mono" :type="showKey?'text':'password'" autocomplete="off" placeholder="pk_…" aria-label="API Key"></label>
-       <button type="button" class="op-icon" :aria-label="showKey?'隐藏密钥':'显示密钥'" @click="showKey=!showKey"><i aria-hidden="true" class="fa-regular" :class="showKey?'fa-eye-slash':'fa-eye'"></i></button>
-      </div>
-     </details>
+     <template v-if="live||!remote">
+      <p v-if="!remote&&!online" class="message">当前状态为「{{row.values[4]}}」，上线后才能调用。</p>
+      <p v-else-if="!sub" class="message">订阅后才能调用当前接口。<button type="button" :disabled="busy" class="op" @click="doSub">立即订阅</button></p>
+      <template v-else>
+       <p v-if="!key&&(!remote||!directory.hasKey)" class="message">当前环境需要 API Key。<button type="button" class="op" :disabled="busy" @click="makeKey">创建 API Key</button></p>
+       <div class="key-input">
+        <label class="min-w-0 flex-1">API Key <InfoTip :text="'请求头 '+API_KEY_HEADER+'。使用当前环境的密钥，关闭后不会保留新签发的明文。'"/>
+         <input v-model="key" class="field font-mono" :type="showKey?'text':'password'" autocomplete="off" placeholder="粘贴当前环境的密钥" aria-label="API Key" @input="generated=false">
+        </label>
+        <button type="button" class="op-icon mt-5" :aria-label="showKey?'隐藏密钥':'显示密钥'" @click="showKey=!showKey"><i aria-hidden="true" class="fa-regular" :class="showKey?'fa-eye-slash':'fa-eye'"></i></button>
+       </div>
+       <p v-if="generated" class="message">仅本次显示，请妥善保存。<CopyButton class="op" label="复制密钥" hint="复制密钥" :text="key"/></p>
+      </template>
+     </template>
      <div><strong>{{method==='POST'?'请求体（JSON）':'查询参数'}}</strong>
       <InfoTip :text="spec.paging?'已填入 apiId、page 和 pageSize。':'已填入 apiId。'"/>
      </div>
@@ -89,7 +142,8 @@ onMounted(()=>dialog.value.showModal())
      </div>
      <p v-if="!parsed.ok" role="alert" class="text-rose-600">{{parsed.error}}</p>
     </div>
-    <button class="primary" type="button" :disabled="!parsed.ok" @click="preview"><i class="fa-solid fa-play" aria-hidden="true"></i>本机预览</button>
+    <p v-if="error" role="alert" class="px-5 text-rose-600">{{error}}</p>
+    <button class="primary" type="button" :disabled="blocked" @click="preview"><i class="fa-solid fa-play" aria-hidden="true"></i>{{busy?'处理中…':label}}</button>
    </section>
    <section class="debug-output" ref="output" aria-label="响应">
     <div class="semi-tabs" role="group" aria-label="切换结果">
@@ -98,7 +152,7 @@ onMounted(()=>dialog.value.showModal())
     </div>
     <template v-if="view==='curl'">
      <CodeSample v-if="parsed.ok" label="请求示例" :items="[{name:'cURL 请求示例',text:curl}]">
-      <label v-if="key" class="inline-flex gap-2 items-center"><input v-model="includeKey" type="checkbox">包含密钥</label>
+      <label v-if="key&&!remote" class="inline-flex gap-2 items-center"><input v-model="includeKey" type="checkbox">包含密钥</label>
      </CodeSample>
      <p v-else>请先修正 JSON 格式。</p>
     </template>
@@ -106,18 +160,20 @@ onMounted(()=>dialog.value.showModal())
      <div role="status" class="outcome" :class="{ok:!res.code}">
       <span>{{res.code}} · {{res.msg||CODES[res.code]}}</span>
       <span class="duration">{{ms}} ms</span>
+      <CopyButton v-if="remote&&res.traceId" class="op ml-auto text-xs" label="复制追踪号" hint="复制追踪号" :text="res.traceId"/>
      </div>
-     <CodeSample v-if="view==='json'" :items="[{name:'响应 JSON',text:JSON.stringify(res,null,2),language:'json'}]"/>
+     <CodeSample v-if="view==='json'" :items="[{name:'响应 JSON',text:res.json||JSON.stringify(res,null,2),language:'json'}]"/>
      <template v-else-if="res.data.length">
       <MetricResultTable :data="res" :columns="columns"/>
       <div class="duration">共 {{res.total??res.data.length}} 行<span v-if="res.page"> · 第 {{res.page}} 页 · 本页 {{res.data.length}} 行</span></div>
      </template>
-     <p v-else-if="!res.code" class="duration">当前页没有数据，请调整参数或页码。</p>
+     <p v-else-if="res.code===3001&&Number(res.total)>0" class="duration">共 {{res.total}} 行，第 {{res.page}} 页没有数据，请调小页码。</p>
+     <p v-else-if="!res.code||res.code===3001" class="duration">没有匹配的数据，请检查筛选条件。</p>
     </template>
     <div v-else class="debug-empty">
      <i aria-hidden="true" class="fa-solid fa-table-list"></i>
-     <strong>{{modified?'请求已变更，请重新预览':'点击「本机预览」查看数据'}}</strong>
-     <span>仅使用当前环境可见的数据</span>
+     <strong>{{modified?'请求已变更，请重新执行':'点击「'+label+'」查看数据'}}</strong>
+     <span>{{live?'使用 API Key 调用已订阅的线上版本':remote?'按当前登录账号的数据权限执行':'仅使用当前环境可见的数据'}}</span>
     </div>
    </section>
   </div>
@@ -125,6 +181,8 @@ onMounted(()=>dialog.value.showModal())
 </template>
 
 <style scoped>
+.api-debug button:disabled{opacity:.5;cursor:not-allowed}
+.api-debug .semi-modal-h{flex-wrap:wrap}
 .api-debug{width:1060px;font-size:13px;line-height:1.5;color:#202942;overflow-wrap:anywhere}
 .semi-modal-h{padding:16px 22px;border-bottom:1px solid #e6e9f0}
 h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -141,6 +199,7 @@ h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .address,.key-input,.outcome{display:flex;align-items:center;gap:11px}
 .address code{font-size:12px;overflow-wrap:anywhere;min-width:0}
 .address .seg{flex:none}
+.outcome{flex-wrap:wrap}
 .message,.outcome{color:#965310}
 .outcome.ok{color:#087962}
 .key-input{align-items:flex-end;margin-top:9px}

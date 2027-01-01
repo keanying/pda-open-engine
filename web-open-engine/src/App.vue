@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 统一环境选择与个人记录、会话和授权菜单、路由、模块图标、消息与编辑器保存。
+[INPUT]: PDD 可见接口、统一环境选择与个人记录、会话和授权菜单、路由、模块图标、消息与编辑器保存。
 [OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，在全局搜索旁提供全站环境入口和记录同步失败提示、系统健康悬浮卡片和记录入口。
 [POS]: 受限页由 EmptyState 撑满主内容区，居中显示插画与管理员提示。浏览器标题由 index.html 固定。搜索框只给出可检索的资源类型。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,7 +11,7 @@ import {ui,go} from './store/workspace'
 import {flushEditors} from './store/editorSave'
 import { pending, unread, refreshInbox } from './store/inbox'
 import {mock} from './mock/mock'
-import {identity,leaveWorkspace,canPage,canModule,securityMenu,mayListMyReleases,mayRelease} from './store/identity'
+import {identity,leaveWorkspace,can,canPage,canModule,securityMenu,mayListMyReleases,mayRelease} from './store/identity'
 import {serviceRequest} from './api/http'
 import { recordIssue, flushRecords, backupRecords, discardRecords } from './store/records.js'
 import EnvironmentSwitch from './components/shell/EnvironmentSwitch.vue'
@@ -50,6 +50,13 @@ watch(collapsed,v=>localStorage.setItem('pda.sidebar',v?'mini':'full'))
 const isModule=m=>m.badge&&!m.icon
 const modules=[{badge:'PDA',label:'数据平台引擎',page:'home'},...menus.PDA.filter(isModule)]
 const allowed=computed(()=>canPage(route.value))
+// 在资产页直接刷新时也读取真实接口。没有 PDD 权限的账号不请求目录。
+watch(group,async current=>{
+ if((current==='PDA'||current==='PDT')&&canModule('PDD')&&can('query')){
+  const {reloadEndpoints}=await import('./store/endpoints.js')
+  if(group.value===current)await reloadEndpoints()
+ }
+},{immediate:true})
 const nav=computed(()=>{
  if(group.value==='PDS')return securityMenu(menus.PDS)
  if(group.value==='PDA')return menus.PDA.filter(m=>!isModule(m)&&m.section!=='业务模块'&&(canModule('PDA')||m.page==='home'))

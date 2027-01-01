@@ -4,9 +4,9 @@
 test/ 集中放置 Go 测试、包路径映射和临时库辅助包。
 common-open-engine/ 公共服务契约、配置与日志。按环境路由 MySQL 连接，迁移各库并协调跨实例事务。提供统一身份、环境授权、个人记录、执行器和 HTTP 宿主。
 pda-open-engine-app/ 挂载五个模块和前端产物。
-pdd-open-engine/ 数据服务。
+pdd-open-engine/ 数据服务。挂载普通和指标 API。复用 metrics 的数据授权、订阅、凭证与审计。
 pdt-open-engine/ 标签中心。
-pdq-open-engine/ SQL 编辑辅助与只读查询。
+pdq-open-engine/ SQL 编辑辅助与只读查询。PDD 和 PDT 仅引用 editor 文本工具。
 pdk-open-engine/ 知识服务。
 pdg-open-engine/ 数据开发、调度、相邻环境对比、上线和运维。
 

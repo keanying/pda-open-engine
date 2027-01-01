@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 标签查看与来源模型授权相互独立。CodeSample 按需渲染计算规则。标签名称；已授权标签、保存的计算规则和当前环境的 API 引用。
+[INPUT]: 标签查看与来源模型授权相互独立。CodeSample 按需渲染计算规则。标签名称；已授权标签、保存的计算规则和当前环境按标签编码关联的 API 引用。
 [OUTPUT]: 标签详情抽屉：「编辑定义」就地弹出 TagEditor；来源模型异常时顶部提示暂停计算原因；口径、计算规则、引用字段与下游 API；按状态提供提交审核 / 发布 / 停用 / 重新启用，以及用标签分析、创建 API、编辑定义。
 [POS]: 标签目录、标签定义、模型详情和数据资产点击标签时打开；标签状态变更（原生命周期）在这里完成。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,8 @@
 <script setup>
 import CodeSample from '../../components/data/CodeSample.vue'
 import {computed,ref} from 'vue'
-import {commit,list} from '../../store/ledger'
+import {commit} from '../../store/ledger'
+import {endpointAssets} from '../../store/endpointIndex.js'
 import TagEditor from './TagEditor.vue'
 import {tags,tagFields,modelRow,M,tagIssue,specSql} from '../../mock/catalog'
 import {canModule,mayApply} from '../../store/identity'
@@ -20,8 +21,8 @@ const v=computed(()=>row.value?.values||[props.name,'','','','','',''])
 const model=computed(()=>modelRow(v.value[3])?.values||[])
 const fields=computed(()=>tagFields(props.name))
 const sql=computed(()=>row.value?.spec?specSql(row.value.spec,v.value[3]):'')
-const consumers=computed(()=>canModule('PDD')?list('endpoints')
- .filter(api=>api.spec?.source?.tags?.includes(props.name))
+const consumers=computed(()=>canModule('PDD')?endpointAssets()
+ .filter(api=>api.spec?.source?.tags?.includes(api.endpoint?v.value[1]:props.name))
  .map(api=>api.values[0]):[])
 // 状态流转：草稿 → 审核中 → 已发布 → 已停用（可重新启用）
 const flow={草稿:[['提交审核','审核中']],审核中:[['通过并发布','已发布'],['退回草稿','草稿']],已发布:[['停用','已停用']],已停用:[['重新启用','已发布']]}

@@ -1,48 +1,77 @@
 <!--
-[INPUT]: CodeSample 按需显示请求和输出原文。row 和 preset 提供已有 SQL。新建时正文留空。apiService 提供规格和预览，apiParams 校验参数树，catalog 提供模型和标签。v-choice 选择目录、模型和关联键。
-[OUTPUT]: 标签组合校验输出键，支持按共同维度重新计算。新建 / 编辑 API 弹窗（Semi Modal，三个页签逐步填写）：
- ① 数据来源：多模型和跨模型标签共用 ON 条件列表，条件以 AND 组合。自定义 SQL 支持识别占位符。
- ② 请求参数：GET 采用简单类型，POST 支持对象、基础类型数组和对象数组。ApiParamRows 递归编辑子参数，单独切换 JSON 示例和编辑模式。按需展开系统参数。
- ③ 返回与分页：分页开关、返回字段。变更来源时保留显式选择。按标准输出结构 {traceId, code, msg, schemaVersion, data, page, pageSize} 预览。
- 自定义 SQL 写入本地草稿。下一步核对当前配置。只有返回与分页页签提供明确上线操作。窄屏和低矮窗口保留底部操作栏。
+[INPUT]: 普通 API 目录提供授权字段与发布版本。指标目录提供标签和确认的概念。离线模式使用个人配置。
+[OUTPUT]: 三步编辑来源、分层参数与返回列。识别 SQL 后由服务端校验列。保存草稿和上线分开提交。
 [POS]: PDD API 目录的新建 / 编辑入口；其他页面的「创建 API」经 startFlow 进到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import CodeSample from '../../components/data/CodeSample.vue'
-import {ref,reactive,computed,onMounted,watch} from 'vue'
+import {ref,toRef,reactive,computed,onMounted,watch} from 'vue'
 import SqlEditor from '../../components/editor/SqlEditor.vue'
 import ScriptDraftStatus from '../../components/editor/ScriptDraftStatus.vue'
 import {useScriptDraft} from '../../store/scriptDraft'
 import ApiParamRows from './ApiParamRows.vue'
-import {apiSpecOf,tagPlan,fieldsOf,saveApi,newApiId,DEFAULT_PARAMS,previewEnvelope,activeFields,joinError,sampleArgs,addSqlParams} from '../../mock/apiService'
+import {apiSpecOf,tagPlan,fieldsOf,saveApi,newApiId,DEFAULT_PARAMS,previewEnvelope,sampleEnvelope,activeFields as localFields,joinError,sampleArgs,addSqlParams} from '../../mock/apiService'
 import {copyParams,newParam,paramError} from '../../mock/apiParams'
 import {models,tags,M} from '../../mock/catalog'
+import {directory,endpointRows,reloadEndpoints} from '../../store/endpoints.js'
+import {endpointRequest,endpointPath} from '../../api/endpoints.js'
+import {metricRequest} from '../../api/metrics.js'
+import {labels} from '../../store/catalog.js'
+import {inspectMetrics,conceptVersions} from '../../components/data/metricPlan.js'
+import MetricPicker from '../../components/data/MetricPicker.vue'
+import MetricSelection from '../../components/data/MetricSelection.vue'
+import {directoryKey,endpointKeyForId} from '../../store/endpointIndex.js'
 import {apiDirs} from '../../store/workspace'
 const props=defineProps({row:Object,preset:Object})
 const emit=defineEmits(['close','saved'])
 const dialog=ref()
 const editing=!!props.row
 const old=props.row?apiSpecOf(props.row):null
-const pool=computed(()=>models().filter(m=>m.values[M.domain]&&m.values[M.assign]!=='待确认'&&m.values[M.src]!=='已归档').map(m=>m.values[0]))
-const tagPool=computed(()=>tags().filter(t=>pool.value.includes(t.values[3])))
-const presetKind=props.preset?.kind||'tag'
+const remote=!!directory.engine
+const prefix=remote?directory.prefix:'/api'
+const pool=computed(()=>remote?Object.keys(directory.models).sort():models().filter(m=>m.values[M.domain]&&m.values[M.assign]!=='待确认'&&m.values[M.src]!=='已归档').map(m=>m.values[0]))
+const activeFields=model=>remote?(directory.models[model]?.fields||[]).map(field=>({field})):localFields(model)
+const modelLabel=model=>remote?directory.models[model]?.name+' · '+model:model
+const tagPool=computed(()=>remote?[]:tags().filter(t=>pool.value.includes(t.values[3])))
+const presetKind=props.preset?.kind||(remote?'model':'tag')
+const matched=pool.value.find(code=>code===props.preset?.asset||directory.models[code]?.name===props.preset?.asset)
 const form=reactive({
- apiId:old?.id||newApiId(),
+ apiId:old?.id||(remote?'API'+Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>n.toString(16).padStart(2,'0')).join(''):newApiId()),
  name:props.row?.values[0]||(props.preset?.asset?props.preset.asset+'接口':''),
- path:props.row?.values[1]||'/api/v1/',
+ path:props.row?.values[1]||prefix+'/v1/',
  method:props.row?.values[2]||'POST',
- dir:props.preset?.dir??apiDirs.map[props.row?.values[0]]??'',
+ dir:props.preset?.dir??(props.row?apiDirs.map[directoryKey(props.row)]:'')??'',
  kind:old?.source.kind||presetKind,
- dimensions:old?.source.dimensions,
- tags:old?.source.tags?[...old.source.tags]:props.preset?.kind==='tag'&&tags().some(t=>t.values[0]===props.preset.asset)?[props.preset.asset]:[],
- models:old?.source.models?[...old.source.models]:[props.preset?.kind==='model'&&pool.value.includes(props.preset.asset)?props.preset.asset:pool.value[0]],
+ dimensions:remote?[...(old?.source.dimensions||[])]:old?.source.dimensions,
+ periods:{...old?.source.periods},
+ tags:old?.source.tags?[...old.source.tags]:!remote&&props.preset?.kind==='tag'&&tags().some(t=>t.values[0]===props.preset.asset)?[props.preset.asset]:[],
+ models:old?.source.models?[...old.source.models]:[matched||pool.value[0]],
  joins:old?.source.joins||[],
  sql:old?.source.sql??props.preset?.sql??'',
  params:old?.params||[],
  paging:old?old.paging:true,
  fields:old?.fields.map(f=>f.name)??null,
 })
+const book=ref(),bookError=ref('')
+// 多选框会整体替换 group。把写入传回发布表单，避免勾选后仍按总计取数。
+const metricDraft=reactive({metrics:toRef(form,'tags'),group:toRef(form,'dimensions'),periods:toRef(form,'periods')})
+const available=computed(()=>{
+ if(!book.value)return {keys:[],concepts:{}}
+ try{return inspectMetrics(book.value.metrics,form.tags,book.value.concepts)}
+ catch(error){return {keys:[],concepts:{},error:error.message}}
+})
+async function readTags(){
+ bookError.value=''
+ try{
+  book.value=await metricRequest('pdd')
+  if(!editing&&props.preset?.kind==='tag'&&props.preset.asset&&!form.tags.length){
+   const match=book.value.metrics.find(m=>m.code===props.preset.asset||labels.some(([name,code])=>name===props.preset.asset&&code===m.code))
+   if(match)form.tags=[match.code]
+  }
+ }catch(e){bookError.value=e.message}
+}
+watch(()=>form.kind,kind=>{if(remote&&kind==='tag'&&!book.value)readTags()},{immediate:true})
 const identity=editing?['api',props.row.id]:['api','new',presetKind,props.preset?.dir||'',props.preset?.asset||'']
 const draft=useScriptDraft(form,'kind',dialog,identity)
 const tab=ref('source')
@@ -50,10 +79,10 @@ const TABS=[['source','① 数据来源'],['params','② 请求参数'],['respon
 const KINDS=[['tag','数据标签','fa-tags','不同模型的标签组合成一个 API'],['model','数据模型','fa-table','单模型，或多个模型关联'],['sql','自定义 SQL','fa-code','开发者写 SQL 作为逻辑']]
 // 标签来源：主模型取第一个选中标签所在的模型；其他模型的标签要配关联键
 const tagModel=t=>tags().find(x=>x.values[0]===t)?.values[3]
-const tagModels=computed(()=>[...new Set(form.tags.map(tagModel).filter(Boolean))])
-watch(()=>JSON.stringify([form.tags,form.joins]),()=>{form.dimensions=undefined})
+const tagModels=computed(()=>remote?[]:[...new Set(form.tags.map(tagModel).filter(Boolean))])
+watch(()=>JSON.stringify([form.tags,form.joins]),()=>{if(!remote)form.dimensions=undefined})
 watch(()=>[form.kind,tagModels.value.join()],()=>{
- if(form.kind!=='tag')return
+ if(remote||form.kind!=='tag')return
  const main=tagModels.value[0]||form.models[0]
  const keep=main===form.models[0]?form.joins:[]
  form.models=[main]
@@ -76,19 +105,29 @@ function addJoin(){
  const model=availableModels.value[0]
  if(model)form.joins.push(guessJoin(form.models[0],model))
 }
-const source=computed(()=>form.kind==='sql'?{kind:'sql',sql:form.sql}:{
- kind:form.kind,models:[form.models[0]],joins:form.joins,
- ...(form.kind==='tag'?{tags:[...form.tags],dimensions:form.dimensions}:{})
+const source=computed(()=>{
+ if(form.kind==='sql')return {kind:'sql',sql:form.sql}
+ if(remote&&form.kind==='tag')return {
+  kind:'tag',tags:form.tags,dimensions:form.dimensions,
+  periods:Object.fromEntries(form.dimensions.filter(k=>form.periods[k]).map(k=>[k,form.periods[k]])),
+  concepts:conceptVersions(form.dimensions,available.value.concepts)
+ }
+ return {kind:form.kind,models:[form.models[0]],joins:form.joins,
+  ...(form.kind==='tag'?{tags:[...form.tags],dimensions:form.dimensions}:{})}
 })
-const grouping=computed(()=>form.kind==='tag'?tagPlan(source.value):{})
-const allFields=computed(()=>fieldsOf(source.value))
+const grouping=computed(()=>form.kind!=='tag'?{}:remote?{
+ keys:form.dimensions,
+ issue:bookError.value||available.value.error||(!book.value?'正在读取标签目录':form.dimensions.some(k=>!available.value.keys.includes(k))?'请移除不兼容的分组':'')
+}:tagPlan(source.value))
+const recognized=ref([]),busy=ref(false),serverError=ref('')
+const allFields=computed(()=>remote?recognized.value:fieldsOf(source.value))
 // 初次配置默认选中全部。明确选过列后，改写 SQL 或调整关联都不能自动增加输出。
 const chosen=computed(()=>{
  const selected=form.fields&&new Set(form.fields)
  return allFields.value.map(f=>f.name).filter(name=>!selected||selected.has(name))
 })
 // 参数可映射的字段（SQL 来源用占位符，不需要映射）
-const mapFields=computed(()=>form.kind==='sql'?null:[...new Set([...mainFields.value,...form.joins.flatMap(j=>activeFields(j.model))].map(f=>f.field))])
+const mapFields=computed(()=>form.kind==='sql'?null:remote&&form.kind==='tag'?form.dimensions:[...new Set([...mainFields.value,...form.joins.flatMap(j=>activeFields(j.model))].map(f=>f.field))])
 const showExample=ref(false),showFixed=ref(false),filter=ref(''),panel=ref()
 const match=(fields,word)=>fields.join(' ').toLowerCase().includes(word.trim().toLowerCase())
 const visibleFields=computed(()=>allFields.value.filter(f=>match([f.name,f.from],filter.value)))
@@ -105,17 +144,17 @@ const paramIssue=computed(()=>paramError(form.params,{
 }))
 const fixed=computed(()=>DEFAULT_PARAMS.filter(p=>!p.paging||form.paging))
 const spec=computed(()=>({
- id:form.apiId,method:form.method,source:source.value,params:copyParams(form.params),
+ id:form.apiId,...(remote?{path:form.path}:{}),method:form.method,source:source.value,params:copyParams(form.params),
  paging:form.paging,fields:allFields.value.filter(f=>chosen.value.includes(f.name))
 }))
 const example=computed(()=>JSON.stringify(sampleArgs(spec.value),null,2))
-const preview=computed(()=>{try{return JSON.stringify(previewEnvelope(spec.value),null,2)}catch(e){return '// '+e.message}})
+const preview=computed(()=>{try{return JSON.stringify(remote?sampleEnvelope(spec.value):previewEnvelope(spec.value),null,2)}catch(e){return '// '+e.message}})
 const sourceIssue=computed(()=>{
  if(!form.name.trim())return '请填写 API 名称'
- if(!/^\/api\/v\d+\/[\w\-/]+$/.test(form.path.trim()))return '路径格式如 /api/v1/sales/summary'
+ try{endpointPath(form.path.trim(),prefix)}catch(e){return e.message}
  if(form.kind==='tag'&&!form.tags.length)return '请至少选择一个标签'
- if(form.kind!=='sql'&&!form.models[0])return '请选择数据模型'
- const invalidJoin=joinError(source.value)
+ if((form.kind==='model'||!remote&&form.kind==='tag')&&!form.models[0])return '请选择数据模型'
+ const invalidJoin=remote&&form.kind==='tag'?'':joinError(source.value,activeFields)
  if(invalidJoin)return invalidJoin
  if(grouping.value.issue)return grouping.value.issue
  if(form.kind==='sql'&&!/^\s*(--[^\n]*\n\s*)*(select|with)\b/i.test(form.sql))return 'SQL 须为只读查询（SELECT / WITH）'
@@ -128,7 +167,7 @@ const responseIssue=computed(()=>{
 })
 const checks={source:sourceIssue,params:paramIssue,response:responseIssue}
 const tried=ref('')
-const error=computed(()=>tried.value===tab.value?checks[tab.value].value:'')
+const error=computed(()=>serverError.value||(tried.value===tab.value?checks[tab.value].value:''))
 function validateThrough(step){
  for(const [key] of TABS){
   if(checks[key].value){
@@ -141,16 +180,71 @@ function validateThrough(step){
  tried.value=''
  return true
 }
+function payload(){
+ return {...spec.value,name:form.name.trim(),path:endpointPath(form.path.trim(),prefix)}
+}
+const fieldSignature=()=>JSON.stringify([source.value,form.params,form.name,form.method,form.path])
+let lastSignature=''
+async function recognize(){
+ const signature=fieldSignature()
+ if(signature===lastSignature)return true
+ const result=await endpointRequest('inspect',payload())
+ if(signature!==fieldSignature())throw Error('配置已变化，请重新识别返回字段')
+ recognized.value=result.fields
+ lastSignature=signature
+ return true
+}
+
+async function run(action){
+ if(busy.value)return
+ serverError.value=''
+ busy.value=true
+ try{await action()}
+ catch(e){serverError.value=e.message}
+ finally{busy.value=false}
+}
+watch(form,()=>{serverError.value=''})
+async function selectStep(step){
+ if(busy.value||step===tab.value)return
+ if(!remote||step==='source'){tab.value=step;return}
+ await run(async()=>{
+  if(!validateThrough('source'))return
+  if(form.kind==='sql')addSqlParams(form.sql,form.params)
+  if(step==='response'){
+   if(!validateThrough('params'))return
+   await recognize()
+  }
+  tab.value=step
+ })
+}
 function advance(){
  if(tab.value==='response'||!validateThrough(tab.value))return
- tab.value=tab.value==='source'?'params':'response'
+ selectStep(tab.value==='source'?'params':'response')
 }
 function submit(status){
- if(!validateThrough('response'))return
- const row=saveApi({name:form.name.trim(),path:form.path.trim(),method:form.method,spec:spec.value,status},props.row?.id)
- if(form.dir)apiDirs.map[row.values[0]]=form.dir;else delete apiDirs.map[row.values[0]]
- draft.clear()
- emit('saved',row);dialog.value.close()
+ run(async()=>{
+  if(remote){
+   if(form.kind==='sql')addSqlParams(form.sql,form.params)
+   if(!validateThrough('params'))return
+   await recognize()
+  }
+  if(!validateThrough('response'))return
+  let row,dirKey
+  if(remote){
+   const spec=payload()
+   if(status==='已发布'&&props.row?.endpoint?.online&&!window.confirm('发布新版本后，原版本订阅将失效。确认发布？'))return
+   const saved=await endpointRequest('save',{spec,revision:props.row?.endpoint?.revision||0,publish:status==='已发布'})
+   await reloadEndpoints()
+   dirKey=endpointKeyForId(saved.apiId)
+   row=endpointRows.value.find(r=>r.id===saved.apiId&&r.endpoint.revision===saved.revision)
+  }else{
+   row=saveApi({name:form.name.trim(),path:form.path.trim(),method:form.method,spec:spec.value,status},props.row?.id)
+   dirKey=directoryKey(row)
+  }
+  if(form.dir)apiDirs.map[dirKey]=form.dir;else delete apiDirs.map[dirKey]
+  draft.clear()
+  emit('saved',row);dialog.value.close()
+ })
 }
 onMounted(()=>dialog.value.showModal())
 </script>
@@ -171,7 +265,7 @@ onMounted(()=>dialog.value.showModal())
    <label class="text-sm">目录<select v-choice v-model="form.dir" class="field" aria-label="目录"><option value="">未分组</option><option v-for="d in apiDirs.list" :key="d" :value="d">{{d.replaceAll('/',' › ')}}</option></select></label>
   </div>
   <div v-else class="request-summary"><strong>{{form.name||'未命名 API'}}</strong> <code>{{form.method}} {{form.path}}</code> <button class="op" type="button" @click="tab='source'">修改</button></div>
-  <div class="semi-tabs mx-6 mt-3" role="tablist" aria-label="API 配置"><button v-for="[k,l] in TABS" :key="k" type="button" role="tab" :aria-selected="tab===k" :class="{on:tab===k}" @click="tab=k">{{l}}</button></div>
+  <div class="semi-tabs mx-6 mt-3" role="tablist" aria-label="API 配置"><button v-for="[k,l] in TABS" :key="k" type="button" role="tab" :aria-selected="tab===k" :class="{on:tab===k}" @click="selectStep(k)">{{l}}</button></div>
   <div ref="panel" class="flex-1 min-h-0 overflow-y-auto px-6 py-4">
    <!-- ① 数据来源 -->
    <div v-if="tab==='source'" id="api-source" class="space-y-4">
@@ -180,7 +274,15 @@ onMounted(()=>dialog.value.showModal())
       <i aria-hidden="true" class="fa-solid" :class="ic"></i>{{l}}
      </button>
     </div>
-    <template v-if="form.kind==='tag'">
+    <div v-if="remote&&form.kind==='tag'" class="server-tags">
+     <p v-if="bookError" role="alert">{{bookError}} <button class="op" type="button" @click="readTags">重试</button></p>
+     <template v-else-if="book">
+      <MetricPicker v-model="form.tags" :metrics="book.metrics"/>
+      <MetricSelection groups-only :draft="metricDraft" :keys="available.keys" :concepts="available.concepts" :conflicts="available.conflicts" :dependencies="available.dependencies"/>
+     </template>
+     <span v-else>正在读取当前环境的标签…</span>
+    </div>
+    <template v-else-if="form.kind==='tag'">
      <div class="text-sm flex items-center gap-2 flex-wrap">选择标签<InfoTip text="可跨模型组合。第一个标签所在的模型为主模型。"/><input v-if="tagPool.length" v-model="filter" type="search" class="field !w-56 ml-auto" placeholder="搜索标签或模型" aria-label="搜索来源标签"></div>
      <div class="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3 max-h-48 overflow-y-auto rounded-lg border border-slate-100 p-2">
       <p v-if="!visibleTags.length" class="col-span-full text-slate-500 text-center py-4">{{tagPool.length?'没有匹配的标签':'暂无可用标签，请选择其他来源或先到标签中心登记。'}}</p>
@@ -193,15 +295,22 @@ onMounted(()=>dialog.value.showModal())
       <button v-if="form.dimensions" type="button" class="op" @click="form.dimensions=undefined">恢复原粒度</button>
      </div>
     </template>
-    <label v-else-if="form.kind==='model'" class="block text-sm">主模型<select v-choice v-model="form.models[0]" class="field max-w-md" aria-label="主模型" @change="changeMain"><option v-for="m in pool" :key="m">{{m}}</option></select></label>
+    <label v-else-if="form.kind==='model'" class="block text-sm">主模型<select v-choice v-model="form.models[0]" class="field max-w-md" aria-label="主模型" @change="changeMain"><option v-for="m in pool" :key="m" :value="m">{{modelLabel(m)}}</option></select></label>
     <template v-else>
      <div class="flex flex-wrap items-center gap-2 text-sm">查询 SQL
       <InfoTip text="支持 :参数名、:filters.storeId 或 IN (:ids)。每个可选条件单独写一行。"/>
       <button type="button" class="op ml-auto text-xs" @click="addSqlParams(form.sql,form.params);tab='params'">识别参数</button>
      </div>
+     <details v-if="remote" class="text-xs text-slate-500">
+      <summary class="cursor-pointer">可用模型与字段（{{pool.length}}）</summary>
+      <div class="space-y-2 mt-2 max-h-32 overflow-auto">
+       <div v-for="name in pool" :key="name"><strong class="mr-3">{{modelLabel(name)}}</strong>{{directory.models[name].fields.join(' · ')}}</div>
+       <span v-if="!pool.length">请先申请当前环境的模型权限。</span>
+      </div>
+     </details>
      <div class="source-sql"><SqlEditor v-model="form.sql" label="API 查询 SQL"/></div>
     </template>
-    <section v-if="form.kind==='model'||(form.kind==='tag'&&form.joins.length)" class="space-y-2 text-sm" aria-label="关联模型">
+    <section v-if="form.kind==='model'||(!remote&&form.kind==='tag'&&form.joins.length)" class="space-y-2 text-sm" aria-label="关联模型">
      <div class="flex flex-wrap items-center gap-2">
       <b class="font-medium">{{form.kind==='tag'?'关联键':'关联模型'}}</b>
       <InfoTip :text="'主模型「'+form.models[0]+'」与关联模型的所有条件须同时满足。'"/>
@@ -296,15 +405,19 @@ onMounted(()=>dialog.value.showModal())
    <InfoTip v-else text="API Key 仅在当前环境生效。上线并订阅后即可用 API ID 调用。"/>
     <div class="flex gap-2 flex-wrap justify-end">
     <button v-if="tab!=='source'" type="button" class="minor" @click="tab=TABS[TABS.findIndex(t=>t[0]===tab)-1][0]">上一步</button>
-    <button type="button" class="minor" @click="submit('草稿')">保存草稿</button>
-    <button v-if="tab!=='response'" type="submit" class="primary">下一步</button>
-    <button v-else type="button" class="primary" @click="submit('已发布')">保存并上线</button>
+    <button type="button" class="minor" :disabled="busy" @click="submit('草稿')">保存草稿</button>
+    <button v-if="tab!=='response'" type="submit" class="primary" :disabled="busy">{{busy?'正在校验…':'下一步'}}</button>
+    <button v-else type="button" class="primary" :disabled="busy" @click="submit('已发布')">保存并上线</button>
    </div>
   </footer>
  </form>
 </dialog>
 </template>
 <style scoped>
+.server-tags{--metric-muted:#64748b;--metric-accent:#4c4edb;--metric-ink:#17213a;display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,1.5fr);gap:22px;font-size:13px}
+.server-tags :deep(.choices){max-height:200px}
+@media(max-width:700px){.server-tags{grid-template-columns:1fr}}
+
 .api-editor{width:1060px;overflow-wrap:anywhere;font-size:13px;color:#202942}
 .api-editor>.work-body{height:min(var(--dialog-limit),685px)}
 .api-editor :is(.text-sm,.semi-tabs button,.field,.primary,.minor){font-size:13px}

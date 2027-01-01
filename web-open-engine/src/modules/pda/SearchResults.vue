@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 关键词、类型、等级、登录账号的收藏和实时授权状态。
+[INPUT]: PDD 接口行、关键词、类型、等级、登录账号的收藏和实时授权状态。
 [OUTPUT]: 资产表格：点击行打开详情（模型看字段与数据阅览，字段仅定位到实际所属模型，标签看口径与血缘，API 看请求与返回），行内主操作、按类型跳转查询、订阅或申请权限，支持收藏，按表格宽度隐藏次要列，分页贴底。
 [POS]: 数据资产、我的资产共用（types 限定类型、groups 限定数据域范围），传递查询上下文。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -32,9 +32,10 @@ const visible=computed(()=>results.value.slice((page.value-1)*size.value,page.va
 function open(item,target){
  if(item.type==='API'){
   ui.endpoint=item.values
+  ui.endpointId=item.apiId
   ui.path=item.code
   ui.method=item.values[2]
-  if(target==='subscriptions')ui.subscriptionTarget=item.code
+  if(target==='subscriptions')ui.subscriptionTarget=item.apiId||item.code
   return go(target)
  }
  ui.asset=item.type==='字段' ? fieldModel(item.code) : item.name
@@ -59,7 +60,7 @@ function show(item){
   if(name)detail.value={kind:'模型',name,field:item.code}
   return
  }
- detail.value={kind:item.type,name:item.name,values:item.values}
+ detail.value={kind:item.type,name:item.name,values:item.values,api:item.api}
 }
 </script>
 <template>
@@ -73,7 +74,7 @@ function show(item){
  <table v-if="results.length" class="semi-table asset-table w-full text-sm">
   <thead><tr><th class="text-left">名称</th><th class="text-left c-type">类型</th><th class="text-left c-level">等级</th><th class="text-left c-desc">说明</th><th class="text-left c-attr">属性</th><th class="text-left c-owner">负责人</th><th class="text-left c-domain">数据域</th><th class="text-left c-access">权限状态</th><th class="text-right">操作</th></tr></thead>
   <tbody>
-   <tr v-for="item in visible" :key="item.type+item.name" tabindex="0" :aria-label="'查看'+item.name+'详情'" class="cursor-pointer" @click="show(item)" @keydown.enter.prevent="show(item)">
+   <tr v-for="item in visible" :key="item.type+(item.apiId||item.name)" tabindex="0" :aria-label="'查看'+item.name+'详情'" class="cursor-pointer" @click="show(item)" @keydown.enter.prevent="show(item)">
     <td><div class="c-name flex items-center gap-2.5">
      <span aria-hidden="true" class="grid place-items-center w-7 h-7 shrink-0 rounded-md text-white text-xs" :class="look[item.type][1]"><i class="fa-solid" :class="look[item.type][0]"></i></span>
      <span class="min-w-0"><b class="cell-link block truncate font-medium">{{item.name}}</b><code class="block truncate text-11 text-slate-400">{{item.code}}</code></span>
@@ -100,6 +101,6 @@ function show(item){
  <Pager class="px-4" v-model:page="page" v-model:size="size" :total="results.length" :sizes="[10,20,50]" unit="个"/>
  <ModelDetail v-if="detail?.kind==='模型'" :model="detail.name" :field="detail.field" @close="detail=null"/>
  <TagDetail v-if="detail?.kind==='标签'" :name="detail.name" @close="detail=null" @open-model="detail={kind:'模型',name:$event}"/>
- <ApiDetail v-if="detail?.kind==='API'&&detail.values" :row="detail.values" @close="detail=null"/>
+ <ApiDetail v-if="detail?.kind==='API'&&detail.values" :row="detail.api||detail.values" @close="detail=null"/>
 </section>
 </template>

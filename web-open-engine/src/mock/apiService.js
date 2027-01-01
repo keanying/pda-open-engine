@@ -1,13 +1,7 @@
 /**
- * [INPUT]: 当前环境和账号、ledger 的 API 和订阅、catalog 的模型与标签、sqlrun 的只读查询和 apiParams 的请求参数树。
- * [OUTPUT]: 按已有 API 规格校验本地数据预览。SQL 按勾选的列名与顺序返回。
- *   apiSpecOf 读取模型、标签或 SQL 来源，兼容旧的单键关联。每个 LEFT JOIN 的 conditions 全部命中才算匹配；
- *   addSqlParams 和 fillSql 共用嵌套路径，支持对象子字段和 IN 列表；
- *   默认请求参数 apiId / page / pageSize。POST 参数可嵌套，调试按字段路径校验和过滤，示例按相同结构生成。
- *   saveApi 新建或更新。apiKey、createApiKey 和 revokeApiKey 按环境和账号隔离本地调试 Key。subscribed 和 subscribe 维护订阅。
- *   API_KEY_HEADER 统一本机预览请求、curl 和 OpenAPI 的请求头名。API_KEY_HINT 供弹窗和订阅页使用。
- *   tagPlan 解析多字段分组。callApi 校验请求头、订阅与参数并返回标准输出。curlOf 生成 GET 和 POST 示例。sampleEnvelope 统一详情、文档与 OpenAPI 的标准输出。
- * [POS]: PDD 新建 API 弹窗、API 详情、调试弹窗共用；本机预览只读取已授权的现有记录。
+ * [INPUT]: 个人目录、会话身份、模型字段、标签、只读预览和分层参数。
+ * [OUTPUT]: 为表单、文档和调试提供规格、槽位识别、示例和错误码。保存并运行个人预览。
+ * [POS]: 服务端调用由 api/endpoints.js 发起。此处只读写本机记录和个人预览密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {list,commit} from '../store/ledger.js'
@@ -18,7 +12,7 @@ import {copyParams,newParam,paramFilter,paramRows,sampleParams,validateArgs} fro
 import {dimensions} from './metric.js'
 import {runSql} from './sqlrun.js'
 
-export const CODES={0:'成功',3001:'查询结果为空',4001:'必填参数为空',4002:'参数类型错误',4005:'请求方法不匹配',4011:'API Key 无效',4031:'未订阅该 API',4041:'API 不存在或未上线',5001:'执行失败'}
+export const CODES={0:'成功',3001:'查询结果为空',4001:'必填参数为空',4002:'参数类型错误',4005:'请求方法不匹配',4011:'API Key 无效',4031:'未订阅此版本或当前授权不足',4041:'API 不存在或未上线',4091:'接口或依赖版本已变更',5001:'执行失败'}
 export {PARAM_TYPES} from './apiParams.js'
 export const SCHEMA_VERSION='1.0.0'
 export const BASE_URL=globalThis.location?.origin || ''
@@ -36,14 +30,14 @@ export function joinText(join){
  return joinConditions(join).map(c=>c.left+' = '+c.right).join(' AND ')
 }
 export const activeFields=name=>name?modelSpec(name).fields.filter(f=>f.change!=='已删除'):[]
-export function joinError(source){
+export function joinError(source,getFields=activeFields){
  if(source.kind==='sql')return ''
- const main=source.models[0],left=new Set(activeFields(main).map(f=>f.field))
+ const main=source.models[0],left=new Set(getFields(main).map(f=>f.field))
  const used=new Set([main])
  for(const j of source.joins||[]){
   if(!j.model||used.has(j.model))return '请选择不同的关联模型'
   used.add(j.model)
-  const right=new Set(activeFields(j.model).map(f=>f.field))
+  const right=new Set(getFields(j.model).map(f=>f.field))
   const pairs=new Set(),conditions=joinConditions(j)
   if(!conditions.length)return '请为「'+j.model+'」添加 ON 条件'
   for(const [i,c] of conditions.entries()){
@@ -61,11 +55,11 @@ const idOf=row=>'API'+String(row.id).slice(-6).padStart(6,'0')
 export function apiSpecOf(row){
  if(!row)return null
  const base=row.spec||{source:{kind:'model',models:[],joins:[]},params:[],paging:true}
- const spec={id:row.spec?.id||idOf(row),method:row.values[2],...base}
+ const spec={id:row.spec?.id||idOf(row),method:row.values[2],...base,...(row.endpoint?{version:row.endpoint.version}:{})}
  if(base.source.kind!=='sql')spec.source={...base.source,joins:(base.source.joins||[]).map(j=>({
   model:j.model,conditions:joinConditions(j).map(c=>({...c}))
  }))}
- spec.params=copyParams(base.params||[])
+ spec.params=copyParams(base.params??[])
  spec.fields=base.fields||fieldsOf(spec.source)
  return spec
 }
@@ -284,7 +278,7 @@ export function callApi(req){
 // 文档和导出只使用字段结构，不读取业务行。
 export function sampleEnvelope(spec){
  const row=Object.fromEntries(spec.fields.map(f=>[f.name,'…']))
- return {traceId:'<traceId>',code:0,msg:'成功',schemaVersion:SCHEMA_VERSION,data:[row],...(spec.paging?{page:1,pageSize:50}:{})}
+ return {traceId:'<traceId>',code:0,msg:'成功',schemaVersion:SCHEMA_VERSION,data:[row],...(spec.path?{total:1,version:spec.version||1}:{}),...(spec.paging?{page:1,pageSize:50}:{})}
 }
 
 // 预览跳过 Key、订阅及输入条件，展示来源的关联结果和返回字段。
@@ -297,7 +291,7 @@ export function previewEnvelope(spec){
 // 优先取模型首行作为示例，方便在调试框直接验证字段映射。
 export function sampleArgs(spec){
  const hints={}
- for(const name of [spec.source?.models?.[0],...(spec.source?.joins||[]).map(j=>j.model)]){
+ for(const name of spec.path?[]:[spec.source?.models?.[0],...(spec.source?.joins||[]).map(j=>j.model)]){
   if(!name)continue
   const {fields,rows}=modelSpec(name)
   fields.forEach((f,i)=>{

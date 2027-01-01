@@ -13,6 +13,8 @@
     "build": "pnpm install --frozen-lockfile --prefer-offline && vite build",
     "preview": "vite preview",
     "test:metrics": "vite build && node --test --test-concurrency=1 test/metricScenarios.js test/workbenchScenarios.js",
+    "test:starrocks:endpoints:browser": "node test/endpointBrowser.js",
+    "test:starrocks:endpoints": "node test/endpointScenarios.js",
     "test:starrocks": "node test/starrocksScenarios.js",
     "test:starrocks:browser": "node test/starrocksBrowser.js",
     "test": "node --test \"test/**/*.test.js\""

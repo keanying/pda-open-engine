@@ -1,22 +1,15 @@
 /**
- * [INPUT]: 独立联调容器、StarRocks 对账 SQL、平台会话与专用应用凭据。
+ * [INPUT]: starrocksClient 的独立容器 SQL 校验、平台会话与专用应用凭据。
  * [OUTPUT]: 校验跨粒度组合、上卷下钻、行权限、真实定时换批、失败回退、分片与无会话 GET/POST。
  * [POS]: 仅在本机专用项目执行。异常日期使用空闲主键。变更已知样本先核对原值，测试结束恢复并等下一轮调度。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
-import {join,resolve} from 'node:path'
+import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
-import {session,prepare,geography,targets,job,monthlyJob,closingJob,closingQuery,work} from './starrocksClient.js'
+import {session,prepare,geography,targets,job,monthlyJob,closingJob,closingQuery,sql,kit} from './starrocksClient.js'
 
-const kit=resolve(import.meta.dirname,'../../backend/test/starrocks')
-function sql(text){
-  const cmd=['compose','--project-name','pda-starrocks-local','--env-file',join(work,'docker.env'),'-f',join(kit,'compose.yaml'),
-    'exec','-T','starrocks','mysql','-h127.0.0.1','-P9030','-uroot','-N','-B','--default-character-set=utf8mb4','pda_sr_analytics']
-  return execFileSync('docker',cmd,{input:text+'\n',encoding:'utf8',windowsHide:true,timeout:30000}).trim()
-}
 const live=(api,input)=>api.post('pdq/metrics/query',{query:geography,...input})
 const fixed=(api,input)=>api.post('pdq/metrics/batch',{...job,...input})
 const region=(api,input)=>api.invoke('GET',{apiId:'region_batch',...input})
@@ -106,7 +99,7 @@ async function verifyScope(api){
   const subscribe=(apiId,remove=false)=>api.admin('POST','pdd/metrics/subscription',{
     apiId,revision:1,account:user.id,remove
   })
-  const {key}=await user.post('pdd/metrics/key',{action:'rotate'})
+  const {key}=await user.post('pdd/metrics/key',{action:'create'})
   const options={headers:{xpftkey:key}}
   const view=(nav={})=>api.app('POST','pdd/invoke',{apiId:'region_net',...nav},options)
   try{

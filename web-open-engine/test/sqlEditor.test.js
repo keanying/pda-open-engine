@@ -1,5 +1,5 @@
 /**
- * [INPUT]: PDQ 词表、SQL 补全、SQL 与 JSON 着色、结果复制工具和 Vue 作用域。
+ * [INPUT]: 模块权限、SQL 词表和补全、SQL 与 JSON 着色、结果复制工具和 Vue 作用域。
  * [OUTPUT]: 验证补全、引号和运算符原文、着色、表格转义及剪贴板成功、失败和过期反馈。
  * [POS]: 使用内存写入函数验证复制行为，测试不访问系统剪贴板。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,6 +8,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {compileCatalog,suggestSQL,completeSQL,highlightSQL} from '../src/components/editor/sqlLanguage.js'
 import {highlightJson} from '../src/components/editor/highlightJson.js'
+import {identity} from '../src/store/identity.js'
+import {loadCatalog,formatSQL,catalogError} from '../src/components/editor/sqlTools.js'
 import {effectScope} from 'vue'
 import {toTSV,useCopyFeedback} from '../src/components/data/resultCopy.js'
 
@@ -129,4 +131,26 @@ test('复制提示只说明范围，切页和卸载清除状态',async()=>{
  scope.stop()
  await pending
  assert.equal(notice.value,'')
+})
+
+test('SQL 工具 · 单独授权数据服务或标签中心时不请求即席分析',async t=>{
+ const calls=[]
+ const user=identity.user
+ t.after(()=>{identity.user=user})
+ t.mock.method(globalThis,'fetch',async(path,options)=>{
+  if(path==='/runtime-config.json')return Response.json({api:'/api'})
+  calls.push([path,options.headers['X-PDA-Account']])
+  return Response.json(path.endsWith('/catalog')?[select]:{sql:'SELECT :scenic'})
+ })
+ identity.user={id:'author',modules:['PDD']}
+ await Promise.all([loadCatalog(),loadCatalog()])
+ assert.equal(catalogError.value,false)
+ for(const mod of ['PDD','PDT','PDQ']){
+  identity.user={id:mod,modules:[mod]}
+  assert.equal(await formatSQL('select :scenic'),'SELECT :scenic')
+ }
+ assert.deepEqual(calls,[
+  ['/api/pdd/sql/catalog','author'],['/api/pdd/sql/format','PDD'],
+  ['/api/pdt/sql/format','PDT'],['/api/pdq/sql/format','PDQ']
+ ])
 })

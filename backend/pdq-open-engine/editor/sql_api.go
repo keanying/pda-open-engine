@@ -1,5 +1,5 @@
 /**
- * [INPUT]: PDQ 子路由、SQL 词表、格式化器和 common.WriteJSON。
+ * [INPUT]: PDQ、PDD、PDT 的模块子路由、SQL 词表、格式化器和 common.WriteJSON。
  * [OUTPUT]: GET /sql/catalog 返回编辑词表。POST /sql/format 返回排版结果。
  * [POS]: 编辑辅助接口只处理文本，不执行或记录 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

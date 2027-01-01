@@ -1,5 +1,5 @@
 <!--
-[INPUT]: SQL 或 JSON 原文、CodeBlock 着色层和 PDQ 编辑接口。
+[INPUT]: SQL 或 JSON 原文、CodeBlock 着色层和 已授权模块的 SQL 编辑接口。
 [OUTPUT]: 同步行号与着色层，提供 SQL 补全和格式化、请求体编辑与只读预览。
 [POS]: 用于 PDD、PDT 表单和 PDQ 查询历史。查询文件由 QueryEditor 编辑。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

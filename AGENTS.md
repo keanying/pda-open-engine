@@ -14,7 +14,7 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
   - test/starrocks/ 显式启动单节点联调。使用独立的回环端口、数据库、账号和样本。启动说明见 docs/StarRocks本机联调.md。
   - common-open-engine/ 分为 auth、config、data、execution、logging、metrics、records、server 和 storage。storage 在监听前按库迁移。records 分环境保存账号的业务记录。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
   - pda-open-engine-app/ 组合五个服务，编译时嵌入 Vue 构建产物。
-  - pdd-open-engine/ 数据服务。发布指标 API，按环境密钥和版本订阅调用。开发会话可预览已订阅的响应。按返回路径钻取，固定批次沿用响应批次号。PDS 单独记录预览。
+  - pdd-open-engine/ 数据服务。普通 API 从授权模型、共享指标或只读 SQL 取数。草稿修订与发布版本分开。普通与指标 API 共用环境密钥，按发布版本订阅。见 docs/普通API执行与联调.md。开发会话可预览已订阅的响应。按返回路径钻取，固定批次沿用响应批次号。PDS 单独记录预览。
   - pdt-open-engine/ 标签中心。登记共享指标、业务本体和计算任务。PDG 按环境刷新，PDQ 与 PDD 复用同一批次。
   - metrics 位于 common-open-engine/。跨模型分组和筛选固定 PDT 确认的概念版本。PDQ 与 PDD 共用映射及单位校验。时间概念可声明来源粒度。共同周期同时约束分组和筛选。见 docs/业务本体与指标语义.md。
   - PDT 可检查对照表，人工确认上下级单链。指标草稿可试算各层，预览与登记核对依赖版本。PDQ 与 PDD 只开放所有指标支持的层级。按各层分别聚合，固定批次一次切换。见 docs/本体关系画布与层级查询.md。
@@ -28,12 +28,13 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
   全局搜索旁统一选择环境。前端按账号和标签页记住环境。所有业务请求携带 X-PDA-Environment。切换前保存原工作区，重载后按目标环境鉴权。
   test/ 集中放置前端测试。执行 `pnpm --dir web-open-engine test`。`pnpm --dir web-open-engine test:metrics` 另用 playwright-core 1.55.1 验证指标钻取、标签与普通 API 的浏览器流程。
   `test:starrocks` 对账实际调度和订阅调用。`test:starrocks:browser` 操作 8089 本机联调页面。
+  `test:starrocks:endpoints` 验证普通 API 的独立调用。`test:starrocks:endpoints:browser` 在页面验证三种来源。
   路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
-  PDT 与 PDD 共用本机多维预览。按完整分组键对齐。
+  PDT 与 PDD 在未配置数仓时共用本机多维预览。已配置数仓时，PDD 目录与订阅读取服务端版本。PDA 检索和 PDT 引用按接口编号定位。
   PDT 本体关系画布与 PDG 工作流共用坐标、缩放和环路检测。PDQ 与 PDD 共用层级选择和结果导航。刷新目录保留表单，固定批次翻页核对批次号。
   PDT、PDQ 与 PDD 共用指标结果表。金额保留精确文本。目录与单项操作分开显示。PDD 的表格、请求示例与响应原文按需切换。
   PDT 标签目录和 PDQ 查询页的即席目录、PDD 服务目录收起时对齐 PDG 开发目录。
-  PDG 数据开发、数据查询与 PDQ 即席查询共用 CodeMirror 编辑快捷键。
+  PDG 数据开发、数据查询与 PDQ 即席查询共用 CodeMirror 编辑快捷键。PDD 和 PDT 复用 PDQ editor 的词表与排版，保留各模块的授权边界。
   PDG 新建 SQL、Python 和 Shell 与 PDQ 新建 SQL 共用文件头。
   自动填写文件名、作者和创建日期。用途、说明和变更记录由用户手填。
   PDQ 自动保存查询文件。PDD 和 PDT 的 SQL 编辑器自动保存本地草稿。三处都支持 Ctrl+S。

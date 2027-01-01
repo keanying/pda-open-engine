@@ -1,7 +1,7 @@
 # data/
 > L2 | Parent: ../AGENTS.md
 
-DataList.vue 使用当前登录人。用 localOnly 标记仅本机列表。按列定义渲染 Semi 风格列表：状态标签、头像、空状态、贴底分页、与下拉菜单共用 dd-menu 的行操作和确认；名称点击、新增和行操作（onAction）可由父组件接管，可按 scope 限定行、覆盖弹窗下拉选项（options）和单元格展示（display）、高亮当前行（active）、名称后红色异常标记（flagFor）、按行给出操作（actionsFor）、隐藏新增按钮（creatable）、在工具栏插槽加按钮；标签定义页接收「从字段新建标签」的预填。
+DataList.vue 按 API ID 搜索，按完整行筛选目录。外部 items 由父页提供行与完整操作。使用当前登录人。用 localOnly 标记仅本机列表。按列定义渲染 Semi 风格列表：状态标签、头像、空状态、贴底分页、与下拉菜单共用 dd-menu 的行操作和确认；名称点击、新增和行操作（onAction）可由父组件接管，可按 scope 限定行、覆盖弹窗下拉选项（options）和单元格展示（display）、高亮当前行（active）、名称后红色异常标记（flagFor）、按行给出操作（actionsFor）、隐藏新增按钮（creatable）、在工具栏插槽加按钮；标签定义页接收「从字段新建标签」的预填。
 TaskList.vue 将选中记录的实际日志传给 TaskLog。
 TaskLog.vue 滚动展示本次传入的真实日志。无记录时展示空状态。支持复制及嵌入标签页。
 Conditions.vue 共享模型、标签和可视化查询的条件组。
@@ -11,10 +11,10 @@ resultCopy.js 将表格数据转为 TSV。writeClipboard 写入剪贴板。useCo
 MetricWorkbench.vue 共用弹窗标题、返回和关闭。PDQ 转发布时保留查询。关闭后销毁表单、结果与密钥。
 MetricDefinition.vue 编辑聚合与公式。定义和试算分开显示。修改定义后清除旧结果。提示下游影响和单位冲突。
 MetricPlanner.vue 配置共享查询、任务和服务。分开展示条件与结果。保留已执行口径和共同时间列名。
-MetricSelection.vue 配置分组与筛选。显示共同时间粒度。按需查看公式依赖和映射路径。
+MetricSelection.vue 普通 API 可只选分组。配置分组与筛选。显示共同时间粒度。按需查看公式依赖和映射路径。
 MetricRows.vue 展示试算、查询和批次结果。保留分页、提示和上卷。将逐行钻取交给 MetricResultTable。
-MetricRegistry.vue 任务与指标 API 共用可筛选分页目录。返回时保留位置。单独处理编辑、订阅指令和密钥更换。
-MetricHistory.vue PDS 查看指标审计。PDD 监控仅查正式调用。追踪号按列宽截断，悬停与复制均保留原文。
+MetricRegistry.vue 与普通接口共享凭据状态。任务与指标 API 共用可筛选分页目录。返回时保留位置。单独处理编辑、订阅指令和密钥更换。
+MetricHistory.vue 识别普通 API 操作。PDS 查看指标审计。PDD 监控仅查正式调用。追踪号按列宽截断，悬停与复制均保留原文。
 metricPlan.js 解析引用和共同维度，校验多值条件。统一业务列名、时间粒度、精确金额与批次提示。
 MetricOntology.vue 按类型和关键词查找本体。单独查看来源与引用。编辑直连、对照表和时间来源粒度。
 ontology.js 推荐映射并核对来源。限定选中指标共同支持的时间粒度。旧版映射保留原值。

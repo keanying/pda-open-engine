@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号与授权目录配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
- * [OUTPUT]: 启动前校验预置账号。校验请求环境。仅 PDD 调用入口使用专用凭据。鉴权前核对未完成的跨实例提交。用环境连接核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。StageMembers 仅返回指定环境和角色的账号标识和姓名。
+ * [OUTPUT]: 启动前校验预置账号。校验请求环境。PDD 指标入口与版本路径只使用环境凭据。鉴权前核对未完成的跨实例提交。用环境连接核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。StageMembers 仅返回指定环境和角色的账号标识和姓名。
  * [POS]: 独立服务与主入口使用同一个会话库。环境切换不签发新身份。访问日志只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -411,6 +411,10 @@ func (s *Identity) session(w http.ResponseWriter, r *http.Request, who Principal
 	common.WriteJSON(w, result)
 }
 
+// 普通接口的路径相对于配置的 API 前缀。先限定业务段，再转到 PDD 的固定处理器。
+// 不允许动态路径匹配会话、管理路由或被 ServeMux 规范化成其他资源。
+var endpointPath = regexp.MustCompile("^v[0-9]+(/[a-zA-Z0-9_-]+)+$")
+
 func (root *Identity) Wrap(api string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, api+"/")
@@ -419,6 +423,15 @@ func (root *Identity) Wrap(api string, next http.Handler) http.Handler {
 			return
 		}
 		module, rest, _ := strings.Cut(path, "/")
+		if module == "pdd" && (rest == "serve" || strings.HasPrefix(rest, "serve/")) {
+			http.NotFound(w, r)
+			return
+		}
+		application := module == "pdd" && rest == "invoke"
+		if endpointPath.MatchString(path) && len(path) < 256 {
+			module, rest, application = "pdd", "serve/"+path, true
+			r.URL.Path, r.URL.RawPath = api+"/pdd/"+rest, ""
+		}
 		knownModule := slices.Contains([]string{"pdg", "pdq", "pdd", "pdt", "pdk"}, module)
 		if rest == "health" && r.Method == "GET" {
 			next.ServeHTTP(w, r)
@@ -441,7 +454,7 @@ func (root *Identity) Wrap(api string, next http.Handler) http.Handler {
 		}
 		var u Principal
 		var err error
-		if module == "pdd" && rest == "invoke" {
+		if application {
 			keys := r.Header.Values("xpftkey")
 			var account string
 			if root.ResolveKey != nil && len(keys) == 1 {

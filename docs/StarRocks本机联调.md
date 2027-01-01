@@ -6,7 +6,7 @@
 -->
 # StarRocks 本机联调
 
-[文档中心](README.md) · [指标执行与发布](指标执行与发布.md) · [场景回归](指标场景回归.md)
+[文档中心](README.md) · [普通 API](普通API执行与联调.md) · [指标执行与发布](指标执行与发布.md) · [场景回归](指标场景回归.md)
 
 ## 先看结果
 
@@ -23,6 +23,7 @@
 | PDQ 指标查询 | 勾选实际成交额、月度计划和计划差额 | 追加经营日期分组和 `2026-11` 筛选 |
 | PDT 共享指标 | 计算任务中打开「景区净支付 · 每分钟」 | 确认最近成功时间和批次 |
 | PDQ 指标查询 | 选择「引用计算任务」，选景区净支付 | 核对批次号与省市景区各层 |
+| PDD API 目录 | 按[售票示例](普通API执行与联调.md)新建 SQL 接口。试运行、发布、订阅并发送请求 | 景区 A 收入 15000 分，买家 2 人。清空景区参数后合计 34000 分 |
 | PDD 指标 API | 选「11 月成交对账 · 定时」，预览后点击贵州 | 确认两层返回相同的 batch 和月份 |
 | PDD 指标 API | 选「成交与月度计划」，填 `2026-11`。点「请求示例 → 看 JSON」，再点「预览响应」 | 在表格点贵州下钻。核对两座城市、月份与响应 JSON |
 
@@ -40,7 +41,7 @@ FE 与 BE 放在同一容器。Docker Desktop 本次分配约 4 GiB。
 | PDA | 8089 | 宿主机 Go 主入口嵌入 Vue。只启用 dev |
 
 [专用配置](../backend/test/starrocks/config.yaml)独立于根目录的 `config.yaml` 和 `.env`。
-指标链路使用 `metrics.dev` 与 StarRocks 连接池。
+普通 API 和指标链路使用 `metrics.dev` 与 StarRocks 连接池。
 PDG 的通用执行器使用 preview。调度器每分钟检查到期的指标任务。
 PDQ 的通用 SQL 执行器使用 local。指标查询直接访问 StarRocks。
 此链路无需 DLC 和 Kafka。全站探针中的 Kafka 未配置为可用服务。
@@ -78,6 +79,18 @@ pnpm --dir web-open-engine run test:starrocks
 - [快速模式](../web-open-engine/test/starrocksScenarios.js)读取真实自动批次，刷新两次预计算。它不改源表。专用账号 `scope_a` 验证行权限，测试结束后撤销其临时密钥和订阅。
 - 完整模式先暂存并移除一条异常月份，再临时修改退款、日成交和编码三行，最后复原。请单独运行。执行期间不要修改样本、手工刷新任务或同时运行演示。
 - 源表按景区与日月两组分别初始化。每组全空时才写入。脚本被强行中止后，先核对样本。如果确定要重写样本主键，用 `go run ./backend/test/starrocks -seed`。该命令不会移除新增行。
+
+## 普通 API 验收
+
+完成上方快速模式后，依次执行两个命令。不要与其他实库脚本同时运行。
+
+```powershell
+pnpm --dir web-open-engine run test:starrocks:endpoints
+pnpm --dir web-open-engine run test:starrocks:endpoints:browser
+```
+
+第一项核对授权、版本、复杂参数和精确金额。第二项在浏览器操作三种来源。
+脚本下线并删除本轮临时接口，保留已有接口。手工步骤见[普通 API 执行与联调](普通API执行与联调.md)。
 
 ## 浏览器演示
 
@@ -135,7 +148,7 @@ pnpm --dir web-open-engine run test:starrocks:browser --show
 
 ## 独立调用接口
 
-`GET` 和 `POST` 统一走 `/api/pdd/invoke`。用密钥调用，无需传登录 Cookie。
+普通 API 按发布路径调用，如 `/api/v1/tickets/revenue`。指标 API 的 `GET` 和 `POST` 统一走 `/api/pdd/invoke`。用密钥调用，无需传登录 Cookie。
 开发会话点「预览响应」会单独审计。它不能代替应用调用验收。
 
 | apiId | 方法 | 读取方式 |

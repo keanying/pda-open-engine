@@ -1,7 +1,6 @@
 <!--
-[INPUT]: MetricWorkbench 连接服务端指标发布与订阅。resources 提供 API 列。workspace 提供当前环境的目录树。apiService 提供 API Key。
-[OUTPUT]: 收起后显示服务目录。左侧目录树（全部 / 多级目录 / 未分组；标题「+」新建目录，目录悬停「+」新建子目录、删除，点三角或目录文字可展开 / 收起），
-         右侧按目录（含子目录）筛选的 API 列表；「新建 API」「配置」打开 ApiEditor 弹窗（数据标签 / 数据模型 / 自定义 SQL），「调试」打开 ApiDebug。关闭调试和详情时同步本机 Key 状态。
+[INPUT]: 普通 API 环境目录、独立的指标工作区和按 ID 绑定的个人三级目录。
+[OUTPUT]: 打开编辑、调试与详情。发布、下线及删除核对修订号。无分析库时标注离线预览。
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -12,21 +11,26 @@ import DataList from "../../components/data/DataList.vue"
 import ApiDetail from "../../modules/pdd/ApiDetail.vue"
 import ApiEditor from "../../modules/pdd/ApiEditor.vue"
 import ApiDebug from "../../modules/pdd/ApiDebug.vue"
-import ApiKeyDialog from "../../modules/pdd/ApiKeyDialog.vue"
-import {apiKey} from "../../mock/apiService"
+import ApiKeyButton from "../../modules/pdd/ApiKeyButton.vue"
+import EndpointStatus from "../../modules/pdd/EndpointStatus.vue"
+import FormDialog from "../../components/base/FormDialog.vue"
+import {changeEndpoint,endpointRows as rows,useEndpointDirectory,reloadEndpoints} from '../../store/endpoints.js'
+import {directoryKey} from '../../store/endpointIndex.js'
 import {resources} from "../../mock/resources"
-import {list} from "../../store/ledger"
-import {apiDirs,dirTree,dirName,ui} from "../../store/workspace"
+import {apiDirs,dirTree,dirName,ui,go} from "../../store/workspace"
 const detail=ref(null)
-const rows=list('endpoints',resources.endpoints.seed)
+const directory=useEndpointDirectory()
 const UNGROUPED='__none',MAX_DEPTH=3
 const current=ref('')
 const folded=ref([])
 const tree=computed(()=>dirTree(folded.value))
-const dirOf=name=>apiDirs.list.includes(apiDirs.map[name])?apiDirs.map[name]:UNGROUPED
+const dirOf=row=>{
+ const dir=apiDirs.map[directoryKey(row)]
+ return apiDirs.list.includes(dir)?dir:UNGROUPED
+}
 const within=(dir,target)=>target===dir||target.startsWith(dir+'/')
-const count=dir=>rows.filter(r=>!dir||(dir===UNGROUPED?dirOf(r.values[0])===UNGROUPED:within(dir,dirOf(r.values[0])))).length
-const scope=computed(()=>{const dir=current.value;if(!dir)return null;return dir===UNGROUPED?v=>dirOf(v[0])===UNGROUPED:v=>within(dir,dirOf(v[0]))})
+const count=dir=>rows.value.filter(r=>!dir||(dir===UNGROUPED?dirOf(r)===UNGROUPED:within(dir,dirOf(r)))).length
+const scope=computed(()=>{const dir=current.value;if(!dir)return null;return dir===UNGROUPED?(_,row)=>dirOf(row)===UNGROUPED:(_,row)=>within(dir,dirOf(row))})
 const title=computed(()=>current.value===UNGROUPED?'未分组':current.value?dirName(current.value):'全部 API')
 const toggle=path=>folded.value=folded.value.includes(path)?folded.value.filter(p=>p!==path):[...folded.value,path]
 // 点有子目录的目录文字：折叠时展开并选中；已展开且选中在其中时收起；否则只选中
@@ -64,19 +68,63 @@ function remove(dir){
  if(current.value!==UNGROUPED&&current.value&&within(dir,current.value))current.value=''
 }
 // 新建 / 编辑 / 调试都在弹窗里完成
-const editor=ref(null),debug=ref(null),keyOpen=ref(false),hasKey=ref(!!apiKey())
-const create=()=>editor.value={preset:{kind:'tag',dir:current.value===UNGROUPED?'':current.value}}
-const byName=n=>rows.find(r=>r.values[0]===n)
-const onAction=(a,r)=>{if(a==='配置'){editor.value={row:r};return true}if(a==='调试'){debug.value=r;return true}return false}
-// 其他页面「创建 API」「编辑配置」经 startFlow 带过来的意图
-watch(()=>ui.apiIntent,it=>{if(!it)return;ui.apiIntent=null;if(it.mode==='edit'&&byName(it.name))editor.value={row:byName(it.name)};else editor.value={preset:{kind:it.kind,asset:it.asset,dir:it.dir,sql:it.sql}}},{immediate:true})
+const editor=ref(null),debug=ref(null)
+const create=()=>editor.value={preset:{kind:directory.engine?'model':'tag',dir:current.value===UNGROUPED?'':current.value}}
+const byName=n=>rows.value.find(r=>r.values[0]===n)
+const pending=ref(null),busy=ref(false),failure=ref('')
+const transitions={'发布':'publish','下线':'disable','删除':'delete'}
+function actionsFor(values,r){
+ const e=r.endpoint
+ if(!e)return null
+ if(!e.editable)return ['调用','文档']
+ return ['配置','调试',...(e.draft||!e.online?['发布']:[]),...(e.online?['文档','下线']:['删除'])]
+}
+function onAction(a,r){
+ if(a==='配置'){editor.value={row:r};return true}
+ if(a==='调试'||a==='调用'){debug.value=r;return true}
+ if(!r.endpoint)return false
+ if(a==='文档'){
+  ui.endpoint=r.values
+  ui.endpointId=r.id
+  go('documentation')
+ }else if(transitions[a]){
+  failure.value=''
+  pending.value={action:a,row:r}
+ }
+ return true
+}
+async function apply(){
+ if(busy.value)return
+ const {action,row}=pending.value
+ busy.value=true
+ try{
+  await changeEndpoint(transitions[action],row)
+  if(action==='删除')delete apiDirs.map[directoryKey(row)]
+  pending.value=null
+ }catch(error){
+  failure.value=error.message
+  if(error.status===409)await reloadEndpoints()
+ }finally{busy.value=false}
+}
+watch([()=>ui.apiIntent,()=>directory.loaded],([it,loaded])=>{
+ if(!it||!loaded)return
+ ui.apiIntent=null
+ if(!directory.editable)return
+ const row=it.apiId?rows.value.find(r=>r.id===it.apiId):byName(it.name)
+ if(it.mode==='edit'){
+  if(row&&(!row.endpoint||row.endpoint.editable))editor.value={row}
+ }
+ else editor.value={preset:{kind:it.kind,asset:it.asset,dir:it.dir,sql:it.sql}}
+},{immediate:true})
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="API 目录" desc="列表供个人配置和调试。通过「指标 API」发布内网服务、管理订阅和调用密钥。">
+ <PageHeader title="API 目录" desc="修改草稿不影响线上版本。发布新版本后需重新订阅。">
   <MetricWorkbench module="pdd"/>
-  <button class="minor" @click.stop="keyOpen=true"><i aria-hidden="true" class="fa-solid fa-key text-xs" :class="hasKey?'text-emerald-500':'text-amber-500'"></i>本机调试 Key<span class="text-xs font-normal text-slate-400">{{hasKey?'已创建':'未创建'}}</span></button></PageHeader>
- <SideLayout title="服务目录" icon="fa-folder-tree" width="188px">
+  <ApiKeyButton/>
+ </PageHeader>
+ <EndpointStatus/>
+ <SideLayout v-if="directory.loaded" title="服务目录" icon="fa-folder-tree" width="188px">
   <template #actions>
    <button class="op-icon" title="新建目录" aria-label="新建目录" @click.stop="add('')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i></button>
   </template>
@@ -107,11 +155,25 @@ watch(()=>ui.apiIntent,it=>{if(!it)return;ui.apiIntent=null;if(it.mode==='edit'&
      <button class="dir-name text-slate-500" @click="current=UNGROUPED"><i aria-hidden="true" class="fa-regular fa-folder text-slate-300"></i><span class="truncate">未分组</span></button><small>{{count(UNGROUPED)}}</small></div>
    </nav>
   </template>
-  <DataList class="lg:h-full" v-bind="resources.endpoints" :title="title" create-text="新建 API" :scope="scope" :on-open="row=>detail=row" :on-create="create" :on-action="onAction"/>
+  <DataList class="lg:h-full" v-bind="resources.endpoints" :title="title" create-text="新建 API" :scope="scope"
+   :items="directory.engine?rows:undefined" :actions-for="actionsFor" :creatable="directory.editable"
+   :on-open="(values,row)=>detail=row" :on-create="create" :on-action="onAction">
+   <template #toolbar>
+    <button v-if="directory.engine" class="minor" :disabled="directory.loading" @click="reloadEndpoints">
+     <i aria-hidden="true" class="fa-solid fa-rotate" :class="{'fa-spin':directory.loading}"></i>{{directory.engine}}
+    </button>
+   </template>
+  </DataList>
  </SideLayout>
- <ApiDetail v-if="detail" :row="detail" @close="detail=null;hasKey=!!apiKey()"/>
- <ApiEditor v-if="editor" v-bind="editor" @close="editor=null" @saved="r=>detail=null"/>
- <ApiDebug v-if="debug" :row="debug" @close="debug=null;hasKey=!!apiKey()"/>
- <ApiKeyDialog v-if="keyOpen" @close="keyOpen=false;hasKey=!!apiKey()"/>
+ <ApiDetail v-if="detail" :row="detail" @close="detail=null"/>
+ <ApiEditor v-if="editor" v-bind="editor" @close="editor=null" @saved="r=>{if(directory.engine)detail=r}"/>
+ <ApiDebug v-if="debug" :row="debug" @close="debug=null"/>
+ <FormDialog v-if="pending" :title="pending.action+' API'" :ok="'确认'+pending.action" :danger="pending.action!=='发布'"
+  :busy="busy" :error="failure" @close="pending=null" @submit="apply">
+  <p class="break-all text-sm"><strong>{{pending.row.values[0]}}</strong> · {{pending.row.values[1]}}</p>
+  <p v-if="pending.action==='发布'">将上线 v{{pending.row.endpoint.version+1}}。{{pending.row.endpoint.version?'旧版本订阅将失效，调用方需重新订阅。':'上线后需订阅并携带 API Key 调用。'}}</p>
+  <p v-else-if="pending.action==='下线'">下线后，现有调用将立即停止。</p>
+  <p v-else>删除后，该接口将从目录移除。</p>
+ </FormDialog>
 </main>
 </template>

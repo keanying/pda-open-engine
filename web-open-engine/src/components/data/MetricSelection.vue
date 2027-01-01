@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 由指标选择栏确定的已选指标、已确认本体、指标依赖、上次冻结的版本、当前查询草稿和共同维度。
+[INPUT]: groupsOnly 只配置输出分组，普通 API 另行映射动态参数。由指标选择栏确定的已选指标、已确认本体、指标依赖、上次冻结的版本、当前查询草稿和共同维度。
 [OUTPUT]: 按已选指标配置分组与筛选。按共同粒度提示时间筛选和分组，区分层级筛选与普通分组。按需展开公式和映射路径，保留不兼容条件。
 [POS]: PDQ 查询、PDT 计算任务和 PDD 发布共用。只编辑当前弹窗草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,7 +8,7 @@
 import {computed} from 'vue'
 import {labels} from '../../store/catalog.js'
 import {periods,timeLimit,periodOptions,samplePeriod} from './ontology.js'
-const props=defineProps({draft:Object,keys:Array,concepts:{type:Object,default:()=>({})},conflicts:Array,
+const props=defineProps({groupsOnly:Boolean,draft:Object,keys:Array,concepts:{type:Object,default:()=>({})},conflicts:Array,
   dependencies:Array,selectedConcepts:Array,previous:Object,hasHierarchy:Boolean,selection:Object,filterKeys:Array})
 const concept=key=>Object.hasOwn(props.concepts,key)?props.concepts[key].body:null
 const limit=key=>timeLimit(concept(key))
@@ -58,6 +58,7 @@ function addFilter(){
     <button v-for="k in invalid" :key="k" type="button" class="op-danger" @click="draft.group.splice(draft.group.indexOf(k),1)">移除不兼容维度 {{k}}</button>
    </div>
    </template>
+   <template v-if="!groupsOnly">
    <div class="flex flex-wrap items-center gap-2">
     <strong>固定筛选</strong>
     <InfoTip text="已声明粒度的时间概念按共同周期筛选，其他字段按原值筛选。每行一个值，不同维度需同时满足。"/>
@@ -70,6 +71,7 @@ function addFilter(){
     <textarea v-model="f.value" rows="1" class="field flex-1 min-w-36 !h-auto" aria-label="筛选值" :placeholder="filterHint(f.key)"></textarea>
     <button type="button" class="op" @click="draft.filters.splice(i,1)">移除</button>
    </div>
+   </template>
    <details v-if="dependencies?.length" class="plan-details">
     <summary class="cursor-pointer">查看计算口径</summary>
     <div class="mt-2 divide-y divide-slate-200 break-all">

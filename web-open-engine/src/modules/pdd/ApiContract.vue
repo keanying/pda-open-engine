@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 本机接口规格、路径、固定分页参数和动态参数树。示例仅使用密钥占位符。
+[INPUT]: 普通接口的草稿或线上规格、路径、固定分页参数和动态参数树。示例仅使用密钥占位符。
 [OUTPUT]: 按页签显示调用方式、字段、嵌套映射、示例和错误码。输出示例与 OpenAPI 采用同一字段清单。
 [POS]: API 详情抽屉和接口文档共用。调试、订阅和下载由所在页面发起。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,6 +8,8 @@
 import {computed,ref} from 'vue'
 import CodeSample from '../../components/data/CodeSample.vue'
 import {API_KEY_HEADER,DEFAULT_PARAMS,CODES,sampleArgs,curlOf,joinText,sampleEnvelope} from '../../mock/apiService'
+import {endpointCurl} from '../../api/endpoints.js'
+import {identity} from '../../store/identity.js'
 import {paramRows} from '../../mock/apiParams'
 
 const props=defineProps({spec:{type:Object,required:true},path:String})
@@ -18,7 +20,7 @@ const selected=ref('概述')
 const params=computed(()=>paramRows([...DEFAULT_PARAMS.filter(p=>!p.paging||props.spec.paging),...props.spec.params]))
 const samples=computed(()=>{
  const args=sampleArgs(props.spec),method=props.spec.method
- const curl=curlOf({apiKey:'<API Key>',method,path:props.path,args})
+ const curl=props.spec.path?endpointCurl({method,path:props.path,query:args,body:JSON.stringify(args)}):curlOf({apiKey:'<API Key>',method,path:props.path,args})
  return [
   ...(method==='POST'?[{name:'请求体 JSON',language:'json',text:JSON.stringify(args,null,2)}]:[]),
   {name:'cURL',text:curl},
@@ -42,7 +44,9 @@ function mapping(p){
      <span v-if="source.kind==='tag'"> · {{source.tags.join('、')}}</span></dd>
     <template v-if="source.models?.[0]&&source.kind!=='sql'"><dt>主模型</dt><dd>{{source.models[0]}}</dd></template>
     <template v-for="j in source.joins" :key="j.model"><dt>关联条件</dt><dd>{{j.model}} <code>ON {{joinText(j)}}</code></dd></template>
-    <dt>分页</dt><dd>{{spec.paging?'默认第 1 页，每页 50 行，最多 500 行':'一次返回全部数据'}}</dd>
+    <template v-if="source.dimensions?.length"><dt>结果分组</dt><dd>{{source.dimensions.join(' × ')}}</dd></template>
+     <dt>分页</dt><dd>{{spec.paging?'默认第 1 页，每页 50 行，最多 500 行':spec.path?'最多 10000 行，响应上限 4 MiB':'一次返回全部数据'}}</dd>
+     <template v-if="spec.path"><dt>环境</dt><dd><code>X-PDA-Environment: {{identity.environment}}</code></dd></template>
     <dt>调用方式</dt><dd>上线并订阅后，在请求头 <code>{{API_KEY_HEADER}}</code> 传入当前环境的 API Key。</dd>
     <dt>接口标识</dt><dd><code>apiId = {{spec.id}}</code></dd>
     <dt>参数位置</dt><dd>{{spec.method==='POST'?'JSON 请求体，支持数组和嵌套对象':'URL 查询字符串，支持 number、string 和 bool'}}</dd>

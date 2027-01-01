@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 已登录账号的资产记录、环境授权目录、查询范围、资产引用与 metric.js 的多维聚合。
+ * [INPUT]: 已登录账号的资产记录、环境授权目录、查询范围、PDD 接口目录、资产引用与 metric.js 的多维聚合。
  * [OUTPUT]: 生成目录、字段投影、标签计算、来源差异、审批节点及消息正文。
  * [POS]: PDT、PDA 与 PDS 共用。仅处理已登记资产。缺失的字段与业务行不补值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,6 +7,7 @@
 import {dimensions,groupMetric,parseSql,predicates} from './metric.js'
 export {parseSql}
 import {specs,tablesBySource} from '../store/catalog.js'
+import {endpointAssets} from '../store/endpointIndex.js'
 import {resources} from './resources.js'
 import {list,commit} from '../store/ledger.js'
 import {identity,canField,canModel,canTag} from '../store/identity.js'
@@ -275,9 +276,10 @@ export function modelServices(model){
  const usesTable=sql=>!!table&&(sql||'').split(/[^\w]+/).includes(table)
  const services=[]
  if(!identity.user||identity.user.modules?.includes('PDD')){
-  for(const api of rows('endpoints')){
+  for(const api of endpointAssets()){
    const src=api.spec?.source
-   if(src?.models?.includes(model)||src?.joins?.some(j=>j.model===model)||usesTable(src?.sql)){
+   const name=api.endpoint?table:model
+   if(src?.models?.includes(name)||src?.joins?.some(j=>j.model===name)||usesTable(src?.sql)){
     services.push({kind:'API',name:api.values[0],detail:api.values[4],page:'endpoints'})
    }
   }
@@ -376,6 +378,7 @@ export function hasQuery(records,name,now=new Date()){
 }
 export const assetOperation=item=>item.type==='API'?'API 调用':'查询'
 export function assetAccess(item,records,now=new Date()){
+ if(item.api?.endpoint)return item.api.endpoint.subscribed?'可直接使用':'需申请'
  if(identity.user?.data){
   if(item.type==='模型')return canModel(item.code)?'可直接使用':'需申请'
   if(item.type==='标签')return canTag(item.code)?'可直接使用':'需申请'
