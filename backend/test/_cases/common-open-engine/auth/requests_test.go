@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 请求内的环境授权目录、统一身份中间件、临时 SQLite、独立 MySQL 与真实会话 Cookie。
- * [OUTPUT]: 核验空目录、范围收窄、八类角色、开发本人发布入口、本人隔离、临时补列的版本与行限制、授权审计、审批竞争、导出投影和快照撤销。
+ * [OUTPUT]: 核验空目录、范围收窄、八类角色、超级管理员旧快照和降级、开发本人发布入口、本人隔离、临时补列的版本与行限制、授权审计、审批竞争、导出投影和快照撤销。
  * [POS]: PDS 服务端回归用例。通过 overlay 访问认证包，不修改业务库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -111,8 +111,9 @@ func TestEightRoleBoundaries(t *testing.T) {
 	for _, u := range s.users {
 		t.Run(u.ID, func(t *testing.T) {
 			cookie := loginRole(t, s, u.ID)
-			if u.Data == nil || u.Data.AllModels || u.Data.AllTags || len(u.Data.Models)+len(u.Data.Tags) > 0 || u.Data.DLC || u.Data.Export {
-				t.Fatalf("新角色有数据访问权 %+v", u.Data)
+			unlimited := u.ID == "superadmin"
+			if u.Data == nil || u.Data.AllModels != unlimited || u.Data.AllTags != unlimited || len(u.Data.Models)+len(u.Data.Tags)+len(u.Data.Fields)+len(u.Data.Rows) > 0 || u.Data.DLC != unlimited || u.Data.Export != unlimited {
+				t.Fatalf("角色默认数据范围不符 %+v", u.Data)
 			}
 			full := slices.Contains([]string{"developer", "ops", "admin", "superadmin"}, u.ID)
 			daily := u.ID == "admin" || u.ID == "superadmin"
@@ -192,6 +193,44 @@ func TestRoleAndFeatureCeilings(t *testing.T) {
 	authRequest(t, s, "GET", "pdt/models", "", user, nil, 403)
 	authRequest(t, s, "PUT", accounts+"/tester", prefix+`"features":["query"],"data":{}}`, daily, nil, 409)
 	authRequest(t, s, "PUT", accounts+"/tester", `{"revision":2,"roles":["ordinary"],"modules":[],"features":[],"data":{"models":["dim_store"]}}`, daily, nil, 400)
+}
+
+func TestSuperadminAccessFollowsRole(t *testing.T) {
+	s := openRoles(t, t.TempDir())
+	// 旧配置的超级管理员曾保存受限快照，不得覆盖当前角色的完整权限。
+	legacy := []byte(`{"roles":["superadmin"],"modules":["PDQ"],"features":["query"],"data":{"fields":{"dim_store":["city"]}}}`)
+	user, err := s.effective(context.Background(), "superadmin", "", 7, legacy)
+	if err != nil || user.Revision != 7 || !user.Data.AllTags || !user.Data.AllModels || !user.Data.Field("dim_store", "store_id") ||
+		!user.Data.Export || !user.Data.DLC || !user.HasModule("PDT") || !user.HasFeature("elevate") {
+		t.Fatal(user, err)
+	}
+	root := loginRole(t, s, "superadmin")
+	const path = "pdg/session/accounts"
+	authRequest(t, s, "POST", path, `{"id":"lead","name":"负责人","role":"superadmin"}`, root, nil, 200)
+	for _, stage := range []string{"dev", "pre", "prod"} {
+		u, err := s.Effective(context.Background(), stage, "lead")
+		if err != nil || !u.Data.AllTags || !u.Data.AllModels || len(u.Data.Rows)+len(u.Data.Fields) != 0 {
+			t.Fatal(stage, u, err)
+		}
+	}
+	save := func(role string, data *DataAccess, status int) {
+		t.Helper()
+		raw, err := json.Marshal(map[string]any{"revision": 1, "roles": []string{role}, "modules": profiles[role].Modules, "data": data})
+		if err != nil {
+			t.Fatal(err)
+		}
+		authRequest(t, s, "PUT", path+"/lead", string(raw), root, nil, status)
+	}
+	save("superadmin", emptyData(), 400)
+	save("admin", user.Data, 400)
+	save("admin", emptyData(), 200)
+	for _, stage := range []string{"dev", "pre", "prod"} {
+		u, err := s.Effective(context.Background(), stage, "lead")
+		if err != nil || u.Data.AllTags || u.Data.AllModels || u.Data.Export || u.Data.DLC || u.HasFeature("elevate") ||
+			u.HasFeature("system") || u.HasFeature("approveOps") || !u.HasFeature("grant") || !u.HasFeature("publish") || !u.HasFeature("audit") {
+			t.Fatal(stage, u, err)
+		}
+	}
 }
 
 func TestSameAccessKeepsRevision(t *testing.T) {

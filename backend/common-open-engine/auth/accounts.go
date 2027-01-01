@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 统一账号目录、平台角色、请求内的授权目录与环境授权库。离线使用会话所在的 SQLite 文件。
- * [OUTPUT]: 分两次批量查询账号角色和环境授权。建号与初始授权同事务提交。
+ * [OUTPUT]: 预置和托管账号共用角色默认数据范围。分两次批量查询账号角色和环境授权。建号与初始授权同事务提交。
  * [POS]: 账号存储层。配置提供预置账号，PDS 维护新增账号与授权历史。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,7 +23,7 @@ func configured(u Account) Account {
 	u.Roles = []string{role}
 	u.Modules = slices.Clone(spec.Modules)
 	u.Features = slices.Clone(spec.Features)
-	u.Data = emptyData()
+	u.Data = spec.dataAccess()
 	return u
 }
 

@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 服务端身份、授权目录和用户选定的语句。PDQ 提供授权范围内的示例并通过编辑器定位语句，PDT 传入单表 SQL。
-[OUTPUT]: PDQ 底部输入框接受示例或用户输入，按需传最近两问，确认后交给页面查询。按需生成并高亮草稿。用户确认后替换原语句，可撤销。切换上下文立即取消请求。
+[INPUT]: 服务端身份、授权目录、PDT 待问指标编码与依赖版本和用户选定的语句。PDQ 提供授权范围内的示例并通过编辑器定位语句，PDT 传入单表 SQL。
+[OUTPUT]: PDQ 底部输入框接受示例或用户输入，按需传最近两问。用服务端定义解释口径。点指标打开双向血缘。确认后交给页面查询。按需生成并高亮草稿。用户确认后替换原语句，可撤销。切换上下文立即取消请求。
 [POS]: PDT 和 PDQ 共享的 AI 小数面板。拆分草稿确认与执行，结果和发布归所属页面。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,14 +8,17 @@
 import {ref,computed,onMounted,onBeforeUnmount,watch,nextTick} from 'vue'
 import {metricRequest} from '../../api/metrics.js'
 import {statementAt} from '../editor/sqlLanguage.js'
+import MetricLineage from './MetricLineage.vue'
+import {checkIntent,followMetric,summary} from './metricLineage.js'
 import CodeBlock from '../editor/CodeBlock.vue'
 
 const props=defineProps({
-  module:{type:String,required:true},body:{type:String,default:''},model:String,models:Object,editor:Object,running:Boolean,active:{type:Boolean,default:true}
+  module:{type:String,required:true},body:{type:String,default:''},initialMetric:Object,model:String,models:Object,editor:Object,running:Boolean,active:{type:Boolean,default:true}
 })
 const emit=defineEmits(['update:body','changed','query','create'])
 const tag=props.module==='pdt'
-const status=ref(),question=ref(''),selected=ref(''),attach=ref(false)
+const trace=ref(),intent=ref(props.initialMetric)
+const status=ref(),question=ref(intent.value?'查看'+intent.value.name:''),selected=ref(''),attach=ref(false)
 const model=computed(()=>props.model||selected.value)
 const current=computed(()=>!!props.body.trim())
 const turns=ref([]),settings=ref(false),log=ref()
@@ -29,6 +32,7 @@ function cancel(){
 function reset(clearScope=true){
   cancel()
   turns.value=[]
+  intent.value=trace.value=undefined
   settings.value=false
   if(clearScope)selected.value=''
   question.value=error.value=notice.value=''
@@ -69,6 +73,7 @@ function bottom(){
   nextTick(()=>{if(log.value)log.value.scrollTop=log.value.scrollHeight})
 }
 function fill(text,withStatement=false){
+  intent.value=undefined
   question.value=text
   attach.value=withStatement&&current.value
   settings.value=attach.value
@@ -102,10 +107,16 @@ async function generate(){
   let turn
   if(!tag){
     message.chat=true
-    const history=turns.value.filter(t=>t.ask||t.draft||t.query).slice(-2)
+    const source=intent.value
+    if(source&&!message.model&&!message.current&&text==='查看'+source.name){
+      message.selected={kind:'metric',code:source.code,versions:source.versions}
+    }
+    const history=turns.value.filter(t=>t.ask||t.draft||t.query||t.lineage).slice(-2)
     message.history=history.map(t=>t.question)
     const prior=history.at(-1)
-    if(prior?.query&&!message.model&&!message.current)message.previous={query:prior.query,measures:prior.measures}
+    if(prior&&!message.model&&!message.current){
+      message.previous=prior.query?{query:prior.query,measures:prior.measures}:prior.context
+    }
     turns.value.push({question:text})
     turn=turns.value.at(-1)
     settings.value=false
@@ -116,7 +127,13 @@ async function generate(){
   try{
     const result=await metricRequest(props.module,'/assist',message,ac.signal)
     if(ac.signal.aborted)return
-    if(turn)Object.assign(turn,result)
+    if(turn){
+      const from=intent.value
+      if(from&&!message.current&&!message.model&&(text.includes(from.name)||text.includes(from.code)))checkIntent(from,result)
+      intent.value=undefined
+      Object.assign(turn,result)
+      if(result.lineage)turn.context=followMetric(result.lineage,message.previous)
+    }
     if(result.draft)proposal.value={start,sql,draft:result.draft}
     else if(tag)notice.value=result.ask||'请补充需求后重试。'
   }catch(e){
@@ -174,7 +191,7 @@ function undo(){
    <p v-else-if="!status.enabled" role="status">当前环境未启用 AI 小数。请联系管理员配置模型。</p>
    <div v-else-if="!turns.length" class="greeting">
     <b>想查什么数据？</b>
-    <p>我会根据问题选择指标、模型或两者组合。确认后再运行。</p>
+    <p>我会按问题选择指标和模型。可以追问口径和来源，确认后再运行。</p>
     <slot name="suggestions" :scope="selected" :fill="fill"/>
    </div>
    <article v-for="(turn,i) in turns" :key="i" class="turn">
@@ -184,16 +201,22 @@ function undo(){
      <div class="min-w-0">
       <p v-if="turn.error" role="alert" class="text-rose-600">{{turn.error}}</p>
       <p v-else-if="turn.ask">{{turn.ask}}</p>
+      <template v-else-if="turn.lineage">
+       <p v-for="(line,j) in summary(turn.lineage)" :key="j" :class="{'font-semibold':!j}">{{line}}</p>
+       <button type="button" class="op mt-1" @click="trace={...turn.lineage.focus,versions:turn.lineage.versions}">查看血缘</button>
+      </template>
       <template v-else-if="turn.query">
        <b>{{turn.measures?.length?'标签与模型组合查询':'标签查询'}}</b>
-       <p>指标　{{turn.query.metrics.map(k=>turn.headers[k]||k).join('、')}}</p>
-       <p v-for="m in turn.measures" :key="m.model+'.'+m.aggregate+'.'+m.field">模型　{{models[m.model]?.name||m.model}} · {{m.field==='*'?'记录数':m.aggregate+'('+m.field+')'}}</p>
+       <p>指标　<template v-for="(k,j) in turn.query.metrics" :key="k">{{j?'、':''}}<button
+         type="button" class="op" :aria-label="'查看'+(turn.headers[k]||k)+'的口径与血缘'" title="查看口径与血缘"
+         @click="trace={kind:'metric',code:k,versions:turn.query.versions}">{{turn.headers[k]||k}}</button></template></p>
+       <p v-for="m in turn.measures" :key="m.model+'.'+m.aggregate+'.'+m.field">模型　<button type="button" class="op" title="查看模型血缘" @click="trace={kind:'model',code:m.model}">{{models[m.model]?.name||m.model}}</button> · {{m.field==='*'?'记录数':m.aggregate+'('+m.field+')'}}</p>
        <p>分组　{{turn.groups.map(k=>turn.headers[k]||k).join('、')||'汇总'}}</p>
        <p v-for="(values,key) in turn.query.where" :key="key">筛选　{{turn.headers[key]||key}}为{{values.join('、')}}</p>
        <button v-if="last(i)" type="button" class="primary mt-2" :disabled="running||pending" @click="emit('query',turn)">运行查询</button>
       </template>
       <template v-else-if="turn.draft">
-       <b>模型查询{{turn.model?' · '+(models[turn.model]?.name||turn.model):''}}</b>
+       <b>模型查询</b><template v-if="turn.model"> · <button type="button" class="op" title="查看模型血缘" @click="trace={kind:'model',code:turn.model}">{{models[turn.model]?.name||turn.model}}</button></template>
        <CodeBlock :text="turn.draft"/>
        <button v-if="last(i)&&proposal" type="button" class="primary mt-2" @click="apply">{{editor?'采用草稿':'新建查询并采用'}}</button>
       </template>
@@ -229,6 +252,7 @@ function undo(){
     <button v-else class="vi-submit" :class="{ready:question.trim()}" type="button" aria-label="发送" v-tip="'发送（Enter），换行（Shift + Enter）'" :disabled="!question.trim()" @click="generate"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
    </div>
   </footer>
+  <MetricLineage v-if="trace" module="pdq" :target="trace" @close="trace=null"/>
  </section>
  <section v-else class="ai-draft inline" aria-label="AI 小数 SQL 助手">
   <div v-if="status?.enabled" class="flex flex-wrap items-center gap-2 text-xs">

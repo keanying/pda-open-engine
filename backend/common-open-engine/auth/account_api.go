@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 共用的初始密码校验、已登录的平台管理员、同源 JSON 请求与账号存储层。
  * [OUTPUT]: 按权限提供含新登记标签的环境授权目录、联系人及账号清单。建号和基础角色全站生效。按版本修改环境授权。
- * [POS]: 统一会话下的 PDS 管理接口。建号按单角色模板初始化。授予业务数据需独立提交。
+ * [POS]: 统一会话下的 PDS 管理接口。建号按单角色模板初始化。超级管理员固定全部数据，降级时防止误传原权限。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package auth
@@ -128,6 +128,11 @@ func (s *Identity) accounts(w http.ResponseWriter, r *http.Request, who Principa
 	}
 	if err := form.validate(ceiling, s.catalog(r.Context())); err != nil {
 		http.Error(w, err.Error(), 400)
+		return
+	}
+	if slices.Contains(u.Roles, "superadmin") && !slices.Equal(form.Roles, u.Roles) &&
+		form.Data.AllModels && form.Data.AllTags && form.Data.DLC && form.Data.Export {
+		http.Error(w, "降级时不能沿用超级管理员的全部数据权限，请按需授权", 400)
 		return
 	}
 	if form.matches(u) {

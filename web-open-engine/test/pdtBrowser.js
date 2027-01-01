@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 专用联调账号、可选本机模型与 PDS 授权的真实 StarRocks 表。starrocksClient 提供独立 SQL 对账。
- * [OUTPUT]: 核对 PDT 目录、PDQ 文件标题和模型选择内的分享标识。验证采集、标签试算、保存和批次。--ai 检验示例填入、SQL 草稿、撤销、混合查询四轮追问、城市买家去重与版本冲突。确认后展开结果窗口并对账。
+ * [OUTPUT]: 核对 PDT 目录、PDQ 文件标题和模型选择内的分享标识。验证采集、标签试算、保存、批次和双向血缘。问口径后按城市查询。--ai 检验示例填入、SQL 草稿、撤销、混合查询四轮追问、城市买家去重与版本冲突。确认后展开结果窗口并对账。
  * [POS]: 只写联调模型、首版标签和测试查询文件。不覆盖已有定义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -33,7 +33,7 @@ async function capture(name,width,height){
   if(width)await page.setViewportSize({width,height})
   await page.evaluate(()=>document.fonts.ready)
   const overflow=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(
-    'dialog[open],.definition,.model-inspect,.def-actions,.ai-draft,.semi-modal-h,.semi-modal-f,.query-tools,.metric-picker .choices label'
+    'dialog[open],.definition,.lineage .graph,.lineage .semi-modal-b,.model-inspect,.def-actions,.ai-draft,.semi-modal-h,.semi-modal-f,.query-tools,.metric-picker .choices label'
   )].filter(el=>el.clientWidth&&el.scrollWidth>el.clientWidth+3).map(el=>[el.className,el.clientWidth,el.scrollWidth]))
   assert.deepEqual(overflow,[],name)
   await page.screenshot({path:join(folder,name+'.png'),animations:'disabled'})
@@ -246,6 +246,97 @@ async function askQuery(question,action){
   return {sent:reply.request().postDataJSON(),answer:await reply.json()}
 }
 
+async function verifyLineage(ai){
+  await directory('tags','标签目录')
+  await label('查询标签',page).fill('per')
+  await click('人均净支付',row('per'))
+  await shown('人均净支付 = 净支付 ÷ 买家数')
+  await shown('ticket.cents')
+  await shown('ticket.buyer')
+  await shown('returned.cents')
+  await capture('14-人均净支付口径',1440,900)
+  await dialog.locator('.uses summary').click()
+  await shown('景区净支付 · 实时')
+  await shown('景区净支付 · 每分钟')
+  await capture('15-服务与任务',390,844)
+  assert.ok(await dialog.evaluate(el=>{
+    const box=el.getBoundingClientRect(),footer=el.querySelector('footer').getBoundingClientRect()
+    return footer.bottom<=box.bottom+1&&box.bottom<=window.innerHeight+1&&el.scrollHeight<=el.clientHeight+1
+  }),'窄屏固定操作栏，引用列表在正文内滚动')
+  await click('上游 净支付')
+  await shown('净支付 = 支付金额 − 退款金额')
+  await click('上游 支付金额')
+  await dialog.getByText('查看聚合 SQL 示例').click()
+  await dialog.locator('pre').filter({hasText:'SUM(cents)'}).waitFor()
+  await capture('16-支付聚合',1440,900)
+  await click('上游 门票售票明细')
+  const filter=label('按来源字段筛选')
+  assert.equal(await filter.inputValue(),'cents')
+  assert.equal(await button('下游 买家数',dialog).count(),0)
+  await filter.selectOption('buyer')
+  await click('下游 买家数')
+  await shown('买家数 = 去重计数（ticket.buyer）')
+  await click('返回上一步')
+  assert.equal(await filter.inputValue(),'buyer')
+  await filter.selectOption('poi')
+  await button('下游 支付金额',dialog).waitFor()
+  await capture('17-字段反查')
+  await click('下游 买家数')
+  await click('下游 人均净支付')
+  await shown('人均净支付 = 净支付 ÷ 买家数')
+  console.log('PDT 组合公式、聚合 SQL、来源字段、分组字段、双向跳转和发布引用通过')
+  if(!ai){await click('关闭');return}
+
+  const calls=[]
+  const observe=req=>{
+    if(req.method()==='POST'&&req.url().startsWith(baseURL+'/api/pdq/metrics/'))calls.push(req.url().split('/').at(-1))
+  }
+  page.on('request',observe)
+  try{
+    await click('问 AI 小数')
+    const input=label('描述查询需求',panel)
+    await input.waitFor()
+    assert.equal(await input.inputValue(),'查看人均净支付')
+    assert.deepEqual(calls,[],'从 PDT 只预填，不发送')
+    const selected=await askQuery(await input.inputValue(),'运行查询')
+    assert.equal(selected.sent.selected.code,'per')
+    assert.deepEqual(selected.answer.query.metrics,['per'])
+    assert.deepEqual(selected.answer.query.versions,selected.sent.selected.versions)
+    assert.deepEqual(calls,['assist'],'原样发送只生成方案，等待点击运行')
+    const first=await askQuery('它是怎么算的？','查看血缘')
+    assert.deepEqual(first.answer.lineage.upstream.map(n=>n.code),['net','buyers'])
+    assert.equal(await chat.getByText(/来源 · .*ticket\.cents.*returned\.cents/).count(),1)
+    assert.deepEqual(calls,['assist','assist'],'问口径不查数据')
+    await click('查看血缘',chat)
+    await shown('人均净支付 = 净支付 ÷ 买家数')
+    await click('关闭')
+    const next=await askQuery('按城市看','运行查询')
+    assert.deepEqual(next.sent.previous.query.versions,first.answer.lineage.versions)
+    assert.deepEqual(next.answer.query.metrics,['per'])
+    assert.equal(next.answer.query.hierarchy.level,'city')
+    await button('查看人均净支付的口径与血缘',chat).last().click()
+    await shown('人均净支付 = 净支付 ÷ 买家数')
+    await click('关闭')
+    assert.deepEqual(calls,['assist','assist','lineage','assist','lineage'])
+    await click('运行查询',chat)
+    const rows=page.locator('#query-result .metric-rows tbody tr')
+    await rows.first().waitFor()
+    const actual=await rows.evaluateAll(trs=>trs.map(tr=>Array.from(tr.cells,td=>td.textContent.trim())).sort())
+    // 先按城市分别聚合，再关联退款，避免一笔退款抵扣多次。
+    const expected=sql(`SELECT t.province,t.city,CAST((t.paid-COALESCE(r.refund,0))/t.buyers AS BIGINT)
+      FROM (SELECT g.province,g.city,SUM(t.cents) paid,COUNT(DISTINCT t.buyer) buyers
+            FROM ticket t JOIN codes c ON t.poi=c.poi JOIN region g ON c.scenic=g.scenic
+            GROUP BY g.province,g.city) t
+      LEFT JOIN (SELECT g.province,g.city,SUM(r.cents) refund FROM returned r JOIN region g ON r.scenic=g.scenic
+                 GROUP BY g.province,g.city) r ON t.province=r.province AND t.city=r.city;`)
+    assert.deepEqual(actual,expected.split('\n').map(line=>line.split('\t')).sort())
+    assert.equal(calls.filter(path=>path==='query').length,1)
+    await page.mouse.move(0,0)
+    await capture('18-问口径后按城市查询',1620,960)
+    console.log('PDQ 追问沿用人均净支付版本。确认后与按城市独立去重、扣退款的 SQL 对账通过')
+  }finally{page.off('request',observe)}
+}
+
 async function mixedQuery(){
   await click('新对话',panel)
   const history=[],runs=[]
@@ -429,6 +520,7 @@ try{
   await catalogs()
   await follow()
   if(process.argv.includes('--ai'))await assistQuery()
+  await verifyLineage(process.argv.includes('--ai'))
   assert.deepEqual(errors,[])
 }catch(error){
   console.error('页面异常',errors,await page.getByRole('alert').allTextContents())

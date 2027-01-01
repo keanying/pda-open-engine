@@ -9,5 +9,5 @@ ApiParamRows.vue 在 ApiEditor 请求表中递归渲染对象与对象数组。�
 ApiKeyDialog.vue 读取服务端签发状态，不从浏览器恢复正式密钥。InfoTip 收起调用说明。当前环境的密钥支持创建、显示、隐藏、复制和确认重新生成。
 ApiDebug.vue 区分登录试运行与无会话 GET 和 POST 调用。请求变化时清除旧响应。按追踪号核对监控，越界时提示调整页码。切换表格、JSON 和 cURL，凭证默认隐藏。
 
-ApiContract.vue 按页签展示概览、来源、参数、返回字段、调用示例和错误码。文档与详情共用同一份规格。
+ApiContract.vue 概述根据容器宽度排成一列或两列。按页签展示概览、来源、参数、返回字段、调用示例和错误码。文档与详情共用同一份规格。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

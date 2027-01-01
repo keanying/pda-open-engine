@@ -1,5 +1,5 @@
 /**
- * [INPUT]: PDS 的查询与开发权限、endpointScope 可见列、请求环境内的 agent.Engine。
+ * [INPUT]: PDT 所选指标和依赖版本、PDS 的查询与开发权限、endpointScope 可见列、请求环境内的 agent.Engine。
  * [OUTPUT]: 返回只读 SQL 草稿或经校验的 PDQ 查询提案。标签只接受当前单表的单项聚合。
  * [POS]: 业务层决定字段范围并编译草稿。模型无权执行 SQL，生成过程不查询数据行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -20,12 +20,13 @@ import (
 )
 
 type assistance struct {
-	Previous *previousPlan `json:"previous"`
-	Chat     bool          `json:"chat"`
-	History  []string      `json:"history"`
-	Question string        `json:"question"`
-	Current  string        `json:"current"`
-	Model    string        `json:"model"`
+	Selected *lineageTarget `json:"selected,omitempty"`
+	Previous *previousPlan  `json:"previous"`
+	Chat     bool           `json:"chat"`
+	History  []string       `json:"history"`
+	Question string         `json:"question"`
+	Current  string         `json:"current"`
+	Model    string         `json:"model"`
 }
 
 func assistant(metric bool) action {
@@ -47,7 +48,7 @@ func assistant(metric bool) action {
 		if !r.catalog.StarRocks || engine == nil {
 			return nil, agent.ErrOffline
 		}
-		if metric && in.Chat || !in.Chat && (len(in.History) > 0 || in.Previous != nil) {
+		if metric && in.Chat || !in.Chat && (len(in.History) > 0 || in.Previous != nil || in.Selected != nil) {
 			return nil, invalid
 		}
 		if in.Chat {

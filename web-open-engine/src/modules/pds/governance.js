@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享角色矩阵、登录账号目录以及 PDG 操作代码。
- * [OUTPUT]: 角色表和建号预览共用模块和功能清单。按名称、账号和角色过滤成员。按账号和申请计算安全告警。
+ * [OUTPUT]: 角色表和建号预览共用模块和功能清单。切换超级管理员角色时重置数据范围。按名称、账号和角色过滤成员。按账号和申请计算安全告警。
  * [POS]: 用于 PDS 列表展示。请求的读写权限由服务端复核。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,14 +19,15 @@ export const mayManage = (row, actor = identity.user) => can('grant',actor) &&
 
 export function applyRole(draft, role) {
   const spec = profiles[role]
+  const full = !!spec.fullData
+  if (full || profiles[draft.roles[0]]?.fullData || role === 'ordinary') {
+    Object.assign(draft.data, { allModels:full, models:[], fields:{}, rows:{}, allTags:full, tags:[], export:full, dlc:full })
+  }
   draft.roles = [role]
   draft.modules = [...spec.modules]
   draft.features = [...spec.features]
   if (!spec.modules.includes('PDQ')) {
     Object.assign(draft.data, { export: false, dlc: false })
-  }
-  if (role === 'ordinary') {
-    Object.assign(draft.data, { allModels:false, models:[], fields:{}, rows:{}, allTags:false, tags:[] })
   }
 }
 
@@ -61,6 +62,7 @@ export function securityAlerts(accounts, requests, now = Date.now()) {
     })
   }
   for (const user of accounts) {
+    if (profiles[user.roles?.[0]]?.fullData) continue
     const data = user.data || {}
     const scopes = [data.allModels && '全部模型', data.allTags && '全部标签', data.dlc && 'DLC 查询'].filter(Boolean)
     if (scopes.length) result.push({

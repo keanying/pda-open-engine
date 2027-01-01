@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 当前查询名、SQL 正文、QueryEditor 的主光标和编辑接口。StarRocks 使用 SqlAssistant 多轮选取授权来源，离线仅对可见订单模型提供规则建议。
+[INPUT]: PDT 预选指标、当前查询名、SQL 正文、QueryEditor 的主光标和编辑接口。StarRocks 使用 SqlAssistant 多轮选取授权来源，离线仅对可见订单模型提供规则建议。
 [OUTPUT]: 展示当前文件。本地优先用当前语句中的授权模型生成可编辑示例。转交确认后的指标提案或新文件草稿。无匹配模型时保留原文。有可用模型时追问缺少的条件，直接更新当前语句。修改或撤销后通知页面清除旧结果。
 [POS]: 即席查询按文件挂载。关闭服务端面板时取消生成。对话只在本页生效，不触发查询。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,7 +11,7 @@ import VanishingInput from '../../components/base/VanishingInput.vue'
 import {firstSQLSource,statementAt} from '../../components/editor/sqlLanguage.js'
 import {assist,orderModel} from '../../mock/sqlrun.js'
 
-const props=defineProps({open:Boolean,name:String,body:String,editor:Object,live:Boolean,models:Object,running:Boolean})
+const props=defineProps({initialMetric:Object,open:Boolean,name:String,body:String,editor:Object,live:Boolean,models:Object,running:Boolean})
 const assistant=ref(),opened=ref(props.open)
 const emit=defineEmits(['close','changed','query','create'])
 const draft=ref(''),messages=ref([]),box=ref(),prompt=ref()
@@ -108,7 +108,7 @@ function undo(){
   <span class="truncate">{{name||'临时查询'}}</span>
   <span class="ml-auto whitespace-nowrap">{{live?'智能问数':'本地规则'}}</span>
  </div>
- <SqlAssistant v-if="live" ref="assistant" :active="open" module="pdq" :body="body" :editor="editor" :models="models" :running="running"
+ <SqlAssistant v-if="live" ref="assistant" :active="open" module="pdq" :initial-metric="initialMetric" :body="body" :editor="editor" :models="models" :running="running"
    @changed="emit('changed')" @query="emit('query',$event)" @create="emit('create',$event)">
   <template #suggestions="{scope,fill}">
    <div v-if="Object.keys(models||{}).length" class="grid gap-2 mt-4">

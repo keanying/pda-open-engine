@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 测试专用字段目录、实际路由、PDS 功能和授权、消息事件与内存存储。
- * [OUTPUT]: 校验八种角色的权限清单、查询转 API、建号预览、预期页面、合并后的本人申请菜单、运维、本人发布与全量发布隔离、回收和安全告警。
+ * [OUTPUT]: 核对超级管理员全量权限和降级清理。校验八种角色的权限清单、查询转 API、建号预览、预期页面、合并后的本人申请菜单、运维、本人发布与全量发布隔离、回收和安全告警。
  * [POS]: 前端权限回归。服务端操作边界和审计由后端用例另行验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -37,7 +37,7 @@ const roles = {
 }
 const actor = role => ({
   id:role,roles:[role],modules:[...profiles[role].modules],features:[...profiles[role].features],
-  data:{models:[],tags:[],fields:{},rows:{},allTags:false,allModels:false,export:false,dlc:false},revision:1
+  data:{models:[],tags:[],fields:{},rows:{},allTags:role==='superadmin',allModels:role==='superadmin',export:role==='superadmin',dlc:role==='superadmin'},revision:1
 })
 
 test('角色表逐项显示模块和功能，八种角色与建号预览一致', () => {
@@ -62,7 +62,7 @@ for (const [role,[business,security]] of Object.entries(roles)) {
   test('八类角色 · ' + profiles[role].name + ' 的路由和 PDS 菜单一致', () => {
     const user = actor(role)
     assert.deepEqual([...user.modules].sort(), [...business].sort())
-    assert.equal(canExport(user),false)
+    assert.equal(canExport(user),role==='superadmin')
     for (const route of routes) {
       const expected = route.group === 'PDS' ? security.includes(route.page) :
         route.page === 'home' || business.includes(route.group)
@@ -113,6 +113,19 @@ test('撤掉操作能力覆盖角色默认值，临时运维不允许处理上�
   assert.equal(available(ticket,limited,'prod').publish,false)
   user.features=[]
   assert.equal(canPage({group:'PDS',page:'apply'},user),false)
+})
+
+test('超级管理员全量访问。切到日常管理员保留审批功能，清除全量数据', () => {
+  const draft=editPolicy(actor('analyst'))
+  draft.data.fields.dim_store=['city']
+  draft.data.rows.dim_store={field:'city',values:'上海'}
+  applyRole(draft,'superadmin')
+  assert.deepEqual(toPolicy(draft).data,actor('superadmin').data)
+  assert.deepEqual(profiles.superadmin.features,Object.keys(featureLabels))
+  applyRole(draft,'admin')
+  assert.deepEqual(toPolicy(draft).data,actor('admin').data)
+  for(const key of ['grant','review','audit','publish','approveRelease'])assert.ok(can(key,draft))
+  for(const key of ['elevate','system','approveOps'])assert.ok(!can(key,draft))
 })
 
 test('降为普通时撤销所有业务数据。恢复开发默认功能不恢复数据', () => {

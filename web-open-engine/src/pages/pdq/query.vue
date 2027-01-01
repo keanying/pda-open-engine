@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 查询文件、当前语句、环境授权模型和服务端执行状态。PDA 传入模型编码。AI 小数提供草稿或指标方案。
+[INPUT]: 查询文件、当前语句、环境授权模型和服务端执行状态。PDA 传入模型编码。PDT 传入待问指标。AI 小数提供草稿或指标方案。
 [OUTPUT]: 原文件树与编辑器共用查询结果、分页和钻取。仅手写 SQL 执行缺权时按服务端提示弹出申请。
 [POS]: PDQ 即席查询入口。PDS 受理申请。转 API 传成功语句或模型选列。导出只传快照编号和列信息。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -54,7 +54,7 @@ function selectTask(id){
  openTask(id)
 }
 function openTask(id,keepChat=false){
- if(!keepChat)chatKey.value++
+ if(!keepChat){chatKey.value++;metricQuestion.value=null}
  current.value=id
  sql.value=task.value?.values[2]??''
  fileSave.reset()
@@ -134,7 +134,8 @@ async function openSQL(){
 }
 let generation=0
 // 目标只属于本页。选项请求失败时允许重试，连接成功也不自动执行。
-const requested=ui.queryModel
+const requested=ui.queryModel,metricQuestion=ref(ui.metricQuestion)
+ui.metricQuestion=null
 ui.queryModel=''
 const connecting=ref(false),connectionIssue=ref('')
 async function connect(){
@@ -151,6 +152,7 @@ async function connect(){
   }
   if(modelMode.value&&!hasModels.value)setMode(false)
   engine.value=engineName(mode.value)
+  if(mode.value==='starrocks'&&metricQuestion.value)ai.value=true
   if(requested){
    if(mode.value==='starrocks'&&Object.hasOwn(catalog.value,requested))openModel(requested)
    else connectionIssue.value='该模型当前不可用，请核对数据权限'
@@ -339,7 +341,7 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
     </div>
    </section>
 
-   <QueryAssistant v-if="!modelMode&&(task||mode==='starrocks')" :key="chatKey" :open="ai" :live="mode==='starrocks'" :models="catalog" :name="task?.values[0]" :body="body" :editor="editor" :running="running"
+   <QueryAssistant v-if="!modelMode&&(task||mode==='starrocks')" :key="chatKey" :initial-metric="metricQuestion" :open="ai" :live="mode==='starrocks'" :models="catalog" :name="task?.values[0]" :body="body" :editor="editor" :running="running"
     @close="ai=false" @changed="resetOutput" @query="runAnalysis" @create="acceptNewQuery"/>
   </div>
 

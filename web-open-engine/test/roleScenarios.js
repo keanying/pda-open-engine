@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机联调实例、共享八类角色与独立的浏览器会话。
- * [OUTPUT]: 校验 PDS 菜单、角色上限与服务端拒绝。验证 PDA 搜索重置筛选与重连后选中模型。核对 PDT、AI、PDQ 与 PDG 的行列权限。拒绝把无权标签改查其他模型。核对手写 SQL 缺权时的原页申请、窄屏选期限和取消。仅在申请弹窗截图。
+ * [OUTPUT]: 校验 PDS 菜单、超级管理员全量目录、管理员的受限范围与服务端拒绝。验证 PDA 搜索重置筛选与重连后选中模型。核对 PDT、AI、PDQ 与 PDG 的行列权限。拒绝把无权标签改查其他模型。核对手写 SQL 缺权时的原页申请、窄屏选期限和取消。仅在申请弹窗截图。
  * [POS]: 仅 --setup 为本机专用实例建号。开发者只撤回本次申请，删除本次临时查询。保留原授权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -254,7 +254,19 @@ async function check(role,browser){
   const modelBook=await get('pdt/metrics/models',hasQuery)
   const ai=await get('pdq/metrics/assist',hasQuery)
   await get('pdt/metrics/assist',edit||role==='superadmin')
-  if(role==='superadmin')assert.deepEqual(modelBook.models,[])
+  if(role==='superadmin'){
+   assert.ok(user.data.allModels&&user.data.allTags&&user.data.export&&user.data.dlc)
+   assert.deepEqual(Object.keys(user.data.rows||{}),[])
+   assert.deepEqual(Object.keys(user.data.fields||{}),[])
+   assert.deepEqual(modelBook.models.map(m=>m.code).sort(),['codes','day_trade','month_plan','region','returned','target','ticket'])
+   const book=await get('pdt/metrics',true)
+   const visible=book.metrics.map(m=>m.code)
+   for(const m of (await api.catalog()).metrics)assert.ok(visible.includes(m.code),'超管应包含联调开发者可用的 '+m.code)
+   for(const m of book.metrics.filter(m=>m.code==='per')){
+    const view=await request('POST','pdt/metrics/lineage',{kind:'metric',code:m.code})
+    assert.deepEqual(view.upstream.map(n=>n.code),['net','buyers'])
+   }
+  }
   else if(hasQuery){
    assert.equal(modelBook.models.length,1)
    const [ticket]=modelBook.models
@@ -312,10 +324,11 @@ async function check(role,browser){
    }
   }else{
    await page.getByRole('button',{name:'转为 API',exact:true}).waitFor()
-   assert.deepEqual(opts.models,{})
+   assert.deepEqual(Object.keys(opts.models).sort(),modelBook.models.map(m=>m.code).sort())
+   assert.ok(opts.models.ticket.fields.includes('buyer'))
   }
   assert.deepEqual(errors,[])
-  console.log(profile.name,'通过',role==='ordinary'?'工作台与本人申请':role==='superadmin'?'仅角色权限，无默认业务数据':edit?'受限两列两行，可转接口':'受限两列两行，禁止创建接口')
+  console.log(profile.name,'通过',role==='ordinary'?'工作台与本人申请':role==='superadmin'?'全部模型、字段与指标可见':edit?'受限两列两行，可转接口':'受限两列两行，禁止创建接口')
  }finally{
   try{await request('DELETE','pdg/session')}finally{await ctx.close()}
  }

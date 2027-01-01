@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 普通接口的草稿或线上规格、路径、固定分页参数和动态参数树。示例仅使用密钥占位符。
-[OUTPUT]: 按页签显示调用方式、字段、嵌套映射、示例和错误码。输出示例与 OpenAPI 采用同一字段清单。
+[OUTPUT]: 宽文档并排展示概述项，窄屏和抽屉保持单列。按页签显示调用方式、字段、嵌套映射、示例和错误码。输出示例与 OpenAPI 采用同一字段清单。
 [POS]: API 详情抽屉和接口文档共用。调试、订阅和下载由所在页面发起。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -78,7 +78,7 @@ function mapping(p){
 </template>
 
 <style scoped>
-.api-contract{min-width:0;color:#26334c;overflow-wrap:anywhere;font-size:13px;line-height:1.65}
+.api-contract{container-type:inline-size;min-width:0;color:#26334c;overflow-wrap:anywhere;font-size:13px;line-height:1.65}
 .semi-tabs{margin-bottom:18px}
 .semi-tabs button{font-size:13px}
 .semi-tabs .on{color:#4c4edb}
@@ -89,6 +89,9 @@ summary{cursor:pointer;margin:16px 0 10px}
 table{width:100%;text-align:left;font-size:13px}
 th{white-space:nowrap;text-align:left}
 code{font-size:12px;overflow-wrap:anywhere}
+@container (min-width:1080px){
+ dl{grid-template-columns:80px minmax(0,1fr) 80px minmax(0,1fr);gap:18px 24px}
+}
 @media(max-width:580px){
  .semi-tabs{gap:0 15px}
  .semi-tabs button{font-size:12px}

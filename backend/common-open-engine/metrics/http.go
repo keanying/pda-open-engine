@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDQ 可附加本次模型聚合。PDS 鉴权后的模块路由、结构化定义、查询或发布请求。
- * [OUTPUT]: 挂载物理表采集、预览和授权 AI 草稿。PDT 展示待复核公式，校验草稿依赖，按授权登记新标签、字段版本、本体与任务，检查归属及分层预览，PDQ 查询，按需保留表格数值原文。PDD 发布、订阅、轮换密钥、响应预览与调用。
+ * [OUTPUT]: PDT 和 PDQ 共用只读血缘。挂载物理表采集、预览和授权 AI 草稿。PDT 展示待复核公式，校验草稿依赖，按授权登记新标签、字段版本、本体与任务，检查归属及分层预览，PDQ 查询，按需保留表格数值原文。PDD 发布、订阅、轮换密钥、响应预览与调用。
  * [POS]: 三个模块只挂载各自操作。固定环境和身份来自中间件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -89,6 +89,7 @@ func (r request) decode(value any) error {
 }
 
 func RegisterPDT(mux *http.ServeMux) {
+	handle(mux, "POST /metrics/lineage", "", lineage)
 	handle(mux, "GET /metrics/assist", "", assistant(true))
 	handle(mux, "POST /metrics/assist", "assistant.metric", assistant(true))
 	handle(mux, "GET /metrics/models", "", models)
@@ -104,6 +105,7 @@ func RegisterPDT(mux *http.ServeMux) {
 	handle(mux, "POST /metrics/jobs/refresh", "job.refresh", refreshJob)
 }
 func RegisterPDQ(mux *http.ServeMux) {
+	handle(mux, "POST /metrics/lineage", "", lineage)
 	handle(mux, "GET /metrics/assist", "", assistant(false))
 	handle(mux, "POST /metrics/assist", "assistant.query", assistant(false))
 	handle(mux, "GET /metrics", "", catalog)
@@ -174,11 +176,11 @@ func directory(r request, review bool) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	services, err := r.publications("service", index)
+	services, err := r.publications("service", index, "")
 	if err != nil {
 		return nil, err
 	}
-	jobs, err := r.publications("job", index)
+	jobs, err := r.publications("job", index, "")
 	if err != nil {
 		return nil, err
 	}

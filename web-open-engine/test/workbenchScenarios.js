@@ -1,6 +1,6 @@
 /**
  * [INPUT]: metricBrowser 的隔离应用与真实登录会话。仅写临时库，使用授权模型元数据。
- * [OUTPUT]: 验证标签入口、本体目录和普通 API 草稿。注释中的参数名不影响发布。核对无会话调用、订阅与文档、指标目录返回和窄屏交互。
+ * [OUTPUT]: 对比宽屏和窄屏的历史空态、详情和文档宽度。验证标签入口、本体目录和普通 API 草稿。注释中的参数名不影响发布。核对无会话调用、订阅与文档、指标目录返回和窄屏交互。
  * [POS]: 补充指标对账用例。从页面操作进入，核对下载文件和显示的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -170,6 +170,12 @@ test('普通接口与标签 · 按需看代码、切换结果、密钥遮蔽、�
  assert.equal(schema.paths['/api/v1/tickets'].post.parameters[0].name,'X-PDA-Environment')
  assert.deepEqual(schema.paths['/api/v1/tickets'].post.responses[200].content['application/json'].example,result)
  await bounds(page.locator('#doc'))
+ await resize(2260,1070,.9)
+ await click('概述',page)
+ const doc=page.locator('#doc')
+ await bounds(doc)
+ assert.ok(await doc.evaluate(el=>el.clientWidth>el.parentElement.clientWidth*.94),'接口文档应与页头同宽')
+ await resize(390)
  await enter('subscriptions')
  const list=page.locator('main .ledger')
  await click('下一页',list)
@@ -282,4 +288,37 @@ test('指标目录与口径 · 返回保留定位、筛选与调试条件，窄�
  await click('取消')
  assert.equal(await table.locator('tbody tr').count(),4)
  await close()
+})
+
+test('查询历史 · 空记录与筛选空态占满工作区，选中后展示详情',async t=>{
+ const {page,url,enter,resize,bounds,click}=await setup(t)
+ await resize(2160,1100,.9)
+ await enter('history')
+ const list=page.locator('.history-layout > section').first()
+ const full=async()=>{
+  assert.equal(await page.locator('#history-detail').count(),0)
+  assert.ok(await list.evaluate(el=>el.clientWidth>el.parentElement.clientWidth*.97))
+ }
+ await list.getByRole('link',{name:'前往即席查询'}).waitFor()
+ await full()
+ await resize(360)
+ await bounds(list)
+ const saved=await page.context().request.put(url+'/api/pdg/session/records',{
+  headers:{'X-PDA-Environment':'dev'},data:{environment:'dev',changes:[{name:'history',revision:0,rows:[
+   {id:1,values:['门票统计','StarRocks','1s','2','成功'],sql:'SELECT 1'}
+  ]}]}
+ })
+ assert.ok(saved.ok(),String(saved.status()))
+ await resize(1920)
+ await page.reload()
+ const detail=page.locator('#history-detail')
+ await detail.waitFor()
+ assert.ok((await list.boundingBox()).x<(await detail.boundingBox()).x)
+ await page.getByLabel('搜索查询历史').fill('不存在的结果')
+ await list.getByText('没有匹配的查询记录').waitFor()
+ await full()
+ await click('清空筛选',list)
+ await detail.waitFor()
+ await resize(390)
+ await bounds(page.locator('.history-layout'))
 })

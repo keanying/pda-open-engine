@@ -1,12 +1,12 @@
 <!--
 [INPUT]: 统一登录账号、当前页签和管理员权限。
-[OUTPUT]: 角色表分项换行，窄屏按角色上下排列。点击角色筛选账号。新增账号和分项授权受操作人权限限制。
+[OUTPUT]: 全量角色的固定权限只读。角色表分项换行，窄屏按角色上下排列。点击角色筛选账号。新增账号和分项授权受操作人权限限制。
 [POS]: PDS 组织管理、模块权限与数据权限共用列表。按版本区别未变更和已更新。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, ref, watch, onMounted } from 'vue'
-import { identity, roleLabels, can } from '../../store/identity.js'
+import { identity, roleLabels, profiles, can } from '../../store/identity.js'
 import { ui } from '../../store/workspace.js'
 import { loadAccounts } from '../../api/pds.js'
 import { filterAccounts, mayManage, permissions } from './governance.js'
@@ -22,7 +22,7 @@ const title = organization ? '组织管理' : sections[props.section]
 const scope = organization ? 'modules' : props.section
 const creating = ref(false), selected = ref(null), notice = ref('')
 const admin = can('grant')
-const editable = row => mayManage(row)
+const editable = row => mayManage(row) && (!profiles[row.roles[0]]?.fullData || (row.managed && row.id !== identity.user.id))
 function saved(row, created = false) {
   const changed = created || row.revision !== selected.value?.revision
   selected.value = null
@@ -36,7 +36,10 @@ function saved(row, created = false) {
     users.value = users.value.map(u => u.id === row.id ? row : u)
     if (changed && identity.user.id === row.id) window.dispatchEvent(new Event('pda-access-changed'))
   }
-  notice.value = created ? row.name + ' 的账号已创建，角色为' + roleLabels[row.roles[0]] + '，未授予业务数据。' : row.name + (changed ? ' 的权限已更新。' : ' 的权限没有变化。')
+  const role = row.roles[0]
+  notice.value = created
+    ? row.name + ' 的账号已创建，角色为' + roleLabels[role] + (profiles[role].fullData ? '，已拥有全部数据权限。' : '，未授予业务数据。')
+    : row.name + (changed ? ' 的权限已更新。' : ' 的权限没有变化。')
 }
 const users = ref(admin ? [] : [identity.user])
 const busy = ref(false), error = ref(''), term = ref(''), role = ref('')
@@ -71,7 +74,7 @@ onMounted(refresh)
 </script>
 <template>
   <GovernancePage :title="title"
-    :desc="admin ? '按角色分配模块和功能，模型、字段、行和标签单独授权。' : '仅展示本人的权限。如需调整，请联系平台管理员。'">
+    :desc="admin ? '超级管理员拥有全部权限。其他角色按环境配置模块、功能和数据范围。' : '仅展示本人的权限。如需调整，请联系平台管理员。'">
     <template #actions>
       <a v-if="organization" href="#/roles" class="minor">功能授权</a>
       <a v-if="organization" href="#/moduleAccess" class="minor">模块权限</a>

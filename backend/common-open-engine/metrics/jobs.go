@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDT 编排的指标、概念与层级版本、分组、固定筛选及计算周期。
- * [OUTPUT]: 冻结任务前核验物理模型。标记失效引用及范围变更。给任务与服务目录附上已对齐的时间粒度。按批次号向 PDQ 和 PDD 提供同一份结果。PDQ 可请求精确数值文本。
+ * [OUTPUT]: 冻结任务前核验物理模型。标记失效引用及范围变更。给目录附上已对齐的时间粒度。血缘只读指定指标的可见发布引用。按批次号向 PDQ 和 PDD 提供同一份结果。PDQ 可请求精确数值文本。
  * [POS]: 任务与接口各自维护版本。两端引用任务时共用一个批次指针。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -120,7 +120,8 @@ func readJob(r request) (any, error) {
 	return r.tableResponse(data, in.Page, in.Size, &state), nil
 }
 
-func (r request) publications(kind string, index ontologyIndex) ([]row, error) {
+// 目录传空编码。查血缘时先过滤冻结计划，跳过订阅和批次状态读取。
+func (r request) publications(kind string, index ontologyIndex, metric string) ([]row, error) {
 	visible := []row{}
 	if kind == "service" && !r.user.HasModule("PDD") {
 		return visible, nil
@@ -134,11 +135,14 @@ func (r request) publications(kind string, index ontologyIndex) ([]row, error) {
 		if json.Unmarshal(a.Body, &v) != nil {
 			return nil, unavailable
 		}
+		if metric != "" && (v.Disabled || v.Plan.Query.Versions[metric] == 0) {
+			continue
+		}
 		item := row{"code": a.Code, "revision": a.Revision, "owner": a.Owner, "name": v.Name, "method": v.Method, "mode": v.Mode, "interval": v.Interval, "disabled": v.Disabled}
 		allowed, stale := index.status(v.Plan.Query)
 		plan, planErr := compile(r.catalog, r.user, v.Plan)
 		if planErr != nil || !allowed {
-			if a.Owner == r.user.ID || r.user.HasFeature("system") || (kind == "service" && r.user.HasFeature("grant")) {
+			if metric == "" && (a.Owner == r.user.ID || r.user.HasFeature("system") || (kind == "service" && r.user.HasFeature("grant"))) {
 				visible = append(visible, item)
 			}
 			continue
@@ -151,7 +155,7 @@ func (r request) publications(kind string, index ontologyIndex) ([]row, error) {
 			item["timeGrains"] = plan.timeKeys
 		}
 		item["parameters"] = v.Parameters
-		if kind == "service" {
+		if metric == "" && kind == "service" {
 			err := r.subscribed(r.Context(), a, r.user.ID)
 			if err != nil && !errors.Is(err, denied) {
 				return nil, err
@@ -171,7 +175,7 @@ func (r request) publications(kind string, index ontologyIndex) ([]row, error) {
 				return nil, err
 			}
 		}
-		if v.Mode != "realtime" && !stale && !v.Disabled {
+		if metric == "" && v.Mode != "realtime" && !stale && !v.Disabled {
 			state, err := r.state(r.Context(), a)
 			if err != nil {
 				return nil, err

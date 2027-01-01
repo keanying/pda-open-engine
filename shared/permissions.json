@@ -6,7 +6,7 @@
     "product": {"name":"产品","modules":["PDT","PDQ"],"features":["query"]},
     "analyst": {"name":"分析师","modules":["PDT","PDQ"],"features":["query"]},
     "admin": {"name":"管理员","modules":["PDA","PDT","PDQ","PDD","PDG"],"features":["query","develop","pack","operate","grant","review","approveRelease","publish","audit"]},
-    "superadmin": {"name":"超级管理员","modules":["PDA","PDT","PDQ","PDD","PDG"],"features":["query","develop","pack","requestOps","operate","approveOps","grant","review","approveRelease","publish","audit","system","elevate"]},
+    "superadmin": {"name":"超级管理员","fullData":true,"modules":["PDA","PDT","PDQ","PDD","PDG"],"features":["query","develop","pack","requestOps","operate","approveOps","grant","review","approveRelease","publish","audit","system","elevate"]},
     "ops": {"name":"运维","modules":["PDA","PDT","PDQ","PDD","PDG"],"features":["query","operate","approveOps"]}
   },
   "features": {

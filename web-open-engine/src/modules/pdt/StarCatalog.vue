@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前环境的授权表、标签和任务。数据领域页传入选中节点的模型范围。
-[OUTPUT]: 向领域树提供分组。标记他人登记的条目。按权限打开建模、标签定义、计算和 PDQ。
+[OUTPUT]: 向领域树提供分组。标记他人登记的条目。按权限打开建模、口径血缘和计算。向 PDQ 传一次问数意图。
 [POS]: 六个 PDT 页面共用。在数据领域页嵌入右栏。仅展示服务端返回的资产。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,6 +8,8 @@
 import {computed,ref,onMounted,onUnmounted,nextTick,watch} from 'vue'
 import {can,canModule,identity} from '../../store/identity.js'
 import {metricRequest} from '../../api/metrics.js'
+import {ui,go} from '../../store/workspace.js'
+import MetricLineage from '../../components/data/MetricLineage.vue'
 import DataList from '../../components/data/DataList.vue'
 import MetricWorkbench from '../../components/data/MetricWorkbench.vue'
 import ModelInspector from './ModelInspector.vue'
@@ -20,7 +22,7 @@ const titles={models:'模型管理',domains:'数据领域',sources:'数据源管
 const embedded=props.page==='domains'
 const modelPage=embedded||['models','sources'].includes(props.page)
 const view=ref(modelPage?'models':props.page==='calculation'?'jobs':'tags')
-const model=ref(),editing=ref(false),group=ref(''),table=ref(''),workbench=ref(),analysis=ref()
+const trace=ref(),model=ref(),editing=ref(false),group=ref(''),table=ref(''),workbench=ref(),analysis=ref()
 const book=ref({metrics:[],jobs:[],services:[]}),physical=ref([])
 const loading=ref(true),busy=ref(false),notice=ref(''),error=ref('')
 const editor=can('develop')&&can('query')
@@ -86,17 +88,34 @@ async function editTag(initial){
  workbench.value.open(initial)
 }
 function newTag(item){editTag({create:true,model:item?.code})}
+function traceTag(item){
+ if(item.issue)return editTag({code:item.code})
+ model.value=null
+ trace.value={kind:'metric',code:item.code}
+}
+function traceModel(item){
+ model.value=null
+ trace.value={kind:'model',code:item.code}
+}
+function askMetric(intent){
+ ui.metricQuestion=intent
+ ui.sql=ui.asset=ui.queryModel=''
+ trace.value=null
+ go('query')
+}
 function tagActions(_,row){
  const t=row.item,ops=[]
  if(editor&&(t.owner===identity.user.id||can('system')))ops.push('编辑')
  if(!t.issue&&query)ops.push('组合查询')
  if(!t.issue&&editor)ops.push('创建任务')
+ if(!t.issue)ops.push('口径与血缘')
  return ops.length?ops:['详情']
 }
 function tagAction(action,{item}){
  const query={metrics:[item.code],versions:{[item.code]:item.revision}}
  if(action==='组合查询')analysis.value.open({asset:{query}})
  else if(action==='创建任务')workbench.value.open({tab:'jobs',transfer:{query}})
+ else if(action==='口径与血缘')traceTag(item)
  else editTag({code:item.code})
  return true
 }
@@ -166,7 +185,7 @@ const unassigned=computed(()=>physical.value.filter(m=>!m.revision).length)
     </template>
    </DataList>
    <DataList v-else-if="view==='tags'" title="标签" source="star-tags" :items="tagRows" :columns="['标签','编码','类型','来源表','口径','版本','负责人']"
-    :on-open="(_,row)=>editTag({code:row.id})" :on-action="tagAction" :actions-for="tagActions" :creatable="false">
+    :on-open="(_,row)=>traceTag(row.item)" :on-action="tagAction" :actions-for="tagActions" :creatable="false">
     <template #toolbar>
      <select v-choice class="control" aria-label="按模型筛选" v-model="table">
       <option value="">全部模型</option>
@@ -186,7 +205,8 @@ const unassigned=computed(()=>physical.value.filter(m=>!m.revision).length)
    </DataList>
   </template>
   <ModelInspector v-if="model" :initial="model" :editing="editing" :models="physical" :tags="tags" :create-tag="createTag"
-   @saved="saved" @close="model=null" @tag="editTag({code:$event.code})" @new-tag="newTag"/>
+   @saved="saved" @close="model=null" @tag="traceTag" @lineage="traceModel" @new-tag="newTag"/>
+  <MetricLineage v-if="trace" module="pdt" :target="trace" :ask="query" @close="trace=null" @ask="askMetric"/>
   <MetricWorkbench ref="workbench" headless module="pdt" @closed="load()"/>
   <MetricWorkbench v-if="query" ref="analysis" headless module="pdq" @closed="load()"/>
  </component>

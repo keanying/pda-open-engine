@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 本机 StarRocks、PDS 表与列名单、真实任务调度和 PDD 版本订阅。
-[OUTPUT]: 说明目录与分享标识。给出模型采集、标签试算、日月组合、固定批次发布和独立 SQL 验算方法。
+[OUTPUT]: 说明目录、分享标识、双向血缘与问数。给出模型采集、标签试算、日月组合、固定批次发布和独立 SQL 验算方法。
 [POS]: PDT 实库验收手册。与 StarRocks 本机联调和指标执行手册共同使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -55,6 +55,25 @@ GROUP BY city, sold_on
 「已分享」表示当前账号获准使用其他账号登记的条目。
 本人登记、尚未采集或没有归属的条目不加标识。
 标识不授予编辑、查询或发布权限。草稿不会自动登记。
+
+## 口径与双向血缘
+
+1. 在[标签目录](http://127.0.0.1:8089/#/tags)点「人均净支付」。公式为净支付 ÷ 买家数。先按查询粒度计算，再相除。分母为零时返回空值。
+2. 向上点「净支付 → 支付金额」。查看聚合 SQL 示例。样本对 `ticket.cents` 求和。点「门票售票明细」后默认筛选 `cents`。
+3. 向下按 `buyer` 反查「买家数」，再点「人均净支付」。按 `poi` 则同时命中买家数和支付金额。分组列和筛选列也算依赖。返回上一步保留字段选择。
+4. 展开「计算任务与 API」。样本含任务 `regional`、实时指标接口 `region_net` 和定时接口 `region_batch`。按冻结版本区分直接、间接与历史引用。普通接口只列已上线且明确引用标签计划的版本。排除草稿、停用项和无权查看的计划。自定义 SQL 不推断血缘。
+5. 点「问 AI 小数」进入 [PDQ](PDQ即席分析与API联调.md#ai-辅助查询)。页面只预填问题，保留 SQL 文件。原样发送按所选编码和版本生成汇总方案。问口径直接读取授权定义。查数要先确认方案。
+
+两个模块共用只读接口。用 `POST /api/pdt/metrics/lineage` 或 `POST /api/pdq/metrics/lineage`。携带当前环境和登录会话。
+
+```json
+{"kind":"metric","code":"per","versions":{"per":1,"net":1,"buyers":1,"paid":1,"refund":1}}
+```
+
+- 首次查看可省略 `versions`。从问数计划打开时传原版本。任一依赖改版返回 409。用户可选择查看最新口径。旧结果不自动换版本。
+- `focus` 标识当前节点。`upstream` 与 `downstream` 只含直接关系。`sources` 列出实际度量列。`uses` 列出可见的任务与 API。每次点节点重新按当前身份鉴权。
+- 反查模型用 `{"kind":"model","code":"ticket"}`。在 `focus.fields` 中选择列。按下游节点的 `fields` 筛选。无权查看的节点不计入下游。直接请求未授权目标返回 403。
+- 模型 SQL 只演示单项聚合、定义分组和固定条件。实际查询仍由指标服务检查版本、分组、数据权限和行限制。
 
 ## 版本、权限与存储
 
@@ -126,5 +145,5 @@ pnpm --dir web-open-engine run test:starrocks:pdt:browser
 
 - [服务端场景](../web-open-engine/test/pdtScenarios.js)等下一个整分钟。先比实时结果，再核对 PDQ 固定批次和三页正式调用。只补缺少的联调记录，已有版本与预期不一致时停止。
 - [单项授权场景](../web-open-engine/test/pdtReader.js)使用专用 `pdt_it_reader` 分析师。只授权日成交和昆明行。验证后收回，再核对原会话和新登录。
-- [浏览器场景](../web-open-engine/test/pdtBrowser.js)既可先创建，也可对已有标签试算。输出在 `bin/starrocks-local/screens/pdt`。需要验证本机 AI 和 PDQ 多语句撤销时追加 `--ai`。
+- [浏览器场景](../web-open-engine/test/pdtBrowser.js)既可先创建，也可对已有标签试算。输出在 `bin/starrocks-local/screens/pdt`。需要验证本机 AI、PDQ 多语句撤销和口径追问对账时追加 `--ai`。
 - 单独启动 PDT 时，使用同一份配置和变量文件，从联调运行目录运行 `pdt-open-engine.exe -config config.yaml -env .env`。独立端口为 8082。自动调度仍由 PDG 承担。

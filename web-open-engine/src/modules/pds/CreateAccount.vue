@@ -1,12 +1,12 @@
 <!--
 [INPUT]: 登录方式、管理员可分配的角色、账号与姓名。平台登录需要初始密码。
-[OUTPUT]: 建号成功返回账号。失败保留表单并提示错误。
+[OUTPUT]: 按角色说明初始数据范围。建号成功返回账号。失败保留表单并提示错误。
 [POS]: PDS 组织管理的建号弹窗。新增账号默认普通。选择角色后展示模块范围。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { ref } from 'vue'
-import { identity, roleLabels } from '../../store/identity.js'
+import { identity, roleLabels, profiles } from '../../store/identity.js'
 import { assignable, permissions } from './governance.js'
 import { createAccount } from '../../api/pds.js'
 import FormDialog from '../../components/base/FormDialog.vue'
@@ -52,7 +52,8 @@ async function submit() {
     <div class="bg-brand-50 text-brand-700 p-3 rounded-lg leading-6">
       <b>{{ roleLabels[role] }}</b> · {{ permissions[role].scope }}
       <p>{{ permissions[role].rights }}</p>
-      <small>账号和角色全局通用。新账号没有业务数据权限，请在各环境分别授权。</small>
+      <small v-if="profiles[role].fullData">超级管理员在所有环境拥有全部功能和数据权限，导出仍需审批。</small>
+      <small v-else>账号和角色全局通用。新账号没有业务数据权限，请在各环境分别授权。</small>
     </div>
   </FormDialog>
 </template>

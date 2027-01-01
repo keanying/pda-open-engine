@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机独立分析师、刚登记的日成交标签、只读样本模型及城市行限制。
- * [OUTPUT]: 验证标签可单独授权，新会话查询仅返回指定城市。收回权限后复查原会话与新登录。
+ * [OUTPUT]: 验证标签可单独授权，模型血缘仅含可见标签。新会话查询仅返回指定城市。收回权限后复查原会话与新登录。
  * [POS]: 专用账号默认没有数据。仅在回归期间授权一个标签，退出前回收，复用既有的本机凭据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -34,7 +34,12 @@ export async function verifyReader(api){
   const ctx=await request.newContext()
   const call=client(ctx)
   const login=()=>call('POST','pdg/session',{id,password})
-  const denied=()=>call('POST',route,{query},{status:403})
+  const trace=(code,status=200,kind='metric')=>call('POST','pdt/metrics/lineage',{kind,code},{status})
+  const denied=async()=>{
+    await call('POST',route,{query},{status:403})
+    await trace(daily.code,403)
+    await trace(model.code,403,'model')
+  }
   try{
     await login()
     await denied()
@@ -46,6 +51,12 @@ export async function verifyReader(api){
       assert.deepEqual(reader.data.tags,[daily.code])
       const book=await call('GET','pdt/metrics')
       assert.deepEqual(book.metrics.map(x=>x.code),[daily.code])
+      const view=await trace(daily.code)
+      assert.deepEqual(view.downstream,[])
+      assert.equal(view.upstream[0].code,model.code)
+      const lookup=await trace(model.code,200,'model')
+      assert.deepEqual(lookup.downstream.map(n=>n.code),[daily.code])
+      await trace(gap.code,403)
       const result=await call('POST',route,{query},precision)
       assert.deepEqual(result.data,[{city:'昆明',[daily.code]:sample}])
       await call('POST',route,{query:{metrics:[gap.code],group:[]}},{status:403})
@@ -58,7 +69,7 @@ export async function verifyReader(api){
     await login()
     await denied()
     assert.equal((await call('GET','pdt/metrics')).metrics.length,0)
-    console.log('PDS 单项授权、昆明行限制、公式越权、回收及旧会话复核通过')
+    console.log('PDS 单项授权、字段血缘过滤、昆明行限制、公式越权、回收及旧会话复核通过')
   }finally{
     await ctx.dispose()
   }

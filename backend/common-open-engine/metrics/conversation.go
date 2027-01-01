@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 用户的本轮问题、最近提问和当前环境中通过权限复核的资源编码。
- * [OUTPUT]: 截断包含未授权来源的历史。按资源归属返回 SQL 草稿、已冻结版本的指标提案或澄清问题。
+ * [OUTPUT]: 截断包含未授权来源的历史。口径与血缘问题直接读授权定义。单项查看按编码生成汇总方案。按资源归属返回 SQL 草稿、已冻结版本的指标提案或澄清问题。
  * [POS]: 只读规划。模型无查询工具。确认后由 PDQ 沿用 query 复核版本、模型、字段和行范围。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -537,6 +537,9 @@ func (c conversationCatalog) rollup(q *Query, measures []modelMeasure) string {
 }
 
 func (r request) planConversation(engine *agent.Engine, in assistance) (any, error) {
+	if err := agent.ValidateHistory([]string{in.Question}); err != nil {
+		return nil, err
+	}
 	c, err := r.conversationCatalog()
 	if err != nil {
 		return nil, err
@@ -553,6 +556,24 @@ func (r request) planConversation(engine *agent.Engine, in assistance) (any, err
 	if !c.grounded(in.Question, r.catalog) {
 		return agent.Answer{Ask: "当前授权范围无法确认所需来源。请指定可用标签或模型，或先申请数据权限。"}, nil
 	}
+	// 由 PDT 点选的单项直接核对原编码和整条版本链。修改问句后按普通对话选源。
+	if target := in.Selected; target != nil {
+		if in.Model != "" || in.Current != "" || target.Kind != "metric" || len(target.Versions) == 0 || len(target.Versions) > maxMetrics {
+			return nil, invalid
+		}
+		name, ok := c.Metrics[target.Code]
+		if !ok {
+			return nil, denied
+		}
+		if in.Question != "查看"+name {
+			return nil, conflict
+		}
+		q := Query{Metrics: []string{target.Code}, Group: []string{}, Versions: target.Versions}
+		return r.propose(c, q, nil)
+	}
+	if in.Current == "" && asksLineage(in.Question) {
+		return r.explain(c, in)
+	}
 	if in.Model != "" || in.Current != "" {
 		return r.suggestSQL(engine, in, false)
 	}
@@ -561,6 +582,13 @@ func (r request) planConversation(engine *agent.Engine, in assistance) (any, err
 			return agent.Answer{Ask: "当前范围没有可用标签。请指定已授权的模型名称或字段。"}, nil
 		}
 		return r.suggestSQL(engine, in, false)
+	}
+	// 只点名一个明确的指标时，不需要推理服务猜测额外的分组或来源。
+	if text := strings.TrimSpace(in.Question); strings.HasPrefix(text, "查看") {
+		key := strings.TrimSpace(strings.TrimPrefix(text, "查看"))
+		if code := catalogCode(key, c.Metrics); code != "" && catalogCode(key, c.Models) == "" {
+			return r.propose(c, Query{Metrics: []string{code}, Group: []string{}}, nil)
+		}
 	}
 	var choice agent.Choice
 	task, err := agent.AnalysisTask(c.Resources, in.Question, &choice).WithHistory(in.History)
@@ -614,6 +642,11 @@ func (r request) planConversation(engine *agent.Engine, in assistance) (any, err
 	if ask != "" {
 		return agent.Answer{Ask: ask}, nil
 	}
+	return r.propose(c, q, measures)
+}
+
+// 直接选中的指标和推理服务返回的方案共用分组、授权与版本复核。
+func (r request) propose(c conversationCatalog, q Query, measures []modelMeasure) (any, error) {
 	if ask := c.rollup(&q, measures); ask != "" {
 		return agent.Answer{Ask: ask}, nil
 	}

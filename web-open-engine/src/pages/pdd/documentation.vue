@@ -1,6 +1,6 @@
 <!--
 [INPUT]: ApiContract 按章节展示接口说明。当前环境的线上版本、apiService 的规格、请求头名与示例、apiParams 的参数路径和 OpenAPI 结构。v-choice 选择已发布接口。
-[OUTPUT]: 空目录引导用户前往 API 目录。按接口定义展示多条件关联、嵌套请求参数、curl、标准输出和错误码。下载的 OpenAPI 声明环境与 API Key 请求头，保留数组元素和各层必填字段。
+[OUTPUT]: 文档和页头按工作区宽度对齐。空目录引导用户前往 API 目录。按接口定义展示多条件关联、嵌套请求参数、curl、标准输出和错误码。下载的 OpenAPI 声明环境与 API Key 请求头，保留数组元素和各层必填字段。
 [POS]: PDD 运行与治理 · 接口文档；API 详情的「接口文档」跳到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -74,5 +74,6 @@ function save(){
 
 <style scoped>
 .doc-pick{width:clamp(180px,24vw,340px);max-width:100%}
-#doc{max-width:1280px;margin-inline:auto}
+#doc{width:100%;max-width:100%}
+#doc header>div:last-child{flex-shrink:0}
 </style>

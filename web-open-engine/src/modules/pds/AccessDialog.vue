@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前环境的授权目录。平台角色与当前环境授权、初始页签和管理员编辑资格。
-[OUTPUT]: 按角色上限编辑模块、功能、模型、字段、行、标签及查询能力。按行保留过滤值。按版本保存。
+[OUTPUT]: 超级管理员的权限只读。按角色上限编辑模块、功能、模型、字段、行、标签及查询能力。按行保留过滤值。按版本保存。
 [POS]: 组织管理和各权限入口共用同一份草稿。取消不影响已生效的权限。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -19,7 +19,7 @@ const draft = reactive(editPolicy(props.account))
 const data = draft.data
 const role = computed(() => draft.roles[0])
 const profile = computed(() => profiles[role.value])
-const fixed = computed(() => role.value === 'superadmin')
+const fixed = computed(() => !!profile.value.fullData)
 const canChange = props.editable && props.account.managed && props.account.id !== identity.user.id
 const roles = canChange ? assignable() : props.account.roles
 function choose(next) {
@@ -67,7 +67,8 @@ async function submit() {
   <FormDialog wide :title="(editable ? '配置权限' : '查看权限') + ' · ' + account.name + '（' + account.id + '）'"
     :ok="editable ? '保存权限' : '关闭'" :dismiss="!editable" :disabled="conflict" :busy="busy" :error="error"
     @submit="submit" @close="emit('close')">
-    <p class="text-slate-500">平台角色在所有环境生效。模块、功能和数据授权仅在{{ stageName[site.stage] }}环境生效。</p>
+    <p v-if="fixed" class="text-slate-500">超级管理员在所有环境拥有全部模块、功能和数据权限。导出仍需审批。</p>
+    <p v-else class="text-slate-500">平台角色在所有环境生效。模块、功能和数据授权仅在{{ stageName[site.stage] }}环境生效。</p>
     <nav class="flex flex-wrap gap-1 border-b border-slate-100" aria-label="权限类别">
       <button v-for="(title, key) of sections" :key="key" type="button" :aria-pressed="page === key"
         class="scope-tab" @click="page = key">{{ title }}</button>
@@ -82,7 +83,7 @@ async function submit() {
           <button v-if="editable && !fixed" type="button" class="op" @click="applyRole(draft,role)">恢复角色默认权限</button>
         </div>
         <p v-if="!account.managed">预置账号的角色由统一身份配置维护。</p>
-        <p v-else-if="canChange">切换角色会重置其他环境的授权。改为普通会清空业务数据权限。</p>
+        <p v-else-if="canChange">切换角色会重置其他环境的授权。退出超级管理员或改为普通时清空原数据权限。</p>
         <template v-if="page === 'modules'">
           <h3>模块访问</h3>
           <p>工作台始终开放。PDA 包含其他平台页面。PDS 入口按功能授权。</p>
@@ -95,7 +96,7 @@ async function submit() {
         </template>
         <template v-else>
           <h3>允许执行的操作</h3>
-          <p>仅可收回或恢复当前角色范围内的功能。业务操作还需要对应的模块权限。</p>
+          <p v-if="!fixed">仅可收回或恢复当前角色范围内的功能。业务操作还需要对应的模块权限。</p>
           <div v-if="profile.features.length" class="options">
             <label v-for="key of profile.features" :key="key" class="inline choice">
               <input v-model="draft.features" type="checkbox" :value="key" :disabled="fixed" />{{ featureLabels[key] }}
@@ -106,12 +107,16 @@ async function submit() {
         <template v-if="draft.modules.includes('PDQ')">
           <h3>查询能力</h3>
           <div class="flex flex-wrap gap-5">
-            <label class="inline"><input v-model="data.export" type="checkbox" />允许申请导出</label>
-            <label class="inline"><input v-model="data.dlc" type="checkbox" />允许查询 DLC</label>
+            <label class="inline"><input v-model="data.export" type="checkbox" :disabled="fixed" />允许申请导出</label>
+            <label class="inline"><input v-model="data.dlc" type="checkbox" :disabled="fixed" />允许查询 DLC</label>
           </div>
           <p>DLC 数据范围由云端执行身份控制。本地模型、字段和行限制不会传到云端。</p>
         </template>
       </fieldset>
+      <div v-else-if="fixed" class="py-6">
+        <h3>{{ {models:'全部模型',tags:'全部标签',fields:'全部字段',rows:'全部数据行'}[page] }}</h3>
+        <p>包含当前环境后续新增的数据，不需要逐项授权。</p>
+      </div>
       <EmptyState v-else-if="role === 'ordinary'" text="普通角色没有业务数据权限" hint="先选择可访问业务模块的角色。">
         <button v-if="canChange" class="minor" type="button" @click="page='modules'">选择角色</button>
       </EmptyState>

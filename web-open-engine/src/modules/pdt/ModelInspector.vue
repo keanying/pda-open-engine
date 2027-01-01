@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 服务端返回的可见字段、模型版本、业务域和真实预览。
-[OUTPUT]: 从授权物理表创建或同步模型，浏览字段和样例，按来源进入标签定义。
+[OUTPUT]: 从授权物理表创建或同步模型，浏览字段和样例，按来源进入指标口径与模型血缘。
 [POS]: 采集和读取分开。切换表或关闭弹窗后丢弃过期的请求结果。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -13,7 +13,7 @@ import {ui,go} from '../../store/workspace.js'
 import {canModule} from '../../store/identity.js'
 
 const props=defineProps({models:Array,initial:Object,editing:Boolean,tags:Array,createTag:Boolean})
-const emit=defineEmits(['close','saved','new-tag','tag'])
+const emit=defineEmits(['close','saved','new-tag','tag','lineage'])
 const dialog=ref(),code=ref(props.initial.code),business=ref(''),domain=ref(''),sample=ref(),error=ref(''),loading=ref(false),saving=ref(false)
 const model=computed(()=>props.models.find(m=>m.code===code.value))
 const choices=computed(()=>props.models.filter(m=>m.editable&&!m.revision))
@@ -127,7 +127,8 @@ function query(){
     <button type="button" class="minor" :disabled="saving" @click="dialog.close()">{{editing?'取消':'关闭'}}</button>
     <button v-if="editing" type="submit" class="primary" :disabled="disabled">{{saving?'保存中…':model.revision?'确认同步':'创建模型'}}</button>
     <template v-else-if="model.status!=='missing'">
-     <button v-if="canModule('PDQ')" type="button" class="minor" @click="query">即席查询</button>
+     <button type="button" class="minor" @click="emit('lineage',model)">查看血缘</button>
+      <button v-if="canModule('PDQ')" type="button" class="minor" @click="query">即席查询</button>
      <button v-if="model.status==='registered'&&createTag" type="button" class="primary" @click="emit('new-tag',model)">新建标签</button>
     </template>
    </footer>

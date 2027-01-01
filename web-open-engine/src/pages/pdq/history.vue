@@ -1,6 +1,6 @@
 <!--
-[INPUT]: ledger 的执行快照、sqlFile 文件头和只读视图、queryRun 的状态与快照接口。旧记录缺少 SQL 时保留原始摘要。v-choice 选择执行状态。
-[OUTPUT]: 预览 SQL 正文并按需展开原文件头。日志与结果沿用即席查询的复制提示。切换记录时停止旧轮询。结果失效时保留执行摘要。
+[INPUT]: ledger 中本人的 SQL 与模型查询执行快照、sqlFile 文件头和只读视图、queryRun 的状态与快照接口。旧记录缺少 SQL 时保留原始摘要。v-choice 选择执行状态。
+[OUTPUT]: 无记录时单栏展示入口。筛选无匹配时保留筛选器。选中记录后预览 SQL 正文并按需展开原文件头。日志与结果沿用即席查询的复制提示。切换记录时停止旧轮询。结果失效时保留执行摘要。
 [POS]: PDQ 查询历史。另开文件时从历史正文创建新任务，保留原快照。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -89,15 +89,15 @@ function reopen(){
 </script>
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <PageHeader title="查询历史" desc="即席查询每次运行都会记在这里。点一条查看它的 SQL、查询日志和结果。"/>
- <div class="grid gap-4 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] items-start">
+ <PageHeader title="查询历史" desc="这里记录你在当前环境运行的 SQL 和模型查询。指标问数结果在即席查询页查看。"/>
+ <div class="history-layout" :class="{split:picked}">
   <section class="panel flex flex-col min-w-0" @click.stop>
    <div class="flex flex-wrap items-center gap-2 mb-3">
     <h2 class="font-semibold mr-auto">执行记录 <small class="text-xs text-slate-400 font-normal">{{filtered.length}}</small></h2>
-    <label class="search-box !w-36"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" placeholder="查询名称" aria-label="搜索查询历史"></label>
-    <select v-choice v-model="state" class="control" aria-label="状态"><option value="">全部状态</option><option>成功</option><option>失败</option><option>运行中</option><option>已取消</option><option>待核对</option><option>已失效</option></select>
+    <label v-if="rows.length" class="search-box !w-36"><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="keyword" type="search" placeholder="查询名称" aria-label="搜索查询历史"></label>
+    <select v-if="rows.length" v-choice v-model="state" class="control" aria-label="状态"><option value="">全部状态</option><option>成功</option><option>失败</option><option>运行中</option><option>已取消</option><option>待核对</option><option>已失效</option></select>
    </div>
-   <div class="overflow-x-auto">
+   <div v-if="visible.length" class="overflow-x-auto">
     <table class="semi-table w-full text-sm history-table">
     <thead><tr><th class="text-left">查询</th><th class="text-right">耗时</th><th class="text-right">行数</th><th class="text-left">状态</th></tr></thead>
     <tbody><tr v-for="r in visible" :key="r.id" class="cursor-pointer" :class="{'is-active':r.id===pickedId}" tabindex="0" @click="pickedId=r.id" @keydown.enter="pickedId=r.id">
@@ -106,13 +106,18 @@ function reopen(){
     </tr></tbody>
     </table>
    </div>
-   <EmptyState v-if="!filtered.length" text="没有查询历史" hint="在即席查询里运行一次就会出现"/>
-   <Pager v-model:page="page" v-model:size="size" :total="filtered.length" :sizes="[10,20,50]"/>
+   <EmptyState v-else-if="rows.length" text="没有匹配的查询记录" hint="调整查询名称或执行状态后重试">
+    <button type="button" class="minor" @click="keyword='';state=''">清空筛选</button>
+   </EmptyState>
+   <EmptyState v-else text="没有查询历史" hint="运行 SQL 或模型查询后，可在这里查看结果和日志">
+    <a class="minor" href="#/query">前往即席查询</a>
+   </EmptyState>
+   <Pager v-if="filtered.length" v-model:page="page" v-model:size="size" :total="filtered.length" :sizes="[10,20,50]"/>
   </section>
 
   <section v-if="picked" id="history-detail" class="panel min-w-0 space-y-4" @click.stop>
    <div class="flex flex-wrap items-center gap-2">
-    <h2 class="font-semibold">{{picked.values[0]}}</h2><StatusTag :text="picked.values[4]"/>
+    <h2 class="font-semibold min-w-0 [overflow-wrap:anywhere]">{{picked.values[0]}}</h2><StatusTag :text="picked.values[4]"/>
     <span class="text-xs text-slate-400">{{picked.values[1]}} · {{picked.values[2]}} · {{picked.values[3]}} 行</span>
     <div class="ml-auto flex flex-wrap gap-2">
      <button v-if="header" class="minor !h-8" :aria-expanded="expanded" aria-controls="history-sql" @click="expanded=!expanded">
@@ -143,5 +148,9 @@ function reopen(){
 </main>
 </template>
 <style scoped>
+.history-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:1rem}
+@media(min-width:1280px){
+ .history-layout.split{grid-template-columns:clamp(26rem,28%,38rem) minmax(0,1fr)}
+}
 .history-table :is(td,th){padding-inline:clamp(.25rem,1.15vw,.65rem)}
 </style>

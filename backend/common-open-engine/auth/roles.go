@@ -1,7 +1,7 @@
 /**
  * [INPUT]: shared 的八类角色定义、环境授权目录及账号授权快照。
- * [OUTPUT]: 生成角色默认权限，校验功能和模块上限。按开发角色和打包授权推导本人发布资格。按环境判定运维资格。
- * [POS]: PDS 控制角色分配。PDG 按具体功能鉴权，数据权限与角色分开保存。
+ * [OUTPUT]: 生成角色默认权限，校验功能和模块上限。超级管理员固定全量数据范围。按开发角色和打包授权推导本人发布资格。按环境判定运维资格。
+ * [POS]: PDS 控制角色分配。PDG 按具体功能鉴权，普通授权按环境保存。超级管理员按角色恢复。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package auth
@@ -17,6 +17,16 @@ import (
 type roleSpec struct {
 	Modules  []string
 	Features []string
+	FullData bool
+}
+
+// 全量权限只覆盖当前环境目录。导出仍走审批，DLC 仍需环境启用。
+func (spec roleSpec) dataAccess() *DataAccess {
+	d := emptyData()
+	if spec.FullData {
+		d.AllModels, d.AllTags, d.Export, d.DLC = true, true, true, true
+	}
+	return d
 }
 
 var profiles = func() map[string]roleSpec {
@@ -118,11 +128,14 @@ func (p *accessPolicy) validate(account Account, catalog Catalog) error {
 	}) {
 		return errors.New("功能重复或超过角色范围")
 	}
-	if role == "superadmin" && (len(p.Features) != len(spec.Features) || len(p.Modules) != len(spec.Modules)) {
+	if spec.FullData && (len(p.Features) != len(spec.Features) || len(p.Modules) != len(spec.Modules)) {
 		return errors.New("超级管理员须保留完整管理权限")
 	}
 	if p.Data == nil {
 		return errors.New("请提供数据权限")
+	}
+	if spec.FullData && (!p.Data.AllModels || !p.Data.AllTags || !p.Data.Export || !p.Data.DLC || len(p.Data.Fields)+len(p.Data.Rows) != 0) {
+		return errors.New("超级管理员固定拥有全部数据权限，不能单独收窄")
 	}
 	if !slices.Contains(p.Modules, "PDQ") && (p.Data.Export || p.Data.DLC) {
 		return errors.New("请先开放 PDQ 再授予导出或 DLC 权限")
@@ -135,6 +148,10 @@ func (p *accessPolicy) validate(account Account, catalog Catalog) error {
 
 // 原授权快照缺少功能列表。迁移时仅保留与角色上限相交的权限。
 func (p *accessPolicy) restore(u Account, catalog Catalog) error {
+	// 历史快照可能只含管理功能。只按已核实的当前角色恢复，不能从旧角色继承。
+	if _, spec, ok := profile(u.Roles); ok && spec.FullData && slices.Equal(u.Roles, p.Roles) {
+		p.Modules, p.Features, p.Data = slices.Clone(spec.Modules), slices.Clone(spec.Features), spec.dataAccess()
+	}
 	if p.Features == nil {
 		role, spec, ok := profile(p.Roles)
 		if !ok || p.Data == nil {
