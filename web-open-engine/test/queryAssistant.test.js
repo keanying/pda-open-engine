@@ -1,6 +1,6 @@
 /**
  * [INPUT]: fixtures 显式提供测试目录。AI小数本地规则、SQL 着色器的语句边界和订单样例查询。
- * [OUTPUT]: 验证追问、修改、纠错、结果口径和多语句定位。
+ * [OUTPUT]: 验证追问、修改、纠错、结果口径、多语句定位和提问示例的来源。
  * [POS]: 使用内存存储。只在测试中执行生成的 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@ import { installRecords } from './fixtures.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {assist,runSql} from '../src/mock/sqlrun.js'
-import {statementAt} from '../src/components/editor/sqlLanguage.js'
+import {firstSQLSource,statementAt} from '../src/components/editor/sqlLanguage.js'
 
 const storage=new Map()
 Object.defineProperty(globalThis,'localStorage',{value:{
@@ -16,6 +16,14 @@ Object.defineProperty(globalThis,'localStorage',{value:{
  setItem:(key,value)=>storage.set(key,value)
 }})
 installRecords()
+
+test('对话示例只按当前语句选表，忽略注释、常量和前一条语句',()=>{
+ const sql="SELECT * FROM codes; SELECT 'FROM other' FROM /* 样例 */ `day_trade`"
+ assert.equal(firstSQLSource(statementAt(sql,sql.length).sql),'day_trade')
+ assert.equal(firstSQLSource("SELECT 'FROM other' /* FROM hidden */"),'')
+ assert.equal(firstSQLSource('SELECT 1 FROM (SELECT city FROM region) r'),'region')
+ assert.equal(firstSQLSource('SELECT * FROM '),'')
+})
 
 test('光标定位跳过注释、引号和参数内的分号，保留说明与其他语句',()=>{
  const first="SELECT 'a;''b', \"x;y\", "+'`a;b`, ${a;b}'

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 受控查询请求、提交时的数据授权、开发参数、进程上下文、只读内存库、环境 StarRocks 授权来源或 DLC。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
- * [OUTPUT]: Service 按环境创建查询池并等待退出。记录查询标识与耗时。限制并发与保存期限。每次提交只产生一份终态和一份只读快照。
+ * [OUTPUT]: Service 按环境创建查询池并等待退出。限制并发与保存期限。授权失败的终态只附本人申请目标，结果快照保持只读。
  * [POS]: PDQ 查询生命周期。HTTP 轮询结束不影响执行。日志不包含 SQL、云游标或行值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -55,15 +55,16 @@ type logLine struct {
 }
 
 type snapshot struct {
-	ID        string    `json:"id"`
-	Mode      string    `json:"mode"`
-	Status    string    `json:"status"`
-	Started   int64     `json:"started"`
-	MS        int64     `json:"ms"`
-	Log       []logLine `json:"log"`
-	Error     string    `json:"error,omitempty"`
-	Total     int       `json:"total"`
-	Truncated bool      `json:"truncated"`
+	ID        string              `json:"id"`
+	Mode      string              `json:"mode"`
+	Status    string              `json:"status"`
+	Started   int64               `json:"started"`
+	MS        int64               `json:"ms"`
+	Log       []logLine           `json:"log"`
+	Error     string              `json:"error,omitempty"`
+	Access    *auth.MissingAccess `json:"access,omitempty"`
+	Total     int                 `json:"total"`
+	Truncated bool                `json:"truncated"`
 }
 type query struct {
 	snapshot
@@ -288,6 +289,7 @@ func (s *Service) execute(ctx context.Context, q *query, source querySource, sql
 		q.Status, q.Error = "canceled", "查询已取消"
 	case err != nil:
 		q.Status, q.Error = "failed", err.Error()
+		errors.As(err, &q.Access)
 	default:
 		q.table = table
 		q.Status, q.Total, q.Truncated = "success", len(table.Rows), table.Truncated

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Tailwind 的界面和代码字体栈。fonts/jetbrains-mono.css 注册本地字重。SqlEditor 提供当前行。
- * [OUTPUT]: 全局外观（桌面端内容区左边距与导航外边距一致）、模态弹窗居中并随视口调整，抽屉靠右且内容可滚动、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、搜索与多行发送共用的输入框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏与圆角收展按钮、查询右栏内的结果窗口和窄屏适配。日志行排版由 TaskLog 统一控制。
+ * [OUTPUT]: 全局外观（桌面端内容区左边距与导航外边距一致）、模态弹窗居中并随视口调整，抽屉靠右且内容可滚动、标签目录浏览树（cat-*）、Semi 风格表格/输入/按钮/分页、贴底分页布局、顶栏图标条模块切换、搜索与多行发送共用的输入框、勾选标签、浅色侧栏滚动条、页头对齐、侧面板两栏与圆角收展按钮、查询右栏内的结果窗口和窄屏适配。日志行排版由 TaskLog 统一控制。编辑器变窄时收起文件路径。
  * [POS]: 统一操作提示、菜单、模态弹窗的外观与动效。位置由触发器和可用视口决定。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -410,10 +410,10 @@ dialog.semi-modal{--dialog-gap:16px;max-width:calc(100% - 2 * var(--dialog-gap))
 /* 依据编辑器实际宽度压缩工具栏。两侧目录可独立收起。 */
 .query-main #editor{container:query-editor / inline-size}
 @container query-editor (max-width:34rem){
+ .query-file-meta{display:none}
  .query-tools{gap:.375rem}
  .query-tools button{padding-inline:.5rem}
  .query-tools :is(.minor i,kbd){display:none}
- .query-file-meta{display:none}
 }
 @container query-editor (max-width:27rem){
  .query-tools{gap:.25rem}
@@ -433,7 +433,7 @@ dialog.semi-modal{--dialog-gap:16px;max-width:calc(100% - 2 * var(--dialog-gap))
  .query-main{flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
  .sql-box{flex:1;min-height:0}
  .query-workspace .dock{flex:none;max-height:max(8rem,calc(100% - 16rem))}
- .query-workspace:has(#ai-panel) .dock:not(.is-max){max-height:max(8rem,calc(100% - 25rem))}
+ .query-workspace:has(#ai-panel) .dock:not(.is-max){max-height:max(9rem,calc(100% - 30rem))}
  .query-workspace:has(.dock.is-max) .query-main{display:none}
  .query-workspace .dock.is-max{flex:1;max-height:none}
 }

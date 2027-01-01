@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台只读词法、参数声明和当前调用人的可读模型。
- * [OUTPUT]: PDQ 和 PDD 共用单条 SELECT、非递归 WITH 和只读常量查询。逐表限制行列，LIMIT 截取和分页共用稳定排序。
+ * [OUTPUT]: PDQ 和 PDD 共用单条 SELECT、非递归 WITH 和只读常量查询。逐表限制行列。PDQ 拒绝后按目录复核申请目标和排序来源。
  * [POS]: 不向数据库转发 SQL 原文。只输出校验过的标识符、运算符和绑定槽位。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -30,8 +30,35 @@ type parser struct {
 	filtering bool
 	refs      []columnRef
 	plan      Plan
+	probe     *accessProbe
 }
 type columnRef struct{ model, field string }
+
+type accessProbe struct {
+	lookup  func(string) []string
+	aliases map[string]string
+	model   string
+	fields  []string
+}
+
+// 仅在原编译因授权失败时复核。完整语句须通过语法和列归属检查，不构造可执行表来源。
+func MissingAccess(sql string, scope Scope, lookup func(string) []string) (string, []string) {
+	check := &accessProbe{lookup: lookup}
+	p := parser{scope: scope, probe: check}
+	if _, err := p.parseSQL(sql); err != nil {
+		return "", nil
+	}
+	return check.model, check.fields
+}
+
+func (a *accessProbe) record(model, field string) {
+	if a.model == "" {
+		a.model = model
+	}
+	if model == a.model && field != "" && !slices.Contains(a.fields, field) {
+		a.fields = append(a.fields, field)
+	}
+}
 
 var slotName = regexp.MustCompile("^:[A-Za-z_][A-Za-z_0-9]*((\\[\\])?\\.[A-Za-z_][A-Za-z_0-9]*)*")
 
@@ -116,11 +143,16 @@ func (p *parser) alias(fallback string) string {
 }
 
 func compileSQL(spec Spec, scope Scope, args Args) (Plan, error) {
-	tokens, err := tokenize(spec.Source.SQL)
+	p := parser{scope: scope, inspect: args == nil, bindings: slots(spec.Params, args)}
+	return p.parseSQL(spec.Source.SQL)
+}
+
+func (p *parser) parseSQL(raw string) (Plan, error) {
+	tokens, err := tokenize(raw)
 	if err != nil {
 		return Plan{}, err
 	}
-	p := &parser{tokens: tokens, scope: scope, inspect: args == nil, bindings: slots(spec.Params, args), ctes: map[string][]string{}}
+	p.tokens, p.ctes = tokens, map[string][]string{}
 	var ctes []string
 	if p.take("WITH") {
 		for {
@@ -160,6 +192,9 @@ func compileSQL(spec Spec, scope Scope, args Args) (Plan, error) {
 
 func (p *parser) selectSQL(nested bool) (string, []Field) {
 	p.tables = map[string]Model{}
+	if p.probe != nil {
+		p.probe.aliases = map[string]string{}
+	}
 	p.refs = nil
 	p.need("SELECT")
 	prefix := "SELECT "
@@ -263,7 +298,11 @@ func (p *parser) selectSQL(nested bool) (string, []Field) {
 		for {
 			key := p.name()
 			if p.take(".") {
+				alias := key
 				key = p.name()
+				if p.probe != nil && !slices.Contains(p.tables[alias].catalog(), key) {
+					p.fail("排序的表别名或字段无效")
+				}
 			}
 			if !slices.ContainsFunc(columns, func(f Field) bool { return f.Name == key }) {
 				p.fail("排序须指定查询返回的列名或别名")
@@ -296,7 +335,12 @@ func (p *parser) selectSQL(nested bool) (string, []Field) {
 			matches := 0
 			for alias, table := range p.tables {
 				if (ref.model == "" || alias == ref.model) && slices.Contains(table.catalog(), ref.field) {
-					if !slices.Contains(table.Fields, ref.field) {
+					if p.probe != nil {
+						model := p.probe.aliases[alias]
+						if model != "" && !slices.Contains(p.scope.Models[model].Fields, ref.field) {
+							p.probe.record(model, ref.field)
+						}
+					} else if !slices.Contains(table.Fields, ref.field) {
 						p.err = ErrScope
 						return "", nil
 					}
@@ -329,6 +373,20 @@ func (p *parser) source() string {
 	if fields, ok := p.ctes[name]; ok {
 		p.tables[alias] = Model{Fields: fields}
 		return quote(name) + " AS " + quote(alias)
+	}
+	if p.probe != nil {
+		meta, ok := p.scope.Models[name]
+		if !ok {
+			meta.Fields = p.probe.lookup(name)
+			if len(meta.Fields) == 0 {
+				p.err = ErrScope
+				return ""
+			}
+			p.probe.record(name, "")
+		}
+		p.probe.aliases[alias] = name
+		p.tables[alias] = meta
+		return ""
 	}
 	table, err := p.plan.table(p.scope, name, alias)
 	if err != nil {

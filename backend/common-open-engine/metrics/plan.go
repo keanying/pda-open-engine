@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 环境目录、PDS 当前账号、已保存的结构化指标、关系层级和 period.go 的周期规则。
- * [OUTPUT]: 记录新标签、模型版本和来源字段。校验依赖图、筛选和单位。区分授权不足与单位冲突，按依赖顺序输出计划。普通接口的动态筛选只在本次调用生效。
+ * [INPUT]: 环境目录、PDS 当前账号、已保存的指标、PDQ 临时聚合、关系层级和周期规则。
+ * [OUTPUT]: 校验指标依赖后再加入临时聚合。统一核验来源、筛选和单位。普通接口的动态筛选只在本次调用生效。
  * [POS]: PDT、PDQ 与 PDD 共用。不同模型只有已确认的本体映射可对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -73,6 +73,7 @@ type Plan struct {
 	Concepts    map[string]Concept    `json:"concepts,omitempty"`
 	Query       Query                 `json:"query"`
 	Definitions map[string]Definition `json:"definitions"`
+	measures    []modelMeasure
 }
 
 type compiled struct {
@@ -103,6 +104,10 @@ func checkDefinition(c auth.Catalog, u auth.Account, d Definition) error {
 		}
 		return nil
 	}
+	return checkSource(c, u, d)
+}
+
+func checkSource(c auth.Catalog, u auth.Account, d Definition) error {
 	if !identifier.MatchString(d.Model) || !validField(c, u, d.Model, d.Field) {
 		return denied
 	}
@@ -183,7 +188,7 @@ func compile(c auth.Catalog, u auth.Account, p Plan) (compiled, error) {
 		if _, ok := out.Definitions[code]; ok {
 			return nil
 		}
-		if len(path)+len(out.Definitions) >= maxMetrics {
+		if len(path)+len(out.Definitions)+len(p.measures) >= maxMetrics {
 			return errors.New("展开后最多 32 个指标")
 		}
 		d, ok := p.Definitions[code]
@@ -216,6 +221,11 @@ func compile(c auth.Catalog, u auth.Account, p Plan) (compiled, error) {
 	}
 	for _, code := range q.Metrics {
 		if err := visit(code); err != nil {
+			return out, err
+		}
+	}
+	if len(p.measures) > 0 {
+		if err := out.addMeasures(c, u, p); err != nil {
 			return out, err
 		}
 	}

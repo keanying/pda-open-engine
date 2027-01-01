@@ -8,7 +8,7 @@ Conditions.vue 共享模型、标签和可视化查询的条件组。
 CopyButton.vue 用 hint 展示复制范围。text 接收文本或取值函数。日志、DDL、API ID、密钥和请求示例共用。
 resultCopy.js 将表格数据转为 TSV。writeClipboard 写入剪贴板。useCopyFeedback 只显示最近一次操作的结果，切页或卸载时清除。
 
-SqlAssistant.vue 共享 AI 小数草稿预览、确认与撤销。切换文件或模型使旧响应失效。
+SqlAssistant.vue 共用 AI 小数草稿预览、确认与撤销。PDQ 在底部输入或填入示例，分轮展示选源和筛选。确认后再提交计划。切换文件或模型使旧响应失效。
 MetricWorkbench.vue 共用弹窗标题、返回和关闭。PDQ 转发布时保留查询。关闭后销毁表单、结果与密钥。
 MetricDefinition.vue 编辑聚合、SQL 和公式。转换失败时保留原稿，提示用户。单表标签可从 AI 建议生成草稿。定义和试算分开显示。修改定义后清除旧结果。提示下游影响和单位冲突。
 MetricPlanner.vue 配置查询、任务和服务。标识已分享的计算任务。分开展示条件与结果。保留已执行口径和共同时间列名。按开发权限开放转 API，沿用实时查询或计算任务。

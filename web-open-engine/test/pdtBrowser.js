@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 专用联调账号、可选本机模型与 PDS 授权的真实 StarRocks 表。
- * [OUTPUT]: 核对 PDT 和 PDQ 的分享标识、行操作与窗口适配。验证采集、标签试算、保存和批次。--ai 检验 PDQ 多语句、确认执行与撤销。
+ * [INPUT]: 专用联调账号、可选本机模型与 PDS 授权的真实 StarRocks 表。starrocksClient 提供独立 SQL 对账。
+ * [OUTPUT]: 核对 PDT 目录、PDQ 文件标题和模型选择内的分享标识。验证采集、标签试算、保存和批次。--ai 检验示例填入、SQL 草稿、撤销、混合查询四轮追问、城市买家去重与版本冲突。确认后展开结果窗口并对账。
  * [POS]: 只写联调模型、首版标签和测试查询文件。不覆盖已有定义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {chromium} from 'playwright-core'
-import {session,baseURL,work,definitions} from './starrocksClient.js'
+import {session,baseURL,work,definitions,sql} from './starrocksClient.js'
 import {model,daily,sample,checkModel,checkTag,getModel,job,apiId} from './pdtFixture.js'
 
 const browser=await chromium.launch({channel:process.env.PDA_TEST_BROWSER||'chrome',headless:true})
@@ -33,7 +33,7 @@ async function capture(name,width,height){
   if(width)await page.setViewportSize({width,height})
   await page.evaluate(()=>document.fonts.ready)
   const overflow=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(
-    'dialog[open],.definition,.model-inspect,.def-actions,.ai-draft,.semi-modal-h,.semi-modal-f,.model-link,.metric-picker .choices label'
+    'dialog[open],.definition,.model-inspect,.def-actions,.ai-draft,.semi-modal-h,.semi-modal-f,.query-tools,.metric-picker .choices label'
   )].filter(el=>el.clientWidth&&el.scrollWidth>el.clientWidth+3).map(el=>[el.className,el.clientWidth,el.scrollWidth]))
   assert.deepEqual(overflow,[],name)
   await page.screenshot({path:join(folder,name+'.png'),animations:'disabled'})
@@ -161,18 +161,23 @@ async function catalogs(){
   await capture('04a-物理模型',1040,740)
 
   await page.goto(baseURL+'/#/query')
-  const links=page.getByRole('navigation',{name:'可查询的模型'})
-  await links.waitFor()
-  assert.equal(await page.locator('#main').getByText(/^(个人目录|共享目录)$/).count(),0)
-  const visible=await links.getByRole('button').evaluateAll(nodes=>nodes.map(n=>[
-    n.querySelector('code').textContent,n.querySelector('small')?.textContent==='已分享'
-  ]))
+  const actions=page.getByRole('group',{name:'即席目录'})
+  for(const name of ['新建查询','新建文件夹'])await button(name,actions).waitFor()
+  await button('模型查询').waitFor()
+  assert.equal(await page.locator('#main').getByText(/^(个人目录|共享目录|SQL 文件)$/).count(),0)
+  assert.equal(await page.getByRole('navigation',{name:'可查询的模型'}).count(),0)
+  assert.equal(await page.locator('#editor').getByText('申请数据权限',{exact:true}).count(),0)
+  await capture('04b-即席目录')
+  await click('模型查询',page)
+  const select=page.getByRole('combobox',{name:'数据模型',exact:true})
+  await select.waitFor()
+  const visible=await select.locator('option').evaluateAll(nodes=>nodes.map(n=>[n.value,n.textContent.endsWith(' · 已分享')]))
   const options=await api.get('pdq/queries/options')
   assert.deepEqual(visible.map(([code])=>code).sort(),Object.keys(options.models).sort())
   for(const [code,marked] of visible){
     assert.equal(marked,models.some(m=>m.code===code&&other(m)),code)
   }
-  await capture('04b-即席目录')
+  await click('SQL 查询',page)
 }
 
 async function follow(){
@@ -224,13 +229,117 @@ async function follow(){
   console.log('PDQ 与 PDD 同批次金额预览通过')
 }
 
+const panel=page.locator('#ai-panel')
+const chat=panel.getByRole('log')
+async function askQuery(question,action){
+  const input=label('描述查询需求',panel)
+  await input.fill(question)
+  const [reply]=await Promise.all([
+    page.waitForResponse(r=>r.url()===baseURL+'/api/pdq/metrics/assist'&&r.request().method()==='POST',{timeout:70000}),
+    click('发送',panel)
+  ])
+  assert.equal(reply.status(),200)
+  await chat.getByText(question,{exact:true}).waitFor()
+  await button(action,chat).waitFor()
+  const [box,field]=await Promise.all([chat.boundingBox(),input.boundingBox()])
+  assert.ok(box&&field&&box.y+box.height<=field.y+1,'输入区应在对话记录下方')
+  return {sent:reply.request().postDataJSON(),answer:await reply.json()}
+}
+
+async function mixedQuery(){
+  await click('新对话',panel)
+  const history=[],runs=[]
+  const observe=req=>{
+    if(req.method()==='POST'&&req.url()===baseURL+'/api/pdq/metrics/query')runs.push(req.postDataJSON())
+  }
+  async function ask(question,metrics=['refund']){
+    const before=runs.length
+    const {sent,answer}=await askQuery(question,'运行查询')
+    assert.equal(runs.length,before,'确认前不执行混合查询')
+    assert.deepEqual(sent.history,history.slice(-2))
+    history.push(question)
+    assert.ok(!sent.model&&!sent.current,'新对话自动选择范围，不附带先前的模型和 SQL')
+    assert.deepEqual(answer.query?.metrics,metrics)
+    assert.deepEqual(answer.measures?.map(({model,field,aggregate})=>[model,field,aggregate]),[['ticket','poi','COUNT']])
+    return answer
+  }
+  async function run(){
+    const before=runs.length
+    await click('运行查询',chat)
+    const rows=page.locator('#query-result .metric-rows tbody tr')
+    await rows.first().waitFor()
+    assert.equal(runs.length,before+1)
+    return rows.evaluateAll(trs=>trs.map(tr=>Array.from(tr.cells,td=>td.textContent.trim())).sort())
+  }
+  page.on('request',observe)
+  try{
+    const first=await ask('按景区查看退款金额和售票记录数（refund 和 ticket 的 poi 计数）')
+    assert.deepEqual(first.query.group,['scenic'])
+    const scenic=`
+      SELECT COALESCE(r.scenic,t.scenic) scenic,r.refund,t.sales
+      FROM (SELECT scenic,SUM(cents) refund FROM returned GROUP BY scenic) r
+      FULL OUTER JOIN (SELECT c.scenic,COUNT(t.poi) sales FROM ticket t JOIN codes c ON t.poi=c.poi GROUP BY c.scenic) t
+      ON r.scenic=t.scenic`
+    assert.deepEqual(await run(),sql(scenic+' ORDER BY 1;').split('\n').map(line=>line.split('\t')))
+    await capture('10-AI景区退款与售票')
+
+    // 仅改已执行请求的副本，不变更联调目录或实际标签版本。
+    const [body]=runs
+    const {columns,query}=body
+    assert.equal(columns.length,2)
+    assert.ok(query.versions.refund>0)
+    const versions={...query.versions,refund:query.versions.refund+1}
+    await api.post('pdq/metrics/query',{...body,columns:[columns[0],columns[1]+'_old']},{status:409})
+    await api.post('pdq/metrics/query',{...body,query:{...query,versions}},{status:409})
+
+    const city=await ask('改成按城市')
+    assert.equal(city.query.hierarchy.level,'city')
+    const filtered=await ask('只看贵阳')
+    assert.deepEqual(filtered.query.where.city,['贵阳'])
+    assert.equal(runs.length,1,'追问不应执行中间方案')
+    await click('收起结果窗口',page)
+    await button('展开结果窗口').waitFor()
+    const actual=await run()
+    await button('收起结果窗口').waitFor()
+    const expected=sql(`SELECT g.province,g.city,SUM(q.refund),SUM(q.sales)
+      FROM (${scenic}) q JOIN region g ON g.scenic=q.scenic
+      WHERE g.city='贵阳' GROUP BY g.province,g.city;`)
+    assert.deepEqual(actual,[expected.split('\t')])
+    await page.mouse.move(0,0)
+    await capture('11-AI追问贵阳')
+    assert.ok(await chat.evaluate(n=>n.scrollTop+n.clientHeight>=n.scrollHeight-3),'展开结果后最新回复仍应可见')
+    const result=page.locator('#query-result')
+    await click('下钻 贵阳 的景区',result)
+    const drilled=result.locator('.metric-rows tbody tr')
+    await result.getByText('景区汇总',{exact:true}).waitFor()
+    const detail=sql(`SELECT g.province,g.city,q.scenic,q.refund,q.sales
+      FROM (${scenic}) q JOIN region g ON g.scenic=q.scenic
+      WHERE g.city='贵阳' ORDER BY 3;`).split('\n').map(line=>line.split('\t'))
+    assert.deepEqual(await drilled.evaluateAll(trs=>trs.map(tr=>Array.from(tr.cells,td=>td.textContent.trim())).sort()),detail)
+    await capture('12-AI下钻景区')
+    await click('上卷到城市',result)
+    await result.getByText('城市汇总',{exact:true}).waitFor()
+    assert.deepEqual((await drilled.first().locator('td').allTextContents()).map(v=>v.trim()),expected.split('\t'))
+
+    // 第四轮已不含原问题。维度和临时计数沿用上一份方案，买家要在城市内重新去重。
+    const extra=await ask('加上买家数',['refund','buyers'])
+    assert.deepEqual(extra.query.where.city,['贵阳'])
+    assert.equal(extra.query.hierarchy.level,'city')
+    const buyers=sql(`SELECT COUNT(DISTINCT t.buyer) FROM ticket t
+      JOIN codes c ON t.poi=c.poi JOIN region g ON c.scenic=g.scenic WHERE g.city='贵阳';`)
+    const [province,cityName,refund,sales]=expected.split('\t')
+    assert.deepEqual(await run(),[[province,cityName,refund,buyers,sales]])
+    await page.mouse.move(0,0)
+    await capture('13-AI城市买家去重')
+  }finally{page.off('request',observe)}
+}
+
 async function assistQuery(){
   const name='PDT 联调 · AI 城市核对'
   const first='SELECT 1 AS pdt_before;'
   const original='SELECT city FROM day_trade'
   await page.goto(baseURL+'/#/query')
   await button('模型查询').waitFor()
-  await page.getByText('StarRocks',{exact:true}).first().waitFor()
   const files=page.getByRole('navigation',{name:'查询文件夹'})
   const saved=files.getByText(name,{exact:true})
   const editor=page.locator('#editor .cm-content')
@@ -250,16 +359,25 @@ async function assistQuery(){
   }
   await editor.press('Control+End')
   const before=await editor.innerText()
+  const area=page.locator('#editor')
+  await area.getByRole('heading',{name,exact:true}).waitFor()
+  assert.equal(await area.getByText(/更新于/).count(),1)
   await click('AI小数',page)
-  const panel=page.locator('#ai-panel')
+  const example=panel.locator('button.example').first()
+  const prompt=await example.locator('span').innerText()
+  const {models}=await api.get('pdq/queries/options')
+  assert.ok(prompt.includes(models[model.code].name),'示例应优先使用光标所在语句的授权模型')
+  await capture('08a-PDQ对话示例')
+  await example.click()
+  assert.equal(await label('描述查询需求',panel).inputValue(),prompt)
+  assert.equal(await panel.locator('.turn').count(),0,'点示例只填入，不直接提问')
+  await click('新对话',panel)
+  assert.equal(await label('描述查询需求',panel).inputValue(),'')
+  await click('查询范围',panel)
   await label('AI 模型范围',panel).selectOption(model.code)
-  await label('描述查询需求',panel).fill('按城市汇总成交金额，按成交总额降序排列')
-  const sending=page.waitForRequest(r=>r.url()===baseURL+'/api/pdq/metrics/assist'&&r.method()==='POST')
-  await click('生成 SQL',panel)
-  const sent=(await sending).postDataJSON()
+  const {sent}=await askQuery('按城市汇总成交金额，按成交总额降序排列','采用草稿')
   assert.equal(sent.current,'')
   assert.equal(sent.model,model.code)
-  await button('采用草稿',panel).waitFor({timeout:52000})
   assert.equal(await editor.innerText(),before)
   await editor.press('Control+Home')
   await click('采用草稿',panel)
@@ -293,12 +411,14 @@ async function assistQuery(){
     assert.equal(await editor.innerText(),before)
     await editor.press('Control+s')
     assert.ok((await synced).ok())
-    await page.reload()
-    await saved.click()
-    await editor.press('Control+End')
-    assert.equal(await editor.innerText(),before,'重新加载服务端保存的查询文件')
   }
-  console.log('AI 小数在 PDQ 保留前一条 SQL，阻止光标错位，真实执行三行并撤销')
+  await mixedQuery()
+  assert.equal(await editor.innerText(),before,'混合查询不修改 SQL 文件')
+  await page.reload()
+  await saved.click()
+  await editor.press('Control+End')
+  assert.equal(await editor.innerText(),before,'重新加载服务端保存的查询文件')
+  console.log('PDQ 的 AI 小数保留前一条 SQL，核对撤销和重载。混合查询确认后按景区对账通过')
 }
 
 try{

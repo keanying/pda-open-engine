@@ -9,6 +9,7 @@
     "backend/common-open-engine/metrics/snapshot_test.go": "backend/test/_cases/common-open-engine/metrics/snapshot_test.go",
     "backend/common-open-engine/metrics/mysql_metric_test.go": "backend/test/_cases/common-open-engine/metrics/mysql_metric_test.go",
     "backend/common-open-engine/metrics/analysis_test.go": "backend/test/_cases/common-open-engine/metrics/analysis_test.go",
+    "backend/common-open-engine/metrics/conversation_test.go": "backend/test/_cases/common-open-engine/metrics/conversation_test.go",
     "backend/common-open-engine/metrics/endpoint_test.go": "backend/test/_cases/common-open-engine/metrics/endpoint_test.go",
     "backend/common-open-engine/metrics/service_scenarios_test.go": "backend/test/_cases/common-open-engine/metrics/service_scenarios_test.go",
     "backend/common-open-engine/metrics/concurrency_test.go": "backend/test/_cases/common-open-engine/metrics/concurrency_test.go",

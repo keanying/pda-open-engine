@@ -1,12 +1,13 @@
 /**
  * [INPUT]: 支付样本、PDS 授权范围、独立 MySQL 测试库和模型结构。
- * [OUTPUT]: 核对元数据脱敏、来源变更、标签版本、并发目录快照和 AI 只读草稿。
+ * [OUTPUT]: 核对元数据脱敏、来源变更、标签版本、并发目录快照和 AI 只读草稿。验证临时聚合的授权、层级起点、对齐和隔离。
  * [POS]: 不向模型发送测试数据。真实表和批次另由 StarRocks 联调用例验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
 
 import (
+	"encoding/json"
 	"errors"
 	"maps"
 	"net/http/httptest"
@@ -188,5 +189,206 @@ func checkDynamicPDTLabels(t *testing.T, db *storage.Database) {
 	renamed.Name = ""
 	if err := r.bindDefinition(&renamed, label); err != nil || renamed.Name != "实收" {
 		t.Fatal("改版遗漏授权名称", err)
+	}
+}
+
+func TestMixedScenicQuery(t *testing.T) {
+	h := newHierarchyFixture(t)
+	w, c, u, _ := geoScene(t)
+	// 只模拟物理列目录。指标和概念读取真实登记版本，聚合复用景区样本。
+	if _, err := w.db.Exec(`ATTACH DATABASE ':memory:' AS information_schema;
+CREATE TABLE information_schema.tables(TABLE_SCHEMA,TABLE_NAME,TABLE_TYPE);
+CREATE TABLE information_schema.columns(TABLE_SCHEMA,TABLE_NAME,COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_COMMENT);
+INSERT INTO information_schema.tables VALUES('main','ticket','BASE TABLE');
+INSERT INTO information_schema.columns VALUES('main','ticket','poi','varchar(8)','NO',''),('main','ticket','cents','int','NO','');`); err != nil {
+		t.Fatal(err)
+	}
+	e := *h.runtime["dev"]
+	e.catalog, e.warehouse = c, w
+	e.catalog.StarRocks, e.warehouse.local = true, false
+	u.Data = &auth.DataAccess{Models: []string{"ticket", "returned", "codes"}, Tags: []string{"refund"},
+		Fields: map[string][]string{"ticket": {"poi", "cents"}}}
+	r := request{environment: &e, Request: httptest.NewRequest("POST", "/metrics/query", nil), user: u}
+	q := Query{Metrics: []string{"refund"}, Versions: map[string]int64{"refund": 1}, Group: []string{"scenic"}, Concepts: map[string]int64{"scenic": 1}}
+	m := []modelMeasure{{"ticket", "*", "COUNT"}, {"ticket", "cents", "SUM"}}
+	run := func() []row {
+		t.Helper()
+		p, err := r.resolveMixed(q, m)
+		if err != nil || !maps.Equal(p.Query.Versions, q.Versions) || !reflect.DeepEqual(p.Query.Metrics, []string{"refund", "measure_1", "measure_2"}) {
+			t.Fatal(p.Query, err)
+		}
+		if _, err := compile(c, u, p.Plan); !errors.Is(err, denied) {
+			t.Fatal("临时列被当作已登记标签", err)
+		}
+		data, err := h.runtime["dev"].explore(t.Context(), p, Navigation{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data.Rows
+	}
+	rows := run()
+	if len(rows) != 4 || rows[0]["scenic"] != "A" || rows[0]["refund"] != json.Number("2000") || rows[0]["measure_1"] != json.Number("2") ||
+		rows[0]["measure_2"] != json.Number("15000") || rows[1]["scenic"] != "B" || rows[1]["refund"] != nil || rows[1]["measure_1"] != json.Number("1") {
+		t.Fatal(rows)
+	}
+	u.Data.Rows = map[string]auth.RowScope{"ticket": {Field: "buyer", Values: []string{"U1"}}}
+	q.Where = map[string][]string{"scenic": {"A"}}
+	if rows = run(); len(rows) != 1 || rows[0]["measure_1"] != json.Number("1") || rows[0]["measure_2"] != json.Number("10000") {
+		t.Fatal("临时聚合未按隐藏行字段和概念筛选", rows)
+	}
+	if _, err := r.resolveMixed(q, []modelMeasure{{"ticket", "poi", "SUM"}}); err == nil || !strings.Contains(err.Error(), "数值") {
+		t.Fatal("不允许对文本求和", err)
+	}
+	for _, bad := range []modelMeasure{{"ticket", "buyer", "COUNT"}, {"target", "*", "COUNT"}, {"ticket", "poi", "DELETE"}, {"ticket", "*", "COUNT_DISTINCT"}} {
+		if _, err := r.resolveMixed(q, []modelMeasure{bad}); err == nil {
+			t.Fatal("未拦截越权或无效聚合", bad)
+		}
+	}
+	u.Data.Fields["codes"] = []string{"poi"}
+	if _, err := r.resolveMixed(q, m); !errors.Is(err, denied) {
+		t.Fatal("未核验对照表授权", err)
+	}
+	delete(u.Data.Fields, "codes")
+	q.Versions["refund"]++
+	if _, err := r.resolveMixed(q, m); !errors.Is(err, conflict) {
+		t.Fatal("指标改版未拦截", err)
+	}
+	q.Versions["refund"]--
+	q.Concepts["scenic"]++
+	if _, err := r.resolveMixed(q, m); !errors.Is(err, staleConcept) {
+		t.Fatal("概念改版未拦截", err)
+	}
+	if len(q.Metrics) != 1 || c.Tags["measure_1"] != "" || !reflect.DeepEqual(u.Data.Tags, []string{"refund"}) {
+		t.Fatal("临时列污染输入、目录或账号授权")
+	}
+}
+
+func TestMixedDimensionsAndDependencies(t *testing.T) {
+	w, c, u, p := scene(t)
+	p.Concepts, p.Query.Concepts = nil, nil
+	p.Query.Metrics, p.Query.Group = []string{"paid"}, []string{"store", "date"}
+	p.Query.Where = map[string][]string{"channel": {"web"}}
+	p.measures = []modelMeasure{{"payment", "buyer", "COUNT_DISTINCT"}}
+	c.Tags["measure_1"] = "同名标签"
+	out, err := compile(c, u, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := w.compute(t.Context(), out)
+	if err != nil || len(data.Rows) != 2 || data.Rows[0]["date"] != "2026-07" || data.Rows[0]["paid"] != json.Number("17000") || data.Rows[0]["measure_2"] != json.Number("1") {
+		t.Fatal("同表别名、月份或同名列跳号错误", data, err)
+	}
+	p.measures = []modelMeasure{{"refund", "cents", "SUM"}}
+	if _, err := compile(c, u, p); err == nil {
+		t.Fatal("跨表同名维度未经确认")
+	}
+	p.Query = Query{Metrics: []string{"net"}}
+	u.Data.AllTags, u.Data.Tags = false, []string{"paid", "net"}
+	if _, err := compile(c, u, p); !errors.Is(err, denied) {
+		t.Fatal("公式借临时聚合绕过退款指标授权", err)
+	}
+	u.Data.AllTags = true
+	p.Definitions["net"] = Definition{Code: "net", Formula: &Formula{Left: "paid", Right: "measure_2", Op: "-"}}
+	if _, err := compile(c, u, p); err == nil {
+		t.Fatal("临时列被公式引用")
+	}
+	p.Query.Metrics = nil
+	if _, err := compile(c, u, p); err == nil {
+		t.Fatal("没有已登记指标")
+	}
+}
+
+func TestMixedCommonPeriod(t *testing.T) {
+	w, c, u, p := scene(t)
+	if _, err := w.db.Exec("UPDATE refund SET ref_date='2026-07'"); err != nil {
+		t.Fatal(err)
+	}
+	p.Concepts["date"].Bindings[0].Grain = "day"
+	p.Concepts["date"].Bindings[1].Grain = "month"
+	p.Query = Query{Metrics: []string{"paid"}, Concepts: map[string]int64{"date": 1}, Group: []string{"date"}}
+	p.measures = []modelMeasure{{"refund", "cents", "SUM"}}
+	out, err := compile(c, u, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := w.compute(t.Context(), out)
+	if err != nil || len(data.Rows) != 1 || data.Rows[0]["date"] != "2026-07" || data.Rows[0]["paid"] != json.Number("30000") || data.Rows[0]["measure_1"] != json.Number("2500") {
+		t.Fatal("共同月份未对齐", data, err)
+	}
+	p.Query.Periods = map[string]string{"date": "day"}
+	if _, err := compile(c, u, p); err == nil || !strings.Contains(err.Error(), "按月") {
+		t.Fatal("临时聚合的月金额不能拆成日金额", err)
+	}
+}
+
+func TestMixedRowCount(t *testing.T) {
+	w, c, u, p := scene(t)
+	if _, err := w.db.Exec("UPDATE payment SET buyer=NULL WHERE state='void'"); err != nil {
+		t.Fatal(err)
+	}
+	u.Data.Rows = map[string]auth.RowScope{"payment": {Field: "channel", Values: []string{"web"}}}
+	p.Query = Query{Metrics: []string{"refund"}}
+	p.measures = []modelMeasure{{"payment", "*", "COUNT"}, {"payment", "buyer", "COUNT"}}
+	out, err := compile(c, u, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := w.compute(t.Context(), out)
+	if err != nil || len(data.Rows) != 1 || data.Rows[0]["measure_1"] != json.Number("4") || data.Rows[0]["measure_2"] != json.Number("3") {
+		t.Fatal("记录数需包括空值，字段计数需排除空值", data, err)
+	}
+	if err := checkDefinition(c, u, Definition{Code: "buyers", Model: "payment", Field: "*", Aggregate: "COUNT"}); !errors.Is(err, denied) {
+		t.Fatal("已登记标签不接受 *", err)
+	}
+	p.measures = p.measures[:1]
+	u.Data.Fields = map[string][]string{"payment": {}}
+	if _, err := compile(c, u, p); !errors.Is(err, denied) {
+		t.Fatal("无可见字段不能查询记录数", err)
+	}
+}
+
+func TestMixedHierarchyOrigin(t *testing.T) {
+	w, c, u, p := geoScene(t)
+	if _, err := w.db.Exec(`ALTER TABLE returned ADD COLUMN city_aux TEXT;
+UPDATE returned SET city_aux=(SELECT city FROM region WHERE region.scenic=returned.scenic);`); err != nil {
+		t.Fatal(err)
+	}
+	source := c.Models["returned"]
+	source.Fields = append(source.Fields, "city_aux")
+	c.Models["returned"] = source
+	city := p.Concepts["city"]
+	city.Bindings = append(city.Bindings, Binding{Model: "returned", Field: "city_aux", Space: city.Space})
+	p.Concepts["city"] = city
+	p.Query.Metrics = []string{"paid"}
+	p.Query.Hierarchy.Level = "city"
+	p.measures = []modelMeasure{{"returned", "*", "COUNT"}}
+	u.Data.Fields = map[string][]string{"returned": {"scenic", "cents"}}
+	check := func(start int, field string) {
+		t.Helper()
+		out, err := compile(c, u, p)
+		if err != nil || out.finest != start || out.routes["measure_1"].binding.Field != field || len(out.Definitions["measure_1"].Dimensions) != 1 {
+			t.Fatal("仅使用最细授权起点", out.routes, err)
+		}
+		data, err := w.compute(t.Context(), out.atLevel(1, map[string]string{"province": "贵州"}))
+		if err != nil || len(data.Rows) != 2 || data.Rows[1]["city"] != "贵阳" || data.Rows[1]["paid"] != json.Number("22000") || data.Rows[1]["measure_1"] != json.Number("1") {
+			t.Fatal("按省筛选后跨层对齐城市", data, err)
+		}
+	}
+	check(0, "scenic")
+	u.Data.Fields["returned"] = []string{"city_aux", "cents"}
+	check(1, "city_aux")
+	p.Query.Hierarchy.Level = "scenic"
+	if _, err := compile(c, u, p); err == nil {
+		t.Fatal("粗粒度来源不允许下拆至未授权的景区")
+	}
+	p.Query.Hierarchy.Level = "city"
+	u.Data.Fields["returned"] = []string{"cents"}
+	if _, err := compile(c, u, p); !errors.Is(err, denied) {
+		t.Fatal("没有可读起点时应拒绝", err)
+	}
+	u.Data.Fields = map[string][]string{"codes": {"poi"}}
+	p.Query.Metrics, p.measures = []string{"refund"}, []modelMeasure{{"ticket", "*", "COUNT"}}
+	if _, err := compile(c, u, p); !errors.Is(err, denied) {
+		t.Fatal("临时聚合不得跳过景区对照表授权", err)
 	}
 }

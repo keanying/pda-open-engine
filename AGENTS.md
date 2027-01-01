@@ -14,11 +14,11 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
   - test/ 集中放置 Go 用例和测试辅助包。用例按 `_cases/模块/包/` 分目录，新增文件须登记 `overlay.json`。保留 `go test ./...` 入口。
   - test/starrocks/ 显式启动单节点联调。使用独立的回环端口、数据库、账号和样本。启动说明见 docs/StarRocks本机联调.md。
   - common-open-engine/ 分为 agent、auth、config、data、execution、logging、metrics、records、server 和 storage。storage 在监听前按库迁移。records 分环境保存账号的业务记录。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
-  - common-open-engine/agent/ 编排各环境的模型请求。业务包提供授权范围和草稿校验器。PDT、PDQ 共用 AI 小数。采用、运行和发布各自确认。见 docs/AI小数与公共Agent.md。
+  - common-open-engine/agent/ 编排各环境的模型请求。业务包提供授权范围和草稿校验器。PDT、PDQ 共用 AI 小数。PDQ 对话在授权目录中选择标签、模型或两者。模型没有执行工具。采用、运行和发布各自确认。见 docs/AI小数与公共Agent.md。
   - pda-open-engine-app/ 组合五个服务，编译时嵌入 Vue 构建产物。
   - pdd-open-engine/ 数据服务。普通 API 从授权模型、共享指标或只读 SQL 取数。草稿修订与发布版本分开。普通与指标 API 共用环境密钥，按发布版本订阅。见 docs/普通API执行与联调.md。开发会话可预览已订阅的响应。按返回路径钻取，固定批次沿用响应批次号。PDS 单独记录预览。
   - pdt-open-engine/ 标签中心。按 PDS 范围采集 StarRocks 物理表。按业务域、数据域归档，登记共享指标、业务本体和计算任务。PDG 按环境刷新，PDQ 与 PDD 复用同一批次。
-  - metrics 位于 common-open-engine/。跨模型分组和筛选固定 PDT 确认的概念版本。PDQ 与 PDD 共用映射及单位校验。时间概念可声明来源粒度。共同周期同时约束分组和筛选。见 docs/业务本体与指标语义.md。
+  - metrics 位于 common-open-engine/。跨模型分组和筛选固定 PDT 确认的概念版本。PDQ 与 PDD 共用映射及单位校验。时间概念可声明来源粒度。共同周期同时约束分组和筛选。PDQ 可将单次模型聚合与登记标签按确认的本体对齐。临时列仅用于查询。见 docs/业务本体与指标语义.md。
   - PDT 可检查对照表，人工确认上下级单链。指标草稿可试算各层，预览与登记核对依赖版本。PDQ 与 PDD 只开放所有指标支持的层级。按各层分别聚合，固定批次一次切换。见 docs/本体关系画布与层级查询.md。
   - 指标刷新在切换批次前，按片号回读结果并比对原文。校验失败保留上次成功批次。
   - pdq-open-engine/ editor 负责 SQL 词法与排版。query 按环境隔离只读执行、并发、取消与快照分页。StarRocks 模式由 metrics 绑定 PDS 授权，PDG 与 PDQ 查询复用 PDD 的只读 SQL 编译器。
@@ -35,6 +35,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
   `test:starrocks:endpoints` 验证普通 API 的独立调用。`test:starrocks:endpoints:browser` 在页面验证三种来源。
   `test:starrocks:pdq`、`test:starrocks:pdq:browser` 和 `test:starrocks:roles` 对账 SQL、模型、组合指标转 API 和八种角色。见 docs/PDQ即席分析与API联调.md。
   路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
+  PDQ 仅在当前 SQL 执行返回缺权目标时弹出 PDS 申请。追加字段保留原行范围。审批后由本人重跑。
   PDQ、PDT、PDD 在原列表标识他人登记且可见的资产。分享标识不影响 PDS 授权。
   PDT 与 PDD 在未配置数仓时共用本机多维预览。已配置数仓时，PDD 目录与订阅读取服务端版本。PDA 检索和 PDT 引用按接口编号定位。
   PDT 本体关系画布与 PDG 工作流共用坐标、缩放和环路检测。PDQ 与 PDD 共用层级选择和结果导航。刷新目录保留表单，固定批次翻页核对批次号。

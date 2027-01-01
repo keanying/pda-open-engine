@@ -1,5 +1,5 @@
 /**
- * [INPUT]: PDS 鉴权后的模块路由、结构化定义、查询或发布请求。
+ * [INPUT]: PDQ 可附加本次模型聚合。PDS 鉴权后的模块路由、结构化定义、查询或发布请求。
  * [OUTPUT]: 挂载物理表采集、预览和授权 AI 草稿。PDT 展示待复核公式，校验草稿依赖，按授权登记新标签、字段版本、本体与任务，检查归属及分层预览，PDQ 查询，按需保留表格数值原文。PDD 发布、订阅、轮换密钥、响应预览与调用。
  * [POS]: 三个模块只挂载各自操作。固定环境和身份来自中间件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -14,6 +14,7 @@ import (
 	"maps"
 	"mime"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -144,11 +145,8 @@ type reviewMetric struct {
 	Problem string `json:"problem"`
 }
 
-func directory(r request, review bool) (any, error) {
-	assets, defs, err := r.definitions(r.Context())
-	if err != nil {
-		return nil, err
-	}
+// 目录与对话共用可见范围。标签必须连同公式依赖通过授权与编译。
+func (r request) visibleMetrics(assets []asset, defs map[string]Definition, review bool) ([]asset, []reviewMetric) {
 	items := []asset{}
 	pending := []reviewMetric{}
 	for _, a := range assets {
@@ -159,6 +157,15 @@ func directory(r request, review bool) (any, error) {
 			pending = append(pending, reviewMetric{a, err.Error()})
 		}
 	}
+	return items, pending
+}
+
+func directory(r request, review bool) (any, error) {
+	assets, defs, err := r.definitions(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	items, pending := r.visibleMetrics(assets, defs, review)
 	visible, err := concepts(r)
 	if err != nil {
 		return nil, err
@@ -306,17 +313,27 @@ func (r request) tableResponse(data result, page, size int, state *refreshState)
 
 // 只冻结实际依赖的版本。可选版本声明用于识别页面打开后的口径变更。
 func (r request) resolve(q Query) (compiled, error) {
+	return r.resolveMixed(q, nil)
+}
+
+// 已登记指标沿用既有版本契约。只有 PDQ 可以在一次查询内补充模型聚合。
+func (r request) resolveMixed(q Query, measures []modelMeasure) (compiled, error) {
 	assets, defs, err := r.definitions(r.Context())
 	if err != nil {
 		return compiled{}, err
 	}
-	p, err := r.currentPlan(r.Context(), r.user, Plan{Query: q, Definitions: defs})
+	p, err := r.currentPlan(r.Context(), r.user, Plan{Query: q, Definitions: defs, measures: measures})
 	if err != nil {
 		return compiled{}, err
 	}
 	versions := p.versions(assets, "")
 	if q.Versions != nil && !maps.Equal(q.Versions, versions) {
 		return compiled{}, conflict
+	}
+	if len(measures) > 0 {
+		if err := r.checkMeasures(p, len(q.Metrics)); err != nil {
+			return compiled{}, err
+		}
 	}
 	p.Query.Versions = versions
 	return p, nil
@@ -328,9 +345,11 @@ func query(r request) (any, error) {
 	}
 	var in struct {
 		Navigation
-		Query Query `json:"query"`
-		Page  int   `json:"page"`
-		Size  int   `json:"pageSize"`
+		Query    Query          `json:"query"`
+		Measures []modelMeasure `json:"measures,omitempty"`
+		Columns  []string       `json:"columns,omitempty"`
+		Page     int            `json:"page"`
+		Size     int            `json:"pageSize"`
 	}
 	if err := r.decode(&in); err != nil {
 		return nil, err
@@ -341,9 +360,16 @@ func query(r request) (any, error) {
 	if len(in.Query.Metrics) > 0 {
 		r.audit.Subject = in.Query.Metrics[0]
 	}
-	p, err := r.resolve(in.Query)
+	if len(in.Measures) > 0 && (!r.catalog.StarRocks || in.Query.Versions == nil) {
+		return nil, invalid
+	}
+	p, err := r.resolveMixed(in.Query, in.Measures)
 	if err != nil {
 		return nil, err
+	}
+	// 登记同名标签会改变临时列编码。禁止用旧标题解释新顺序。
+	if (len(in.Measures) > 0 || in.Columns != nil) && !slices.Equal(in.Columns, p.Query.Metrics) {
+		return nil, conflict
 	}
 	data, err := r.explore(r.Context(), p, in.Navigation)
 	if err != nil {

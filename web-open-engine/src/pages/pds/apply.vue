@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 已授权范围、申请来源、模型字段与标签目录、全局当前环境。
+[INPUT]: 已授权范围、申请来源、ModelRequestFields、模型字段与标签目录、全局当前环境。
 [OUTPUT]: 区分空目录与已获权。只为本人申请指定字段和行、标签或受控环境的临时运维权限。
 [POS]: PDS 统一受理跨模块申请。服务端裁定申请范围、期限与审批人。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,7 +11,8 @@ import { site, stageName } from '../../store/environment.js'
 import { ui, go } from '../../store/workspace.js'
 import { sendRequest } from '../../api/pds.js'
 import { tables, labels, fieldsOf } from '../../modules/pds/access.js'
-import { requestInput, kinds, requestScope } from '../../modules/pds/requests.js'
+import ModelRequestFields from '../../modules/pds/ModelRequestFields.vue'
+import { requestInput, kinds, requestScope, dataPeriods } from '../../modules/pds/requests.js'
 
 const target = ui.accessIntent
 ui.accessIntent = null
@@ -32,8 +33,7 @@ const fields = computed(() => fieldsOf(form.asset))
 const isOps = computed(() => form.kind === 'ops')
 const resource = computed(() => form.kind === 'tag' ? '标签' : '模型')
 const hasCatalog = computed(() => (form.kind === 'tag' ? labels : tables).length > 0)
-const periods = computed(() => isOps.value ? [1,7] : [7,30,90])
-const all = computed(() => form.fields.length === fields.value.length)
+const periods = computed(() => isOps.value ? [1,7] : dataPeriods)
 function chooseType() {
   error.value = ''
   form.asset = ''
@@ -46,7 +46,7 @@ watch(() => form.asset, () => {
   form.limit = false
   form.field = fields.value[0]?.[0] || ''
   form.values = ''
-})
+}, { immediate:true })
 function toList() {
   ui.requestBox = 'mine'
   go('review')
@@ -86,30 +86,7 @@ async function submit() {
               </select>
             </label>
           </div>
-          <template v-if="form.asset && form.kind==='model'">
-            <div>
-              <label class="inline-flex items-center gap-2 font-semibold">
-                <input type="checkbox" :checked="all" :indeterminate="!all && form.fields.length>0"
-                  @change="form.fields=all ? [] : fields.map(([field])=>field)" />全部字段
-                <small class="text-slate-500">已选 {{ form.fields.length }} / {{ fields.length }}</small>
-              </label>
-              <div class="fields mt-3">
-                <label v-for="[field,name] in fields" :key="field" class="flex items-center gap-2 border rounded-lg p-3">
-                  <input type="checkbox" v-model="form.fields" :value="field" /><span>{{ name }} <code>{{ field }}</code></span>
-                </label>
-              </div>
-            </div>
-            <div>
-              <label class="inline-flex items-center gap-2 font-semibold"><input type="checkbox" v-model="form.limit" />限定行范围</label>
-              <span class="ml-3 text-slate-500">{{ form.limit ? '按指定值精确匹配' : '将申请全部行' }}</span>
-              <div v-if="form.limit" class="flex gap-4 flex-wrap mt-3">
-                <select v-choice v-model="form.field" aria-label="过滤字段" class="control">
-                  <option v-for="[field,name] of fields" :key="field" :value="field">{{ name }} · {{ field }}</option>
-                </select>
-                <textarea class="field grow" v-model="form.values" placeholder="每行填写一个允许值，最多 100 个" rows="3" aria-label="允许值" />
-              </div>
-            </div>
-          </template>
+          <ModelRequestFields v-if="form.asset && form.kind==='model'" :form="form" :fields="fields"/>
           <p v-else-if="form.kind!=='model'" class="text-slate-500">{{ requestScope(form) }}</p>
           <label class="block">使用用途
             <textarea class="field w-full" aria-label="使用用途" v-model="form.reason" placeholder="请说明使用场景和需要的范围" rows="3" maxlength="500" />
@@ -128,9 +105,6 @@ async function submit() {
   </main>
 </template>
 <style scoped>
-.fields { display:grid; gap:.7rem; grid-template-columns: repeat(auto-fill,minmax(min(100%,15rem),1fr)); }
-.fields label:has(:checked) { background:#eef2ff; border-color:#c7d2fe; }
-.fields code { display:block; font-size:.9em; color:#64748b; }
 textarea.field { height:auto; resize:vertical; }
 label > :is(select,textarea) { display:block; margin-top:.45rem; }
 </style>

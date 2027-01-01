@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDQ 下发的词条、SQL 原文和光标位置。
- * [OUTPUT]: 词表索引、着色区间、HTML 着色、补全和光标所在的语句范围。sqlCode 保留原行列供校验与参数绑定使用。
+ * [OUTPUT]: 词表索引、着色区间、HTML 着色、补全和光标所在的语句范围。firstSQLSource 仅为提问示例识别来源。sqlCode 保留原行列供校验与参数绑定使用。
  * [POS]: 即席查询、普通 SQL 编辑器、AI小数和 PDD 共用词法边界。词表由 PDQ 下发。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -30,6 +30,24 @@ export function sqlCode(text,maskStrings=false){
   if(type==='c'||maskStrings&&type==='s')return word.replace(/[^\r\n]/g,' ')
   return word
  })
+}
+
+// 只为本地示例找首个表名，不绑定查询范围。忽略注释、字符串和子查询外的括号。
+export function firstSQLSource(text){
+ let start
+ for(const match of text.matchAll(tokens)){
+  const word=match[0]
+  if(start!==undefined&&text.slice(start,match.index).trim())start=undefined
+  if(literalType(word)==='c'){
+   if(start!==undefined)start=match.index+word.length
+   continue
+  }
+  if(start!==undefined&&/^(?:[a-z_]\w*|`[a-z_]\w*`)$/i.test(word)){
+   return word.replaceAll('`','')
+  }
+  start=/^(?:from|join)$/i.test(word)?match.index+word.length:undefined
+ }
+ return ''
 }
 
 export function* sqlTokens(text,catalog){

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 空库和显式载入的脱敏数据、内存 HTTP 服务、独立会话与可取消上下文。
- * [OUTPUT]: 覆盖聚合、关联、语句边界、超时、取消、跨环境并发、配额、快照与云端隔离、StarRocks 环境绑定和模式切换、模型与字段授权、行过滤、撤权、过期和分页。
+ * [OUTPUT]: 覆盖聚合、关联、语句边界、超时、取消、跨环境并发、配额、快照与云端隔离、StarRocks 环境绑定和模式切换、模型与字段授权、申请目标与伪列排除、行过滤、撤权、过期和分页。
  * [POS]: PDQ 在无腾讯云凭据与外部数据库时的执行回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -243,6 +243,42 @@ func TestAccountDataRestrictions(t *testing.T) {
 	}
 	if _, err := queryFixture(t).localQuery(ctx, auth.DataAccess{}, "SELECT COUNT(*) FROM dwd_order_detail", 1); err == nil {
 		t.Fatal("未授权账号不应获得行数")
+	}
+}
+
+func TestQueryAccessSnapshot(t *testing.T) {
+	s := queryFixture(t)
+	src := querySource{local: auth.DataAccess{Models: []string{"dim_store"}, Fields: map[string][]string{"dim_store": {"city"}}, Rows: map[string]auth.RowScope{"dim_store": {Field: "store_id", Values: []string{"SH001"}}}}}
+	for _, tc := range []struct{ sql, status, kind, asset string }{
+		{"SELECT COUNT(*) FROM dwd_order_detail", "failed", "model", "dwd_order_detail"},
+		{"SELECT store_id FROM dim_store", "failed", "field", "dim_store"},
+		{"SELECT * FROM dim_store", "failed", "field", "dim_store"},
+		{"SELECT store_id,typo FROM dim_store", "failed", "", ""},
+		{"SELECT * FROM typo", "failed", "", ""},
+		{"SELECT store_id FROM dim_store WHERE", "failed", "", ""},
+		{"SELECT store_id FROM dim_store; SELECT 1", "failed", "", ""},
+		{"SELECT rowid FROM dim_store", "failed", "", ""},
+		{"SELECT city FROM dim_store WHERE city='北京'", "success", "", ""},
+	} {
+		v, err := s.submit("one", src, tc.sql)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Wait()
+		got, rows, ok := s.get(v.ID, "one", false)
+		if !ok || got.Status != tc.status || (got.Access == nil) != (tc.kind == "") || got.Status == "failed" && rows != nil {
+			t.Fatal(tc.sql, got)
+		}
+		if got.Access != nil && (got.Access.Kind != tc.kind || got.Access.Asset != tc.asset) {
+			t.Fatal(tc.sql, got.Access)
+		}
+		body, _ := json.Marshal(got)
+		if strings.Contains(string(body), "SH001") || strings.Contains(string(body), tc.sql) {
+			t.Fatal("快照泄露行条件或 SQL")
+		}
+		if _, _, ok := s.get(v.ID, "other", false); ok {
+			t.Fatal("跨会话读取申请目标")
+		}
 	}
 }
 

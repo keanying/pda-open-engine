@@ -1,11 +1,14 @@
 <!--
-[INPUT]: 按 PDA 传入的编码打开授权模型，重连保留原目标。ModelQuery 与侧栏复用授权模型。MetricWorkbench 连接服务端指标查询与发布。store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。StarRocks 使用服务端 AI 草稿。
-[OUTPUT]: 同一侧栏就地标记已分享模型。空目录可直接新建根查询。收起后显示即席目录。在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。运行光标所在的语句。可停止、查看日志和分页结果。
-[POS]: PDQ 即席查询入口。queryRun 跟踪服务端只读查询。按授权展示转为 API 与申请导出。转为 API 只传本次成功语句或模型选列。导出只传快照编号和列信息。
+[INPUT]: 查询文件、当前语句、环境授权模型和服务端执行状态。PDA 传入模型编码。AI 小数提供草稿或指标方案。
+[OUTPUT]: 原文件树与编辑器共用查询结果、分页和钻取。仅手写 SQL 执行缺权时按服务端提示弹出申请。
+[POS]: PDQ 即席查询入口。PDS 受理申请。转 API 传成功语句或模型选列。导出只传快照编号和列信息。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import MetricWorkbench from "../../components/data/MetricWorkbench.vue"
+import MetricWorkbench from '../../components/data/MetricWorkbench.vue'
+import MetricRows from '../../components/data/MetricRows.vue'
+import {hierarchyColumns,resultPage} from '../../components/data/hierarchyQuery.js'
+import {metricRequest} from '../../api/metrics.js'
 import {ref,computed,watch,onMounted,onUnmounted,nextTick} from 'vue'
 import ModelQuery from '../../modules/pdq/ModelQuery.vue'
 import {chooseModel,modelQuery} from '../../modules/pdq/modelQuery.js'
@@ -13,6 +16,8 @@ import QueryTree from '../../modules/pdq/QueryTree.vue'
 import QueryEditor from '../../modules/pdq/QueryEditor.vue'
 import QueryResults from '../../modules/pdq/QueryResults.vue'
 import QueryAssistant from '../../modules/pdq/QueryAssistant.vue'
+import QueryAccessDialog from '../../modules/pds/QueryAccessDialog.vue'
+import {queryGrant} from '../../modules/pds/requests.js'
 import TaskLog from '../../components/data/TaskLog.vue'
 import {tasks,addTask,saveTask,activeTaskId,rememberTask} from '../../store/queries'
 import {useEditorSave} from '../../store/editorSave'
@@ -21,9 +26,9 @@ import {statementAt} from '../../components/editor/sqlLanguage.js'
 import {cancelQuery,engineName,failure,queryMode} from '../../api/queryExecution'
 import {followQuery,submitQuery} from '../../modules/pdq/queryRun'
 import {models,tags,tagSpec,specSql,modelSQL} from '../../mock/catalog'
-import {can,mayApply,canCreateApi,canExport} from '../../store/identity'
+import {can,canCreateApi,canExport} from '../../store/identity'
 import {ui,go,startFlow} from '../../store/workspace'
-const tree=ref(),editor=ref(),grid=ref()
+const tree=ref(),editor=ref(),grid=ref(),workbench=ref()
 const current=ref(activeTaskId())
 const task=computed(()=>tasks().find(t=>t.id===current.value))
 const sql=ref(task.value?.values[2]||'')
@@ -48,7 +53,8 @@ function selectTask(id){
  if(current.value===id||!fileSave.flush())return
  openTask(id)
 }
-function openTask(id){
+function openTask(id,keepChat=false){
+ if(!keepChat)chatKey.value++
  current.value=id
  sql.value=task.value?.values[2]??''
  fileSave.reset()
@@ -93,9 +99,6 @@ function navigateTabs(event){
 const queryId=ref(''),canceling=ref(false),engine=ref('正在连接'),mode=ref('')
 const modelMode=ref(false),catalog=ref({}),selection=ref(chooseModel('',{}))
 const plan=computed(()=>modelQuery(catalog.value,selection.value))
-const modelSearch=ref('')
-const matchingModels=computed(()=>Object.entries(catalog.value).filter(([code,model])=>
- (model.name+' '+code).toLowerCase().includes(modelSearch.value.trim().toLowerCase())))
 function openModel(code){
  if(!fileSave.flush())return
  if(code!==selection.value.code)selection.value=chooseModel(code,catalog.value)
@@ -104,9 +107,10 @@ function openModel(code){
 const hasModels=computed(()=>Object.keys(catalog.value).length>0)
 const nameOfQuery=computed(()=>modelMode.value?plan.value.name+' · 模型查询':task.value?.values[0])
 const input=computed(()=>modelMode.value?plan.value.sql:body.value.trim())
-const lastRun=ref(null)
+const lastRun=ref(null),analysis=ref(null)
+let metricController
 const stale=computed(()=>!!result.value?.ok&&lastRun.value?.input!==input.value)
-const canTransfer=computed(()=>!!input.value&&!running.value&&!!mode.value&&
+const canTransfer=computed(()=>!analysis.value&&!!input.value&&!running.value&&!!mode.value&&
  (mode.value!=='starrocks'||(result.value?.ok&&!stale.value)))
 const transferTip=computed(()=>{
  if(!canTransfer.value&&mode.value==='starrocks')return '请先成功运行当前查询'
@@ -155,8 +159,20 @@ async function connect(){
  finally{connecting.value=false}
 }
 onMounted(connect)
+const access=ref(null),submitted=ref(false)
+watch(input,()=>{submitted.value=false})
+function closeAccess(sent){
+ access.value=null
+ submitted.value=sent
+ nextTick(()=>editor.value?.focus())
+}
 function resetOutput(){
+ access.value=null
+ submitted.value=false
  generation++
+ metricController?.abort()
+ metricController=undefined
+ analysis.value=null
  queryId.value=''
  lastRun.value=null
  canceling.value=false
@@ -165,8 +181,9 @@ function resetOutput(){
  logs.value=[]
  result.value=null
 }
-onUnmounted(()=>generation++)
+onUnmounted(()=>{generation++;metricController?.abort()})
 async function stopQuery(){
+ if(metricController){metricController.abort();return}
  if(!queryId.value||canceling.value)return
  const id=queryId.value
  canceling.value=true
@@ -203,10 +220,14 @@ async function run(){
    logs.value=v.log
    if(v.status==='canceling')canceling.value=true
   })
-  if(!attached())return
+  if(!attached()||!out)return
   result.value=out
   logs.value=out.log
   tab.value=out.ok?'result':'log'
+  // 其他文件、过期语句、模型选列和非权限错误都不打断编辑。
+  if(!out.ok&&out.access&&!modelMode.value&&lastRun.value?.input===input.value){
+   access.value=queryGrant(out.access)
+  }
  }catch(e){
   if(!attached())return
   if(e.status===409)mode.value=''
@@ -215,6 +236,29 @@ async function run(){
   tab.value='log'
  }finally{
   if(attached()){running.value=false;canceling.value=false}
+ }
+}
+// 首次确认从默认层级开始。翻页沿用当前路径，上卷和下钻回到第一页。
+async function runAnalysis(plan,page,position){
+ if(!can('query')||running.value||!fileSave.flush())return
+ const view=resultPage(analysis.value?.data,page,position)
+ resetOutput()
+ const token=generation
+ const ac=metricController=new AbortController()
+ const {query,measures,columns}=plan
+ running.value=true
+ selectTab('result')
+ try{
+  const data=await metricRequest('pdq','/query',{query,measures,columns,...view,pageSize:50},ac.signal)
+  if(token!==generation)return
+  analysis.value={plan,data,columns:[...hierarchyColumns(data.hierarchy),...query.group,...columns]}
+  logs.value=[{level:'INFO',text:'查询成功，共 '+data.total+' 行'}]
+ }catch(e){
+  if(token!==generation)return
+  result.value=failure(ac.signal.aborted?new Error('已停止查询'):e)
+  logs.value=result.value.log
+ }finally{
+  if(token===generation){running.value=false;metricController=undefined}
  }
 }
 // 当前结果对应一条语句。移动光标不会把另一条未执行的语句带到 PDD。
@@ -230,7 +274,11 @@ function toApi(){
  })
 }
 // ---------- AI小数 ----------
-const ai=ref(false),aiToggle=ref()
+const ai=ref(false),aiToggle=ref(),chatKey=ref(0)
+function acceptNewQuery(draft){
+ if(task.value||!fileSave.flush())return
+ openTask(addTask('','未命名查询',draft).id,true)
+}
 watch(ai,open=>{if(!open)aiToggle.value?.focus()},{flush:'post'})
 watch(task,value=>{if(!value)ai.value=false})
 // 导出：带上当前结果去导出记录页发起申请
@@ -245,55 +293,42 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
 <template>
 <main id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-1">
  <SideLayout title="即席目录" icon="fa-folder-tree" width="220px">
-  <template #head><span class="font-medium">SQL 文件</span></template>
   <template #actions>
    <button class="op-icon" v-tip="'新建查询'" aria-label="新建查询" @click.stop="tree.add('','task')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i></button>
    <button class="op-icon" v-tip="'新建文件夹'" aria-label="新建文件夹" @click.stop="tree.add('','dir')"><i aria-hidden="true" class="fa-solid fa-folder-plus text-xs"></i></button></template>
   <template #side>
    <QueryTree ref="tree" :model-value="modelMode?0:current" @update:model-value="selectTask"/>
-   <nav v-if="hasModels" class="model-links hidden lg:block" aria-label="可查询的模型">
-    <div class="flex items-center justify-between mb-2"><span class="font-medium">数据模型</span><span class="text-xs text-slate-500">StarRocks</span></div>
-    <input v-if="Object.keys(catalog).length>7" class="field mb-2" v-model="modelSearch" type="search" aria-label="搜索模型" placeholder="名称或表名"/>
-    <button v-for="[code,model] of matchingModels" :key="code" type="button" class="model-link"
-     :aria-pressed="modelMode&&selection.code===code" :title="model.name+' · '+code" @click="openModel(code)">
-     <i class="fa-solid fa-table text-xs" aria-hidden="true"></i>
-     <span class="min-w-0"><span class="block truncate">{{model.name}}</span><code class="block truncate text-xs text-slate-500">{{code}}</code></span>
-     <small v-if="model.shared" class="pill shrink-0 ml-auto">已分享</small>
-    </button>
-    <p v-if="!matchingModels.length" class="text-xs text-slate-500">未找到模型</p>
-   </nav>
   </template>
 
   <div v-fill class="query-workspace" :class="{modelMode}">
    <div class="query-main grid gap-4 min-w-0">
    <section id="editor" class="panel !p-3 flex flex-col min-w-0" @click.stop>
     <div class="flex flex-wrap items-center gap-2 mb-2.5">
-     <div v-if="mode==='starrocks'" class="semi-tabs" role="group" aria-label="查询方式">
-      <button type="button" :class="{on:!modelMode}" :aria-pressed="!modelMode" @click="setMode(false)">SQL 查询</button>
-      <button type="button" :class="{on:modelMode}" :aria-pressed="modelMode" :disabled="!hasModels" v-tip="hasModels?'按模型选择字段与条件':'暂无已授权模型'" @click="setMode(true)">模型查询</button>
-     </div>
-     <template v-if="!modelMode">
-     <i v-if="mode!=='starrocks'" aria-hidden="true" class="fa-solid fa-file-code text-brand-400"></i>
-     <h2 class="font-semibold truncate max-w-[20rem]">{{task?.values[0]||'未选择查询'}}</h2>
-     <span v-if="task" class="query-file-meta text-xs text-slate-400 truncate">{{task.values[1]}} · 更新于 {{task.values[3]}}</span>
+     <button v-if="modelMode" type="button" class="op" @click="setMode(false)"><i aria-hidden="true" class="fa-solid fa-arrow-left mr-1"></i>SQL 查询</button>
+     <template v-else>
+      <i aria-hidden="true" class="fa-solid fa-file-code text-brand-400"></i>
+      <h2 class="font-semibold truncate max-w-[min(20rem,84%)]" :title="task?.values[0]">{{task?.values[0]||'未选择查询'}}</h2>
+      <span v-if="task" class="query-file-meta text-xs text-slate-400 truncate">{{task.values[1]||'根目录'}}<template v-if="task.values[3]"> · 更新于 {{task.values[3]}}</template></span>
      <span v-if="task&&saveState" role="status" class="text-xs whitespace-nowrap" :class="saveState==='failed'?'text-rose-600':saveState==='pending'?'text-amber-600':'text-slate-500'">{{saveText[saveState]}}</span>
      <button v-if="saveState==='failed'" type="button" class="op" @click="revert" @blur="confirmRevert=false" @keydown.esc="confirmRevert=false">
       {{confirmRevert?'确认放弃未保存内容':'恢复上次保存'}}
      </button>
      </template>
      <div class="query-tools ml-auto flex flex-wrap items-center justify-end gap-2">
-      <MetricWorkbench module="pdq"/>
-      <a v-if="mayApply() && (mode==='starrocks'?!hasModels:!models().length)" href="#/apply" class="minor !h-8">申请数据权限</a>
+      <button v-if="mode==='starrocks'" type="button" class="op-icon" aria-label="模型查询" :aria-pressed="modelMode" :disabled="!hasModels" v-tip="hasModels?'模型查询':'暂无已授权模型'" @click="setMode(true)"><i aria-hidden="true" class="fa-solid fa-table"></i></button>
+      <button type="button" class="op-icon" aria-label="指标查询" v-tip="'指标查询'" @click="workbench.open()"><i aria-hidden="true" class="fa-solid fa-chart-column"></i></button>
+      <MetricWorkbench headless ref="workbench" module="pdq"/>
       <button v-if="modelMode" class="minor !h-8" :disabled="!plan.sql||running" v-tip="'用生成的语句新建 SQL 文件'" @click="openSQL"><i class="fa-solid fa-code" aria-hidden="true"></i>转 SQL</button>
       <button v-else type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'单选格式化所选 SQL，多选或无选区时格式化全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
-      <button v-if="!modelMode" ref="aiToggle" :disabled="!task" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>
+      <button v-if="!modelMode" ref="aiToggle" :disabled="!task&&mode!=='starrocks'" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>
       <button v-if="canCreateApi()" class="minor !h-8" :disabled="!canTransfer" v-tip="transferTip" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
       <button v-if="!modelMode" type="button" class="minor !h-8" :disabled="!dirty" v-tip="'立即保存文件（Ctrl + S）'" aria-keyshortcuts="Control+s Meta+s" @click="fileSave.save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
-      <button v-if="running" type="button" class="primary danger !h-8" :disabled="!queryId||canceling" @click="stopQuery"><i aria-hidden="true" class="fa-solid fa-stop text-xs"></i>{{canceling?'取消中':'停止'}}</button>
+      <button v-if="running" type="button" class="primary danger !h-8" :disabled="(!queryId&&!metricController)||canceling" @click="stopQuery"><i aria-hidden="true" class="fa-solid fa-stop text-xs"></i>{{canceling?'取消中':'停止'}}</button>
       <button v-else-if="!can('query')" class="minor !h-8" disabled>未获查询执行权限</button>
       <button v-else class="primary !h-8" :disabled="connecting||!!mode&&!input" v-tip="!mode?'重新读取查询选项':modelMode?'执行模型查询（Ctrl + Enter）':'运行光标所在的 SQL（Ctrl + Enter）'" @click="run"><i aria-hidden="true" class="fa-solid text-xs fa-play"></i>{{connecting?'连接中…':mode==='dlc'?'运行 DLC':mode?'运行':'重新连接'}}<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
      </div>
     </div>
+    <p v-if="submitted" role="status" class="mb-2 text-xs text-emerald-700">申请已提交，审批通过后请重新运行。</p>
     <p v-if="connectionIssue" role="alert" class="mb-2 break-words text-xs text-rose-600">{{connectionIssue}}</p>
     <ModelQuery v-if="modelMode" :key="selection.code" v-model="selection" :models="catalog" :plan="plan" @run="run"/>
     <div v-show="!modelMode" class="sql-box">
@@ -304,8 +339,8 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
     </div>
    </section>
 
-   <QueryAssistant v-if="task&&!modelMode" :key="current" :open="ai" :live="mode==='starrocks'" :models="catalog" :name="task.values[0]" :body="body" :editor="editor"
-    @close="ai=false" @changed="resetOutput"/>
+   <QueryAssistant v-if="!modelMode&&(task||mode==='starrocks')" :key="chatKey" :open="ai" :live="mode==='starrocks'" :models="catalog" :name="task?.values[0]" :body="body" :editor="editor" :running="running"
+    @close="ai=false" @changed="resetOutput" @query="runAnalysis" @create="acceptNewQuery"/>
   </div>
 
    <ResultDock ref="dock" title="查询输出">
@@ -317,8 +352,8 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
     <template #meta>
      <span v-if="stale" class="text-xs text-amber-700">条件已更改，请重新运行</span>
      <StatusTag v-else-if="status" :text="status"/>
-     <span v-if="result?.ok" class="hidden md:inline truncate">{{result.truncated?'仅预览 ':''}}{{result.total}} 行 · {{result.ms}}ms · {{result.table}}</span>
-     <span v-else-if="!connectionIssue" class="hidden md:inline text-slate-400">{{engine}}</span>
+     <span v-if="result?.ok" class="hidden md:inline truncate">{{result.truncated?'仅预览 ':''}}{{result.total}} 行 · {{result.ms}}ms<template v-if="mode!=='starrocks'"> · {{result.table}}</template></span>
+     <span v-else-if="!connectionIssue&&mode!=='starrocks'" class="hidden md:inline text-slate-400">{{engine}}</span>
     </template>
     <template #actions>
      <template v-if="tab==='result'&&result?.ok&&result.rows.length">
@@ -327,7 +362,11 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
      </template>
     </template>
     <div v-show="tab==='result'" id="query-result" role="tabpanel" aria-labelledby="tab-result" class="h-full overflow-auto" tabindex="0">
-     <QueryResults v-if="result?.ok&&result.rows.length" ref="grid" :result="result"/>
+     <div v-if="analysis" class="p-3">
+      <MetricRows :data="analysis.data" :columns="analysis.columns" :metrics="analysis.plan.columns" :headers="analysis.plan.headers" @page="runAnalysis(analysis.plan,$event)" @navigate="runAnalysis(analysis.plan,1,$event)"/>
+      <button v-if="!analysis.plan.measures?.length" class="op mt-2" @click="workbench.open({asset:{query:analysis.plan.query}})">在指标查询中打开</button>
+     </div>
+     <QueryResults v-else-if="result?.ok&&result.rows.length" ref="grid" :result="result"/>
      <EmptyState v-else-if="result&&!result.ok" :text="status" :hint="result.error"/>
      <EmptyState v-else-if="result" text="查询成功，没有返回行" hint="调整过滤条件后再运行"/>
      <EmptyState v-else :text="running?'正在执行…':'还没有结果'" :hint="running?'切到「查询日志」查看进度':'点「运行」或按 Ctrl + Enter 执行查询'"/>
@@ -339,16 +378,12 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
    </ResultDock>
   </div>
  </SideLayout>
+ <QueryAccessDialog v-if="access" :target="access" @close="closeAccess"/>
 </main>
 </template>
 
 <style scoped>
-.model-links{margin-top:1rem;border-top:1px solid #edf0f6;padding-top:1rem}
-.model-link{display:flex;align-items:center;gap:.65rem;text-align:left;width:100%;padding:.45rem .6rem;border-radius:.5rem}
-.model-link i{color:#8e9bb3}
-.model-link:hover{background:#f6f7fb}
-.model-link[aria-pressed=true]{background:#eef0ff;color:#494acb}
-.model-link[aria-pressed=true] i{color:inherit}
+.query-tools .op-icon[aria-pressed=true]{background:#eef0ff;color:#494acb}
 @media(min-width:1024px){
  .query-workspace.modelMode{--initial-dock-height:clamp(14rem,calc(100% - 28rem),64%)}
 }

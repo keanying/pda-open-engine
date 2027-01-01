@@ -1,6 +1,6 @@
 /**
  * [INPUT]: fixtures 显式提供测试目录。Node 测试框架、隔离的浏览器存储、PDS 角色和本地审批规则。
- * [OUTPUT]: 验证检索与收藏隔离、模块准入、数据范围、授权草稿、账号隔离、回收筛选、到期边界、字段分级、查询、API 调用和明文导出资格。
+ * [OUTPUT]: 验证检索与收藏隔离、模块准入、数据范围、授权草稿、账号隔离、回收筛选、到期边界、字段分级、SQL 补列申请、查询、API 调用和明文导出资格。
  * [POS]: 独立进程模拟登录账号。样例与平台授权分开验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { routes } from '../src/router/routes.js'
 import { editPolicy, toPolicy, accessSummary } from '../src/modules/pds/access.js'
+import { queryGrant, requestInput, requestScope } from '../src/modules/pds/requests.js'
 import { createAccount, saveAccess } from '../src/api/pds.js'
 import { identity, roleLabels, scoped, canPage, canModule, canField, canExport } from '../src/store/identity.js'
 import { permissions, filterAccounts } from '../src/modules/pds/governance.js'
@@ -133,6 +134,33 @@ test('新账号只有工作台与本人申请，业务模块和导出能力需�
   assert.equal(canExport(account), false)
   assert.equal(canPage({ page: 'export', group: 'PDQ' }, account), false)
   assert.equal(canPage({ page: 'home', group: 'PDA' }, { modules: [] }), true)
+})
+
+test('PDQ 仅提示已登记的未授权字段，PDS 补列审批沿用原行范围', t => {
+  const prior = identity.user
+  t.after(() => { identity.user = prior })
+  identity.user = { ...user, modules:['PDQ'], data:{ models:['dim_store'], fields:{ dim_store:['store_id'] } } }
+  const hint = {kind:'field', asset:'dim_store', fields:['city','city','store_id','unknown']}
+  const target = queryGrant(hint)
+  assert.deepEqual(target.selected, ['city'])
+  assert.equal(target.fieldOnly, true)
+  assert.equal(target.columns.some(([code]) => code==='store_id'), false)
+  assert.equal(queryGrant({...hint, fields:['store_id']}), null)
+  assert.equal(queryGrant({...hint, asset:'unknown'}), null)
+  assert.equal(queryGrant({...hint, kind:'row'}), null)
+  assert.equal(queryGrant(null), null)
+  const model = queryGrant({kind:'model', asset:'dwd_order_detail'})
+  assert.deepEqual(model.selected, [])
+  assert.equal(model.fieldOnly, false)
+  const form = {kind:'model',asset:target.asset,days:7,reason:'  门店复盘  ',fields:target.selected}
+  assert.throws(() => requestInput({...form,reason:'   '}), /^Error: 请填写用途$/)
+  assert.throws(() => requestInput({...form,fields:[]}), /至少选择一个字段/)
+  const input = requestInput(form)
+  assert.deepEqual(input,{kind:'model',asset:'dim_store',fields:['city'],days:7,reason:'门店复盘'})
+  assert.equal(requestScope({...input,fieldOnly:true}),'追加字段 city · 保持原行范围')
+  assert.equal(requestScope(input),'city · 全部行')
+  identity.user.roles=['ops']
+  assert.equal(queryGrant(hint), null)
 })
 
 test('逐个授权时隔离草稿。取消模型会移除字段、行限制，空字段和空行条件不扩大权限', () => {

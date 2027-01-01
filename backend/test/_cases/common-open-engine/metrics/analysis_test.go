@@ -1,6 +1,6 @@
 /**
  * [INPUT]: scene 的隔离内存表、会话模型目录与 endpoint 编译器。
- * [OUTPUT]: 验证分享标识、授权边界、字段来源、投影排序、行过滤、限行、金额原文和空值。核对执行端忙碌、取消与非法输入。
+ * [OUTPUT]: 验证分享标识、权限申请目标、跨表别名、排序来源、行过滤、限行、金额原文和空值。核对执行端忙碌、取消与非法输入。
  * [POS]: 在 Go 回归中验证查询计划和快照。跨引擎行为由真实 StarRocks 脚本核对。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,7 +27,49 @@ func analysisFixture(t *testing.T) *Analysis {
 		Rows:   map[string]auth.RowScope{"payment": {Field: "channel", Values: []string{"web"}}},
 	}
 	env := &environment{warehouse: wh, catalog: catalog, slots: make(chan struct{}, 1)}
-	return &Analysis{env: env, scope: request{environment: env, user: u}.endpointScope(), viewer: u.ID}
+	return &Analysis{env: env, scope: request{environment: env, user: u}.endpointScope(), viewer: u.ID, access: u.Data}
+}
+
+func TestAnalysisAccessTarget(t *testing.T) {
+	a := analysisFixture(t)
+	geo, _ := geography()
+	for _, name := range []string{"ticket", "codes"} {
+		a.env.catalog.Models[name] = geo.Models[name]
+	}
+	// 占满执行额度。权限复核只检查语法和目录，不得访问数据源。
+	a.env.slots <- struct{}{}
+	for _, tc := range []struct {
+		sql, kind, asset string
+		fields           []string
+	}{
+		{"SELECT * FROM refund", "model", "refund", nil},
+		{"SELECT COUNT(*) FROM refund", "model", "refund", nil},
+		{"SELECT r.cents FROM payment p JOIN refund r ON p.store=r.shop", "model", "refund", []string{"cents", "shop"}},
+		{"SELECT t.cents FROM ticket t JOIN codes c ON t.poi=c.poi ORDER BY t.cents", "model", "ticket", []string{"cents", "poi"}},
+		{"WITH src AS (SELECT buyer FROM payment) SELECT buyer FROM src", "field", "payment", []string{"buyer"}},
+		{"SELECT store FROM payment WHERE channel='app'", "field", "payment", []string{"channel"}},
+		{"SELECT p.buyer FROM payment p WHERE p.buyer='U1'", "field", "payment", []string{"buyer"}},
+	} {
+		data, err := a.Run(t.Context(), tc.sql, 5)
+		var target *auth.MissingAccess
+		if data != nil || !errors.Is(err, endpoint.ErrScope) || !errors.As(err, &target) || target.Kind != tc.kind ||
+			target.Asset != tc.asset || !reflect.DeepEqual(target.Fields, tc.fields) {
+			t.Fatalf("%s 的申请目标错误：%+v %v", tc.sql, target, err)
+		}
+	}
+	for _, sql := range []string{
+		"SELECT typo FROM payment", "SELECT * FROM typo", "SELECT typo FROM refund", "SELECT buyer FROM payment WHERE",
+		"SELECT * FROM refund WHERE unknown=1", "SELECT * FROM other.refund", "SELECT cents FROM payment p JOIN refund r ON p.store=r.shop",
+		"SELECT 'buyer' FROM payment", "SELECT * FROM payment", "SELECT 1", "WITH t AS (SELECT buyer FROM payment) SELECT typo FROM t",
+		"SELECT buyer FROM payment; SELECT * FROM refund", "SELECT t.buyer FROM ticket t JOIN codes c ON t.poi=c.buyer",
+		"SELECT t.cents FROM ticket t ORDER BY typo.cents", "SELECT t.cents AS bogus FROM ticket t ORDER BY t.bogus",
+	} {
+		_, err := a.Run(t.Context(), sql, 5)
+		var target *auth.MissingAccess
+		if err == nil || errors.As(err, &target) {
+			t.Fatalf("非授权错误误报申请：%s %v", sql, err)
+		}
+	}
 }
 
 func TestAnalysisSharedModel(t *testing.T) {

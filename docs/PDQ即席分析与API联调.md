@@ -1,6 +1,6 @@
 <!--
 [INPUT]: PDQ 查询协议、StarRocks 联调配置、PDS 角色、指标目录和 PDD 调用契约。
-[OUTPUT]: 用同一批样本复验检索重连、分享标识、AI 草稿、SQL、模型、跨粒度指标与转 API。给出可核对的结果与权限边界。
+[OUTPUT]: 用同一批样本复验检索重连、分享标识、SQL 缺权申请、对话选源与多轮钻取、SQL、模型、跨粒度指标与转 API。给出可核对的结果与权限边界。
 [POS]: 从即席分析进入数据服务的操作与回归手册。环境启动见 StarRocks本机联调.md。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,8 +9,10 @@
 启动[本机联调环境](StarRocks本机联调.md)。使用开发环境 `dev`。
 先按该手册初始化共享指标和授权。打开[即席查询](http://127.0.0.1:8089/#/query)。
 左侧保留一棵 SQL 文件树。文件只在已有 `shared: true` 时标注「已分享」。
-授权模型、指标和计算任务在原位置标记其他账号登记的条目。
-窄屏在「模型查询」中选择。操作权限仍由 PDS 判定。
+文件名、目录和更新时间显示在编辑器上方。窄屏优先保留文件名。
+从工具栏打开「模型查询」或「指标查询」。右侧为 AI 小数。
+授权模型、指标和计算任务在原位标记其他账号登记的条目。
+操作权限由 PDS 判定。
 执行成功后，检查结果栏的数据来源为 StarRocks。
 
 ## 配置和权限
@@ -41,6 +43,28 @@ PDG「数据查询」复用同一执行入口。工作流的执行器由 PDG 单
 转接口要求 PDD、查询和开发功能。导出单独授权，所有等级均须审批。
 见[安全中心](PDS安全中心.md)和[角色定义](../shared/permissions.json)。
 
+## 手写 SQL 缺权申请
+
+使用联调开发账号。该账号可查 `ticket` 的 `poi`、`cents` 两列。
+打开自己的 SQL 文件。工具栏无常驻申请按钮。
+逐条输入并按 Ctrl+Enter 运行。
+
+| 当前语句 | 预期操作 |
+| --- | --- |
+| `SELECT poi FROM ticket` | 显示授权行。无弹窗 |
+| `SELECT missing FROM ticket` 或 `SELECT FROM ticket` | 只在查询日志显示错误 |
+| `SELECT buyer FROM ticket` | 弹窗预选未授权的 `buyer`。保持原行范围。按 Esc 取消并返回编辑器 |
+| `SELECT city FROM day_trade` | 若未获该模型权限，弹窗预选 `city`。可限定行。选 30 天，填用途，提交后留在原文件 |
+
+弹窗只响应当前 SQL 执行返回的 `access`。不从错误文案猜测权限。
+首次申请模型或追加字段都走 [PDS 本人申请](PDS安全中心.md#申请审批与回收)。
+每张申请单对应一个模型。多表同时缺权时先申请当前提示的模型。
+StarRocks 预选显式引用且未获授权的列。整表计数等未指定列的查询需自行勾选。
+本地只读模式只定位模型，字段由申请人选择。审批通过后主动重跑。
+切换文件、修改查询、浏览历史、模型选列或对话生成均不触发申请。
+联调后撤回本次测试单，保留账号原有范围。
+角色脚本在 `bin/starrocks-local/screens/analysis/` 保存补列、首次申请和 375 像素窄屏的弹窗图。
+
 ## 单独启动 PDQ
 
 [本机联调](StarRocks本机联调.md)已生成配置和环境变量后，在根目录执行以下命令。
@@ -55,7 +79,18 @@ try { .\pdq.exe -config config.yaml -env .env } finally { Pop-Location }
 
 ## AI 辅助查询
 
-先配置 [AI 小数](AI小数与公共Agent.md)。选 `day_trade` 生成城市汇总，采用后运行。核对三行成交额，点击撤销。多语句文件按光标定位。
+先配置 [AI 小数](AI小数与公共Agent.md)。在「查询范围」选 `day_trade` 生成城市汇总，采用后运行。核对三行成交额，点击撤销。多语句文件按光标定位。
+点「新对话」，保持自动选择，逐句发送下列问题。每次点击「运行查询」才读取结果。提问和钻取不改当前 SQL 文件。
+
+| 问题 | 联调样本的核对结果 |
+| --- | --- |
+| 按景区看退款金额和售票记录数 | A 为 2000 分、2 条。B 为 NULL、1 条。C 为 500 分、2 条。D 为 1000 分、1 条 |
+| 改成按城市 | 先把售票点映射到景区，再按行政归属汇总。返回昆明、安顺、贵阳三行 |
+| 只看贵阳 | 贵州、贵阳、2000 分、3 条。点击贵阳查看景区。上卷回城市后数值相同 |
+| 加上买家数 | 保留贵阳和售票记录数，再显示 2 名去重买家 |
+
+在浏览器运行 `pnpm --dir web-open-engine run test:starrocks:pdt:browser --ai`。脚本用 `COUNT(poi)` 核对非空字段计数。第四轮仅传最近两问和上轮方案。用独立 SQL 的 `COUNT(DISTINCT buyer)` 核对城市去重。修改临时列名或标签版本的副本后重试，均应返回 409。脚本不更改真实版本。对话示例、追问与下钻截图保存在 `bin/starrocks-local/screens/pdt/`。
+
 若要从物理表开始验算，[PDT 模型与标签联调](PDT模型与标签联调.md)给出五个城市月份的独立 SQL。
 
 ## SQL 查询到普通 API
@@ -177,6 +212,6 @@ pnpm --dir web-open-engine run test:starrocks:roles
 
 - [接口对账](../web-open-engine/test/analysisScenarios.js)复核授权、分页、空值、精度、排序与独立 SQL。回收本次普通 API。
 - [页面操作](../web-open-engine/test/analysisBrowser.js)检查选择、保存、调试、发布、订阅和正式发送。首次发布城市指标示例，后续核对已有版本。截图在 `bin/starrocks-local/screens/analysis/`。
-- [八类角色](../web-open-engine/test/roleScenarios.js)逐一核对入口、审批和数据范围。开发账号还从 PDG 预览同一张表。
+- [八类角色](../web-open-engine/test/roleScenarios.js)逐一核对入口、审批和数据范围。开发账号还从 PDG 预览同一张表。验证窄屏选择期限、取消与原地申请，只撤回本次提交的测试单。
 - `--setup` 仅首次使用。脚本复用专用超级管理员，创建其余七类 `pdq_it_*` 账号。随机密码仅写入 `bin/starrocks-local/*.local`。请勿将联调账号、密钥或运行记录提交到仓库。
 - [全量回归](开发指南.md)覆盖公共库、环境分库、前端与原有浏览器场景。分库用例需要临时空库。见[隔离库配置](MySQL业务库与迁移.md)。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 请求内的环境授权目录、统一身份中间件、临时 SQLite、独立 MySQL 与真实会话 Cookie。
- * [OUTPUT]: 核验空目录、范围收窄、八类角色、开发本人发布入口、本人隔离、临时授权生效、重复保存、授权审计、审批竞争、导出投影和快照撤销。
+ * [OUTPUT]: 核验空目录、范围收窄、八类角色、开发本人发布入口、本人隔离、临时补列的版本与行限制、授权审计、审批竞争、导出投影和快照撤销。
  * [POS]: PDS 服务端回归用例。通过 overlay 访问认证包，不修改业务库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -278,6 +278,63 @@ func TestApplicationScopeAndDecision(t *testing.T) {
 	authRequest(t, s, "POST", requestPath+"/"+self.ID+"/approve", "{}", reviewer, nil, 403)
 	if len(requestRows(t, s, member, "mine")) != 3 {
 		t.Error("本人申请历史错误")
+	}
+}
+
+func TestRequestAdditionalFields(t *testing.T) {
+	s := openRoles(t, t.TempDir())
+	admin := loginRole(t, s, "admin")
+	const grant = `{"revision":0,"roles":["analyst"],"modules":["PDQ"],"features":["query"],"data":{"models":["dim_store"],"fields":{"dim_store":["city"]},"rows":{"dim_store":{"field":"store_id","values":["SH001"]}}}}`
+	authRequest(t, s, "PUT", "pdg/session/accounts/analyst", grant, admin, nil, 200)
+	member := loginRole(t, s, "analyst")
+	const body = `{"kind":"model","asset":"dim_store","fields":["store_id"],"reason":"门店核对","days":7}`
+	for _, invalid := range []string{
+		strings.Replace(body, "store_id", "city", 1),
+		strings.Replace(body, "store_id", "unknown", 1),
+		strings.Replace(body, `["store_id"]`, `[]`, 1),
+		strings.Replace(body, `"days":7`, `"days":7,"row":{"field":"city","values":["北京"]}`, 1),
+	} {
+		authRequest(t, s, "POST", requestPath, invalid, member, nil, 422)
+	}
+	authRequest(t, s, "POST", requestPath, strings.Replace(body, `"days":7`, `"days":7,"fieldOnly":false`, 1), member, nil, 400)
+	check := func(allowed bool) Account {
+		t.Helper()
+		u, err := s.liveAccount(t.Context(), "analyst")
+		rule := u.Data.Rows["dim_store"]
+		if err != nil || !u.Data.Field("dim_store", "city") || u.Data.Field("dim_store", "store_id") != allowed ||
+			rule.Field != "store_id" || !slices.Equal(rule.Values, []string{"SH001"}) || u.Data.Export || u.Data.DLC {
+			t.Fatal("补列改变了原授权范围", u.Data, err)
+		}
+		return u
+	}
+	a := queueOne(t, s, member, body)
+	if !a.FieldOnly || a.Row != nil {
+		t.Fatal(a)
+	}
+	authRequest(t, s, "POST", requestPath, body, member, nil, 409)
+	before := check(false)
+	path := requestPath + "/" + a.ID
+	authRequest(t, s, "POST", path+"/approve", "{}", member, nil, 403)
+	authRequest(t, s, "POST", path+"/approve", "{}", admin, nil, 200)
+	approved := check(true)
+	if before.Scope == approved.Scope || before.Revision != approved.Revision {
+		t.Fatal("补列未隔离旧快照")
+	}
+	base, err := s.lookup(t.Context(), "analyst")
+	if err != nil || base.Data.Field("dim_store", "store_id") {
+		t.Fatal("临时字段写入永久权限", err)
+	}
+	authRequest(t, s, "POST", path+"/revoke", `{"comment":"核对结束"}`, admin, nil, 200)
+	if check(false).Scope == approved.Scope {
+		t.Fatal("回收字段后旧快照仍有效")
+	}
+	pending := queueOne(t, s, member, body)
+	changed := strings.NewReplacer(`"revision":0`, `"revision":1`, "SH001", "HZ002").Replace(grant)
+	authRequest(t, s, "PUT", "pdg/session/accounts/analyst", changed, admin, nil, 200)
+	authRequest(t, s, "POST", requestPath+"/"+pending.ID+"/approve", "{}", admin, nil, 409)
+	latest, err := s.liveAccount(t.Context(), "analyst")
+	if err != nil || latest.Data.Field("dim_store", "store_id") || !slices.Equal(latest.Data.Rows["dim_store"].Values, []string{"HZ002"}) {
+		t.Fatal("旧补列申请改变了新版本的授权范围", latest.Data, err)
 	}
 }
 

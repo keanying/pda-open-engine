@@ -13,7 +13,7 @@ modelAccess.vue 配置可查询模型。
 fieldAccess.vue 限定已授权模型的可读字段。
 rowAccess.vue 按单字段允许值限定可查询行。
 tagAccess.vue 按编码授权可见标签。
-apply.vue 区分空目录和已获权。为本人申请模型字段与行、标签或当前环境的临时运维权限。
+apply.vue 与即席查询复用模型范围表单。区分空目录和已获权。为本人申请模型字段与行、标签或当前环境的临时运维权限。
 revoke.vue 查看和回收申请授权。固定授权跳转账号目录。
 masking.vue 仅展示当前环境目录标注的脱敏字段，不推测遮盖方式。
 credentials.vue 复用 PDD 环境密钥。显示本人订阅的普通 API 数。可查看状态、轮换和撤销。

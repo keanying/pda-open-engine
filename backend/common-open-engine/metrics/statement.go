@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已授权的模型、层级路径、概念绑定、行范围与分组条件。
- * [OUTPUT]: 为每个物理指标生成带参数的独立聚合。检查映射和空值。按共同周期分组。普通接口的参数按每个模型的实际分组表达式下推。
+ * [OUTPUT]: 为每个物理指标生成带参数的独立聚合。区分临时记录数和非空列计数。检查映射和空值。按共同周期分组。普通接口的参数按每个模型的实际分组表达式下推。
  * [POS]: 先按下级编码归并再逐层对齐。层级检查与查询复用同一份归属 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -137,7 +137,9 @@ func (w warehouse) statement(p compiled, d Definition) (string, []any) {
 		clauses = append(clauses, condition)
 	}
 	agg := d.Aggregate + "(src." + quote(d.Field) + ")"
-	if d.Aggregate == "COUNT_DISTINCT" {
+	if d.countsRows() {
+		agg = "COUNT(*)"
+	} else if d.Aggregate == "COUNT_DISTINCT" {
 		agg = "COUNT(DISTINCT src." + quote(d.Field) + ")"
 	}
 	check := "0"

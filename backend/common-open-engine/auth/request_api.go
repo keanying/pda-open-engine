@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前会话、请求内固定的环境授权目录、审核功能、本人身份及带版本的申请单。
- * [OUTPUT]: 通过环境连接查询与审批单据、回收授权和下载导出。临时运维仅可申请当前环境。
+ * [OUTPUT]: 通过环境连接查询与审批单据、回收授权和下载导出。提交与审批都核对模型是否只补字段。临时运维仅可申请当前环境。
  * [POS]: PDS 统一身份接口。会话身份确定操作人与可见范围，客户端不能提交状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -140,7 +140,8 @@ func (s *Identity) requests(w http.ResponseWriter, r *http.Request, u Account, r
 				http.Error(w, err.Error(), 422)
 				return
 			}
-			s.queue(w, r, u, application{RequestInput: input}, nil)
+			fieldOnly := input.Kind == "model" && u.Data.Model(input.Asset)
+			s.queue(w, r, u, application{RequestInput: input, FieldOnly: fieldOnly}, nil)
 		default:
 			http.Error(w, "不支持此操作", 405)
 		}
@@ -215,6 +216,10 @@ func (s *Identity) requests(w http.ResponseWriter, r *http.Request, u Account, r
 		return
 	}
 	if action == "approve" && a.Kind != "export" {
+		if a.Kind == "model" && a.FieldOnly != owner.Data.Model(a.Asset) {
+			http.Error(w, "模型授权范围已变化，请重新申请", 409)
+			return
+		}
 		if err := a.RequestInput.valid(owner, s.config.Stages, s.catalog(r.Context())); err != nil {
 			http.Error(w, err.Error(), 409)
 			return

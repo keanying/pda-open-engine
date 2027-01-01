@@ -1,11 +1,26 @@
 /**
- * [INPUT]: PDS 申请单、PDG 本人上线单、模型与标签目录、PDQ 批准下载的查询预览。
- * [OUTPUT]: 仅合并当前账号在当前环境提交的申请。区分授权已通过和上线待发布。按单据生成范围与可读名称。清理申请输入，生成 CSV 或电子表格。
+ * [INPUT]: PDS 申请单、PDG 本人上线单、模型与标签目录、PDQ 缺权提示和批准下载的查询预览。
+ * [OUTPUT]: 仅合并当前账号在当前环境提交的申请。区分授权已通过和上线待发布。核对可申请字段和筛选范围。补列单沿用原行权限。清理申请输入，生成 CSV 或电子表格。
  * [POS]: 本人申请、运维审批、授权回收与导出记录共享展示逻辑。服务端决定操作资格。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { tables, labels } from './access.js'
+import { tables, labels, fieldsOf } from './access.js'
+import { canField, mayApply } from '../../store/identity.js'
 import { stageName } from '../../store/pdgEnvironment.js'
+
+export const dataPeriods = [7,30,90]
+
+// 只消费当前执行返回的结构化提示。列名从本次会话的目录取，不解析 SQL 或错误文案。
+export function queryGrant(hint) {
+  if (!mayApply() || !['model','field'].includes(hint?.kind)) return null
+  const asset = hint.asset
+  const columns = fieldsOf(asset).filter(([key]) => !canField(asset,key))
+  if (!columns.length) return null
+  const requested = new Set(hint.fields || [])
+  const selected = columns.map(([key]) => key).filter(key => requested.has(key))
+  if (requested.size && !selected.length) return null
+  return { asset, fieldOnly:hint.kind==='field', columns, selected }
+}
 
 export const kinds = { model:'模型查询', tag:'标签查看', ops:'临时运维', export:'查询导出', release:'上线申请' }
 export const states = { pending:'审批中', approved:'已通过', rejected:'已驳回', withdrawn:'已撤回', revoked:'已回收', expired:'已到期', invalid:'授权已变更' }
@@ -39,6 +54,7 @@ export function requestScope(row) {
   if (row.kind === 'tag') return '查看此标签，底层模型需单独授权。'
   const fields = row.fields?.join('、') || '—'
   if (row.kind === 'export') return fields
+  if (row.fieldOnly) return '追加字段 ' + fields + ' · 保持原行范围'
   return fields + ' · ' + (row.row ? row.row.field + ' 仅限 ' + row.row.values.join('、') : '全部行')
 }
 export function filterRequests(list, term, state, kind) {
@@ -50,7 +66,8 @@ export function filterRequests(list, term, state, kind) {
 export function requestInput(form) {
   const {kind,asset,days} = form
   const reason = form.reason.trim()
-  if (!asset || !reason) throw new Error('请选择申请对象并填写用途')
+  if (!asset) throw new Error('请选择申请对象')
+  if (!reason) throw new Error('请填写用途')
   const input = {kind,asset,days,reason}
   if (kind === 'model') {
     if (!form.fields.length) throw new Error('请至少选择一个字段')

@@ -25,6 +25,8 @@ func SQLTask(models []SQLModel, question, current string, metric bool, check fun
 	instruction := queryPrompt
 	if metric {
 		instruction += metricPrompt
+	} else {
+		instruction += "\n示例：表orders (id, price)，列出订单编号和金额，输出 SELECT id, price FROM orders。"
 	}
 	return Task{Instruction: instruction, Metadata: catalog.String(), Question: question, Current: current, Validate: check}
 }

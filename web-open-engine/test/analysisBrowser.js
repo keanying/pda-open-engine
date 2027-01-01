@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 8089 的开发者会话、StarRocks 联调样本、独立应用调用凭据。
- * [OUTPUT]: 点击 PDQ 的 SQL、模型、筛选和组合指标。核对发布范围、跨省限制、正式调用和多种窗口宽度。
+ * [OUTPUT]: 核对精简的即席目录。点击 PDQ 的 SQL、模型、筛选和组合指标。核对发布范围、跨省限制、正式调用和多种窗口宽度。
  * [POS]: PDD 密钥仅写入遮蔽输入框。回收本次临时普通 API，保留可复验的固定指标示例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -41,7 +41,7 @@ async function capture(name){
 async function enter(){
  await page.goto(baseURL+'/#/query')
  await button('模型查询').waitFor()
- await page.getByText('StarRocks',{exact:true}).first().waitFor()
+ assert.equal(await page.locator('#main').getByText('StarRocks',{exact:true}).count(),0)
 }
 async function run(){
  const requested=page.waitForResponse(r=>r.url()===baseURL+'/api/pdq/queries'&&r.request().method()==='POST')

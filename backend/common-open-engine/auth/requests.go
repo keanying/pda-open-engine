@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 角色能力、当前授权版本、环境授权目录和审批记录。
- * [OUTPUT]: 定义数据、运维与导出申请，计算有效范围和可执行操作。
+ * [OUTPUT]: 定义数据、运维与导出申请。已有模型仅追加缺失字段，保留原行范围。
  * [POS]: 领域规则不读写数据库。登录与审批接口使用同一份规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,6 +18,17 @@ import (
 )
 
 const dayMillis int64 = 86400000
+
+// 查询失败时只提供本人可申请的目标。错误原因不进入申请参数。
+type MissingAccess struct {
+	Kind   string   `json:"kind"`
+	Asset  string   `json:"asset"`
+	Fields []string `json:"fields,omitempty"`
+	Cause  error    `json:"-"`
+}
+
+func (e *MissingAccess) Error() string { return e.Cause.Error() }
+func (e *MissingAccess) Unwrap() error { return e.Cause }
 
 type RequestInput struct {
 	Kind   string    `json:"kind"`
@@ -38,6 +49,7 @@ type decision struct {
 
 type application struct {
 	RequestInput
+	FieldOnly     bool       `json:"fieldOnly,omitempty"`
 	ID            string     `json:"id"`
 	Owner         string     `json:"owner"`
 	Name          string     `json:"name"`
@@ -76,8 +88,8 @@ func (p RequestInput) valid(u Account, stages []string, catalog Catalog) error {
 	}
 	switch p.Kind {
 	case "model":
-		if u.Data.Model(p.Asset) {
-			return errors.New("已获得该模型权限。请联系管理员调整已有范围")
+		if u.Data.Model(p.Asset) && (p.Row != nil || slices.ContainsFunc(p.Fields, func(field string) bool { return u.Data.Field(p.Asset, field) })) {
+			return errors.New("已有模型只可申请未授权字段，不能更改行范围")
 		}
 		data := DataAccess{Models: []string{p.Asset}, Fields: map[string][]string{p.Asset: p.Fields}}
 		if p.Row != nil {
@@ -162,13 +174,20 @@ func applyGrants(u Account, grants []application, now int64) Account {
 		}
 		switch a.Kind {
 		case "model":
-			if data.Model(a.Asset) {
+			if a.FieldOnly {
+				fields, limited := data.Fields[a.Asset]
+				if !data.Model(a.Asset) || !limited || a.Row != nil {
+					continue
+				}
+				data.Fields[a.Asset] = append(slices.Clone(fields), a.Fields...)
+			} else if data.Model(a.Asset) {
 				continue
-			}
-			data.Models = append(data.Models, a.Asset)
-			data.Fields[a.Asset] = a.Fields
-			if a.Row != nil {
-				data.Rows[a.Asset] = *a.Row
+			} else {
+				data.Models = append(data.Models, a.Asset)
+				data.Fields[a.Asset] = a.Fields
+				if a.Row != nil {
+					data.Rows[a.Asset] = *a.Row
+				}
 			}
 		case "tag":
 			data.Tags = append(data.Tags, a.Asset)

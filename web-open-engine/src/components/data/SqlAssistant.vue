@@ -1,23 +1,24 @@
 <!--
-[INPUT]: 服务端模型状态、授权目录与用户选定的语句。PDQ 通过编辑器定位语句，PDT 传入单表 SQL。
-[OUTPUT]: 按需生成并高亮草稿。用户确认后替换原语句，可撤销。切换上下文立即取消请求。
-[POS]: PDT 和 PDQ 共享的 AI 小数面板。组件只编辑草稿，不查询、登记或发布。
+[INPUT]: 服务端身份、授权目录和用户选定的语句。PDQ 提供授权范围内的示例并通过编辑器定位语句，PDT 传入单表 SQL。
+[OUTPUT]: PDQ 底部输入框接受示例或用户输入，按需传最近两问，确认后交给页面查询。按需生成并高亮草稿。用户确认后替换原语句，可撤销。切换上下文立即取消请求。
+[POS]: PDT 和 PDQ 共享的 AI 小数面板。拆分草稿确认与执行，结果和发布归所属页面。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import {ref,computed,onMounted,onBeforeUnmount,watch} from 'vue'
+import {ref,computed,onMounted,onBeforeUnmount,watch,nextTick} from 'vue'
 import {metricRequest} from '../../api/metrics.js'
 import {statementAt} from '../editor/sqlLanguage.js'
 import CodeBlock from '../editor/CodeBlock.vue'
 
 const props=defineProps({
-  module:{type:String,required:true},body:{type:String,default:''},model:String,models:Object,editor:Object
+  module:{type:String,required:true},body:{type:String,default:''},model:String,models:Object,editor:Object,running:Boolean,active:{type:Boolean,default:true}
 })
-const emit=defineEmits(['update:body','changed'])
+const emit=defineEmits(['update:body','changed','query','create'])
 const tag=props.module==='pdt'
 const status=ref(),question=ref(''),selected=ref(''),attach=ref(false)
 const model=computed(()=>props.model||selected.value)
 const current=computed(()=>!!props.body.trim())
+const turns=ref([]),settings=ref(false),log=ref()
 const pending=ref(false),notice=ref(''),error=ref(''),proposal=ref(),edit=ref(),input=ref()
 let request,loading
 function cancel(){
@@ -25,8 +26,11 @@ function cancel(){
   request=undefined
   pending.value=false
 }
-function reset(){
+function reset(clearScope=true){
   cancel()
+  turns.value=[]
+  settings.value=false
+  if(clearScope)selected.value=''
   question.value=error.value=notice.value=''
   proposal.value=edit.value=undefined
   attach.value=false
@@ -37,10 +41,17 @@ onMounted(async()=>{
   loading=new AbortController()
   try{
     status.value=await metricRequest(props.module,'/assist',undefined,loading.signal)
+    if(!tag&&props.active&&status.value.enabled)await nextTick(()=>input.value?.focus())
   }catch(e){if(!loading.signal.aborted)error.value=e.message}
 })
 onBeforeUnmount(()=>{loading?.abort();cancel()})
-watch(model,reset)
+watch(()=>props.model,()=>reset())
+watch(()=>props.active,open=>{
+  if(!open&&pending.value)stop()
+  if(open)nextTick(()=>{input.value?.focus();bottom()})
+})
+watch([error,notice,settings],bottom)
+watch(()=>props.running,active=>{if(active&&props.active)bottom()},{flush:'post'})
 watch(()=>props.body,body=>{
   if(edit.value && edit.value.body!==body){edit.value=undefined;notice.value=''}
   if(!body.trim())attach.value=false
@@ -53,22 +64,69 @@ watch(()=>props.body,body=>{
 function target(){
   return tag?{start:0,sql:props.body}:statementAt(props.body,props.editor?.bodyCaret()??0)
 }
+function last(i){return i===turns.value.length-1}
+function bottom(){
+  nextTick(()=>{if(log.value)log.value.scrollTop=log.value.scrollHeight})
+}
+function fill(text,withStatement=false){
+  question.value=text
+  attach.value=withStatement&&current.value
+  settings.value=attach.value
+  nextTick(()=>input.value?.focus())
+}
+function enter(event){
+  if(event.isComposing||event.keyCode===229||event.shiftKey)return
+  event.preventDefault()
+  generate()
+}
+function scopeChanged(){
+  // 切换模型时保留未发出的文字，清除不属于新范围的对话。
+  const text=question.value
+  reset(false)
+  question.value=text
+}
+function stop(){
+  cancel()
+  question.value=turns.value.at(-1)?.question||''
+  input.value?.focus()
+}
 async function generate(){
-  if(!question.value.trim()||pending.value||!status.value?.enabled)return
+  const text=question.value.trim()
+  if(!text||pending.value||!status.value?.enabled)return
   const ac=request=new AbortController()
   const {start,sql}=target()
+  const message={question:text,model:model.value||'',current:attach.value?sql:''}
   pending.value=true
   error.value=notice.value=''
   proposal.value=undefined
+  let turn
+  if(!tag){
+    message.chat=true
+    const history=turns.value.filter(t=>t.ask||t.draft||t.query).slice(-2)
+    message.history=history.map(t=>t.question)
+    const prior=history.at(-1)
+    if(prior?.query&&!message.model&&!message.current)message.previous={query:prior.query,measures:prior.measures}
+    turns.value.push({question:text})
+    turn=turns.value.at(-1)
+    settings.value=false
+    question.value=''
+    attach.value=false
+    bottom()
+  }
   try{
-    const result=await metricRequest(props.module,'/assist',{
-      question:question.value.trim(),model:model.value||'',current:attach.value?sql:''
-    },ac.signal)
+    const result=await metricRequest(props.module,'/assist',message,ac.signal)
     if(ac.signal.aborted)return
+    if(turn)Object.assign(turn,result)
     if(result.draft)proposal.value={start,sql,draft:result.draft}
-    else notice.value=result.ask||'请补充需求后重试。'
-  }catch(e){if(!ac.signal.aborted)error.value=e.message}
-  finally{if(request===ac)cancel()}
+    else if(tag)notice.value=result.ask||'请补充需求后重试。'
+  }catch(e){
+    if(!ac.signal.aborted){
+      if(turn){turn.error=e.message;question.value=text}
+      else error.value=e.message
+    }
+  }finally{
+    if(request===ac){cancel();bottom()}
+  }
 }
 function replace(start,length,value){
   if(tag)emit('update:body',value)
@@ -81,6 +139,12 @@ function replace(start,length,value){
 }
 function apply(){
   const {start,sql,draft}=proposal.value
+  if(!tag&&!props.editor){
+    proposal.value=undefined
+    emit('create',draft)
+    notice.value='查询已创建，点击运行查看结果。'
+    return
+  }
   const active=target()
   if(active.start!==start||active.sql!==sql){
     error.value='光标已移到另一条语句，请返回原语句或重新生成。'
@@ -88,7 +152,7 @@ function apply(){
   }
   const next=!sql&&props.body.trim()&&!props.body.endsWith('\n')?'\n'+draft:draft
   if(!replace(start,sql.length,next))return
-  edit.value={body:props.body.slice(0,start)+next+props.body.slice(start+sql.length),start,length:next.length,sql}
+  edit.value={index:turns.value.length-1,body:props.body.slice(0,start)+next+props.body.slice(start+sql.length),start,length:next.length,sql}
   proposal.value=undefined
   question.value=error.value=''
   notice.value=tag?'已采用，预览后再登记。':'已采用，点击运行查看结果。'
@@ -104,7 +168,69 @@ function undo(){
 </script>
 
 <template>
- <section class="ai-draft" :class="{inline:tag}" aria-label="AI 小数 SQL 助手">
+ <section v-if="!tag" class="ai-chat" aria-label="AI 小数查询助手">
+  <div ref="log" role="log" aria-label="AI小数对话" class="chat-log">
+   <p v-if="!status" role="status">{{error||'正在连接 AI 小数…'}}</p>
+   <p v-else-if="!status.enabled" role="status">当前环境未启用 AI 小数。请联系管理员配置模型。</p>
+   <div v-else-if="!turns.length" class="greeting">
+    <b>想查什么数据？</b>
+    <p>我会根据问题选择指标、模型或两者组合。确认后再运行。</p>
+    <slot name="suggestions" :scope="selected" :fill="fill"/>
+   </div>
+   <article v-for="(turn,i) in turns" :key="i" class="turn">
+    <p class="user-bubble">{{turn.question}}</p>
+    <div class="reply">
+     <i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles"></i>
+     <div class="min-w-0">
+      <p v-if="turn.error" role="alert" class="text-rose-600">{{turn.error}}</p>
+      <p v-else-if="turn.ask">{{turn.ask}}</p>
+      <template v-else-if="turn.query">
+       <b>{{turn.measures?.length?'标签与模型组合查询':'标签查询'}}</b>
+       <p>指标　{{turn.query.metrics.map(k=>turn.headers[k]||k).join('、')}}</p>
+       <p v-for="m in turn.measures" :key="m.model+'.'+m.aggregate+'.'+m.field">模型　{{models[m.model]?.name||m.model}} · {{m.field==='*'?'记录数':m.aggregate+'('+m.field+')'}}</p>
+       <p>分组　{{turn.groups.map(k=>turn.headers[k]||k).join('、')||'汇总'}}</p>
+       <p v-for="(values,key) in turn.query.where" :key="key">筛选　{{turn.headers[key]||key}}为{{values.join('、')}}</p>
+       <button v-if="last(i)" type="button" class="primary mt-2" :disabled="running||pending" @click="emit('query',turn)">运行查询</button>
+      </template>
+      <template v-else-if="turn.draft">
+       <b>模型查询{{turn.model?' · '+(models[turn.model]?.name||turn.model):''}}</b>
+       <CodeBlock :text="turn.draft"/>
+       <button v-if="last(i)&&proposal" type="button" class="primary mt-2" @click="apply">{{editor?'采用草稿':'新建查询并采用'}}</button>
+      </template>
+      <p v-else-if="pending&&last(i)" role="status"><i class="fa-solid fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>正在分析…</p>
+      <p v-else>已停止生成</p>
+      <button v-if="edit?.index===i" type="button" class="op mt-1" @click="undo">撤销本次修改</button>
+     </div>
+    </div>
+   </article>
+   <p v-if="notice" role="status" class="feedback">{{notice}}</p>
+   <p v-if="status&&error" role="alert" class="feedback text-rose-600">{{error}}</p>
+  </div>
+  <footer v-if="status?.enabled" class="composer">
+   <div v-if="settings" class="scope">
+    <span class="truncate text-xs">{{status.local?'本机':'远程'}} · {{status.model}}</span>
+    <InfoTip text="发送当前问题和最近两次提问，以及有权查看的指标、维度、模型和列名。勾选后附带光标所在的语句。请勿输入密钥和敏感信息。"/>
+    <select v-model="selected" aria-label="AI 模型范围" v-choice class="field" :disabled="pending" @change="scopeChanged">
+     <option value="">自动选择指标或模型</option>
+     <option v-for="(item,code) in models" :key="code" :value="code">{{item.name}} · {{code}}</option>
+    </select>
+    <label v-if="current" class="flex items-center gap-1.5 text-xs"><input type="checkbox" v-model="attach" :disabled="pending">附带当前语句</label>
+   </div>
+   <button v-if="!settings&&(selected||attach)" class="op text-xs mb-1 max-w-full" type="button" :disabled="pending" @click="settings=true">
+    <span class="truncate">{{[selected&&(models[selected]?.name||selected),attach&&'附带当前语句'].filter(Boolean).join(' · ')}}</span>
+   </button>
+   <div class="vanish-input vi-multiline">
+    <button type="button" class="scope-btn" aria-label="查询范围" v-tip="'查询范围与当前语句'" :aria-expanded="settings" :disabled="pending" @click="settings=!settings">
+     <i class="fa-solid" :class="settings||selected||attach?'fa-sliders':'fa-magnifying-glass'" aria-hidden="true"></i>
+    </button>
+    <textarea v-model="question" ref="input" class="vi-field" aria-label="描述查询需求" maxlength="600" rows="1" :readonly="pending" enterkeyhint="send"
+      :placeholder="turns.length?'继续提问或补充条件…':'描述查询需求'" @keydown.enter.stop="enter"/>
+    <button v-if="pending" class="vi-submit ready" type="button" aria-label="停止生成" title="停止生成" @click="stop"><i class="fa-solid fa-stop" aria-hidden="true"></i></button>
+    <button v-else class="vi-submit" :class="{ready:question.trim()}" type="button" aria-label="发送" v-tip="'发送（Enter），换行（Shift + Enter）'" :disabled="!question.trim()" @click="generate"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+   </div>
+  </footer>
+ </section>
+ <section v-else class="ai-draft inline" aria-label="AI 小数 SQL 助手">
   <div v-if="status?.enabled" class="flex flex-wrap items-center gap-2 text-xs">
    <span class="inline-flex items-center gap-1.5 min-w-0 text-slate-600">
     <i class="fa-solid fa-wand-magic-sparkles text-brand-500" aria-hidden="true"></i>
@@ -114,13 +240,9 @@ function undo(){
    <label v-if="current" class="ml-auto flex items-center gap-1.5"><input type="checkbox" v-model="attach" :disabled="pending">附带当前语句</label>
   </div>
   <template v-if="status?.enabled">
-   <select v-if="!tag" v-model="selected" aria-label="AI 模型范围" v-choice class="field" :disabled="pending">
-    <option value="">所有已授权模型</option>
-    <option v-for="(item,code) in models" :key="code" :value="code">{{item.name}} · {{code}}</option>
-   </select>
    <p v-if="proposal" class="question">{{question}}</p>
-   <textarea v-else v-model="question" ref="input" class="field" aria-label="描述查询需求" maxlength="600" :rows="tag?2:3" :readonly="pending"
-    :placeholder="tag?'描述统计字段、分组和筛选条件':'想查什么数据？可以指定分组和排序。'" @keydown.ctrl.enter.prevent.stop="generate" @keydown.meta.enter.prevent.stop="generate" @input="proposal=undefined;notice=error=''"/>
+   <textarea v-else v-model="question" ref="input" class="field" aria-label="描述查询需求" maxlength="600" rows="2" :readonly="pending"
+    placeholder="描述统计字段、分组和筛选条件" @keydown.ctrl.enter.prevent.stop="generate" @keydown.meta.enter.prevent.stop="generate" @input="proposal=undefined;notice=error=''"/>
    <div v-if="!proposal" class="flex flex-wrap items-center gap-2">
     <button v-if="pending" type="button" class="minor ml-auto" @click="cancel">停止生成</button>
     <template v-else>
@@ -136,7 +258,6 @@ function undo(){
     </div>
    </div>
    <p v-else-if="pending" role="status"><i class="fa-solid fa-circle-notch fa-spin mr-1"></i>正在生成并校验 SQL…</p>
-   <p v-else-if="!notice&&!error&&!tag">采用后只替换光标所在语句。运行前请核对口径。</p>
   </template>
   <p v-else-if="status" role="status">当前环境未启用 AI 小数。请在后端配置模型地址和名称。</p>
   <p v-else-if="!error" role="status">正在连接 AI 小数…</p>
@@ -146,6 +267,27 @@ function undo(){
 </template>
 
 <style scoped>
+.ai-chat{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;font-size:max(13px,.875rem);line-height:1.6;color:#344258;overflow-wrap:anywhere}
+.chat-log{background:white;flex:1;min-height:0;overflow-y:auto;padding:16px;scrollbar-width:thin;overscroll-behavior:contain}
+.greeting{margin:0}
+.greeting b{font-size:1.12em;color:#1d2941}
+.greeting p{margin-top:6px;color:#68758a}
+.turn+.turn{margin-top:20px}
+.user-bubble{margin-left:auto;width:fit-content;max-width:90%;white-space:pre-wrap;background:linear-gradient(115deg,#5859ed,#417cf4);color:white;border-radius:14px 14px 4px;padding:8px 12px}
+.reply{display:grid;grid-template-columns:24px minmax(0,1fr);gap:9px;margin-top:14px}
+.reply>i{display:grid;place-items:center;width:24px;height:24px;border-radius:8px;background:#f0efff;color:#6355da;font-size:12px}
+.reply>div{background:white;border:1px solid #eef1f8;border-radius:4px 14px 14px;padding:10px 12px}
+.reply b{color:#17233e}
+.reply p+p,.reply b+p{margin-top:4px}
+.reply :deep(.code-block){margin-top:7px;background:#f5f7fc;padding:10px;border-radius:8px;font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:240px}
+.feedback{margin:8px 0 0 33px;font-size:12px}
+.composer{flex:none;padding:12px;border-top:1px solid #f1f5f9;max-height:65%;overflow:auto}
+.scope{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 2px 9px}
+.scope :deep(.choice),.scope .field{width:100%;min-width:0}
+.scope-btn{position:absolute;left:.18rem;top:.15rem;height:1.95rem;width:1.95rem;border-radius:50%;color:#8191aa}
+.scope-btn:hover,.scope-btn[aria-expanded=true]{background:#f0f1ff;color:#504add}
+.vi-submit.ready{background:#5859ed}
+@container assistant (max-width:21rem){.chat-log{padding:12px}.composer{padding:6px 9px 9px}.reply{grid-template-columns:minmax(0,1fr);margin-top:10px}.reply>i{display:none}.reply>div{padding:9px}.greeting{margin-top:4px}.feedback{margin-left:0}}
 .ai-draft{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px;padding:14px;min-height:0;overflow:auto;font-size:.875rem;line-height:1.55;color:#475569;overflow-wrap:anywhere}
 .ai-draft.inline{padding:12px;background:#f8faff;border:1px solid #e0e7ff;border-radius:9px;gap:9px}
 .ai-draft .question{overflow:auto;max-height:65px;color:#364064}

@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 本机联调实例、共享八类角色与独立的浏览器会话。
- * [OUTPUT]: 校验 PDS 菜单、角色上限与服务端拒绝。验证 PDA 搜索重置筛选并在连接恢复后选中授权模型。核对 PDT、AI、PDQ 与 PDG 的行列权限。
- * [POS]: 仅 --setup 为本机专用实例建号。复用已有超级管理员，不改动已有业务账号。
+ * [OUTPUT]: 校验 PDS 菜单、角色上限与服务端拒绝。验证 PDA 搜索重置筛选与重连后选中模型。核对 PDT、AI、PDQ 与 PDG 的行列权限。拒绝把无权标签改查其他模型。核对手写 SQL 缺权时的原页申请、窄屏选期限和取消。仅在申请弹窗截图。
+ * [POS]: 仅 --setup 为本机专用实例建号。开发者只撤回本次申请，删除本次临时查询。保留原授权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from 'node:assert/strict'
 import {randomBytes} from 'node:crypto'
-import {existsSync,readFileSync,writeFileSync} from 'node:fs'
+import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {chromium} from 'playwright-core'
 import {session,client,work,baseURL} from './starrocksClient.js'
@@ -90,6 +90,127 @@ async function assetQuery(page){
  assert.deepEqual(submitted,[],'重连只恢复选择，不能执行查询')
 }
 
+async function requestFromSQL(page,request,user,models){
+ const path='pdg/session/requests'
+ const directory=join(work,'screens','analysis')
+ mkdirSync(directory,{recursive:true})
+ const capture=name=>page.screenshot({path:join(directory,name+'.png'),animations:'disabled'})
+ const mine=()=>request('GET',path+'?box=mine')
+ const prior=await mine()
+ const choices=[['day_trade','city'],['returned','scenic'],['month_plan','city'],['target','city']]
+ const sample=choices.find(([code])=>!models[code]&&!prior.some(r=>r.kind==='model'&&r.asset===code&&['pending','approved'].includes(r.state)))
+ assert.ok(sample,'没有可申请的未授权样本模型，请核对已有申请')
+ const [asset,field]=sample
+ const name='PDQ 权限联调 '+randomBytes(8).toString('hex')
+ const file=page.getByRole('navigation',{name:'查询文件夹'}).getByText(name,{exact:true})
+ const editor=page.locator('#editor .cm-content')
+ const modal=page.getByRole('dialog',{name:'申请数据权限',exact:true})
+ const click=(name,root=page)=>root.getByRole('button',{name,exact:true}).click()
+ const cancel=async()=>{await click('取消',modal);await modal.waitFor({state:'hidden'})}
+ async function run(sql,access){
+  await editor.press('Control+End')
+  await editor.press('Shift+Home')
+  await page.keyboard.insertText(sql)
+  const [done]=await Promise.all([
+   page.waitForResponse(async r=>r.request().method()==='GET'&&r.url().startsWith(baseURL+'/api/pdq/queries/')&&(await r.json()).status==='failed'),
+   editor.press('Control+Enter')
+  ])
+  assert.deepEqual((await done.json()).access,access,sql)
+  if(access){
+   await modal.waitFor()
+   assert.ok(await modal.getByLabel(access.fields[0],{exact:true}).isChecked(),'应预选 SQL 中的缺权字段')
+  }
+  else{
+   await page.locator('#result').getByText('失败',{exact:true}).first().waitFor()
+   assert.equal(await modal.count(),0,sql)
+  }
+ }
+ await click('SQL 查询')
+ assert.equal(await file.count(),0)
+ await click('新建查询',page.getByRole('group',{name:'即席目录'}))
+ const title=page.getByLabel('新查询名称',{exact:true})
+ await title.fill(name)
+ await title.press('Enter')
+ let submitting=false
+ try{
+  await file.waitFor()
+  assert.ok((await editor.innerText()).includes(name),'只能在本次新建的查询文件中输入')
+  assert.equal(await page.getByText('申请数据权限',{exact:true}).count(),0)
+  await run('SELECT missing FROM ticket')
+  await run('SELECT FROM ticket')
+  await run('SELECT buyer FROM ticket',{kind:'field',asset:'ticket',fields:['buyer']})
+  assert.equal(await modal.getByText('限定行范围',{exact:true}).count(),0)
+  assert.equal(await modal.getByRole('checkbox').count(),1,'单个缺权字段无需全选')
+  await capture('SQL缺少字段')
+  await modal.getByLabel('使用用途').fill('   ')
+  await click('提交申请',modal)
+  await modal.getByRole('alert').filter({hasText:'填写用途'}).waitFor()
+  assert.ok(await modal.getByLabel('buyer',{exact:true}).isChecked())
+  await page.keyboard.press('Escape')
+  await modal.waitFor({state:'hidden'})
+  await editor.and(page.locator(':focus')).waitFor()
+  const sql='SELECT '+field+' FROM '+asset
+  const access={kind:'model',asset,fields:[field]}
+  await run(sql,access)
+  const original=await editor.innerText()
+  await cancel()
+  assert.equal(await editor.innerText(),original)
+  await run(sql,access)
+  const desktop=page.viewportSize()
+  try{
+   await page.setViewportSize({width:375,height:640})
+   assert.ok(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().right<=innerWidth))
+   const duration=modal.getByLabel('有效期',{exact:true})
+   await duration.click()
+   await page.locator('.choice-list').getByRole('option',{name:'30 天',exact:true}).click()
+   assert.equal(await duration.inputValue(),'30')
+   await capture('SQL申请-375')
+  }finally{await page.setViewportSize(desktop)}
+  await capture('SQL申请模型')
+  await modal.getByLabel('使用用途',{exact:true}).fill(name)
+  submitting=true
+  const [reply]=await Promise.all([
+   page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/session/requests')),
+   click('提交申请',modal)
+  ])
+  assert.equal(reply.status(),200)
+  const submitted=await reply.json()
+  await modal.waitFor({state:'hidden'})
+  await page.getByText(/申请已提交/).first().waitFor()
+  assert.equal(page.url(),baseURL+'/#/query')
+  assert.equal(await editor.innerText(),original)
+  const row=(await mine()).find(r=>r.id===submitted.id)
+  assert.equal(row.owner,user.id)
+  assert.equal(row.state,'pending')
+  assert.equal(row.kind,'model')
+  assert.equal(row.asset,asset)
+  assert.deepEqual(row.fields,[field])
+  assert.equal(row.days,30)
+  assert.equal(row.reason,name)
+  assert.deepEqual((await request('GET','pdq/queries/options')).models,models)
+ }finally{
+  try{
+   // 即使页面丢失提交回执，也只能撤回本人本次新建的待审单。
+   const pending=submitting&&(await mine()).find(r=>r.owner===user.id&&r.reason===name&&r.asset===asset&&r.kind==='model'&&
+    r.state==='pending'&&!prior.some(old=>old.id===r.id))
+   if(pending){
+    const withdrawn=await request('POST',path+'/'+pending.id+'/withdraw',{})
+    assert.equal(withdrawn.state,'withdrawn')
+   }
+  }finally{
+   if(await modal.isVisible())await cancel()
+   await file.click({button:'right'})
+   const [removed]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/session/records')&&
+     r.request().postDataJSON().changes.some(c=>c.name==='queryTasks'&&!c.rows.some(t=>t.values[0]===name))),
+    page.getByRole('menuitem',{name:'删除',exact:true}).click()
+   ])
+   assert.ok(removed.ok())
+   await file.waitFor({state:'detached'})
+  }
+ }
+}
+
 async function sharedQuery(page,expectedRows){
  await page.goto(baseURL+'/#/projectQuery')
  await page.locator('.dg-bar .dg-chip').filter({hasText:'StarRocks'}).waitFor()
@@ -145,7 +266,12 @@ async function check(role,browser){
    assert.deepEqual(preview.rows,[['001','10000'],['002','5000']])
    await request('POST','pdt/metrics/models/preview',{code:'day_trade'},{status:403})
    await request('POST','pdt/metrics/models',{code:'ticket',stamp:ticket.stamp,revision:ticket.revision,business:'景区',domain:'受限'},{status:403})
-   if(ai.enabled)await request('POST','pdq/metrics/assist',{question:'查询成交',model:'day_trade'},{status:403})
+   if(ai.enabled){
+    await request('POST','pdq/metrics/assist',{question:'查询成交',model:'day_trade'},{status:403})
+    const answer=await request('POST','pdq/metrics/assist',{chat:true,question:'按景区查退款金额和售票记录数'})
+    assert.deepEqual(Object.keys(answer),['ask'])
+    assert.doesNotMatch(answer.ask,/refund|returned|退款金额/)
+   }
    await request('POST','pdt/metrics',{definition:{code:'limited_value',name:'受限口径',aggregate:'SUM',model:'ticket',field:'cents'},revision:0},{status:403})
    if(!edit)await request('POST','pdt/metrics/assist',{model:'ticket',question:'统计票价'},{status:403})
   }
@@ -180,7 +306,10 @@ async function check(role,browser){
    const values=await page.locator('#query-result tbody tr').evaluateAll(rows=>rows.map(row=>[...row.querySelectorAll('.field-copy span')].map(v=>v.textContent)))
    assert.deepEqual(values,[['001','10000'],['002','5000']])
    assert.equal(await page.getByRole('button',{name:'申请导出',exact:true}).count(),0)
-   if(dev)await sharedQuery(page,values)
+   if(dev){
+    await requestFromSQL(page,request,user,opts.models)
+    await sharedQuery(page,values)
+   }
   }else{
    await page.getByRole('button',{name:'转为 API',exact:true}).waitFor()
    assert.deepEqual(opts.models,{})

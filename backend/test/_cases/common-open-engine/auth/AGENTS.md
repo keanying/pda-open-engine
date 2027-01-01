@@ -5,6 +5,6 @@ environments_test.go 在 SQLite、同实例和跨实例 MySQL 验证全站登录
 records_test.go 按实例核对个人记录与环境隔离。覆盖账号和模块隔离、集合版本、冲突回滚、重启恢复及非法字段拦截。
 identity_test.go 验证跨服务登录、授权联系人、建号与授权持久化、模块访问、授权版本冲突、审批角色候选人、身份隔离、会话失效和网关边界。隔离 MySQL 用例核验跨服务登录与并发授权。
 
-requests_test.go 验证授权目录空态、跨环境隔离、下架收权、八类角色、本人发布、授权和导出。覆盖撤回、驳回、回收、到期、旧账号和授权审计。
+requests_test.go 验证授权目录空态、跨环境隔离、下架收权、八类角色、本人发布、授权和导出。核对补列保留原行范围，拒绝旧授权版本的审批。覆盖撤回、驳回、回收、到期、旧账号和授权审计。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

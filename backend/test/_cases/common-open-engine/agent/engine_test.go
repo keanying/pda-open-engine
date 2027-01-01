@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 测试变量、独立回环模型端点与公共 Agent。
- * [OUTPUT]: 验证空配置、环境隔离、Eino 请求与校验、截断、取消、并发、错误和跨地址重定向。
+ * [INPUT]: 测试变量、独立回环模型端点、内存 Eino 消息与公共 Agent。
+ * [OUTPUT]: 验证环境隔离、Eino 请求与校验、截断、取消、并发、错误和重定向。核对分析选择、历史边界和任务隔离。
  * [POS]: 模型用例不访问外部服务。只使用临时测试凭据与人工构造的元数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,13 +10,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/cloudwego/eino/compose"
+	"github.com/cloudwego/eino/schema"
 	"pda-open-engine/backend/common-open-engine/config"
 )
 
@@ -145,6 +149,127 @@ func TestEinoScopedDraft(t *testing.T) {
 	}
 	if calls.Load() != 5 {
 		t.Fatal("模型调用数量有误")
+	}
+}
+
+func TestAnalysisTask(t *testing.T) {
+	var choice Choice
+	task := AnalysisTask(Resources{
+		Metrics:    map[string]string{"refund": "退款金额"},
+		Models:     map[string]string{"ticket": "售票\n明细"},
+		Dimensions: map[string]string{"scenic": "景区"},
+	}, "按景区查退款和售票记录数", &choice)
+	for _, entry := range []string{"退款金额=refund", "售票 明细=ticket", "景区=scenic"} {
+		if !strings.Contains(task.Metadata, entry) {
+			t.Errorf("缺少授权项目 %s", entry)
+		}
+	}
+	const answer = `{"sources":["refund","ticket"],"group":["scenic"],"where":{"scenic":["A","C"]}}`
+	want := Choice{Sources: []string{"refund", "ticket"}, Group: []string{"scenic"}, Where: map[string][]string{"scenic": {"A", "C"}}}
+	if err := task.Validate(answer); err != nil || !reflect.DeepEqual(choice, want) {
+		t.Fatalf("混合查询选择错误 %v %v", choice, err)
+	}
+	var second Choice
+	other := AnalysisTask(Resources{Models: map[string]string{"trade": "日成交"}}, "查成交明细", &second)
+	if err := other.Validate(`{"sources":["trade"]}`); err != nil || strings.Contains(other.Metadata, "refund") ||
+		!reflect.DeepEqual(second, Choice{Sources: []string{"trade"}}) || !reflect.DeepEqual(choice, want) {
+		t.Fatal("不同分析任务串用授权范围或选择结果")
+	}
+	for _, raw := range []string{
+		`{"sources":`, `{"sources":[]}`, `{"sources":["refund"],"where":{"scenic":"A"}}`,
+		`{"sources":["refund"],"sql":"SELECT 1"}`, `{"sources":["refund"],"tool_calls":[]}`,
+		"SELECT 1", answer + " SELECT 1", answer + "{}",
+	} {
+		if !errors.Is(task.Validate(raw), ErrDraft) || !reflect.DeepEqual(choice, want) {
+			t.Errorf("未拒绝无效响应或覆盖了已选内容 %q", raw)
+		}
+	}
+}
+
+func TestAnalysisTaskLimits(t *testing.T) {
+	resources := Resources{Metrics: map[string]string{}, Dimensions: map[string]string{}}
+	pick := Choice{Where: map[string][]string{}}
+	for i := range 33 {
+		code := fmt.Sprintf("metric%d", i)
+		resources.Metrics[code] = code
+		if i < 32 {
+			pick.Sources = append(pick.Sources, code)
+		}
+	}
+	for i := range 25 {
+		code := fmt.Sprintf("dim%d", i)
+		resources.Dimensions[code] = code
+		if i < 12 {
+			pick.Group = append(pick.Group, code)
+		}
+		if i < 24 {
+			pick.Where[code] = []string{"A"}
+		}
+	}
+	task := AnalysisTask(resources, "分组查询", new(Choice))
+	check := func(c Choice, want error) {
+		t.Helper()
+		body, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := task.Validate(string(body)); !errors.Is(err, want) {
+			t.Fatalf("来源 %d 分组 %d 筛选 %d，得到 %v，预期 %v", len(c.Sources), len(c.Group), len(c.Where), err, want)
+		}
+	}
+	check(pick, nil)
+	check(Choice{Sources: append(pick.Sources, "metric32")}, ErrDraft)
+	check(Choice{Sources: pick.Sources, Group: append(pick.Group, "dim12")}, ErrDraft)
+	pick.Where["dim24"] = []string{"A"}
+	check(pick, ErrDraft)
+}
+
+func TestAnalysisTaskRejectsToolCall(t *testing.T) {
+	// 正文可通过校验，单独确认工具调用会阻断选择。
+	call := schema.ToolCall{ID: "call1", Type: "function", Function: schema.FunctionCall{Name: "query", Arguments: "{}"}}
+	model := compose.InvokableLambda(func(context.Context, Task) (*schema.Message, error) {
+		return &schema.Message{Role: schema.Assistant, Content: `{"sources":["refund"]}`, ToolCalls: []schema.ToolCall{call}}, nil
+	})
+	flow, err := compose.NewChain[Task, *schema.Message]().AppendLambda(model).Compile(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := Engine{flow: flow, slots: make(chan struct{}, 1)}
+	var picked Choice
+	task := AnalysisTask(Resources{Metrics: map[string]string{"refund": "退款金额"}}, "查退款", &picked)
+	if got, err := engine.Suggest(t.Context(), task); !errors.Is(err, ErrDraft) || got != (Answer{}) || picked.Sources != nil {
+		t.Fatalf("包含工具调用的回答进入选择 %v %v %v", got, err, picked)
+	}
+}
+
+func TestTaskWithHistory(t *testing.T) {
+	base := AnalysisTask(Resources{Models: map[string]string{"ticket": "售票明细"}}, "只看景区 A", new(Choice))
+	history := []string{strings.Repeat("问", 600), "查售票记录\n按“景区”分组"}
+	next, err := base.WithHistory(history)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(history)
+	msgs, err := messages(t.Context(), next)
+	if err != nil || len(msgs) != 2 || msgs[0].Content != base.Instruction ||
+		!strings.Contains(msgs[1].Content, string(raw)) || !strings.HasSuffix(msgs[1].Content, base.Question) {
+		t.Fatalf("历史提问和当前问题未按顺序送入本轮 %v", err)
+	}
+	selected := next.WithSelection(Choice{Sources: []string{"ticket"}, Group: []string{"scenic"}, Where: map[string][]string{"scenic": {"不应带出的筛选值"}}})
+	if !strings.Contains(selected.Metadata, `"group":["scenic"]`) || strings.Contains(selected.Metadata, "不应带出的筛选值") || strings.Contains(next.Metadata, "上轮选择") {
+		t.Fatal("上轮选择只传来源和分组编码")
+	}
+	other, err := base.WithHistory([]string{"统计门票数"})
+	if err != nil || strings.Contains(other.Metadata, history[0]) || strings.Contains(base.Metadata, history[0]) || !strings.Contains(other.Metadata, "统计门票数") {
+		t.Fatal("同一模板的两次提问串用历史")
+	}
+	if empty, err := base.WithHistory(nil); err != nil || empty.Metadata != base.Metadata {
+		t.Fatal("无历史时改变了任务")
+	}
+	for _, prior := range [][]string{{"一", "二", "三"}, {"第一问", " \t\n"}, {"第一问", strings.Repeat("问", 601)}} {
+		if _, err := base.WithHistory(prior); !errors.Is(err, ErrInput) {
+			t.Errorf("接受了无效历史 %v", err)
+		}
 	}
 }
 
