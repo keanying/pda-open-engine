@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 环境库名、PDS 已裁剪的模型字段、行限制和已校验的请求参数。
- * [OUTPUT]: Compile 生成普通 API 的只读查询，保留返回列来源与排序。
+ * [OUTPUT]: Compile 与 CompileStatement 共用授权查询。按输出列稳定排序。PDQ 限行取样，PDD 另取总行数。
  * [POS]: 行过滤先于关联和聚合。模型模式与 SQL 模式共用受限子查询和参数绑定。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -89,6 +89,19 @@ func Compile(spec Spec, scope Scope, args Args) (Plan, error) {
 	if err := spec.Validate(); err != nil {
 		return Plan{}, err
 	}
+	return compileSource(spec, scope, args)
+}
+
+// CompileStatement 与 API 共用 SQL 边界。即席分析没有 API 参数或发布元数据。
+func CompileStatement(sql string, scope Scope) (Plan, error) {
+	spec := Spec{Source: Source{Kind: "sql", SQL: sql}}
+	if err := spec.validateSource(); err != nil {
+		return Plan{}, err
+	}
+	return compileSource(spec, scope, Args{})
+}
+
+func compileSource(spec Spec, scope Scope, args Args) (Plan, error) {
 	var plan Plan
 	var err error
 	switch spec.Source.Kind {
@@ -172,14 +185,38 @@ func reference(model, name string) string { return quote(model) + "." + quote(na
 
 // 页码和页长已经过整数范围校验。全列作为并列值的次序，翻页时保持相同排序。
 func (q Plan) PageSQL(fields []Field, offset, size int) string {
-	var projection, order []string
+	return q.page(fields, offset, size, true)
+}
+
+// PreviewSQL 只多取一行判断截断，避免为快照强制全量计数。
+func (q Plan) PreviewSQL(limit int) string {
+	return q.page(q.Columns, 0, limit+1, false)
+}
+
+// 显式排序优先。只用输出列补齐顺序，避免受未选择列或调用方额外授权影响。
+// 语句内的 LIMIT 也必须先补齐顺序，确保并列行被截取时，预览与调用选择同一组记录。
+func stableOrder(order []string, fields []Field) string {
+	terms := slices.Clone(order)
+	seen := make(map[string]bool, len(order))
+	for _, term := range order {
+		seen[strings.TrimSuffix(term, " DESC")] = true
+	}
+	for _, field := range fields {
+		if key := quote(field.Name); !seen[key] {
+			terms = append(terms, key)
+		}
+	}
+	return strings.Join(terms, ",")
+}
+
+func (q Plan) page(fields []Field, offset, size int, count bool) string {
+	var projection []string
 	for _, field := range fields {
 		projection = append(projection, quote(field.Name))
 	}
-	order = append(order, q.Order...)
-	for _, field := range q.Columns {
-		order = append(order, quote(field.Name))
+	if count {
+		projection = append(projection, "COUNT(*) OVER () AS "+quote("_pda_total"))
 	}
-	return "SELECT " + strings.Join(projection, ",") + ", COUNT(*) OVER () AS " + quote("_pda_total") + " FROM (" +
-		q.SQL + ") AS api_data ORDER BY " + strings.Join(order, ",") + " LIMIT " + strconv.Itoa(size) + " OFFSET " + strconv.Itoa(offset)
+	return "SELECT " + strings.Join(projection, ",") + " FROM (" +
+		q.SQL + ") AS api_data ORDER BY " + stableOrder(q.Order, fields) + " LIMIT " + strconv.Itoa(size) + " OFFSET " + strconv.Itoa(offset)
 }

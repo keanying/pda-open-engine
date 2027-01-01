@@ -1,6 +1,6 @@
 /**
  * [INPUT]: api/http.js 的同源 PDQ 接口、已显示的执行模式和可选开发参数。
- * [OUTPUT]: 标明本地只读或 DLC。提交一次，跟踪状态，取消任务，读取指定快照的结果页。
+ * [OUTPUT]: 标明本地只读、StarRocks 或 DLC。StarRocks 同步可读模型和字段。提交一次，跟踪状态，取消任务，读取指定快照的结果页。
  * [POS]: PDG 和 PDQ 共用。由调用页决定历史归属，不在这里保存查询或结果。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,11 +18,11 @@ export const labels = {
   expired: '已失效',
   success: '成功'
 }
-export const engineName = (mode) => (mode === 'dlc' ? '腾讯云 DLC' : '本地只读')
+export const engineName = (mode) => ({local:'本地只读',starrocks:'StarRocks',dlc:'腾讯云 DLC'}[mode] || '未连接')
 export const active = (v) => ['running', 'canceling'].includes(v.status)
 
 export function requestQuery(sql, mode, params) {
-  if (!['local', 'dlc'].includes(mode)) throw Error('请先连接查询服务并确认数据来源')
+  if (!['local', 'starrocks', 'dlc'].includes(mode)) throw Error('请先连接查询服务并确认数据来源')
   const parameters = params?.map(({ name, type, value, unit, relative, format }) => ({
     name,
     type,

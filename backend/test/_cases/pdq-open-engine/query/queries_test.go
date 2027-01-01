@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 空库和显式载入的脱敏数据、内存 HTTP 服务、独立会话与可取消上下文。
- * [OUTPUT]: 覆盖聚合、关联、语句边界、超时、取消、跨环境并发、配额、快照与云端隔离、模型与字段授权、行过滤、撤权、过期和分页。
+ * [OUTPUT]: 覆盖聚合、关联、语句边界、超时、取消、跨环境并发、配额、快照与云端隔离、StarRocks 环境绑定和模式切换、模型与字段授权、行过滤、撤权、过期和分页。
  * [POS]: PDQ 在无腾讯云凭据与外部数据库时的执行回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -168,7 +168,7 @@ func TestQuerySnapshotAndAccess(t *testing.T) {
 func TestQueryCancellation(t *testing.T) {
 	s := New()
 	const long = "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n) SELECT sum(x) FROM n"
-	v, err := s.submit("me", auth.DataAccess{AllModels: true}, long)
+	v, err := s.submit("me", querySource{local: auth.DataAccess{AllModels: true}}, long)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestQueryCancellation(t *testing.T) {
 		t.Fatal(v)
 	}
 	s.timeout = 25 * time.Millisecond
-	v, err = s.submit("me", auth.DataAccess{AllModels: true}, long)
+	v, err = s.submit("me", querySource{local: auth.DataAccess{AllModels: true}}, long)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestQueryCancellation(t *testing.T) {
 
 func TestParameterizedQuery(t *testing.T) {
 	s := queryFixture(t)
-	v, err := s.submit("dev", auth.DataAccess{AllModels: true}, "SELECT COUNT(*) FROM dwd_order_detail WHERE store_id=${store} AND pay_amt>${min}", execution.Parameter{Name: "store", Type: "string", Value: "SH001"}, execution.Parameter{Name: "min", Type: "number", Value: "1000"})
+	v, err := s.submit("dev", querySource{local: auth.DataAccess{AllModels: true}}, "SELECT COUNT(*) FROM dwd_order_detail WHERE store_id=${store} AND pay_amt>${min}", execution.Parameter{Name: "store", Type: "string", Value: "SH001"}, execution.Parameter{Name: "min", Type: "number", Value: "1000"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestParameterizedQuery(t *testing.T) {
 	if !ok || got.Status != "success" || table.Rows[0][0] != "1" {
 		t.Fatal(got, table)
 	}
-	v, err = s.submit("dev", auth.DataAccess{AllModels: true}, "SELECT '${unknown}'")
+	v, err = s.submit("dev", querySource{local: auth.DataAccess{AllModels: true}}, "SELECT '${unknown}'")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,14 +351,37 @@ func TestStageQueryPools(t *testing.T) {
 	}
 	pre.mu.Unlock()
 	access := auth.DataAccess{AllModels: true}
-	if _, err := pre.submit("user", access, "SELECT 1"); err == nil {
+	if _, err := pre.submit("user", querySource{local: access}, "SELECT 1"); err == nil {
 		t.Fatal("预发并发上限未生效")
 	}
-	q, err := live.submit("user", access, "SELECT 1")
+	q, err := live.submit("user", querySource{local: access}, "SELECT 1")
 	if err != nil {
 		t.Fatal("生产被预发占用查询名额", err)
 	}
 	if _, _, ok := pre.get(q.ID, "user", false); ok {
 		t.Fatal("预发可见生产快照")
 	}
+}
+
+func TestStarRocksNeedsBoundEnvironment(t *testing.T) {
+	var cfg execution.Config
+	cfg.PDG.Environments = []string{"dev", "pre"}
+	cfg.PDG.Runtime = "dev"
+	cfg.PDQ.Mode = "starrocks"
+	ctx, cancel := context.WithCancel(context.Background())
+	s := New()
+	defer func() { cancel(); s.Wait() }()
+	if err := s.Start(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if s.stages["dev"].mode != "starrocks" || s.stages["pre"].mode != "local" {
+		t.Fatal("查询模式跨环境串用")
+	}
+	h := http.NewServeMux()
+	s.Register(h)
+	queryRequest(t, h, "GET", "/queries/options", "", nil, 403, nil)
+	for _, body := range []string{`{"sql":"SELECT 1"}`, `{"sql":"SELECT 1","mode":"local"}`} {
+		queryRequest(t, h, "POST", "/queries", body, nil, 409, nil)
+	}
+	queryRequest(t, h, "POST", "/queries", `{"mode":"starrocks","sql":"SELECT 1"}`, nil, 403, nil)
 }

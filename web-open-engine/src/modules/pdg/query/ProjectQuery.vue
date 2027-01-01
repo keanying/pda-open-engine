@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。数据查询文件和参数、PDQ 只读服务、导入的数仓字段及共用结果表格。
 [OUTPUT]: 经 PDQ 运行或停止只读查询。结果分页，历史只存代码、参数和执行摘要。
-[POS]: 导入字段只供编辑提示。查询文档与历史使用独立的查询版本。
+[POS]: StarRocks 使用 PDQ 授权字段。其他模式沿用导入提示。查询文档与历史使用独立的查询版本。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -49,7 +49,11 @@ const outputs = shallowRef({}),
   collapsed = ref(false),
   expanded = ref(false)
 const result = computed(() => outputs.value[id.value])
-const tables = computed(() => [
+const tables = computed(() => options.value?.mode === 'starrocks'
+  ? Object.entries(options.value.models || {}).map(([name, model]) => ({
+    name, cn: model.name, columns: model.fields.map(field => ({name: field, type: '', comment: ''}))
+  }))
+  : [
   ...models().map((m) => ({
     name: m.values[M.table],
     cn: m.values[M.name],
@@ -64,7 +68,7 @@ const options = ref(),
   queryId = ref(''),
   progress = ref([])
 const sourceName = computed(() =>
-  options.value ? engineName(options.value.mode) + ' · ' + options.value.engine : '查询服务未连接'
+  options.value ? [...new Set([engineName(options.value.mode), options.value.engine])].join(' · ') : '查询服务未连接'
 )
 let closed = false
 async function connect() {

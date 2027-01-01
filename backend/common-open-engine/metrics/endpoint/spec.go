@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 普通 API 编辑器提交的路径、方法、来源与分层请求参数。
- * [OUTPUT]: Spec 固定请求与返回契约。Validate 校验路由和参数树。
+ * [OUTPUT]: Spec 固定请求与返回契约。Validate 校验路由和参数树。即席查询复用来源校验。
  * [POS]: 只保存相对 API 前缀的路径。服务端独立校验前端字段。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -83,6 +83,10 @@ func (s Spec) Validate() error {
 	if !pathPattern.MatchString(s.Path) || len(s.Path) > 256 || (s.Method != "GET" && s.Method != "POST") {
 		return errors.New("接口路径须为 /v1/业务名 等格式，方法须为 GET 或 POST")
 	}
+	return s.validateSource()
+}
+
+func (s Spec) validateSource() error {
 	src := s.Source
 	if src.Kind != "sql" && src.SQL != "" || src.Kind != "model" && len(src.Models)+len(src.Joins) > 0 ||
 		src.Kind != "tag" && len(src.Tags)+len(src.Dimensions)+len(src.Concepts)+len(src.Periods) > 0 {

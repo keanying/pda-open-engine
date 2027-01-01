@@ -1,11 +1,11 @@
 /**
  * [INPUT]: 普通 API 目录响应、环境与账号标识，以及未配置分析库时的个人草稿。
- * [OUTPUT]: 按账号与环境刷新接口目录。执行版本操作、订阅和密钥状态同步。
+ * [OUTPUT]: 按账号与环境刷新接口目录。离线创建也核验开发权限。执行版本操作、订阅和密钥状态同步。
  * [POS]: 不持久化应用密钥。请求失败不回退本机数据。草稿与线上数据按稳定 ID 分开读取。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {onMounted} from 'vue'
-import {identity} from './identity.js'
+import {identity,canCreateApi} from './identity.js'
 import {directory,empty} from './endpointIndex.js'
 export {directory,endpointRows,onlineRows} from './endpointIndex.js'
 import {apiPrefix} from '../api/http.js'
@@ -32,7 +32,7 @@ export async function reloadEndpoints(){
   if(!Array.isArray(data.items)||!['StarRocks','SQLite',''].includes(data.engine))throw Error('接口目录格式异常')
   Object.assign(directory,{...data,prefix,loaded:true,
    items:[...data.items].sort((a,b)=>b.updated-a.updated),
-   editable:data.engine?data.editable:true,hasKey:data.engine?data.hasKey:!!apiKey()})
+   editable:canCreateApi()&&(!data.engine||data.editable),hasKey:data.engine?data.hasKey:!!apiKey()})
  }catch(e){
   if(seq===generation&&scope===account())directory.error=e.message
  }finally{

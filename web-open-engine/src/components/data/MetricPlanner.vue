@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 已确认本体映射、共享指标目录、可用任务、已选择的版本和用户选择的查询。
-[OUTPUT]: 独立选择指标，按步骤配置分组与查看结果。刷新后展示版本差异，保留可用草稿。保留已执行时间分组的中文列名。保存分层任务，保留已选范围转为 API。
+[OUTPUT]: 独立选择指标，按步骤配置分组与查看结果。刷新后展示版本差异，保留可用草稿。保留已执行时间分组的中文列名。保存分层任务，按开发和查询权限保留计算方式和已选范围转为 API。
 [POS]: 三个模块使用同一查询结构。跨模块只传口径，不传结果行。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,7 +8,7 @@
 import {computed,ref,watch} from 'vue'
 import MetricPicker from './MetricPicker.vue'
 import {labels} from '../../store/catalog.js'
-import {can,canModule} from '../../store/identity.js'
+import {can,canCreateApi} from '../../store/identity.js'
 import {metricRequest} from '../../api/metrics.js'
 import {planChanges,queryDraft,queryBody,groupLabels,inspectMetrics,conceptVersions,modes,groupSummary,batchNotice} from './metricPlan.js'
 import MetricSelection from './MetricSelection.vue'
@@ -108,7 +108,10 @@ function run(page,position){
   })
 }
 function transfer(){
-  props.act(async()=>emit('publish',scopeForPublication(executed.value,data.value.hierarchy)))
+  props.act(async()=>{
+    const spec=scopeForPublication(executed.value,data.value.hierarchy)
+    emit('publish',{...spec,mode:spec.job?'materialized':'realtime'})
+  })
 }
 function submit(){
   props.act(async()=>{
@@ -217,7 +220,7 @@ function submit(){
      <select v-if="!results" v-choice v-model.number="pageSize" class="field rows" aria-label="每页行数">
       <option v-for="n in [20,50,100,500]" :value="n" :key="n">{{n}} 行 / 页</option>
      </select>
-     <button v-if="results&&can('develop')&&canModule('PDD')" type="button" v-tip="tip" class="minor" @click="transfer">转为指标 API</button>
+     <button v-if="results&&canCreateApi()" type="button" v-tip="tip" class="minor" @click="transfer">转为指标 API</button>
      <button type="button" class="primary" :disabled="!specReady||!can('query')" @click="run()">
       <i class="fa-solid fa-play" aria-hidden="true"></i> 查询指标
      </button>

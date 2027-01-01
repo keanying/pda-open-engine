@@ -1,6 +1,6 @@
 /**
  * [INPUT]: bin/starrocks-local 中的本地账号、固定回环服务和 metricSeed 的景区定义。
- * [OUTPUT]: 分开登录管理员、开发者与限定景区的账号，登记口径和版本。执行独立对账 SQL。首次创建专用密钥。普通与指标 API 的应用调用都不带会话。
+ * [OUTPUT]: 分开登录管理员、开发者与限定景区的账号，登记口径和版本。client 固定回环地址与开发环境。读取 PDQ 状态和分页，执行独立对账 SQL。首次创建专用密钥。普通与指标 API 的应用调用都不带会话。
  * [POS]: StarRocks 真实场景与可见浏览器共用。校验既有口径。只为专用测试账号分配初始授权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -37,7 +37,7 @@ export const monthlyJob={code:'calendar',revision:1}
 export const closingJob={code:'november',revision:1}
 export const closingQuery=months=>({...months,where:{biz_date:['2026-11']}})
 
-function client(ctx){
+export function client(ctx){
   return async (method,route,data,{headers,status=200,raw=false}={})=>{
     const response=await ctx.fetch(baseURL+'/api/'+route,{
       method,data,headers:{...env,...headers},maxRedirects:0,timeout:70000
@@ -76,7 +76,7 @@ async function scopedUser(admin,user){
   assert.equal(account.revision,2,'限定景区账号的测试授权已变更')
   assert.deepEqual(account.data.rows,rows)
   await user('POST','pdg/session',{id,password})
-  return {id,post:(path,data,options)=>user('POST',path,data,options)}
+  return {id,get:(path,options)=>user('GET',path,undefined,options),post:(path,data,options)=>user('POST',path,data,options)}
 }
 
 export async function session(browserContext){
@@ -100,6 +100,7 @@ export async function session(browserContext){
       })
     }
     await user('POST','pdg/session',{id:'alice',password:access.alice})
+    const get=(path,options)=>user('GET',path,undefined,options)
     const post=(path,data,options)=>user('POST',path,data,options)
     const catalog=()=>user('GET','pdt/metrics')
     const keyPath=resolve(work,'xpftkey.local')
@@ -126,7 +127,7 @@ export async function session(browserContext){
     const call=async(method,path,input,options={})=>app(method,path.slice(1)+(method==='GET'?'?'+new URLSearchParams(input):''),method==='GET'?undefined:input,{
       headers:{xpftkey:await key()},...options
     })
-    return {post,catalog,app,admin,invoke,scoped,close,endpoints,call,key}
+    return {get,post,catalog,app,admin,invoke,scoped,close,endpoints,call,key}
   }catch(error){await close();throw error}
 }
 

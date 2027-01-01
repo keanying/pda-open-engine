@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地替代的 PDQ 请求、状态和分页，以及内存中的浏览器历史。
- * [OUTPUT]: 验证提交次数、快照读取、会话失效、切换与取消。检查两个模块的历史边界。
+ * [OUTPUT]: 验证 StarRocks 授权目录、提交次数、快照读取、会话失效、切换与取消。检查两个模块的历史边界。
  * [POS]: 覆盖浏览器与服务端执行协议。测试不依赖真实网络或云身份。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -104,4 +104,20 @@ test('过期快照不重新提交，待确认的历史不再显示运行中', as
   )
   assert.equal(saved().status, 'expired')
   assert.deepEqual(calls, [['GET', '/q1']])
+})
+
+test('PDQ 与 PDG 显式选择 StarRocks，按授权目录提交并记入历史', async t => {
+ const models={ticket:{name:'票务',fields:['poi']}}
+ const calls=simulate(t,(path,method,body)=>{
+  if(path==='/options')return response({mode:'starrocks',engine:'StarRocks',models})
+  assert.deepEqual(body,{mode:'starrocks',sql:'SELECT poi FROM ticket'})
+  return response({...job,id:'sr1',mode:'starrocks'},202)
+ })
+ const opts=await queryMode()
+ assert.deepEqual(opts.models,models)
+ const entry=await submitQuery('票务','SELECT poi FROM ticket',opts.mode)
+ assert.equal(entry.values[1],'StarRocks')
+ assert.equal(entry.mode,'starrocks')
+ assert.throws(()=>requestQuery('SELECT 1','other'),/连接查询服务/)
+ assert.deepEqual(calls,[['GET','/options'],['POST','']])
 })

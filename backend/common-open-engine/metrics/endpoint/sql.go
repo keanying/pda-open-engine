@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台只读词法、参数声明和当前调用人的可读模型。
- * [OUTPUT]: 解析单条 SELECT 或非递归 WITH，逐表限制行列，重建排序和分页。
+ * [OUTPUT]: PDQ 和 PDD 共用单条 SELECT、非递归 WITH 和只读常量查询。逐表限制行列，LIMIT 截取和分页共用稳定排序。
  * [POS]: 不向数据库转发 SQL 原文。只输出校验过的标识符、运算符和绑定槽位。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -185,14 +185,23 @@ func (p *parser) selectSQL(nested bool) (string, []Field) {
 			if v.omit {
 				p.fail("返回表达式缺少参数")
 			}
-			add(p.alias(v.name), v.text)
+			name := p.alias(v.name)
+			if name == "" {
+				name = "column_" + strconv.Itoa(len(columns)+1)
+			}
+			add(name, v.text)
 			if !p.take(",") {
 				break
 			}
 		}
 	}
-	p.need("FROM")
-	from := p.source()
+	// 常量查询仍须通过表达式白名单。任何字段引用都必须落在已授权模型上。
+	from := ""
+	if p.take("FROM") {
+		from = " FROM " + p.source()
+	} else if star || len(p.refs) > 0 {
+		p.fail("请选择来源模型")
+	}
 	if star {
 		for alias, table := range p.tables {
 			for _, col := range table.Fields {
@@ -200,7 +209,7 @@ func (p *parser) selectSQL(nested bool) (string, []Field) {
 			}
 		}
 	}
-	for p.err == nil {
+	for p.err == nil && from != "" {
 		kind := " INNER JOIN "
 		if p.take("LEFT") {
 			p.take("OUTER")
@@ -222,7 +231,7 @@ func (p *parser) selectSQL(nested bool) (string, []Field) {
 		}
 		from += " ON " + on.text
 	}
-	sql := prefix + strings.Join(selections, ",") + " FROM " + from
+	sql := prefix + strings.Join(selections, ",") + from
 	if p.take("WHERE") {
 		if condition := p.filterExpr(); !condition.omit {
 			sql += " WHERE " + condition.text
@@ -277,12 +286,7 @@ func (p *parser) selectSQL(nested bool) (string, []Field) {
 		if err != nil || n < 1 || n > 1000000 {
 			p.fail("LIMIT 请使用 1 至 1000000 的整数")
 		}
-		if len(order) == 0 {
-			for _, field := range columns {
-				order = append(order, quote(field.Name))
-			}
-		}
-		sql += " ORDER BY " + strings.Join(order, ",") + " LIMIT " + strconv.Itoa(n)
+		sql += " ORDER BY " + stableOrder(order, columns) + " LIMIT " + strconv.Itoa(n)
 	}
 	if !nested {
 		p.plan.Order = order

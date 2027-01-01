@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 普通 API 目录提供授权字段与发布版本。指标目录提供标签和确认的概念。离线模式使用个人配置。
+[INPUT]: PDQ 预填已查询的模型选列或单条 SQL。本地草稿按本次查询编号恢复。普通 API 目录提供授权字段与发布版本。指标目录提供标签和确认的概念。离线模式使用个人配置。
 [OUTPUT]: 三步编辑来源、分层参数与返回列。识别 SQL 后由服务端校验列。保存草稿和上线分开提交。
 [POS]: PDD API 目录的新建 / 编辑入口；其他页面的「创建 API」经 startFlow 进到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -46,12 +46,12 @@ const form=reactive({
  dimensions:remote?[...(old?.source.dimensions||[])]:old?.source.dimensions,
  periods:{...old?.source.periods},
  tags:old?.source.tags?[...old.source.tags]:!remote&&props.preset?.kind==='tag'&&tags().some(t=>t.values[0]===props.preset.asset)?[props.preset.asset]:[],
- models:old?.source.models?[...old.source.models]:[matched||pool.value[0]],
+ models:old?.source.models?[...old.source.models]:[props.preset?.model||matched||pool.value[0]],
  joins:old?.source.joins||[],
  sql:old?.source.sql??props.preset?.sql??'',
  params:old?.params||[],
  paging:old?old.paging:true,
- fields:old?.fields.map(f=>f.name)??null,
+ fields:old?.fields.map(f=>f.name)??props.preset?.fields??null,
 })
 const book=ref(),bookError=ref('')
 // 多选框会整体替换 group。把写入传回发布表单，避免勾选后仍按总计取数。
@@ -73,7 +73,9 @@ async function readTags(){
 }
 watch(()=>form.kind,kind=>{if(remote&&kind==='tag'&&!book.value)readTags()},{immediate:true})
 const identity=editing?['api',props.row.id]:['api','new',presetKind,props.preset?.dir||'',props.preset?.asset||'']
-const draft=useScriptDraft(form,'kind',dialog,identity)
+// 同名查询多次执行时，不恢复另一次查询留在本机的 SQL。
+if(props.preset?.queryId)identity.push('pdq')
+const draft=useScriptDraft(form,'kind',dialog,identity,props.preset?.queryId)
 const tab=ref('source')
 const TABS=[['source','① 数据来源'],['params','② 请求参数'],['response','③ 返回与分页']]
 const KINDS=[['tag','数据标签','fa-tags','不同模型的标签组合成一个 API'],['model','数据模型','fa-table','单模型，或多个模型关联'],['sql','自定义 SQL','fa-code','开发者写 SQL 作为逻辑']]

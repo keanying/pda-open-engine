@@ -1,5 +1,5 @@
 /**
- * [INPUT]: PDD 会话、环境业务库、只读分析库与 PDS 授权。
+ * [INPUT]: PDD 会话、环境业务库、只读分析库与 PDQ 共用的授权目录。
  * [OUTPUT]: 普通 API 提供目录、识别列、草稿、发布、下线、删除、自助订阅与调用。
  * [POS]: 编辑修订号保护并发写。上线版本独立递增，修改草稿不变更已发布版本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -134,11 +134,7 @@ func endpoints(r request) (any, error) {
 		return nil, err
 	}
 	out["hasKey"] = hasKey
-	models := map[string]row{}
-	for model, table := range r.endpointScope().Models {
-		models[model] = row{"name": r.catalog.Models[model].Name, "fields": table.Fields}
-	}
-	out["models"] = models
+	out["models"] = r.visibleModels(r.endpointScope())
 	entries, err := r.list(r.Context(), endpointKind, "")
 	if err != nil {
 		return nil, err

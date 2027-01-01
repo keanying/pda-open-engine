@@ -1,6 +1,6 @@
 <!--
 [INPUT]: config.yaml、公共库和各环境业务库、PDG 工作区和运行实例、PDQ 执行接口与 Vue 页面。
-[OUTPUT]: 提供空库验证、平台登录、分环境调度与执行配置、嵌套工作流选区、运行人、实例日志、空节点统计、上线核验、账号授权与查询边界、DLC 探针和 Oceanus 入口。
+[OUTPUT]: 提供空库验证、平台登录、分环境调度与执行配置、嵌套工作流选区、运行人、实例日志、空节点统计、上线核验、账号授权与 StarRocks 查询边界、DLC 探针和 Oceanus 入口。
 [POS]: 当前实现说明。候选能力与云 API 差异见同目录接口调研。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -118,15 +118,20 @@ execution:
 
 ## PDQ 查询协议
 
-普通账号无 PDQ 权限。获准进入 PDQ 且具备执行查询功能后，先运行 `SELECT 1`。由管理员在 [PDS](PDS安全中心.md#数据权限) 开通本地模型、字段与行范围。PDG 的数据查询也使用 PDQ 只读接口。
-本地执行在关联和聚合前筛行。引用禁用字段会使查询失败。授权版本变更后，旧查询的状态和结果接口返回 404。DLC 需要单独开通查询能力，数据范围由云端控制。
+普通账号无 PDQ 权限。获准进入 PDQ 且具备执行查询功能后，先运行 `SELECT 1`。由管理员在 [PDS](PDS安全中心.md#数据权限) 开通模型、字段与行范围。PDG 的数据查询也使用 PDQ 只读接口。
+本地和 StarRocks 执行在关联和聚合前筛行。引用禁用字段会使查询失败。授权版本变更后，旧查询的状态和结果接口返回 404。DLC 需要单独开通查询能力，数据范围由云端控制。
+
+[StarRocks 与转 API](PDQ即席分析与API联调.md)说明模型、筛选、排序和指标层级。
+按环境显式选择 `starrocks`，业务库使用 MySQL。缺少分析库绑定时拒绝启动。
+该模式在 PDQ 超时内与指标和 API 共用每环境 4 个并发名额。
+单条有效 SQL 最长 32 KiB、2048 个词法单元。DLC 独立配置。
 
 路径相对 `/api/pdq`。使用同一浏览器会话或同一可信用户。浏览器只传本地查询标识。所有状态与结果都由创建该实例的 PDQ 进程提供。跨实例负载均衡需保持会话黏性。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/queries/options` | 查询 `mode`、`engine`、`timezone`、`maxRows`、`ttlMinutes`。先显示数据来源 |
-| POST | `/queries` | 传 `sql`、`mode`，可选 `parameters`。HTTP 202 返回本地 `id` 与初始状态 |
+| GET | `/queries/options` | 查询 `mode`、`engine`、`timezone`、`maxRows`、`ttlMinutes`。先显示数据来源。StarRocks 另返回授权目录 `models` |
+| POST | `/queries` | 传 `sql`、`mode`。StarRocks 必须显式传 `starrocks`。可选 `parameters`。HTTP 202 返回本地 `id` 与初始状态 |
 | GET | `/queries/{id}` | `running`、`canceling`、`success`、`failed`、`canceled` 或 `unknown`。含日志、耗时、`total` 和 `truncated` |
 | GET | `/queries/{id}/rows?offset=0&limit=10` | 成功后读取 `columns` 和二维 `rows`。偏移从 0 开始，每页 1 至 1000 行 |
 | POST | `/queries/{id}/cancel` | 发送 `{}`，轮询终态。取消和执行完成可能同时到达 |

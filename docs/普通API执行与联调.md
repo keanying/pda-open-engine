@@ -114,8 +114,9 @@ $uri = "http://127.0.0.1:8089/api/v1/tickets/revenue?apiId=$($env:PDA_API_ID)&pa
 | --- | --- |
 | 数据模型 | 选择一个授权主模型。最多追加 8 个 LEFT JOIN。多对关联键同时匹配。每张表先按调用者的字段和行权限裁剪。 |
 | 数据标签 | 使用已登记指标和确认的概念版本。保留所有分组及至少一个标签。多个模型须支持同一粒度。 |
-| 自定义 SQL | 单条只读 SELECT，可用非递归 WITH、INNER/LEFT JOIN、WHERE、GROUP BY、HAVING、ORDER BY 和整数 LIMIT。表达式用 AS 指定唯一列名。只支持执行器允许的函数和语法。 |
+| 自定义 SQL | 单条只读 SELECT，可用非递归 WITH、INNER/LEFT JOIN、WHERE、GROUP BY、HAVING、ORDER BY 和整数 LIMIT。建议用 AS 指定唯一列名。无名称的表达式按列序号命名。只支持执行器允许的函数和语法。 |
 
+- [从 PDQ 转入](PDQ即席分析与API联调.md)时核对已选字段。显式排序优先。执行器按输出列补齐 LIMIT 与分页顺序。
 - SQL 最长 32 KiB。使用 `:min`、`:filters.city`、`IN (:ids)` 或 `IN (:items[].city)` 绑定值。可空槽位仅用于 WHERE、HAVING。缺值时省略对应条件。SQL 数组槽位逐列展开。需要按对象成组匹配时选择模型或标签来源。
 - GET 只接收 URL 中的简单参数。POST 只接收 `application/json` 对象。禁止重复名称和未声明的参数。最多定义 128 个参数，子参数最多嵌套 6 层。请求体上限 256 KiB。
 - `apiId` 必填。启用分页时 `page` 默认 1，`pageSize` 默认 50、最大 500。普通 API 各页重新查询。模型和 SQL 单次最多返回 10000 行，行数据合计不超过 4 MiB。

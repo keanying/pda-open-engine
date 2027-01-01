@@ -1,6 +1,6 @@
 /**
  * [INPUT]: queryExecution 的执行状态和快照、查询历史列表和本次执行的 SQL 快照。
- * [OUTPUT]: 将执行状态合并到当前用户的即席查询记录。历史只保存执行摘要和 SQL。
+ * [OUTPUT]: 将执行状态合并到当前用户的即席查询记录。历史只保存执行摘要、引擎和 SQL。
  * [POS]: 即席查询与历史回看共用。同一次查询仅在用户点运行时下发。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,7 +20,7 @@ function record(v, name, sql) {
     error: v.error,
     values: [
       name,
-      v.mode === 'dlc' ? 'DLC' : 'SQL',
+      v.mode === 'starrocks' ? 'StarRocks' : v.mode === 'dlc' ? 'DLC' : 'SQL',
       v.ms + 'ms',
       String(v.total) + (v.truncated ? '+' : ''),
       labels[v.status]

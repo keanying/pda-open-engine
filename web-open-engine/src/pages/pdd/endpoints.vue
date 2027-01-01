@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 普通 API 环境目录、独立的指标工作区和按 ID 绑定的个人三级目录。
+[INPUT]: PDQ 传入已执行语句或模型选列。普通 API 环境目录、独立的指标工作区和按 ID 绑定的个人三级目录。
 [OUTPUT]: 打开编辑、调试与详情。发布、下线及删除核对修订号。无分析库时标注离线预览。
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -114,7 +114,7 @@ watch([()=>ui.apiIntent,()=>directory.loaded],([it,loaded])=>{
  if(it.mode==='edit'){
   if(row&&(!row.endpoint||row.endpoint.editable))editor.value={row}
  }
- else editor.value={preset:{kind:it.kind,asset:it.asset,dir:it.dir,sql:it.sql}}
+ else editor.value={preset:{kind:it.kind,asset:it.asset,dir:it.dir,sql:it.sql,model:it.model,fields:it.fields,queryId:it.queryId}}
 },{immediate:true})
 </script>
 <template>

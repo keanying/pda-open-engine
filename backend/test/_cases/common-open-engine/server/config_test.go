@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 根配置副本、临时变量文件与进程覆盖值。
- * [OUTPUT]: 核对主入口和独立服务的变量绑定、运行环境、独立实例与库名、Redis 库、调度开关、客户端密码与离线启动。
+ * [OUTPUT]: 核对主入口和独立服务的变量绑定、运行环境、独立实例与库名、Redis 库、调度开关、客户端密码、按环境绑定的 StarRocks 与离线启动。
  * [POS]: 覆盖配置到客户端的路径。用本地连接池做校验，不访问外部服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -274,5 +274,33 @@ func TestDisabledStageNeedsNoRedisOrScheduler(t *testing.T) {
 	_, cfg, err := load(path, "", "pdg")
 	if err != nil || len(cfg.Data.Redis.Stages) != 2 || cfg.Data.Redis.Stages["pre"] != 2 || cfg.Data.Redis.Stages["prod"] != 3 || !cfg.Execution.ForStage("prod").PDG.Scheduler {
 		t.Fatal("停用环境不应影响其他环境", err)
+	}
+}
+
+func TestPDQRequiresStarRocksByStage(t *testing.T) {
+	path := testConfigPath(t, "APP_ENV=dev\nMYSQL_PASSWORD=local-test\n")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := strings.Replace(string(raw), "mode: local", "mode: starrocks", 1)
+	write := func(s string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(s), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(config)
+	if _, _, err := load(path, "", "app"); err == nil || !strings.Contains(err.Error(), "metrics.dev.database") {
+		t.Fatal(err)
+	}
+	write(strings.Replace(config, "metrics: {}", "metrics: {dev: {database: sr_dev}}", 1))
+	_, cfg, err := load(path, "", "app")
+	if err != nil || cfg.Execution.ForStage("dev").PDQ.Mode != "starrocks" || cfg.Execution.ForStage("prod").PDQ.Mode != "local" {
+		t.Fatal("环境隔离失败", err)
+	}
+	t.Setenv("DATA_BUSINESS", "sqlite")
+	if _, _, err := load(path, "", "pdq"); err == nil || !strings.Contains(err.Error(), "MySQL") {
+		t.Fatal("离线模式不能切换真实库", err)
 	}
 }

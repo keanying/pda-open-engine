@@ -1,6 +1,6 @@
 <!--
 [INPUT]: backend/test/starrocks、本机 8089 主入口及 web-open-engine/test 下的实库脚本。
-[OUTPUT]: 复现单节点启动、分组对账、定时恢复、权限隔离与可见浏览器的表格和原文核对。
+[OUTPUT]: 复现单节点启动、即席分析转 API、分组对账、定时恢复、权限隔离与可见浏览器的表格和原文核对。
 [POS]: 开发联调手册。配合指标执行与发布及指标场景回归使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,15 +10,17 @@
 
 ## 先看结果
 
-打开[指标查询](http://127.0.0.1:8089/#/query)。使用本机账号 `alice`。
+打开[即席查询](http://127.0.0.1:8089/#/query)。使用本机账号 `alice`。
 密码取自 `bin/starrocks-local/access.json` 的同名字段。
-页面显示「服务端」时，查询通过 Go 主入口执行真实 SQL。
+检查查询来源为 StarRocks。查询通过 Go 主入口执行。
 门票、退款、目标和计划使用专用样本。
 
 | 入口 | 操作 | 核对 |
 | --- | --- | --- |
 | PDT 模型管理 | 查看「业务本体」中的「经营日期」 | 每日成交按日，分月计划按月 |
 | PDT 模型管理 | 打开「关系画布」，点选「城市 归属 省份」 | 景区 → 城市 → 省份。对照表为 region |
+| PDQ SQL 查询 | 使用[关联聚合](PDQ即席分析与API联调.md)查询景区收入和买家 | 4 行。景区 A 收入 15000 分，买家 2 人 |
+| PDQ 模型查询 | 门票售票明细选择编号和金额，按金额降序，数字条件至少 5000 分 | 返回 4 行。转为 API 后保留条件和顺序 |
 | PDQ 指标查询 | 选净支付、买家数、人均净支付和景区行政归属 | 从贵州下钻到贵阳和景区，再上卷 |
 | PDQ 指标查询 | 勾选实际成交额、月度计划和计划差额 | 追加经营日期分组和 `2026-11` 筛选 |
 | PDT 共享指标 | 计算任务中打开「景区净支付 · 每分钟」 | 确认最近成功时间和批次 |
@@ -43,7 +45,8 @@ FE 与 BE 放在同一容器。Docker Desktop 本次分配约 4 GiB。
 [专用配置](../backend/test/starrocks/config.yaml)独立于根目录的 `config.yaml` 和 `.env`。
 普通 API 和指标链路使用 `metrics.dev` 与 StarRocks 连接池。
 PDG 的通用执行器使用 preview。调度器每分钟检查到期的指标任务。
-PDQ 的通用 SQL 执行器使用 local。指标查询直接访问 StarRocks。
+PDQ 选择 `starrocks`。SQL、模型和组合指标共用环境绑定与数仓并发额度。
+PDG「数据查询」与 PDQ 共用只读入口。需要[单独启动 PDQ](PDQ即席分析与API联调.md#单独启动-pdq)时，另留出本机 8083 端口。
 此链路无需 DLC 和 Kafka。全站探针中的 Kafka 未配置为可用服务。
 平台使用 `pda_metric` 读表。它仅能对结果表执行 INSERT 和 DELETE。
 
@@ -79,6 +82,11 @@ pnpm --dir web-open-engine run test:starrocks
 - [快速模式](../web-open-engine/test/starrocksScenarios.js)读取真实自动批次，刷新两次预计算。它不改源表。专用账号 `scope_a` 验证行权限，测试结束后撤销其临时密钥和订阅。
 - 完整模式先暂存并移除一条异常月份，再临时修改退款、日成交和编码三行，最后复原。请单独运行。执行期间不要修改样本、手工刷新任务或同时运行演示。
 - 源表按景区与日月两组分别初始化。每组全空时才写入。脚本被强行中止后，先核对样本。如果确定要重写样本主键，用 `go run ./backend/test/starrocks -seed`。该命令不会移除新增行。
+
+## PDQ 查询与转 API
+
+按[即席分析与 API 联调](PDQ即席分析与API联调.md)运行 `test:starrocks:pdq`、`test:starrocks:pdq:browser` 和 `test:starrocks:roles`。
+这三组用例与修改源表的完整指标回归串行执行。
 
 ## 普通 API 验收
 

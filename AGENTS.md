@@ -19,7 +19,7 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
   - metrics 位于 common-open-engine/。跨模型分组和筛选固定 PDT 确认的概念版本。PDQ 与 PDD 共用映射及单位校验。时间概念可声明来源粒度。共同周期同时约束分组和筛选。见 docs/业务本体与指标语义.md。
   - PDT 可检查对照表，人工确认上下级单链。指标草稿可试算各层，预览与登记核对依赖版本。PDQ 与 PDD 只开放所有指标支持的层级。按各层分别聚合，固定批次一次切换。见 docs/本体关系画布与层级查询.md。
   - 指标刷新在切换批次前，按片号回读结果并比对原文。校验失败保留上次成功批次。
-  - pdq-open-engine/ editor 负责 SQL 词法与排版。query 按环境隔离只读执行、并发、取消与快照分页。
+  - pdq-open-engine/ editor 负责 SQL 词法与排版。query 按环境隔离只读执行、并发、取消与快照分页。StarRocks 模式由 metrics 绑定 PDS 授权，PDG 与 PDQ 查询复用 PDD 的只读 SQL 编译器。
   - pdk-open-engine/ 知识服务。
   - pdg-open-engine/ api 接收请求。domain 校验工作区与嵌套依赖。按子工作流的入口和出口展开任务图。空节点保留前后依赖。repository 保存元数据。release 对比相邻环境，核对主流程覆盖并冻结上线单。scheduler 为每个环境独立派发计划并保留完整运行摘要。
 - shared/permissions.json 定义八类角色的业务模块和功能上限。Go 嵌入同一份定义，Vue 直接引用。
@@ -29,6 +29,7 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
   test/ 集中放置前端测试。执行 `pnpm --dir web-open-engine test`。`pnpm --dir web-open-engine test:metrics` 另用 playwright-core 1.55.1 验证指标钻取、标签与普通 API 的浏览器流程。
   `test:starrocks` 对账实际调度和订阅调用。`test:starrocks:browser` 操作 8089 本机联调页面。
   `test:starrocks:endpoints` 验证普通 API 的独立调用。`test:starrocks:endpoints:browser` 在页面验证三种来源。
+  `test:starrocks:pdq`、`test:starrocks:pdq:browser` 和 `test:starrocks:roles` 对账 SQL、模型、组合指标转 API 和八种角色。见 docs/PDQ即席分析与API联调.md。
   路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
   PDT 与 PDD 在未配置数仓时共用本机多维预览。已配置数仓时，PDD 目录与订阅读取服务端版本。PDA 检索和 PDT 引用按接口编号定位。
   PDT 本体关系画布与 PDG 工作流共用坐标、缩放和环路检测。PDQ 与 PDD 共用层级选择和结果导航。刷新目录保留表单，固定批次翻页核对批次号。
@@ -75,7 +76,7 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 - 同连接写入使用本地事务。跨实例写入由公共库记录决策，环境库使用 XA 分支。独立连接要求 MySQL 8.0.29+ 且开启 xa_detach_on_prepare。
 - execution.pdg.scheduler_scope 默认 all。启用环境各有调度循环、执行额度和时区。execution.stages 可单独关闭调度或配置执行器。
 - environments.runtime 指定旧版顶层云配置与探针所属环境。分进程部署可设 scheduler_scope 为 runtime。Oceanus 默认关闭。
-- execution.pdg 默认 preview，按分钟编排与校验。execution.pdq 默认 local，不含业务表。两个服务按需独立启用 dlc。见 docs/PDG与PDQ运行手册.md。
+- execution.pdg 默认 preview，按分钟编排与校验。execution.pdq 默认 local，不含业务表。starrocks 模式要求 MySQL 业务库和环境分析库。两个服务按需独立启用 dlc。见 docs/PDG与PDQ运行手册.md。
 - go.mod 声明唯一 Go 模块 `pda-open-engine`。内部导入统一使用 `pda-open-engine/backend/...` 和 `pda-open-engine/shared/...`。go.sum 校验第三方依赖。
 - build.ps1 调用 `pnpm run build` 同步锁定的依赖并构建前端，再编译六个程序。
 - README.md 提供快速启动和文档入口。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 测试专用字段目录、实际路由、PDS 功能和授权、消息事件与内存存储。
- * [OUTPUT]: 校验八种角色的权限清单、建号预览、预期页面、合并后的本人申请菜单、运维、本人发布与全量发布隔离、回收和安全告警。
+ * [OUTPUT]: 校验八种角色的权限清单、查询转 API、建号预览、预期页面、合并后的本人申请菜单、运维、本人发布与全量发布隔离、回收和安全告警。
  * [POS]: 前端权限回归。服务端操作边界和审计由后端用例另行验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@ import './fixtures.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { menus, routes } from '../src/router/routes.js'
-import { identity, profiles, featureLabels, can, canPage, mayListMyReleases, canExport, securityMenu, reviewLabel } from '../src/store/identity.js'
+import { identity, profiles, featureLabels, can, canPage, canCreateApi, mayListMyReleases, canExport, securityMenu, reviewLabel } from '../src/store/identity.js'
 import { editPolicy, toPolicy, fieldCatalog } from '../src/modules/pds/access.js'
 import { applyRole, assignable, mayManage, permissions, securityAlerts } from '../src/modules/pds/governance.js'
 import { available } from '../src/modules/pds/tickets.js'
@@ -200,4 +200,15 @@ test('PDD 本机调试密钥按账号和登录来源隔离，旧共享密钥不�
   assert.equal(apiKey(),'')
   identity.user={...actor('developer'),id:'lin'}
   assert.equal(apiKey(),value)
+})
+
+test('只有同时获得 PDD、开发和查询权限的角色能转成 API',()=>{
+ for(const role of Object.keys(roles)){
+   const u=actor(role)
+   assert.equal(canCreateApi(u),['developer','admin','superadmin'].includes(role),role)
+   assert.equal(canCreateApi({...u,modules:u.modules.filter(m=>m!=='PDD')}),false)
+   for(const missing of ['query','develop']){
+     assert.equal(canCreateApi({...u,features:u.features.filter(k=>k!==missing)}),false)
+   }
+ }
 })

@@ -2,7 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 使用 Node 内置测试框架。执行 `pnpm test` 运行单元用例。`pnpm test:metrics` 单独构建并运行浏览器场景。
-`pnpm test:starrocks`、`pnpm test:starrocks:endpoints`、`pnpm test:starrocks:endpoints:browser` 和 `pnpm test:starrocks:browser` 只在独立联调实例运行。先读 ../../docs/StarRocks本机联调.md。
+`pnpm test:starrocks:pdq`、`pnpm test:starrocks:pdq:browser`、`pnpm test:starrocks`、`pnpm test:starrocks:endpoints`、`pnpm test:starrocks:endpoints:browser` 和 `pnpm test:starrocks:browser` 只在独立联调实例运行。先读 ../../docs/StarRocks本机联调.md。
 
 - emptyStart.test.js 验证空库不回填数据。仅显式创建文件。授权目录无业务行，切换后清空。
 - fixtures.js 为测试显式装载字段、标签、服务和授权场景。生产入口不引用。
@@ -17,13 +17,13 @@
 - editorHeader.test.js 验证文件头的键盘导航、折叠、粘贴、删除和撤销。覆盖无文件头的旧代码。
 - sqlFile.test.js 注入测试行和旧查询。验证自动带入、手填字段、折叠行号与原文还原、保存、更名、历史另开和正文隔离。
 - queryAssistant.test.js 校验语句定位、连续追问、纠错和生成 SQL 的样例结果。
-- editorSave.test.js 从空目录创建查询。验证连续编辑、快捷键、离开、保存失败、窗口冲突和本地草稿隔离。
-- queryExecution.test.js 验证执行模式、提交次数、原快照翻页、历史归属、切换、取消与过期。
+- editorSave.test.js 从空目录创建查询。验证连续编辑、快捷键、离开、保存失败、窗口冲突和跨查询草稿隔离。
+- queryExecution.test.js 验证 StarRocks 目录、执行模式、提交次数、原快照翻页、历史归属、切换、取消与过期。
 - globalEnvironment.test.js 验证新库不回退旧缓存。核对多模块环境头、偏好恢复、异常切换、缓存隔离与个人集合连续写入和冲突恢复。
 - pdgEnvironment.test.js 核对切换前保存、账号环境偏好、对比请求和 PDS 操作环境隔离。
 - pdgLocks.test.js 模拟任务编辑锁和上线锁快照。验证提单回执清理令牌与轮询解锁。区分上线锁短提示和受阻原因。核对本窗口隐藏锁、同账号跨窗口显示锁、只读角色、空闲自动加锁、锁定时间格式、持锁复用、批量校验不取锁、并发只读、确认抢锁与同步失败回退。
 - pdgDraftSubmit.test.js 模拟共享画布的并发添加、冲突重放、任务补锁、上线锁和草稿隔离。核对版本通知、后台草稿批量补锁、主动释放、恢复删除、并发抢锁、失败重试、过期文件排除和无差异免写入。
-- pdsRoles.test.js 加载测试元数据后核对个人菜单与团队单据入口、八类角色的模块及功能分项、全路由、授权上限、本人发布与全量发布隔离、上线与运维隔离、通知、告警、导出和调试密钥。
+- pdsRoles.test.js 核对八类角色的查询转 API 权限。加载测试元数据后核对个人菜单与团队单据入口、八类角色的模块及功能分项、全路由、授权上限、本人发布与全量发布隔离、上线与运维隔离、通知、告警、导出和调试密钥。
 - pdsAccess.test.js 核对分环境授权、建号、模块入口、模型与行列范围、标签、授权草稿、账号隔离、角色目录、资产操作范围、权限回收和明文导出有效期。
 - taskPolicy.test.js 核对任务开关、变更清单、Flink 固定实时、账号和审计请求。
 - pdsReleases.test.js 核对本人上线申请按来源环境合并、类型与状态联动、上线单处理人、审批链路、筛选、禁止自审、开发本人发布、审批管理员发布、授权回收、旧单补验、受阻原因、驳回终止且不可再撤回。
@@ -40,9 +40,13 @@ metricBrowser.js 为指标与页面交互用例创建隔离实例和浏览器。
 metricScenarios.js 用真实页面核对连线、钻取、改版和授权。对照表格、原文与大额数字。验证换批、恢复与多分组搜索。
 metricGuide.js 读取手册中的 JSON 和 GET 参数。将四种读取方式的九行结果与独立 SQL 对照。返回换批验证的初始值。
 metricSeed.js 为 SQLite 和 StarRocks 登记相同的景区、退款、目标和概念映射。
-starrocksClient.js 使用专用开发者与受限账号。共享独立 SQL 对账入口与首次密钥签发。通过正式接口确认口径并订阅，分离应用调用和开发会话。
+modelQuery.test.js 核对模型投影、组合筛选、排序、精度和转 API 来源。
+starrocksClient.js 读取 PDQ 快照。使用专用开发者与受限账号。共享独立 SQL 对账入口与首次密钥签发。通过正式接口确认口径并订阅，分离应用调用和开发会话。
 endpointBrowser.js 在联调页面实测普通 API 的三种来源。核对请求不带会话、金额精度、线上文档、调用追踪号和窄屏布局。
 endpointScenarios.js 在 8089 对账普通 API 的草稿、发布、订阅、鉴权、换版、日月组合与真实调用。
+roleScenarios.js 逐个登录八类角色。核对创建 API、PDQ 和 PDG 的行列范围及审批边界。仅显式 --setup 建立受限账号。
+analysisBrowser.js 点击 SQL、模型、指标查询与转 API。核对固定省份、月份、上卷和窗口宽度。保留城市指标示例。
+analysisScenarios.js 对比 PDQ 快照、独立 SQL、普通 API 调试、指标调用与受限用户结果。
 starrocksScenarios.js 对账实时、预计算和两个定时任务。核对授权与异常隔离。复原退款、成交和编码三行。
 starrocksBrowser.js 点击本体与画布，核对定时 GET 同批次下钻和实时 POST 筛选。比对表格与响应原文。支持可见窗口与无头截图。
 workbenchScenarios.js 在临时库检查标签、分步发布、返回列、接口调试、文档下载与订阅。验证目录定位、窄屏布局及取消转发布。

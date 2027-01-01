@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 标题、标题插槽、状态、操作和结果内容。v-tip 说明窗口操作。父容器划定窗口范围。
 [OUTPUT]: 结果窗口在当前栏内拖动、收起和最大化。reveal 展开收起的窗口并滚到可见位置。
-[POS]: 即席查询的右栏下半区。浏览器记住窗口状态和拖动高度。
+[POS]: 即席查询的右栏下半区。优先使用用户拖动高度。初始高度可按查询方式调整。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -9,7 +9,7 @@ import {ref,watch,nextTick} from 'vue'
 defineProps({title:{type:String,default:'查询结果'}})
 const dock=ref()
 const state=ref(localStorage.getItem('pda.dock.state')||'open')
-const height=ref(Number(localStorage.getItem('pda.dock.height'))||300)
+const height=ref(Number(localStorage.getItem('pda.dock.height'))||0)
 watch(state,v=>localStorage.setItem('pda.dock.state',v))
 function toggle(mode){
  state.value=state.value===mode?'open':mode
@@ -42,7 +42,7 @@ function saveHeight(){
 const icon='grid place-items-center w-7 h-7 rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700'
 </script>
 <template>
-<section id="result" ref="dock" class="dock relative flex flex-col rounded-card bg-white shadow-sm ring-1 ring-slate-900/5" :class="'is-'+state" :style="{'--dock-height':height+'px'}" :aria-label="title+'窗口'">
+<section id="result" ref="dock" class="dock relative flex flex-col rounded-card bg-white shadow-sm ring-1 ring-slate-900/5" :class="'is-'+state" :style="{'--dock-height':height?height+'px':'var(--initial-dock-height,300px)'}" :aria-label="title+'窗口'">
  <div v-if="state==='open'" class="absolute -top-2 inset-x-6 hidden lg:grid place-items-center h-3 cursor-row-resize touch-none group" title="拖动调整高度" @pointerdown.prevent="startResize" @pointermove="resize" @lostpointercapture="saveHeight">
   <div class="h-1 w-10 rounded-full bg-slate-300 group-hover:bg-brand-400"></div>
  </div>

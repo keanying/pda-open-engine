@@ -1,6 +1,6 @@
 /**
  * [INPUT]: editorSave、scriptDraft 和 queries。从空目录创建文件，使用 Vue 作用域、可控时钟和内存存储。
- * [OUTPUT]: 验证保存时机、快捷键、失败重试、当前文件、草稿隔离与清理。
+ * [OUTPUT]: 验证保存时机、快捷键、失败重试、当前文件、跨查询草稿隔离与清理。
  * [POS]: Web 编辑器测试。独立进程模拟浏览器事件，不触发运行、审批或发布。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -149,10 +149,10 @@ test('同一文件已被另一窗口修改时另存副本。保留手填注释�
  assert.equal(tasks().find(t=>t.id===task.id).values[2],'SELECT 1')
 })
 
-function open(t,identity,mode='kind'){
+function open(t,identity,mode='kind',queryId){
  const form=reactive({[mode]:'sql',name:'原名',sql:'SELECT 1',params:[{name:'id'}]})
  const dialog=ref({open:true})
- const session=mount(t,()=>useScriptDraft(form,mode,dialog,identity))
+ const session=mount(t,()=>useScriptDraft(form,mode,dialog,identity,queryId))
  return {form,...session}
 }
 
@@ -190,4 +190,21 @@ test('PDT 切回可视化前保留脚本快照。提交或放弃后不再写回'
  const c=open(t,id,'mode')
  assert.equal(c.form.sql,'SELECT 1')
  assert.equal(c.editor.state.value,'')
+})
+
+test('PDQ 同名查询重跑时带入新 SQL。旧窗口清理时保留新草稿',t=>{
+ const id=['api','new','sql','','门票','pdq']
+ const load=queryId=>open(t,id,'kind',queryId)
+ const a=load('first')
+ a.form.sql='SELECT 2'
+ a.editor.flush()
+ const b=load('second')
+ assert.equal(b.form.sql,'SELECT 1')
+ b.form.sql='SELECT 3'
+ b.editor.flush()
+ assert.ok(a.editor.clear())
+ const again=load('second')
+ assert.equal(again.form.sql,'SELECT 3')
+ assert.equal(load('first').form.sql,'SELECT 1')
+ assert.ok(again.editor.clear())
 })

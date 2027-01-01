@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 可见的来源差异和实际下游。当前账号授权与可读字段查询。模型名称、可选的聚焦字段与初始页签。
+[INPUT]: 可见的来源差异和实际下游。当前账号创建 API 的权限与可读字段查询。模型名称、可选的聚焦字段与初始页签。
 [OUTPUT]: 模型详情抽屉：表名、类型、数据源、业务域 › 数据域、等级，来源异常时顶部显示变更明细、暂停计算的标签、受影响下游和已通知对象，可确认变更或归档；内容复用 ModelView（数据阅览、字段、标签、血缘）；点击标签叠加打开标签详情。
 [POS]: 模型管理、数据资产 / 我的资产 / 数据源浏览点击模型或字段时打开。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -9,7 +9,7 @@ import {ref,computed} from 'vue'
 import ModelView from './ModelView.vue'
 import TagEditor from './TagEditor.vue'
 import TagDetail from './TagDetail.vue'
-import {canModule} from '../../store/identity'
+import {canModule,canCreateApi} from '../../store/identity'
 import {modelSQL,modelRow,M,UNASSIGNED,modelIssue,setSource} from '../../mock/catalog'
 import {ui,go,startFlow} from '../../store/workspace'
 const props=defineProps({model:String,field:String,tab:String})
@@ -38,7 +38,7 @@ const newTag=ref(false)
  <ModelView :model="current" :field="field" :tab="tab||(field?'fields':'data')" @open-tag="tag=$event"/>
  <template #footer>
   <button v-if="canModule('PDQ')" class="primary" @click="query">模型查询</button>
-  <button v-if="canModule('PDD')" class="minor" @click="startFlow('new',{source:'数据模型',name:current+' 接口',asset:current})">创建 API</button>
+  <button v-if="canCreateApi()" class="minor" @click="startFlow('new',{source:'数据模型',name:current+' 接口',asset:current})">创建 API</button>
   <button class="minor ml-auto" @click="newTag=true"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i>新建标签</button>
  </template>
 </Drawer>

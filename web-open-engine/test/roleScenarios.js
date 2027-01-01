@@ -1,0 +1,144 @@
+/**
+ * [INPUT]: 本机联调实例、共享八类角色与独立的浏览器会话。
+ * [OUTPUT]: 校验 PDS 菜单、只读查询、角色上限、服务端拒绝以及 PDQ 与 PDG 共享的字段和行权限。
+ * [POS]: 仅 --setup 为本机专用实例建号。复用已有超级管理员，不改动已有业务账号。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import assert from 'node:assert/strict'
+import {randomBytes} from 'node:crypto'
+import {existsSync,readFileSync,writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {chromium} from 'playwright-core'
+import {session,client,work,baseURL} from './starrocksClient.js'
+import rules from '../../shared/permissions.json' with {type:'json'}
+
+const setup=process.argv.includes('--setup')
+const api=await session()
+const accounts='pdg/session/accounts'
+const scope={models:['ticket'],fields:{ticket:['poi','cents']},rows:{ticket:{field:'poi',values:['001','002']}}}
+const full=['PDA','PDT','PDQ','PDD','PDG']
+const expected={
+ ordinary:[],developer:full,business:['PDT','PDQ'],product:['PDT','PDQ'],analyst:['PDT','PDQ'],
+ admin:full,superadmin:full,ops:full
+}
+async function fixture(role,profile){
+ if(role==='superadmin'){
+  const credentials=JSON.parse(readFileSync(join(work,'access.json'),'utf8'))
+  return {id:'admin',password:credentials.admin}
+ }
+ const id='pdq_it_'+role,name='PDQ 联调 · '+profile.name
+ const file=join(work,id+'.local')
+ let user=(await api.admin('GET',accounts)).find(u=>u.id===id)
+ if(!user&&!setup)throw Error('请先在专用实例使用 --setup 初始化角色')
+ if(!existsSync(file)){
+  assert.ok(!user&&setup,'已有同名账号，停止初始化')
+  writeFileSync(file,randomBytes(22).toString('hex'),{flag:'wx',mode:0o600})
+ }
+ const password=readFileSync(file,'utf8').trim()
+ if(!user)user=await api.admin('POST',accounts,{id,name,password,role})
+ assert.ok(user.managed&&user.name===name&&user.roles.join()===role,'账号与测试样本不一致 '+id)
+ assert.deepEqual(user.modules,expected[role])
+ if(role!=='ordinary'){
+  if(user.revision===1&&setup){
+   assert.ok(!user.data.allModels&&!user.data.models?.length)
+   user=await api.admin('PUT',accounts+'/'+id,{revision:1,roles:[role],modules:profile.modules,data:scope})
+  }
+  assert.equal(user.revision,2,'请保留专用测试账号的授权')
+  assert.deepEqual(user.data.models,scope.models)
+  assert.deepEqual(user.data.fields,scope.fields)
+  assert.deepEqual(user.data.rows,scope.rows)
+  assert.ok(!user.data.allModels&&!user.data.allTags&&!user.data.export&&!user.data.dlc)
+ }
+ return {id,password}
+}
+
+
+async function sharedQuery(page,expectedRows){
+ await page.goto(baseURL+'/#/projectQuery')
+ await page.locator('.dg-bar .dg-chip').filter({hasText:'StarRocks'}).waitFor()
+ const click=(name,root=page)=>root.getByRole('button',{name,exact:true}).click()
+ await click('数据表')
+ const entries=page.locator('.query-nav .catalog-entry')
+ assert.equal(await entries.count(),1)
+ await entries.getByRole('button',{name:/门票售票明细/}).click()
+ assert.deepEqual(await entries.locator('.q-column span').allTextContents(),['poi','cents'])
+ await click('预览查询',entries)
+ await click('保存',page.getByRole('dialog'))
+ await page.locator('.dg-bar button.primary').filter({hasText:'运行查询'}).click()
+ await page.locator('.dg-table-wrap .field-copy').first().waitFor()
+ const values=await page.locator('.dg-table-wrap tbody tr').evaluateAll(rows=>rows.map(row=>[...row.querySelectorAll('.field-copy span')].map(v=>v.textContent)))
+ assert.deepEqual(values,expectedRows)
+ console.log('PDG 数据查询复用 PDQ 执行端，目录和两行结果一致')
+}
+async function check(role,browser){
+ const profile=rules.roles[role]
+ const login=await fixture(role,profile)
+ const ctx=await browser.newContext({locale:'zh-CN',viewport:{width:1366,height:768}})
+ const request=client(ctx.request)
+ const hasQuery=role!=='ordinary'
+ const edit=['admin','developer'].includes(role)
+ const manage=role==='admin'||role==='superadmin'
+ const ops=role==='ops'||role==='superadmin'
+ const dev=role==='developer'
+ const get=(route,ok)=>request('GET',route,undefined,{status:ok?200:403})
+ try{
+  const {user}=await request('POST','pdg/session',login)
+  assert.deepEqual(user.roles,[role])
+  assert.deepEqual(user.modules,expected[role])
+  assert.deepEqual(user.features,profile.features)
+  await get('pdg/session/requests?box=mine',true)
+  await get(accounts,manage)
+  await get('pdg/session/requests?box=review',manage)
+  await get('pdg/session/requests?box=ops',ops)
+  await get('pdg/releases?scope=mine',manage||dev)
+  if(!manage)await request('POST','pdg/releases/pdq_it_nonexistent/approve',{comment:'test'},{status:403})
+  if(!manage&&!dev)await request('POST','pdg/releases/pdq_it_nonexistent/deploy',{comment:'test'},{status:403})
+  const opts=await get('pdq/queries/options',hasQuery)
+  if(hasQuery){
+   assert.equal(opts.mode,'starrocks')
+   if(role!=='superadmin')assert.deepEqual(opts.models,{ticket:{name:'门票售票明细',fields:['poi','cents']}})
+  }else await request('POST','pdq/queries',{sql:'SELECT 1',mode:'starrocks'},{status:403})
+  const pdd=await get('pdd/endpoints',full===expected[role])
+  if(full===expected[role])assert.equal(pdd.editable,edit||role==='superadmin')
+  if(!edit&&role!=='superadmin'){
+   await request('POST','pdd/endpoints/inspect',{},{status:403})
+   await request('POST','pdd/metrics/publish',{},{status:403})
+  }
+  const page=await ctx.newPage()
+  page.setDefaultTimeout(8000)
+  const errors=[]
+  page.on('pageerror',err=>errors.push(err.message))
+  await page.goto(baseURL+'/#/query')
+  if(!hasQuery){
+   await page.getByText(/没有权限/).first().waitFor()
+   assert.equal(await page.locator('#editor').count(),0)
+   await page.goto(baseURL+'/#/home')
+   await page.locator('main').waitFor()
+  }else if(role!=='superadmin'){
+   await page.getByRole('button',{name:'模型查询',exact:true}).click()
+   assert.equal(await page.getByRole('button',{name:'转为 API',exact:true}).count(),edit?1:0)
+   assert.equal(await page.getByRole('checkbox',{name:'buyer'}).count(),0)
+   await page.locator('.query-tools .primary').click()
+   await page.locator('#query-result tbody tr').first().waitFor()
+   const values=await page.locator('#query-result tbody tr').evaluateAll(rows=>rows.map(row=>[...row.querySelectorAll('.field-copy span')].map(v=>v.textContent)))
+   assert.deepEqual(values,[['001','10000'],['002','5000']])
+   assert.equal(await page.getByRole('button',{name:'申请导出',exact:true}).count(),0)
+   if(dev)await sharedQuery(page,values)
+  }else{
+   await page.getByRole('button',{name:'转为 API',exact:true}).waitFor()
+   assert.deepEqual(opts.models,{})
+  }
+  assert.deepEqual(errors,[])
+  console.log(profile.name,'通过',role==='ordinary'?'工作台与本人申请':role==='superadmin'?'仅角色权限，无默认业务数据':edit?'受限两列两行，可转接口':'受限两列两行，禁止创建接口')
+ }finally{
+  try{await request('DELETE','pdg/session')}finally{await ctx.close()}
+ }
+}
+
+let browser
+try{
+ assert.equal((await api.endpoints()).engine,'StarRocks')
+ assert.ok((await api.admin('GET',accounts)).some(a=>a.id==='admin'&&a.name==='联调管理员'))
+ browser=await chromium.launch({channel:process.env.PDA_TEST_BROWSER||'chrome',headless:true})
+ for(const role of Object.keys(expected))await check(role,browser)
+}finally{await browser?.close();await api.close()}

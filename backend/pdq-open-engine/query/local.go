@@ -152,7 +152,7 @@ func (s *Service) localQuery(ctx context.Context, access auth.DataAccess, sql st
 			return nil, errors.New("无权查询该模型或字段，请联系平台管理员授权")
 		}
 		if len(s.tables) == 0 && strings.Contains(err.Error(), "no such table") {
-			return nil, errors.New("本地只读引擎未接入业务表。请使用无表查询，或联系管理员配置当前环境的 DLC")
+			return nil, errors.New("本地只读引擎未接入业务表。请使用无表查询，或联系管理员配置当前环境的 StarRocks 或 DLC")
 		}
 		return nil, fmt.Errorf("本地只读查询未通过，请检查表名、字段和语法（%w）", err)
 	}

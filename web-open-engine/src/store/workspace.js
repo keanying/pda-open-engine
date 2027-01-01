@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前环境的 API 目录集合、登录会话与路由。旧本地目录只回退至所属账号和环境。
- * [OUTPUT]: 提供 ui 工作状态、按 API ID 定位的草稿、跨页定位的订阅、账号与申请编号、路由跳转、API 目录分组（apiDirs / dirTree）和 startFlow（其他页面发起新建 / 编辑 API 时写入 ui.apiIntent 并跳到 API 目录打开弹窗）。
+ * [OUTPUT]: 提供 ui 工作状态、PDQ 选中的返回字段和按 API ID 定位的草稿、跨页定位的订阅、账号与申请编号、路由跳转、API 目录分组（apiDirs / dirTree）和 startFlow（其他页面发起新建 / 编辑 API 时写入 ui.apiIntent 并跳到 API 目录打开弹窗）。
  * [POS]: 在搜索、查询和申请之间保留用户输入。申请仅传递尚未提交的目标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -56,8 +56,8 @@ export function dirTree(skip=[]){
 }
 // 创建 / 编辑 API：统一在 API 目录的弹窗里完成（ApiEditor），这里只记下意图并跳到 API 目录
 // source：标签 / 模型 / SQL / 查询方案；asset：引用的资产名；name：编辑的 API 名称
-export function startFlow(mode,{source='',name='',asset='',dir='',apiId}={}){
- ui.apiIntent={mode,apiId,kind:/SQL|查询/.test(source)?'sql':/模型/.test(source)?'model':'tag',sql:/SQL|查询/.test(source)?ui.sql||'':'',name,asset:asset||ui.asset||'',dir:dir||apiDirs.map[apiId?'api:'+apiId:name]||''}
+export function startFlow(mode,{source='',name='',asset='',dir='',apiId,fields,model,queryId}={}){
+ ui.apiIntent={mode,apiId,fields,model,queryId,kind:/SQL|查询/.test(source)?'sql':/模型/.test(source)?'model':'tag',sql:/SQL|查询/.test(source)?ui.sql||'':'',name,asset:asset||ui.asset||'',dir:dir||apiDirs.map[apiId?'api:'+apiId:name]||''}
  ui.sql=''
  go('endpoints')
 }

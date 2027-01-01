@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前环境的任务或接口目录、登录授权、可用的本体映射和从查询转入的口径。
-[OUTPUT]: 同步普通 API 的密钥状态。搜索、筛选与翻页。独立显示单项调试、管理、编辑和账号密钥。返回后保留目录位置。
+[OUTPUT]: 同步普通 API 的密钥状态。搜索、筛选与翻页。独立显示单项调试、管理、编辑和账号密钥。返回后保留目录位置和保存回执。
 [POS]: PDT 与 PDD 共享。向 MetricWorkbench 提供当前标题和返回动作。订阅和管理以服务端校验为准。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -102,10 +102,10 @@ async function finishEdit(saved){
     const index=filtered.value.findIndex(item=>item.code===saved)
     if(index>=0)page.value=1+Math.floor(index/8)
   }
-  await leave()
+  await leave(!!saved)
 }
-async function leave(){
-  emit('change')
+async function leave(keepNotice=false){
+  if(!keepNotice)emit('change')
   selected.value=confirm.value=account.value=key.value=''
   keyOpen.value=info.value=false
   await nextTick()

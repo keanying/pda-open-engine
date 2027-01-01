@@ -1,5 +1,5 @@
 <!--
-[INPUT]: PDQ 完整 SQL 文件、服务端词表与格式化接口、共享编辑器扩展。
+[INPUT]: PDQ 完整 SQL 文件、服务端词表、授权模型与格式化接口、共享编辑器扩展。
 [OUTPUT]: 同步原文和主光标的正文偏移。编辑、格式化和 AI 修改均可撤销。
 [POS]: 只在即席查询挂载。父页按文件切换实例，负责保存、执行与结果展示。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -14,9 +14,14 @@ import { sqlHeader, fileFields } from '../../store/sqlFile'
 import { editorSetup, editorStatus } from '../../components/editor/editorSetup'
 import { catalog, catalogError, loadCatalog, formatSQL } from '../../components/editor/sqlTools'
 import { queryLanguage } from './querySQL'
+import { modelTerms } from './modelQuery.js'
 import EditorShortcuts from '../../components/editor/EditorShortcuts.vue'
 
-const props = defineProps({ modelValue: { type: String, required: true } })
+const props = defineProps({ modelValue: { type: String, required: true }, models: Object })
+function languageForModels() {
+  const terms = props.models ? modelTerms(props.models) : []
+  return queryLanguage({ ...catalog.value, terms: [...terms, ...catalog.value.terms] })
+}
 const emit = defineEmits(['update:modelValue', 'run'])
 const host = ref()
 const status = ref('')
@@ -47,7 +52,7 @@ onMounted(() => {
     doc,
     selection: focus ? { anchor: purpose.start } : undefined,
     extensions: [
-      language.of(queryLanguage(catalog.value)),
+      language.of(languageForModels()),
       editorSetup({ label: 'SQL', format }),
       Prec.highest(keymap.of([{ key: 'Mod-Enter', run }])),
       EditorView.updateListener.of((update) => {
@@ -63,8 +68,8 @@ onMounted(() => {
   if (focus) view.focus()
   loadCatalog()
 })
-watch(catalog, (value) => {
-  if (view) view.dispatch({ effects: language.reconfigure(queryLanguage(value)) })
+watch([catalog, () => props.models], () => {
+  if (view) view.dispatch({ effects: language.reconfigure(languageForModels()) })
 })
 // 更名或还原时只同步实际改动的一段，保留正文光标和撤销记录。
 watch(

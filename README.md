@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 根配置、.env.example、构建脚本和后端命令行。
-[OUTPUT]: 说明平台首次设密、新库初始化、同实例或跨实例启动、独立调度、全站环境切换、共享画布、实例详情和个人发布入口。
+[OUTPUT]: 说明平台首次设密、新库初始化、同实例或跨实例启动、独立调度、全站环境切换、共享画布、即席查询、实例详情和个人发布入口。
 [POS]: 仓库入口。部署和故障排查见 docs/。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -69,6 +69,8 @@ go run ./backend/pda-open-engine-app -init-admin
 [即席查询](http://127.0.0.1:8089/#/query)和 PDG 数据查询默认使用本地只读引擎，可用 `SELECT 1` 验证。业务库用于平台持久化。切换业务库不会把其中的表挂载到查询引擎。按需配置 [PDS 环境授权目录](docs/PDS安全中心.md#授权目录和数据来源)和 DLC。
 
 [协作、上线与联调](docs/PDG协作发布与联调.md) 说明统一登录、抢锁、预发代开发、变更对比、审批发布、日志和 Oceanus 作业绑定。默认不调用真实云服务。运行 `.\bin\pda-open-engine-app.exe -check-dlc pdg` 或把 `pdg` 换成 `pdq` 验证离线链路。
+
+[PDQ 即席分析与 API 联调](docs/PDQ即席分析与API联调.md) 用本机 StarRocks 核对模型选列、SQL、组合指标和正式调用。
 
 [PDG 与 PDQ 运行手册](docs/PDG与PDQ运行手册.md) 提供本地验收与 DLC 接入说明。[腾讯云 API 调研](docs/腾讯云Oceanus与DLC执行和查询API.md) 对照 Oceanus 实时作业、DLC 离线任务和取数接口。
 

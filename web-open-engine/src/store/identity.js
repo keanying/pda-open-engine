@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台登录返回的账号、管理员姓名、角色、有效授权和共享角色目录。浏览器只保留展示信息。
- * [OUTPUT]: 记录会话入口。区分本人申请与管理员上线单。判断页面访问、模型字段、标签和导出操作范围、环境与账号隔离的业务存储键与离开前保存入口。
+ * [OUTPUT]: 记录会话入口。区分本人申请与管理员上线单。判断页面访问、创建 API、模型字段、标签和导出操作范围、环境与账号隔离的业务存储键与离开前保存入口。
  * [POS]: 登录完成后再加载业务页面。正式账号与本机演示数据分开。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,6 +19,8 @@ export const can = (feature, user = identity.user) => {
 }
 
 export const canModule = (code, user = identity.user) => !!user?.modules?.includes(code)
+export const canCreateApi = (user = identity.user) =>
+  canModule('PDD', user) && can('query', user) && can('develop', user)
 export const mayApply = (user = identity.user) =>
   !!user?.roles?.length && !user.roles.includes('ops') &&
   (['PDA','PDT','PDQ'].some(m => canModule(m,user)) ||

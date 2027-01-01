@@ -1,6 +1,6 @@
 /**
  * [INPUT]: config.yaml 的按环境数仓配置、平台身份和共享连接。
- * [OUTPUT]: 为指标路由与调度绑定同一运行环境，按文件身份隔离离线来源，按环境隔离查询额度和元数据。层级批次和归属检查各占一次执行额度。
+ * [OUTPUT]: 为即席查询、指标路由与调度绑定同一运行环境，按文件身份隔离离线来源，按环境隔离查询额度和元数据。层级批次和归属检查各占一次执行额度。
  * [POS]: 由 server 在监听前装配。未配置来源时保持空库，不使用样例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -146,6 +146,13 @@ func (e *environment) run(ctx context.Context, p compiled) (result, error) {
 }
 
 func withSlot[T any](ctx context.Context, e *environment, fn func(context.Context) (T, error)) (T, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return withCapacity(ctx, e, fn)
+}
+
+// 即席查询沿用 PDQ 环境时限，和指标、API 共享数仓并发额度。
+func withCapacity[T any](ctx context.Context, e *environment, fn func(context.Context) (T, error)) (T, error) {
 	select {
 	case e.slots <- struct{}{}:
 		defer func() { <-e.slots }()
@@ -153,7 +160,5 @@ func withSlot[T any](ctx context.Context, e *environment, fn func(context.Contex
 		var zero T
 		return zero, errors.New("当前环境指标计算繁忙，请稍后重试")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
 	return fn(ctx)
 }
