@@ -1,11 +1,11 @@
 <!--
-[INPUT]: 标签查看与来源模型授权相互独立。CodeBlock 渲染代码。标签名称；已授权标签、保存的计算规则和当前环境的 API 引用。
+[INPUT]: 标签查看与来源模型授权相互独立。CodeSample 按需渲染计算规则。标签名称；已授权标签、保存的计算规则和当前环境的 API 引用。
 [OUTPUT]: 标签详情抽屉：「编辑定义」就地弹出 TagEditor；来源模型异常时顶部提示暂停计算原因；口径、计算规则、引用字段与下游 API；按状态提供提交审核 / 发布 / 停用 / 重新启用，以及用标签分析、创建 API、编辑定义。
 [POS]: 标签目录、标签定义、模型详情和数据资产点击标签时打开；标签状态变更（原生命周期）在这里完成。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import CodeBlock from '../../components/editor/CodeBlock.vue'
+import CodeSample from '../../components/data/CodeSample.vue'
 import {computed,ref} from 'vue'
 import {commit,list} from '../../store/ledger'
 import TagEditor from './TagEditor.vue'
@@ -38,7 +38,10 @@ function edit(){editing.value=true}
  <div class="space-y-5">
   <p v-if="issue && model.length" id="tag-issue" class="rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs text-rose-700"><i aria-hidden="true" class="fa-solid fa-triangle-exclamation mr-1"></i>{{issue}}<button class="ml-2 underline" @click="emit('open-model',v[3])">查看来源模型</button></p>
   <section><h3 class="drawer-h">业务口径</h3><p class="text-slate-700 leading-relaxed">{{v[5]}}</p></section>
-  <section v-if="model.length && sql"><h3 class="drawer-h">计算规则</h3><CodeBlock class="sql-block !text-xs" :text="sql"/></section>
+  <details v-if="model.length && sql">
+   <summary class="cursor-pointer text-sm text-slate-600">计算规则</summary>
+   <CodeSample :items="[{name:'标签 SQL',language:'sql',text:sql}]"/>
+  </details>
   <section>
    <div class="rounded-lg bg-slate-50 p-3"><div class="text-11 text-slate-500">来源模型</div><span v-if="!model.length" class="block text-slate-500 mt-1">未开通模型权限</span><button v-else class="cell-link text-sm mt-0.5" @click="emit('open-model',v[3])">{{v[3]||'—'}}</button><div class="text-11 text-slate-400">{{model[M.business]}} › {{model[M.domain]}}</div></div>
   </section>

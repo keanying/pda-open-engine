@@ -8,7 +8,7 @@
 - fixtures.js 为测试显式装载字段、标签、服务和授权场景。生产入口不引用。
 - mock.test.js 验证资产、查询、审批、标签计算和各模型的下游依赖。用内存存储隔离用户数据。
 - pdaHome.test.js 渲染基础和完整工作台。验证首页无模块卡片，最近工作和待办紧接页头。
-- apiService.test.js 验证密钥分环境创建和撤销、xpftkey 请求头、GET 和 POST 示例、关联与参数树。核对调试、文档和旧规格兼容性。
+- apiService.test.js 验证本机密钥、请求头、嵌套参数、关联和兼容性。核对大额数字原文、SQL 输出裁剪与调试示例。
 - calendar.test.js 检查闰日、月末、分钟和秒精度。核对 PDG 固定时间预览。
 - health.test.js 检查服务清单、异常状态和请求失败提示。验证工作区重试恢复。
 - floating.test.js 模拟视口和浮层尺寸。验证菜单与提示的翻转、边界、箭头对齐和高度恢复。
@@ -35,11 +35,12 @@ releaseConfiguration.test.js 验证调度字段、变量对齐、敏感值、未
 metric.test.js 对照 SQL 和可视化定义，覆盖多维预览、重算、过滤、分页与歧义关联。
 metricPlan.test.js 验证来源粒度、精确金额、分组、版本、依赖、筛选、授权范围、任务回填和批次提示。
 hierarchy.test.js 验证归属检查与排布、共同粒度、路径去重、批次选择和发布范围。核对多值筛选和字节边界。
-metricBrowser.js 启动隔离服务与浏览器，准备景区样本和授权会话。按测试授予或撤销订阅，退出后清理。
-metricScenarios.js 用真实页面核对连线、钻取、改版、翻页和订阅撤销。对照大额数字，验证换批、恢复与多分组搜索。
+metricBrowser.js 为指标与页面交互用例创建隔离实例和浏览器。准备授权及订阅，退出后清理。
+metricScenarios.js 用真实页面核对连线、钻取、改版和授权。对照表格、原文与大额数字。验证换批、恢复与多分组搜索。
 metricGuide.js 读取手册中的 JSON 和 GET 参数。将四种读取方式的九行结果与独立 SQL 对照。返回换批验证的初始值。
 metricSeed.js 为 SQLite 和 StarRocks 登记相同的景区、退款、目标和概念映射。
 starrocksClient.js 使用专用开发者与受限账号。通过正式接口确认口径并订阅，分离应用调用和开发会话。
 starrocksScenarios.js 对账实时、预计算和两个定时任务。核对授权与异常隔离。复原退款、成交和编码三行。
-starrocksBrowser.js 点击本体和画布，核对定时 GET 同批次下钻与实时 POST 筛选。支持可见窗口和无头截图。
+starrocksBrowser.js 点击本体与画布，核对定时 GET 同批次下钻和实时 POST 筛选。比对表格与响应原文。支持可见窗口与无头截图。
+workbenchScenarios.js 在临时库检查标签、分步发布、返回列、接口调试、文档下载与订阅。验证目录定位、窄屏布局及取消转发布。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

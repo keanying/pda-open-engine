@@ -1,15 +1,15 @@
 /**
  * [INPUT]: fixtures 显式提供测试目录。PDD 的 API 规格、请求头、参数树、模型样例和内存存储。
- * [OUTPUT]: 验证按环境隔离的密钥、请求传递与 curl、关联、嵌套请求、过滤、接口文档、JSON 高亮和旧规格兼容性。
+ * [OUTPUT]: 验证按环境隔离的密钥、请求传递与 curl、关联、嵌套请求、过滤、接口文档、SQL 返回字段裁剪、金额精度、JSON 高亮和旧规格兼容性。
  * [POS]: 使用 Node 测试框架隔离本地记录，不读取浏览器数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { installRecords, legacyJoin } from './fixtures.js'
-import {highlightJson} from '../src/components/editor/highlightJson.js'
+import {highlightJson,parseJsonNumbersAsText} from '../src/components/editor/highlightJson.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {identity} from '../src/store/identity.js'
-import {apiKey as readKey,revokeApiKey,API_KEY_HEADER,apiSpecOf,addSqlParams,callApi,createApiKey,curlOf,fieldsOf,joinError,joinText,previewEnvelope,sampleArgs,saveApi} from '../src/mock/apiService.js'
+import {apiKey as readKey,revokeApiKey,API_KEY_HEADER,apiSpecOf,addSqlParams,callApi,createApiKey,curlOf,fieldsOf,joinError,joinText,previewEnvelope,sampleEnvelope,sampleArgs,saveApi} from '../src/mock/apiService.js'
 import {copyParams,objectSchema,paramError,paramRows,validateArgs} from '../src/mock/apiParams.js'
 import {resources} from '../src/mock/resources.js'
 
@@ -222,4 +222,23 @@ test('请求与响应高亮区分键、转义字符串、负数、布尔值和�
 test('编辑中的 JSON 保留缩进、不完整字段和换行',()=>{
  const text='{\n  "rows": [1e-5,\n'
  assert.equal(highlightJson(text).replace(/<[^>]+>/g,''),text)
+})
+
+test('请求与响应切换视图时只将数字字面量保留成文本',()=>{
+ const raw=String.raw`{"9001":"-1.2e3","detail":"含 \"123\" 和 4.50","key":[null,false,true,0,-0.07,9007199254740993.17,1.2E-7]}`
+ const text=parseJsonNumbersAsText(raw)
+ assert.deepEqual(text,{'9001':'-1.2e3',detail:'含 "123" 和 4.50',key:[null,false,true,'0','-0.07','9007199254740993.17','1.2E-7']})
+})
+
+test('SQL 只返回已选字段，顺序与详情、OpenAPI 和预览一致',()=>{
+ const source={kind:'sql',sql:'SELECT store_id, channel, pay_amt FROM dwd_order_detail'}
+ const spec=publish(source)
+ spec.fields=[spec.fields[2],spec.fields[0]]
+ saveApi({name:'门店支付金额日汇总',path:'/api/v1/sales/store-daily',method:'POST',status:'已发布',spec},1)
+ for(const result of [previewEnvelope(spec),send({}),sampleEnvelope(spec)]){
+  assert.equal(result.code,0)
+  assert.ok(result.data.length>0)
+  for(const row of result.data)assert.deepEqual(Object.keys(row),['pay_amt','store_id'])
+ }
+ assert.throws(()=>previewEnvelope({...spec,fields:[{name:'missing'}]}),/返回字段已失效/)
 })

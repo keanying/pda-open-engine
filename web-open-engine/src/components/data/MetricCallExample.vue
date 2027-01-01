@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 已订阅的服务版本、层级、上级编码、开放筛选、共同时间粒度、分页和批次。
-[OUTPUT]: 展示同一组参数的 cURL 和 POST 请求体。预览原始响应 JSON。按当前页编码下钻。翻页和上卷沿用已读批次，允许保留路径重读。
+[INPUT]: 服务版本、可见本体、订阅权限、层级、上级编码、开放筛选、共同时间粒度、分页和批次。
+[OUTPUT]: 只展示当前层级所需的条件，向结果区提供原文、精确表格与请求。按当前页编码下钻。翻页和上卷沿用已读批次，允许保留路径重读。
 [POS]: PDD 指标 API 详情。用登录会话预览。正式调用仍由服务端持密钥发起。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,28 +10,35 @@ import {invocationExample,metricRequest} from '../../api/metrics.js'
 import {examplePosition,exampleRequest,previewNavigation} from './hierarchyQuery.js'
 import {batchNotice} from './metricPlan.js'
 import {periods,samplePeriod} from './ontology.js'
-import CopyButton from './CopyButton.vue'
-import CodeBlock from '../editor/CodeBlock.vue'
+import MetricCallOutput from './MetricCallOutput.vue'
+import {parseJsonNumbersAsText} from '../editor/highlightJson.js'
 
-// 大响应保留完整文本，避免创建过多着色节点。
-const highlightLimit=128*1024
-const props=defineProps({item:Object,levels:Array,previewable:Boolean,act:Function})
+const props=defineProps({item:Object,levels:Array,previewable:Boolean,act:Function,book:Object})
+const pane=ref('table')
+const titleFor=code=>props.book.concepts.find(c=>c.code===code)?.body?.name||code
+const grain=code=>Object.hasOwn(props.item.timeGrains||{},code)?props.item.timeGrains[code]:''
+const defaultLevel=computed(()=>props.item.query.hierarchy?.level||'')
+const valuesFor=key=>Object.hasOwn(props.item.query.where||{},key)?props.item.query.where[key]:null
 const filters=ref(Object.create(null)),response=ref(null)
-const missing=computed(()=>scoped.value?parents.value.filter(l=>!l.fixed&&!values.value[l.code]):[])
+const missing=computed(()=>limitScope.value?parents.value.filter(l=>!l.fixed&&!values.value[l.code]):[])
 const level=ref(''),scoped=ref(true),values=ref(Object.create(null))
-const json=ref(false),sample=ref(null),error=ref('')
+// 接口可默认从城市等中间层开始。未指定路径时仍展示上级筛选入口。
+const limitScope=computed({
+  get:()=>!!level.value&&scoped.value,
+  set:enabled=>{level.value||=defaultLevel.value;scoped.value=enabled}
+})
+const sample=ref(null),error=ref('')
 const parents=computed(()=>{
-  const i=props.levels.findIndex(l=>l.code===level.value)
+  const i=props.levels.findIndex(l=>l.code===(level.value||defaultLevel.value))
   if(i<1)return []
-  const where=props.item.query.where||{}
-  return props.levels.slice(0,i).map(l=>({...l,fixed:Object.hasOwn(where,l.code)?where[l.code]:null}))
+  return props.levels.slice(0,i).map(l=>({...l,fixed:valuesFor(l.code)}))
 })
 const position=computed(()=>level.value&&!scoped.value?{level:level.value}
   :examplePosition(props.item.query,props.levels,level.value,values.value))
 
 const page=ref(1),size=ref(50)
 const pinned=ref(''),request=shallowRef()
-watch(()=>props.item,()=>{pinned.value='';page.value=1})
+watch(()=>props.item,()=>{pinned.value='';page.value=1;pane.value='table'})
 watch([position,size,filters],()=>{page.value=1},{deep:true})
 watch([position,page,size,filters,()=>props.item],prepare,{immediate:true,deep:true})
 
@@ -56,6 +63,15 @@ watch(request,async selected=>{
   }
 },{immediate:true})
 
+function reset(){
+  filters.value=Object.create(null)
+  values.value=Object.create(null)
+  level.value=pinned.value=''
+  scoped.value=true
+  page.value=1
+  size.value=50
+  pane.value='table'
+}
 function clearChildren(code){
   const i=props.levels.findIndex(l=>l.code===code)
   for(const child of props.levels.slice(i+1))delete values.value[child.code]
@@ -81,126 +97,136 @@ function preview(target,latest=false){
     const selected=request.value
     if(!selected)return
     response.value=null
+    if(pane.value==='request')pane.value='table'
     const {revision,method}=props.item
     const result=await metricRequest('pdd','/preview',{revision,method,request:selected})
     if(request.value!==selected)return
-    // 只提取导航和分页信息。展示原始 JSON，避免金额经双精度舍入。
-    const {batch,batchState,page:current,pageSize,total,hierarchy,data}=JSON.parse(result.json)
+    // 业务数值不转浮点数。只有页码和行数参与浏览器算术。
+    const body=parseJsonNumbersAsText(result.json)
+    const {batch,batchState,page:current,pageSize,total,hierarchy,data}=body
     if(batch)pinned.value=batch
     if([4031,4041].includes(result.code))pinned.value=''
     response.value={
-      ...result,...previewNavigation(hierarchy,data),page:current,total,
+      ...result,body,...previewNavigation(hierarchy,data),page:Number(current),total:Number(total),
       pages:pageSize?Math.max(1,Math.ceil(total/pageSize)):0,warning:batchNotice(batchState,batch)
     }
   })
 }
 </script>
 <template>
- <section class="space-y-2">
-  <div v-if="levels.length" class="flex flex-wrap items-center gap-2">
-   <strong>调用示例</strong>
-   <button type="button" :aria-pressed="!level" :class="level?'minor':'primary'" @click="level=''">默认请求</button>
-   <button v-for="l in levels" :key="l.code" type="button" :aria-pressed="level===l.code"
-     :class="level===l.code?'primary':'minor'" @click="level=l.code">按{{l.name}}查询</button>
-  </div>
-  <div v-if="parents.length" class="flex flex-wrap items-center gap-3 text-xs">
-   <label class="flex gap-1.5 items-center"><input v-model="scoped" type="checkbox">限定上级</label>
-   <template v-if="scoped">
-    <label v-for="l in parents" :key="l.code" class="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
-     <span class="break-all">{{l.name}}编码</span>
-     <span v-if="l.fixed?.length===1" class="break-all">{{l.fixed[0]}}（固定）</span>
-     <select v-else-if="l.fixed" v-choice class="field !max-w-full" :value="values[l.code]||l.fixed[0]"
-       :aria-label="l.name+'编码'" @change="values[l.code]=$event.target.value;clearChildren(l.code)">
-      <option v-for="v in l.fixed" :key="v" :value="v">{{v}}</option>
-     </select>
-     <input v-else v-model.trim="values[l.code]" @input="clearChildren(l.code)" class="field !w-36 !max-w-full" :aria-label="l.name+'编码'"
-       :placeholder="l.code.toUpperCase()+'_CODE'" maxlength="256">
-    </label>
-   </template>
-   <span v-else class="text-slate-500">查询授权范围内的全部分组，保留固定筛选。</span>
-  </div>
-  <div v-if="item.parameters?.length" class="space-y-2">
-   <div class="flex items-center gap-2">
-    <strong>开放筛选</strong>
-    <InfoTip text="每行填写一个值，留空不筛选。GET 重复传参，POST 使用数组。固定筛选始终有效。"/>
-   </div>
-   <div class="grid gap-2 sm:grid-cols-2">
-    <label v-for="k in item.parameters" :key="k" class="text-xs min-w-0 break-all">{{k}}
-     <span v-if="item.timeGrains?.[k]"> · 按{{periods[item.timeGrains[k]]}}筛选，如 {{samplePeriod(item.timeGrains[k])}}</span>
-     <textarea v-model="filters[k]" :aria-label="'筛选参数 '+k" rows="2" class="field font-mono" placeholder="可选，每行一个值"></textarea>
-    </label>
-   </div>
-  </div>
-  <details class="text-xs text-slate-600">
-   <summary class="cursor-pointer">分页参数 · 第 {{page||'—'}} 页，每页 {{size||'—'}} 行</summary>
-   <div class="mt-2 flex flex-wrap gap-3 items-center">
-    <label>每页行数 <input v-model.number="size" type="number" min="1" max="500" class="field !w-24" aria-label="示例每页行数"></label>
-    <label>页码 <input v-model.number="page" type="number" min="1" max="10000" class="field !w-24" aria-label="示例页码"></label>
-    <span v-if="item.mode!=='realtime'">翻页时传回第一页的 batch。批次已更新时，从第一页重查。</span>
-    <span v-else>实时接口每页重新计算。</span>
-   </div>
-  </details>
-  <div v-if="previewable&&(pinned||response?.code===4091&&request?.batch)" class="flex items-center flex-wrap gap-2 text-xs text-slate-600">
-   <span v-if="pinned" :title="pinned">预览批次 {{pinned.slice(0,10)}}</span>
-   <InfoTip text="翻页、上卷和下钻沿用这次响应的批次。重读后保留当前层级和上级范围，从第一页开始。"/>
-   <button type="button" class="op" :disabled="!!missing.length||!!error" @click="preview(1,true)">重读最新批次</button>
-  </div>
-  <p v-if="error" role="alert" class="text-rose-600">{{error}}</p>
-  <div v-else-if="sample" class="grid gap-3 border-t border-slate-200 pt-2" :class="{'md:grid-cols-2':response}">
-   <section class="space-y-1.5 min-w-0">
-    <div class="flex flex-wrap items-center gap-2 min-h-7 text-xs">
-     <strong>请求 · {{item.method}}</strong>
-     <button v-if="sample.body" type="button" class="op" @click="json=!json">{{json?'看 cURL':'看 JSON'}}</button>
-     <CopyButton class="op" :text="json?sample.body:sample.curl" hint="复制调用示例"/>
-     <template v-if="previewable">
-      <button class="minor ml-auto" type="button" :disabled="!!missing.length" @click="preview()">预览响应</button>
-      <InfoTip text="以当前账号读取已订阅的接口，结果受字段和行范围限制。预览单独审计，不验证外部应用的密钥。"/>
+ <div class="call-workspace">
+  <section class="call-conditions" aria-label="调用条件">
+   <div class="condition-body">
+    <header><strong>请求参数</strong>
+     <button type="button" class="reset" aria-label="重置条件" @click="reset"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i>重置</button>
+    </header>
+    <div v-if="levels.length">
+     <div class="call-label">查询层级</div>
+     <div class="level-pick" role="group" aria-label="查询层级">
+      <button v-for="l in levels" :key="l.code" type="button" :aria-label="'按'+l.name+'查询'"
+        :aria-pressed="(level||defaultLevel)===l.code" @click="level=l.code">{{l.name}}</button>
+     </div>
+    </div>
+    <template v-if="parents.length">
+     <label class="scope"><input v-model="limitScope" type="checkbox">限定上级
+      <InfoTip text="取消勾选后，查询授权范围内的全部分组，固定条件仍生效。"/>
+     </label>
+     <template v-if="limitScope">
+      <label v-for="l in parents" :key="l.code">
+       <span class="call-label">{{l.name}}编码</span>
+       <span v-if="l.fixed?.length===1" class="constant">{{l.fixed[0]}}（固定）</span>
+       <select v-else-if="l.fixed" v-choice class="field" :value="values[l.code]||l.fixed[0]"
+         :aria-label="l.name+'编码'" @change="values[l.code]=$event.target.value;clearChildren(l.code)">
+        <option v-for="v in l.fixed" :key="v" :value="v">{{v}}</option>
+       </select>
+       <input v-else v-model.trim="values[l.code]" @input="clearChildren(l.code)" class="field" :aria-label="l.name+'编码'"
+         :placeholder="'请输入'+l.name+'编码'" maxlength="256">
+      </label>
      </template>
+    </template>
+    <div v-for="k in item.parameters" :key="k">
+     <label class="call-label">
+      {{titleFor(k)}}{{grain(k)?'（'+periods[grain(k)]+'）':''}}
+      <InfoTip :text="k+' · 每行一个值，留空不筛选。GET 重复传参，POST 使用数组。'"/>
+     </label>
+     <textarea v-model="filters[k]" :aria-label="'筛选参数 '+k" :rows="Math.max(1,Math.min(4,filters[k]?.split('\n').length||1))" class="field"
+       :placeholder="grain(k)?'例如 '+samplePeriod(grain(k)):'可选，每行一个值'"></textarea>
     </div>
-    <p v-if="previewable&&missing.length" class="text-xs text-amber-800">请填写{{missing.map(l=>l.name).join('、')}}编码或取消限定上级。</p>
-    <CodeBlock v-if="json" class="metric-code sql-block !text-xs max-h-72 overflow-auto" language="json" aria-label="请求体 JSON" :text="sample.body"/>
-    <pre v-else class="metric-code sql-block font-mono !text-xs max-h-72 overflow-auto">{{sample.curl}}</pre>
-   </section>
-   <section v-if="previewable&&response" class="space-y-1.5 min-w-0">
-    <div class="flex flex-wrap items-center gap-2 min-h-7 text-xs">
-     <strong>响应 · JSON</strong>
-     <span :class="response.code>=4000?'text-rose-600':response.code?'text-amber-800':'text-emerald-700'" role="status">{{response.code}} · {{response.msg}}</span>
-     <button type="button" class="op ml-auto" @click="response=null">收起响应</button>
+    <div v-if="Object.keys(item.query.where||{}).length" class="fixed">
+     <span v-for="(list,k) in item.query.where" :key="k" v-tip="list.join('、')">
+      <i class="fa-solid fa-lock" aria-hidden="true"></i>{{titleFor(k)}}　{{list.length>2?list.length+' 个固定值':list.join('、')}}
+     </span>
     </div>
-    <p v-if="response.warning" role="status" class="text-xs text-amber-800">{{response.warning}}</p>
-    <nav v-if="response.up||response.options?.length" aria-label="响应层级" class="flex items-center flex-wrap gap-2 text-xs">
-     <button v-if="response.up" class="op" type="button" @click="visit(response.up)">
-      <i aria-hidden="true" class="fa-solid fa-arrow-up"></i> 上卷到{{response.up.name}}
+    <details class="call-pages">
+     <summary>分页参数<span>每页 {{size||'—'}} 行</span></summary>
+     <div>
+      <label>页码<input v-model.number="page" type="number" min="1" max="10000" class="field" aria-label="示例页码"></label>
+      <label>每页行数<input v-model.number="size" type="number" min="1" max="500" class="field" aria-label="示例每页行数"></label>
+     </div>
+     <p>{{item.mode==='realtime'?'每次翻页会重新计算。':'翻页使用相同批次。换批后请从第一页重读。'}}</p>
+    </details>
+   </div>
+   <div class="run-actions">
+    <p v-if="error" role="alert">{{error}}</p>
+    <template v-if="previewable">
+     <p v-if="missing.length">请填写{{missing.map(l=>l.name).join('、')}}编码或取消限定上级。</p>
+     <button type="button" class="primary" :disabled="!!error||!request||!!missing.length" @click="preview()">
+      <i class="fa-solid fa-play" aria-hidden="true"></i>预览响应
      </button>
-     <template v-if="response.options?.length">
-      <template v-if="response.options.length<=3">
-       <span class="text-slate-500">下钻到{{response.down}}</span>
-       <button v-for="o in response.options" :key="o.key" class="minor !h-auto min-h-8 py-1 !text-xs !whitespace-normal max-w-full break-all text-left" type="button"
-         :aria-label="'下钻 '+o.label+' 的'+response.down" @click="visit(o)">{{o.label}}</button>
-      </template>
-      <select v-else v-choice class="field !max-w-full" :aria-label="'按当前页下钻到'+response.down" @change="visit(response.options[$event.target.value])">
-       <option value="" disabled selected>选择当前页的分组下钻到{{response.down}}</option>
-       <option v-for="(o,i) in response.options" :key="o.key" :value="i">{{o.label}}</option>
-      </select>
-     </template>
-    </nav>
-    <CodeBlock v-if="response.json.length<=highlightLimit" class="metric-code sql-block !text-xs max-h-72 overflow-auto" language="json" aria-label="响应 JSON" :text="response.json"/>
-    <pre v-else class="metric-code sql-block !text-xs max-h-72 overflow-auto" aria-label="响应 JSON">{{response.json}}</pre>
-    <div v-if="response.pages" class="flex gap-2 items-center flex-wrap text-xs text-slate-600">
-     <span class="mr-auto">共 {{response.total}} 行</span>
-     <button v-if="response.page>response.pages" type="button" class="op" @click="preview(1)">超出页数，回到首页</button>
-     <template v-else-if="response.pages>1">
-      <button type="button" class="minor" :disabled="response.page<=1" @click="preview(response.page-1)">上一页</button>
-      <span>{{response.page}} / {{response.pages}}</span>
-      <button type="button" class="minor" :disabled="response.page>=response.pages" @click="preview(response.page+1)">下一页</button>
-     </template>
-    </div>
-   </section>
-  </div>
- </section>
+    </template>
+    <span v-else>{{item.subscribed?'当前账号只能查看请求示例。':'联系权限管理员订阅当前版本后，可由开发人员预览。'}}</span>
+   </div>
+  </section>
+  <MetricCallOutput v-model:pane="pane" :sample="sample" :response="response" :item="item" :book="book"
+    :previewable="previewable" :pinned="pinned" :can-reload="!missing.length&&!error"
+    @visit="visit" @page="preview" @latest="preview(1,true)"/>
+ </div>
 </template>
 
 <style scoped>
-/* 保持复制内容不变，让带批次号的 URL 和 JSON 在窄栏内换行。 */
-.metric-code.sql-block{white-space:pre-wrap;overflow-wrap:anywhere}
+.call-workspace{
+ --call-height:clamp(350px,calc(var(--dialog-limit) - 110px),535px);
+ display:grid;grid-template-columns:clamp(244px,26%,296px) minmax(0,1fr);height:var(--call-height);
+ color:var(--metric-ink);font-size:13px;line-height:1.5;overflow-wrap:anywhere
+}
+.call-conditions{background:var(--metric-surface);border-right:1px solid var(--metric-line);display:flex;flex-direction:column;min-width:0;min-height:0}
+.condition-body{flex:1;overflow:auto;padding:22px;display:flex;flex-direction:column;gap:20px;overscroll-behavior:contain}
+.condition-body>*{flex:none;min-width:0}
+header,.call-label,.scope,.level-pick,.reset,.fixed span{display:flex;align-items:center;gap:7px}
+header{justify-content:space-between}
+header strong{font-weight:600;font-size:14px}
+.reset{font-size:12px;color:var(--metric-muted);gap:5px}
+.reset:hover{color:var(--metric-accent)}
+.reset i{font-size:11px}
+.call-label{font-weight:500;margin-bottom:7px;color:#39465f}
+.level-pick{gap:3px;flex-wrap:wrap;border-radius:8px;padding:3px;background:#e9ecf3}
+.level-pick button{flex:auto;min-height:30px;max-width:100%;border-radius:6px;padding:3px 6px;color:#53617b}
+.level-pick button[aria-pressed="true"]{background:white;color:var(--metric-accent);font-weight:600}
+.level-pick button:hover{color:var(--metric-accent)}
+.field,.constant{display:block;width:100%;min-height:36px;margin:0;background:#fff;border:1px solid #dce1ec;border-radius:7px;font-size:13px;line-height:20px;padding:7px 10px}
+.field:focus{border-color:var(--metric-accent)}
+.field::placeholder{color:#7b879e}
+textarea.field{resize:vertical;max-height:164px}
+.constant{background:#eceff5;color:#5e6c82}
+.fixed{display:grid;gap:8px;font-size:12px;color:var(--metric-muted)}
+.fixed span{min-width:0}
+.fixed i{font-size:10px}
+.call-pages{border-top:1px solid var(--metric-line);padding-top:15px;color:#4f6079;font-size:12px}
+.call-pages summary{cursor:pointer}
+.call-pages summary span{float:right;color:var(--metric-muted)}
+.call-pages>div{margin:12px 0 8px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.call-pages input{margin-top:6px;min-width:0}
+.call-pages p{color:var(--metric-muted)}
+.run-actions{flex:none;padding:14px 22px 21px;color:var(--metric-muted);font-size:12px}
+.run-actions p{color:#9b4713;margin-bottom:9px;max-height:5rem;overflow:auto}
+.run-actions .primary{width:100%;background:var(--metric-accent);border-radius:8px;height:38px;font-size:14px;font-weight:500;gap:9px}
+.run-actions .primary:hover{background:#3d3fbd}
+.run-actions i{font-size:11px}
+@media(max-width:740px){
+ .call-workspace{display:block;height:auto}
+ .call-conditions{border-right:0;border-bottom:1px solid var(--metric-line)}
+ .condition-body{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));align-items:start;padding:16px;gap:14px;overflow:visible}
+ header,.call-pages{grid-column:1/-1}
+ .run-actions{padding:0 16px 16px}
+}
 </style>

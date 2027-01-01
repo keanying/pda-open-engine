@@ -1,11 +1,13 @@
 <!--
-[INPUT]: MetricWorkbench 连接服务端指标和计算任务。canTag 限制可见标签。InfoTip 展示新建说明。resources 提供标签与计算任务的列定义。mock/catalog 的标签函数、规格与来源异常。
-[OUTPUT]: 标签定义：所有新建标签的入口都集中在这里，都要挂到一个数据模型上。入口有：可视化新建（选模型、关联键和标签函数）、SQL 新建（单函数或关联其他表）、基础标签（直接引用字段）、组合标签（由已有标签组合计算）、规则标签（条件标记）。每个入口都打开 TagEditor 弹窗并预设类型和方式。页签「标签列表」可检索筛选，点标签看详情，「编辑」也走 TagEditor，提交审核 / 发布 / 停用在列表里完成；页签「标签计算」是计算任务与执行日志（原「标签计算」菜单的内容，现已收到这里）。
+[INPUT]: MetricWorkbench 连接服务端指标和计算任务。canTag 限制可见标签。Dropdown 将五种新建方式收进列表工具栏。resources 提供标签与计算任务的列定义。mock/catalog 的标签函数、规格与来源异常。
+[OUTPUT]: 按授权展示标签，通过新建菜单预设类型与方式。查看详情、编辑、审核、发布与停用。标签计算页签展示任务及日志。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import MetricWorkbench from "../../components/data/MetricWorkbench.vue"
+import Dropdown from '../../components/base/dropdown/Dropdown.vue'
+import DropdownItem from '../../components/base/dropdown/DropdownItem.vue'
 import {ref} from 'vue'
 import DataList from "../../components/data/DataList.vue"
 import TagDetail from "../../modules/pdt/TagDetail.vue"
@@ -34,23 +36,31 @@ const onAction=(a,r)=>{if(a!=='编辑')return false;editor.value={name:r.values[
 <template>
 <main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
  <PageHeader title="标签定义" desc="每个标签都要挂载到一个数据模型。可在这里新建标签、提交审核、发布或停用标签，并查看计算任务。"><MetricWorkbench module="pdt"/></PageHeader>
- <section class="panel !py-3" aria-label="新建标签">
-  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2.5"><h2 class="font-semibold text-sm">新建标签</h2><InfoTip text="选择挂载模型并填写口径，保存后标签会出现在模型的数据阅览中。"/></div>
-  <div id="tag-ways" class="grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
-   <button v-for="w in ways" :key="w.key" class="way-card" @click.stop="create(w)">
-    <span class="way-ico"><i aria-hidden="true" class="fa-solid" :class="w.icon"></i></span>
-    <span class="min-w-0"><b class="block text-sm text-slate-800">{{w.title}}</b><small class="block text-xs text-slate-500 truncate">{{w.desc}}</small></span>
-   </button>
-  </div>
- </section>
  <div class="semi-tabs" role="tablist" aria-label="标签定义">
   <button role="tab" :aria-selected="tab==='list'" :class="{on:tab==='list'}" @click.stop="tab='list'"><i aria-hidden="true" class="fa-solid fa-list"></i>标签列表</button>
   <button role="tab" :aria-selected="tab==='calc'" :class="{on:tab==='calc'}" @click.stop="tab='calc'"><i aria-hidden="true" class="fa-solid fa-gears"></i>标签计算</button>
  </div>
- <DataList v-if="tab==='list'" v-bind="resources.definition" :scope="v=>canTag(v[1])" :on-open="v=>tag=v[0]" :active="tag" :flag-for="flagFor" :on-action="onAction" :on-create="()=>create(ways[0])" create-text="新建标签"/>
+ <DataList v-if="tab==='list'" v-bind="resources.definition" :scope="v=>canTag(v[1])" :on-open="v=>tag=v[0]" :active="tag" :flag-for="flagFor" :on-action="onAction" :creatable="false">
+  <template #toolbar>
+   <Dropdown class="new-tag" placement="bottom-end">
+    <template #label><i class="fa-solid fa-plus" aria-hidden="true"></i>新建标签</template>
+    <DropdownItem v-for="w in ways" :key="w.key" @click="create(w)">
+     <i class="fa-solid dd-ico" :class="w.icon" aria-hidden="true"></i>
+     <span class="tag-way">{{w.title}}<small>{{w.desc}}</small></span>
+    </DropdownItem>
+   </Dropdown>
+  </template>
+ </DataList>
  <TaskList v-else source="calculation" kind="计算"/>
  <TagDetail v-if="tag" :name="tag" @close="tag=''" @open-model="model=$event;tag=''"/>
  <ModelDetail v-if="model" :model="model" @close="model=''"/>
  <TagEditor v-if="editor" v-bind="editor" @close="editor=null"/>
 </main>
 </template>
+
+<style scoped>
+.new-tag :deep(.dd-trigger){background:#4c4edb;color:white}
+.new-tag :deep(.dd-trigger:hover){background:#383abd}
+.tag-way{display:grid;text-align:left;line-height:1.55;padding-block:4px}
+.tag-way small{font-size:11px;color:#63718a}
+</style>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: metricBrowser 的隔离应用、真实身份、浏览器和景区经营样本。
- * [OUTPUT]: 验证画布、预览、钻取、版本冲突恢复、订阅与调用。把手册与 SQL 对账，跨三页检查批次。核对响应 JSON、精确金额、按编码钻取、预览换批与订阅撤销。
+ * [OUTPUT]: 验证画布、预览、钻取、版本冲突恢复、订阅与调用。把手册与 SQL 对账，跨三页检查批次。核对独立结果页签、响应 JSON 与表格的精确金额、按编码钻取、预览换批与订阅撤销。
  * [POS]: 显式执行 pnpm test:metrics。与纯函数用例分开，不向生产实例发送请求。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -24,7 +24,7 @@ async function setup(t){
     await button(page,name).first().click()
     await modal.locator('fieldset:not([disabled])').waitFor()
   }
-  const close=async()=>{await modal.locator('footer').getByRole('button',{name:'关闭'}).click();await page.locator('dialog[open]').waitFor({state:'hidden'})}
+  const close=async()=>{await modal.locator('.semi-modal-h').getByRole('button',{name:'关闭'}).click();await page.locator('dialog[open]').waitFor({state:'hidden'})}
   const check=async label=>{
     const bounds=await modal.evaluate(d=>{
       const body=d.querySelector('.semi-modal-b')
@@ -138,6 +138,10 @@ test('景区经营 · 画布到指标预览、实时接口和分层批次',async
   await click('上卷到城市')
   await ready()
   await text('20000')
+  await click('修改定义')
+  await click('返回预览')
+  await text('20000')
+  await click('修改定义')
   await choose('右侧指标','goal')
   await modal.getByText(/最细到城市/).waitFor()
   assert.equal(await modal.getByRole('table').count(),0)
@@ -247,6 +251,7 @@ test('景区经营 · 画布到指标预览、实时接口和分层批次',async
   await ready()
   await click('按景区查询')
   await ready()
+  await click('请求示例')
   const postExample=await modal.locator('pre').first().innerText()
   assert.ok(postExample.includes('"path":{"province":"贵州","city":"CITY_CODE"}'),postExample.slice(-195))
   await modal.getByLabel('城市编码',{exact:true}).fill('贵阳')
@@ -261,10 +266,13 @@ test('景区经营 · 画布到指标预览、实时接口和分层批次',async
   assert.deepEqual(wire.data,detail.data)
   await click('预览响应')
   await ready()
-  const preview=modal.getByLabel('响应 JSON')
+  await modal.locator('.metrics-grid').waitFor()
+  await click('响应 JSON')
+  const preview=modal.getByLabel('响应 JSON',{exact:true})
   assert.deepEqual(JSON.parse(await preview.innerText()).data,wire.data)
   await modal.getByRole('checkbox',{name:'限定上级'}).uncheck()
   await preview.waitFor({state:'hidden'})
+  await click('请求示例')
   await page.waitForFunction(()=>!document.querySelector('pre[data-language="json"]').innerText.includes('path'))
   const noScope=await post('pdd/invoke',JSON.parse(await jsonPreview.innerText()),{xpftkey:key})
   assert.equal(noScope.total,3)
@@ -330,6 +338,7 @@ test('景区经营 · 画布到指标预览、实时接口和分层批次',async
   await ready()
   await click('按城市查询')
   await ready()
+  await click('请求示例')
   const example=await modal.locator('pre').first().innerText()
   assert.ok(example.includes('level=city&path.province=PROVINCE_CODE'),example.slice(-140))
   await modal.getByLabel('省份编码',{exact:true}).fill('贵州')
@@ -351,7 +360,8 @@ test('景区经营 · 画布到指标预览、实时接口和分层批次',async
   assert.deepEqual(page2.data,[getBody.data[1]])
   await click('预览响应')
   await ready()
-  const previewPage=JSON.parse(await modal.getByLabel('响应 JSON').innerText())
+  await click('响应 JSON')
+  const previewPage=JSON.parse(await modal.getByLabel('响应 JSON',{exact:true}).innerText())
   assert.equal(previewPage.batch,snap)
   assert.deepEqual(previewPage.data,page2.data)
   await close()
@@ -386,7 +396,8 @@ test('景区经营 · 画布到指标预览、实时接口和分层批次',async
   assert.notEqual(fresh.batch,snap)
   assert.equal(fresh.batchState,'ready')
   await open('models','关系画布')
-  await modal.getByText(/可见引用.*分区经营预计算/).waitFor()
+  await modal.locator('summary').filter({hasText:'引用明细'}).click()
+  await modal.getByText(/分区经营预计算/).first().waitFor()
   await click('停用')
   await click('确认停用')
   await ready()
@@ -505,7 +516,8 @@ test('接口响应预览 · 多值筛选、精确金额、无数据与撤销订�
   await click('刷新状态')
   await ready()
   const filter=modal.getByLabel('筛选参数 scenic')
-  const response=modal.getByLabel('响应 JSON')
+  const response=modal.getByLabel('响应 JSON',{exact:true})
+  await click('请求示例')
   await filter.fill('A\nB\nA')
   await modal.locator('pre').filter({hasText:'params.scenic=A&params.scenic=B'}).waitFor()
   const pending=page.waitForRequest(r=>r.url().endsWith('/pdd/metrics/preview'))
@@ -514,6 +526,9 @@ test('接口响应预览 · 多值筛选、精确金额、无数据与撤销订�
   assert.deepEqual(sent.postDataJSON().request.params,{scenic:['A','B']})
   assert.equal(sent.headers().xpftkey,undefined)
   await ready()
+  assert.equal(await modal.locator('.metrics-grid tbody tr').count(),2)
+  assert.equal(await response.count(),0)
+  await click('响应 JSON')
   assert.deepEqual(JSON.parse(await response.innerText()).data,[{net:13000,scenic:'A'},{net:7000,scenic:'B'}])
   await page.setViewportSize({width:390,height:800})
   await response.scrollIntoViewIfNeeded()
@@ -528,6 +543,10 @@ test('接口响应预览 · 多值筛选、精确金额、无数据与撤销订�
   await click('预览响应')
   await ready()
   assert.match(await response.innerText(),/9007199254740993/)
+  await click('数据预览')
+  assert.match(await modal.locator('table').innerText(),/9007199254740993/)
+  await check('preview-table-mobile')
+  await click('响应 JSON')
   await subscribe(apiId,true)
   await click('预览响应')
   await ready()
@@ -581,8 +600,11 @@ test('固定批次预览 · 详情打开后换批、切层、跨页和原地恢�
     await click(command)
     const sent=(await pending).postDataJSON().request
     await ready()
-    const data=JSON.parse(await modal.getByLabel('响应 JSON').innerText())
+    await click('响应 JSON')
+    const data=JSON.parse(await modal.getByLabel('响应 JSON',{exact:true}).innerText())
+    await click('请求示例')
     const curl=await modal.locator('pre').first().innerText()
+    await click('响应 JSON')
     const args=new URL(curl.split("'")[1]).searchParams
     assert.equal(args.get('batch'),sent.batch??null)
     assert.equal(args.get('page'),String(sent.page))
@@ -677,7 +699,7 @@ test('固定批次预览 · 详情打开后换批、切层、跨页和原地恢�
   await page.getByRole('listbox').getByRole('option',{name:'省区7'}).click()
   assert.deepEqual((await pending).postDataJSON().request.path,{province:'省区7'})
   await ready()
-  const picked=JSON.parse(await modal.getByLabel('响应 JSON').innerText())
+  const picked=JSON.parse(await modal.getByLabel('响应 JSON',{exact:true}).innerText())
   assert.equal(picked.data[0].city,'城市7')
   assert.equal(picked.data[0].net,7)
   await close()

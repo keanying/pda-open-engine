@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前环境 PDD 的审计摘要与游标，PDS 的审计权限。
-[OUTPUT]: 展示本体、层级的检查、确认与停用。分别审计服务预览与正式调用。按操作人、操作类型和对象查询。调用监控仅列接口调用。
+[OUTPUT]: 展示本体、层级的检查、确认与停用。分别审计服务预览与正式调用。按操作人、操作类型和对象查询。调用监控仅列接口调用。追踪号按列宽截断，复制时保留全文。
 [POS]: PDS 与 PDD 通过同一页查看摘要。服务端限制账号范围。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -64,7 +64,13 @@ onMounted(()=>load())
       <td data-label="对象" class="break-all">{{item.subject||'—'}} {{item.revision?'v'+item.revision:''}} {{item.target?' → '+item.target:''}}</td>
       <td data-label="耗时">{{item.duration}} ms</td>
       <td data-label="结果" :class="item.status>=400||item.code>=4000?'text-rose-600':'text-emerald-700'">{{item.status>=400?'HTTP '+item.status:item.code===3001?'空结果':item.code||'成功'}}</td>
-      <td data-label="追踪号"><code class="select-all text-xs">{{item.traceId}}</code><CopyButton class="op-icon" hint="复制追踪号" :text="item.traceId"/></td>
+      <td data-label="追踪号">
+       <span v-if="item.traceId" class="inline-flex items-center gap-1 min-w-0">
+        <code v-tip="item.traceId" class="select-all text-xs truncate max-w-[14ch]">{{item.traceId}}</code>
+        <CopyButton class="op-icon" hint="复制追踪号" :text="item.traceId"/>
+       </span>
+       <span v-else>—</span>
+      </td>
      </tr>
     </tbody>
    </table>

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 授权范围内的概念、层级版本、对照字段和任务与服务引用。
-[OUTPUT]: 通过画布编排上下级，按可见数据检查归属，确认每条连线的标准码来源，保存和停用层级。
+[OUTPUT]: 通过画布编排上下级，按可见数据检查归属，确认每条连线的标准码来源，按需查看引用，保存与停用前提示影响范围。
 [POS]: PDT 的本体关系入口。复用共享指标的目录和请求状态，草稿不改动已保存的定义。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -125,15 +125,10 @@ function save(disabled=false){
    </label>
    <span v-if="item" class="text-xs text-slate-500 break-all">{{item.code}}　{{item.author}}</span>
    <div v-if="mayEdit" class="ml-auto flex flex-wrap gap-2">
-    <button v-if="owner&&!item.body.disabled" type="button" class="op-danger" @click="stopping=true">停用</button>
+    <button v-if="canCheck" type="button" class="minor" v-tip="'检查可见对照表的归属是否完整、唯一'" @click="inspect">检查归属</button>
     <button v-if="owner" type="button" class="minor" @click="open(item,true)">{{item.body.disabled?'重新启用':'编辑层级'}}</button>
     <button type="button" class="primary" @click="open(null,true)">新建层级</button>
    </div>
-  </div>
-  <div v-if="stopping" class="flex flex-wrap items-center gap-3 text-amber-800 bg-amber-50 p-3 rounded-md">
-   停用后，引用此版本的查询、任务和接口将无法使用。
-   <button type="button" class="minor" @click="stopping=false">取消</button>
-   <button type="button" class="op-danger" @click="save(true)">确认停用</button>
   </div>
   <div v-if="item?.stale" class="rounded-md bg-amber-50 px-3 py-2 text-amber-800">概念已变更。请核对来源和所有连线，保存新版本后再使用。</div>
   <div v-if="editing" class="flex flex-wrap items-center gap-2">
@@ -150,9 +145,9 @@ function save(disabled=false){
     <button type="button" class="op" @click="emit('concepts')">去配置业务本体</button>
    </template>
   </div>
-  <div v-if="canCheck" class="flex flex-wrap gap-2 items-center">
-   <button type="button" class="minor" @click="inspect">检查归属</button>
-   <InfoTip text="只检查当前可见的对照表。相同的重复归属按一个计算。检查不保存草稿，事实表是否缺少映射请通过指标预览核实。"/>
+  <div v-if="canCheck&&(editing||report.length)" class="flex flex-wrap gap-2 items-center">
+   <button v-if="editing" type="button" class="minor" @click="inspect">检查归属</button>
+   <InfoTip v-if="editing" text="只检查当前可见的对照表。相同的重复归属按一个计算。检查不保存草稿，事实表是否缺少映射请通过指标预览核实。"/>
    <div aria-live="polite" class="flex flex-wrap items-center gap-2 text-xs min-w-0">
     <button v-for="r in report" :key="r.from" type="button" class="text-left rounded-md px-2 py-1.5 break-all"
      :class="issues[r.from]?'bg-amber-50 text-amber-900':'bg-emerald-50 text-emerald-800'" @click="locate(r.from)">
@@ -170,7 +165,7 @@ function save(disabled=false){
   <div v-if="focusEdge" class="space-y-3">
    <div class="flex gap-2 flex-wrap items-center">
     <strong class="break-all">{{name(focusEdge.from)}} 归属 {{name(focusEdge.to)}}</strong>
-    <span class="text-xs text-slate-500">多个下级可归到同一个上级</span>
+    <InfoTip text="多个下级可归到同一个上级。一个下级只能有一个上级。"/>
     <span v-if="issues[focusEdge.from]" class="text-xs text-amber-800" role="alert">{{issues[focusEdge.from]}}</span>
     <button v-if="editing" type="button" class="op-danger ml-auto" @click="unlink">移除连线</button>
    </div>
@@ -206,7 +201,22 @@ function save(disabled=false){
     <span class="pill break-all" v-for="b in selected.body.bindings" :key="b.model">{{b.model}}.{{b.field}} {{b.via?'经 '+b.via.model+' 转换':''}}</span>
    </div>
   </div>
-  <p v-if="item" class="text-xs text-slate-500 break-words">可见引用 · {{dependencies.map(d=>d.name+' v'+d.revision).join('、')||'暂无'}}{{editing?'。保存新版本后，旧引用需重新绑定。':''}}</p>
+  <div v-if="item" class="used-by">
+   <details :key="item.code">
+    <summary>引用明细（{{dependencies.length}}）</summary>
+    <ul v-if="dependencies.length">
+     <li v-for="(d,i) in dependencies" :key="i">{{d.name}} <span>v{{d.revision}}</span></li>
+    </ul>
+    <p v-else>暂无可见引用</p>
+   </details>
+   <span v-if="editing&&dependencies.length" class="text-amber-800">保存新版本后，旧引用需重新绑定。</span>
+   <button v-if="!editing&&owner&&!item.body.disabled&&!stopping" type="button" class="op-danger ml-auto" @click="stopping=true">停用</button>
+  </div>
+  <div v-if="stopping" class="flex flex-wrap items-center gap-3 text-amber-800 bg-amber-50 p-3 rounded-md">
+   停用后，引用此版本的查询、任务和接口将无法使用。当前可见 {{dependencies.length}} 项引用。
+   <button type="button" class="minor" @click="stopping=false">取消</button>
+   <button type="button" class="op-danger" @click="save(true)">确认停用</button>
+  </div>
   <footer v-if="editing" class="flex flex-wrap gap-3 items-center pt-3 border-t border-slate-100">
    <span v-if="draft.nodes.length<2||links.length!==draft.nodes.length-1" class="mr-auto text-xs text-slate-500">拖动节点可调整位置。点击圆点再点上级，或从圆点拖出连线。</span>
    <button v-else-if="missing.length" type="button" class="op mr-auto" @click="selectEdge(missing[0].from)">还有 {{missing.length}} 条连线待配置，继续配置</button>
@@ -216,3 +226,12 @@ function save(disabled=false){
   </footer>
  </section>
 </template>
+
+<style scoped>
+.used-by{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--metric-muted);border-top:1px solid var(--metric-line);padding-top:12px}
+details{flex:1;min-width:140px}
+summary{width:fit-content;cursor:pointer}
+summary:hover{color:var(--metric-accent)}
+ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px 16px;padding-top:10px;color:var(--metric-ink)}
+li span{color:var(--metric-muted)}
+</style>

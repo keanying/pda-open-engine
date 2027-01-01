@@ -1,14 +1,16 @@
 <!--
 [INPUT]: 已确认本体映射、共享指标目录、可用任务、已选择的版本和用户选择的查询。
-[OUTPUT]: 就地刷新引用并列出版本差异，提示批次可用性，按路径查询与翻页。保留已执行时间分组的中文列名。保存分层任务，保留已选范围转为 API。
+[OUTPUT]: 独立选择指标，按步骤配置分组与查看结果。刷新后展示版本差异，保留可用草稿。保留已执行时间分组的中文列名。保存分层任务，保留已选范围转为 API。
 [POS]: 三个模块使用同一查询结构。跨模块只传口径，不传结果行。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,ref,watch} from 'vue'
+import MetricPicker from './MetricPicker.vue'
+import {labels} from '../../store/catalog.js'
 import {can,canModule} from '../../store/identity.js'
 import {metricRequest} from '../../api/metrics.js'
-import {planChanges,queryDraft,queryBody,groupLabels,inspectMetrics,conceptVersions,modes,groupingText,batchNotice} from './metricPlan.js'
+import {planChanges,queryDraft,queryBody,groupLabels,inspectMetrics,conceptVersions,modes,groupSummary,batchNotice} from './metricPlan.js'
 import MetricSelection from './MetricSelection.vue'
 import MetricRows from './MetricRows.vue'
 import HierarchySelect from './HierarchySelect.vue'
@@ -37,7 +39,19 @@ const selection=computed(()=>planHierarchy(hierarchies.value.find(h=>h.code===hi
 const grouping=computed(()=>metrics.value.error?metrics.value:hierarchyGrouping(metrics.value,selection.value,props.book.concepts))
 const choices=computed(()=>grouping.value.keys.filter(k=>!draft.value.filters.some(f=>f.key===k)))
 const data=ref(null),executed=ref(null),columns=ref([]),confirmed=ref(false),pageSize=ref(50)
-const headers=ref({})
+const headers=ref({}),results=ref(false),panel=ref()
+const concepts=computed(()=>Object.fromEntries(props.book.concepts.map(c=>[c.code,c])))
+const dimension=k=>concepts.value[k]?.body?.name||k
+const metric=k=>labels.find(([,key])=>key===k)?.[0]||k
+const modeHelp={
+  scheduled:'由当前环境的 PDG 调度器按间隔刷新。',
+  precomputed:'保存后点击「立即计算」生成批次。',
+  materialized:'读取任务的完整批次，发布人与读取人需具有相同行范围。',
+  realtime:'每次查询或翻页重新计算。'
+}
+const specReady=computed(()=>props.book.ready&&(useJob.value?!!job.value:!!draft.value.metrics.length&&!selection.value?.error))
+const tip=computed(()=>useJob.value?'发布时引用完整任务，请先返回全部范围。':'发布时保留当前层级，将已下钻范围设为固定筛选。')
+watch(results,()=>panel.value?.scrollTo(0,0),{flush:'post'})
 const previous=ref(old)
 const changes=computed(()=>planChanges(previous.value,props.book))
 const selectedKeys=computed(()=>[...new Set([
@@ -48,6 +62,7 @@ const selectedConcepts=computed(()=>selectedKeys.value
   .map(k=>grouping.value.concepts[k]))
 function resetResults(){
   data.value=executed.value=null
+  results.value=false
   confirmed.value=false
 }
 watch([draft,hierarchy,mode,jobCode,pageSize,parameters,method,interval,name],resetResults,{deep:true})
@@ -84,12 +99,12 @@ function run(page,position){
     }
     try{
       const result=await metricRequest('pdq',spec.job?'/batch':'/query',{...(spec.job||spec),...nav,pageSize:pageSize.value})
-      const concepts=spec.job?Object.fromEntries(props.book.concepts.map(m=>[m.code,m])):grouping.value.concepts
-      headers.value=groupLabels(q,concepts,spec.job?job.value.timeGrains:{})
+      headers.value=groupLabels(q,spec.job?concepts.value:grouping.value.concepts,spec.job?job.value.timeGrains:{})
       columns.value=[...hierarchyColumns(result.hierarchy),...(q.group||[]),...q.metrics]
       executed.value=spec
       data.value=result
-    }catch(e){data.value=executed.value=null;throw e}
+      results.value=true
+    }catch(e){resetResults();throw e}
   })
 }
 function transfer(){
@@ -114,79 +129,142 @@ function submit(){
     if(old.revision&&!confirmed.value){confirmed.value=true;return}
     await metricRequest(props.module,api?'/publish':'/jobs',payload)
     await props.reload()
-    emit('done')
+    emit('done',code.value)
   },old.revision&&!confirmed.value?'':api?'接口已发布，请为新版本授权订阅':'计算任务已保存')
 }
 </script>
 <template>
- <section class="space-y-4">
-  <div class="grid gap-3 sm:grid-cols-2" v-if="!analysis">
-   <label>{{api?'API ID':'任务编码'}}<input v-model.trim="code" class="field" :disabled="!!old.revision" placeholder="字母、数字、下划线" maxlength="128"></label>
-   <label>{{api?'接口名称':'任务名称'}}<input v-model.trim="name" class="field" maxlength="100"></label>
-  </div>
-  <div class="flex items-center flex-wrap gap-3">
-   <label class="min-w-40">计算方式<select v-model="mode" v-choice class="field" aria-label="计算方式">
+ <section class="planner" :class="{'with-results':results}">
+  <aside class="plan-source">
+   <div class="origin-title">
+    <strong>计算方式</strong><InfoTip :text="modeHelp[mode]"/>
+    <button type="button" class="op-icon ml-auto" aria-label="刷新目录" v-tip="'刷新目录'" @click="refreshCatalog"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button>
+   </div>
+   <select v-model="mode" v-choice class="field" aria-label="计算方式">
     <option v-for="[k,title] in options" :key="k" :value="k">{{title}}</option>
-   </select></label>
-   <label v-if="api">请求方式<select v-model="method" v-choice class="field" aria-label="请求方式"><option>GET</option><option>POST</option></select></label>
-   <label v-if="mode==='scheduled'">间隔（分钟）<input v-model.number="interval" type="number" min="1" max="43200" class="field"></label>
-   <button type="button" class="op ml-auto self-end mb-1" @click="refreshCatalog"><i class="fa-solid fa-rotate text-xs" aria-hidden="true"></i> 刷新目录</button>
-  </div>
-  <div v-if="changes.length" role="status" class="rounded-md bg-amber-50 text-amber-900 p-3 text-xs break-words">
-   <strong>{{analysis?'上次查询':'原口径'}}的引用已变更</strong> · {{changes.join('、')}}。请核对后再{{analysis?'查询':'提交'}}。
-  </div>
-  <div v-if="mode!=='realtime'" class="text-xs text-slate-500">
-   <p v-if="mode==='scheduled'">由当前环境的 PDG 调度器刷新</p>
-   <p v-if="mode==='precomputed'">保存后，点击「立即计算」生成批次</p>
-   <p v-if="useJob">读取任务的完整批次，发布人与读取人需具有相同行范围</p>
-  </div>
-  <div v-if="useJob" class="space-y-2">
-   <label>计算任务<select v-model="jobCode" v-choice class="field" aria-label="计算任务">
-    <option value="">选择任务</option>
-    <option v-if="jobCode&&!job" :value="jobCode" disabled>{{jobCode}}（已失效）</option>
-    <option v-for="item in jobs" :key="item.code" :value="item.code">{{item.name}} · {{item.code}} v{{item.revision}}</option>
-   </select></label>
-   <p v-if="!jobs.length" class="text-slate-500">暂无可用任务，请先到标签中心保存计算任务。</p>
-   <div v-else-if="job" class="p-3 rounded-lg bg-slate-50 text-sm space-y-1 break-words">
-    <p>分组 · {{groupingText(job.query)}}　指标 · {{job.query.metrics.join('、')}}</p>
-    <p v-if="jobNotice" class="text-amber-800" role="status">{{jobNotice}}</p>
-    <p v-if="job.refresh?.ready||!jobNotice" class="text-slate-500">{{job.refresh?.ready?'最近计算 '+new Date(job.refresh.ready).toLocaleString():'尚无成功批次'}}</p>
-    <p v-if="job.query.hierarchy">关系层级 · {{job.query.hierarchy.code}} v{{job.query.hierarchy.revision}}　默认 {{job.query.hierarchy.level}}　最细 {{job.query.hierarchy.finest}}</p>
+   </select>
+   <template v-if="useJob">
+    <label class="mt-3"><strong>计算任务</strong>
+     <select v-model="jobCode" v-choice class="field mt-2" aria-label="计算任务">
+      <option value="">选择任务</option>
+      <option v-if="jobCode&&!job" :value="jobCode" disabled>{{jobCode}}（已失效）</option>
+      <option v-for="item in jobs" :key="item.code" :value="item.code">{{item.name}} · {{item.code}} v{{item.revision}}</option>
+     </select>
+    </label>
+    <p v-if="!jobs.length" class="hint">暂无可用任务，请先到标签中心保存计算任务。</p>
+    <div v-if="job" class="job-summary">
+     <span>{{job.code}} · v{{job.revision}}</span>
+     <span>{{job.refresh?.ready?'最近计算 '+new Date(job.refresh.ready).toLocaleString():'尚无成功批次'}}</span>
+    </div>
+   </template>
+   <MetricPicker v-else v-model="draft.metrics" :metrics="book.metrics"/>
+  </aside>
+  <div class="plan-main">
+   <div ref="panel" class="plan-body">
+    <div v-if="changes.length" role="status" class="plan-warning">
+     <strong>{{analysis?'上次查询':'原口径'}}的引用已变更</strong> · {{changes.join('、')}}。请核对后再{{analysis?'查询':'提交'}}。
+    </div>
+    <div v-show="!results" class="plan-fields">
+     <div v-if="!analysis" class="basics">
+      <label>{{api?'接口名称':'任务名称'}}<input v-model.trim="name" class="field" maxlength="100" :placeholder="api?'输入接口名称':'输入任务名称'"></label>
+      <label>{{api?'API ID':'任务编码'}}<input v-model.trim="code" class="field" :disabled="!!old.revision" placeholder="字母、数字、下划线" maxlength="128"></label>
+      <label v-if="api">请求方式<select v-model="method" v-choice class="field" aria-label="请求方式"><option>GET</option><option>POST</option></select></label>
+      <label v-if="mode==='scheduled'">间隔（分钟）<input v-model.number="interval" type="number" min="1" max="43200" class="field"></label>
+     </div>
+     <template v-if="useJob">
+      <dl v-if="job" class="plan-summary">
+       <dt>输出指标</dt><dd>{{job.query.metrics.map(metric).join('、')}}</dd>
+       <dt>默认分组</dt><dd>{{groupSummary(job.query,concepts,job.timeGrains)}}</dd>
+       <template v-if="job.query.hierarchy"><dt>最细层级</dt><dd>{{dimension(job.query.hierarchy.finest)}}</dd></template>
+       <template v-for="(values,k) in job.query.where" :key="k"><dt>{{dimension(k)}}</dt><dd>{{values.join('、')}}</dd></template>
+      </dl>
+      <div v-else class="plan-empty"><i class="fa-regular fa-clock" aria-hidden="true"></i>选择计算任务以查看指标和分组</div>
+      <p v-if="jobNotice" class="plan-warning" role="status">{{jobNotice}}</p>
+     </template>
+     <template v-else>
+      <p v-if="old.stale" class="plan-warning">原本体或计算任务已更新，请先确认映射与口径。</p>
+      <div v-if="!draft.metrics.length" class="plan-empty">
+       <i class="fa-solid fa-chart-column" aria-hidden="true"></i>
+       <strong>选择要输出的指标</strong>
+       <span>选择后可设置层级、分组和筛选条件</span>
+      </div>
+      <MetricSelection :draft="draft" :keys="grouping.keys" :concepts="grouping.concepts" :conflicts="grouping.conflicts"
+       :dependencies="grouping.dependencies" :selected-concepts="selectedConcepts" :previous="old.query?.concepts"
+       :selection="selection" :has-hierarchy="hierarchies.some(h=>!h.error)" :filter-keys="grouping.filterKeys">
+       <HierarchySelect :options="hierarchies" :choice="hierarchy" :selection="selection" :analysis="analysis" @change="hierarchy=$event"/>
+      </MetricSelection>
+      <p v-if="grouping.error&&draft.metrics.length" class="text-rose-600">{{grouping.error}}</p>
+      <section v-if="api&&mode==='realtime'&&(choices.length||parameters.length)" class="param-choices">
+       <strong>开放筛选参数</strong>
+       <InfoTip text="仅开放未固定的公共维度，调用方可以传入多个值。"/>
+       <label v-for="k in choices" :key="k" v-tip="k"><input v-model="parameters" type="checkbox" :value="k">{{dimension(k)}}</label>
+       <button v-for="k in parameters.filter(k=>!choices.includes(k))" :key="k" type="button" class="op-danger" @click="parameters.splice(parameters.indexOf(k),1)">移除 {{k}}</button>
+      </section>
+     </template>
+    </div>
+    <MetricRows v-if="analysis&&results" :data="data" :columns="columns" :headers="headers"
+       :metrics="executed.query?.metrics||job?.query.metrics" @page="run" @navigate="run(1,$event)"/>
+   </div>
+   <div v-if="confirmed" class="plan-warning confirm" role="status">
+    <span>{{api?'发布后，旧版本订阅失效，须重新授权。':'新版本将使引用旧任务的接口暂停返回结果，需重新绑定。'}}</span>
+    <button type="button" class="op" @click="confirmed=false">继续编辑</button>
+   </div>
+   <div class="plan-actions">
+    <template v-if="analysis">
+     <button v-if="data" type="button" class="op mr-auto" @click="results=!results">
+      <i class="fa-solid" :class="results?'fa-sliders':'fa-table'" aria-hidden="true"></i> {{results?'修改条件':'返回结果'}}
+     </button>
+     <select v-if="!results" v-choice v-model.number="pageSize" class="field rows" aria-label="每页行数">
+      <option v-for="n in [20,50,100,500]" :value="n" :key="n">{{n}} 行 / 页</option>
+     </select>
+     <button v-if="results&&can('develop')&&canModule('PDD')" type="button" v-tip="tip" class="minor" @click="transfer">转为指标 API</button>
+     <button type="button" class="primary" :disabled="!specReady||!can('query')" @click="run()">
+      <i class="fa-solid fa-play" aria-hidden="true"></i> 查询指标
+     </button>
+    </template>
+    <template v-else>
+     <button type="button" class="minor" @click="emit('done')">取消</button>
+     <button type="button" class="primary" :disabled="!specReady" @click="submit">{{confirmed?'确认':''}}{{api?'发布 API':'保存任务'}}</button>
+    </template>
    </div>
   </div>
-  <template v-else>
-   <p v-if="old.stale" class="text-amber-700">原本体或计算任务已更新，请先确认映射与口径。</p>
-   <MetricSelection :book="book" :draft="draft" :keys="grouping.keys" :concepts="grouping.concepts" :conflicts="grouping.conflicts"
-    :dependencies="grouping.dependencies" :selected-concepts="selectedConcepts" :previous="old.query?.concepts"
-    :selection="selection" :has-hierarchy="hierarchies.some(h=>!h.error)" :filter-keys="grouping.filterKeys">
-    <HierarchySelect :options="hierarchies" :choice="hierarchy" :selection="selection" :analysis="analysis" @change="hierarchy=$event"/>
-   </MetricSelection>
-   <p v-if="grouping.error" class="text-rose-600">{{grouping.error}}</p>
-   <section v-if="api&&mode==='realtime'">
-    <strong>开放筛选参数</strong>
-    <div class="mt-2 flex flex-wrap gap-3">
-     <label v-for="k in choices" :key="k" class="flex gap-2 items-center"><input v-model="parameters" type="checkbox" :value="k">{{k}}</label>
-     <button v-for="k in parameters.filter(k=>!choices.includes(k))" :key="k" type="button" class="op-danger" @click="parameters.splice(parameters.indexOf(k),1)">移除 {{k}}</button>
-     <span v-if="!choices.length" class="text-slate-500 text-xs">暂无未固定的公共维度</span>
-    </div>
-   </section>
-  </template>
-  <div v-if="confirmed" class="flex flex-wrap items-center gap-3 text-amber-800 bg-amber-50 rounded-md p-3">
-   <span>{{api?'发布后，旧版本订阅失效，须重新授权。':'新版本将使引用旧任务的接口暂停返回结果，需重新绑定。'}}请确认口径。</span>
-   <button type="button" class="op" @click="confirmed=false">取消</button>
-  </div>
-  <div class="flex flex-wrap gap-2 items-center justify-end border-t border-slate-100 pt-3">
-   <template v-if="analysis">
-    <select v-choice v-model.number="pageSize" class="field !w-32" aria-label="每页行数"><option v-for="n in [20,50,100,500]" :value="n" :key="n">{{n}} 行 / 页</option></select>
-    <button v-if="data && can('develop') && canModule('PDD')" type="button" class="minor" @click="transfer">转为指标 API</button>
-    <button type="button" class="primary" :disabled="!book.ready || !can('query') || (!useJob&&!!selection?.error)" @click="run()">查询指标</button>
-   </template>
-   <template v-else>
-    <button type="button" class="minor" @click="emit('done')">取消</button>
-    <button type="button" class="primary" :disabled="!book.ready||(!useJob&&!!selection?.error)" @click="submit">{{confirmed?'确认':''}}{{api?'发布 API':'保存任务'}}</button>
-   </template>
-  </div>
-  <p v-if="analysis&&data?.hierarchy" class="text-xs text-slate-500">{{useJob?'转为接口时引用完整任务，需先返回全部范围。':'转为接口将保留当前层级，并把已下钻的范围加入固定筛选。'}}</p>
-  <MetricRows v-if="analysis" :data="data" :columns="columns" :headers="headers" @page="run" @navigate="run(1,$event)"/>
  </section>
 </template>
+
+<style scoped>
+.planner{display:grid;grid-template-columns:clamp(248px,26%,300px) minmax(0,1fr);height:clamp(380px,calc(var(--dialog-limit) - 110px),560px);font-size:13px;color:var(--metric-ink);overflow-wrap:anywhere}
+.plan-source,.plan-main,.plan-body,.plan-fields{display:flex;flex-direction:column;min-width:0;min-height:0}
+.plan-source{gap:10px;padding:15px 20px 17px;background:var(--metric-surface);border-right:1px solid var(--metric-line);overflow:auto}
+.plan-source>*{flex:none;min-width:0}
+.plan-source .metric-picker{flex:auto;margin-top:9px;min-height:160px}
+.origin-title,.plan-actions,.param-choices,.confirm{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.job-summary{display:grid;gap:5px}
+.hint,.job-summary,.plan-empty{font-size:12px;color:var(--metric-muted)}
+.plan-empty{flex:1;align-items:center;justify-content:center;display:flex;flex-direction:column;text-align:center;gap:7px;min-height:124px}
+.plan-empty i{font-size:25px;color:#8589e8;margin-bottom:9px}
+.plan-empty strong{color:#48566c;font-size:14px;font-weight:500}
+.plan-body{flex:1;overflow:auto;padding:22px 24px;gap:17px;scrollbar-gutter:stable;scroll-padding-block:15px}
+.plan-fields{flex:1 0 auto;gap:18px}
+.basics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;border-bottom:1px solid var(--metric-line);padding-bottom:18px}
+.basics label{display:grid;gap:6px;font-weight:500}
+.basics .field{font-weight:400}
+.param-choices{padding-top:14px;border-top:1px solid var(--metric-line)}
+.param-choices label{display:flex;gap:6px;align-items:center}
+.plan-summary{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px 28px}
+.plan-summary dt{color:var(--metric-muted)}
+.plan-actions{border-top:1px solid var(--metric-line);padding:15px 22px;justify-content:flex-end}
+.plan-actions .rows{width:120px}
+.plan-warning{padding:10px 13px;background:#fff8e8;color:#91520c;font-size:12px;border-radius:6px}
+.confirm{justify-content:space-between;margin:0 20px 9px}
+@media(max-width:740px){
+ .planner{display:block;height:auto}
+ .plan-source{padding:13px 16px;border-right:none;border-bottom:1px solid var(--metric-line)}
+ .plan-body{padding:16px;overflow:visible;scrollbar-gutter:auto}
+ .plan-actions{position:sticky;bottom:0;background:white;z-index:3;padding:12px 15px}
+ .with-results .plan-source{display:none}
+ .plan-empty{min-height:64px}
+ .plan-empty i{display:none}
+ .basics{gap:10px}
+}
+@media(max-width:485px){.basics{grid-template-columns:minmax(0,1fr)}}
+</style>

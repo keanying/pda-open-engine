@@ -1,6 +1,6 @@
 /**
  * [INPUT]: ontology.js 的有效映射、本环境已授权的指标依赖和本地单表标签口径。
- * [OUTPUT]: 比较调用口径，查找引用链，按依赖顺序列出计算口径和所用映射。校验共同分组和多值条件，识别同名字段已确认的映射。统一时间列名、精确金额和批次提示。
+ * [OUTPUT]: 比较调用口径，查找引用链，按依赖顺序列出计算口径和所用映射。校验共同分组和多值条件，识别同名字段已确认的映射。统一分组摘要、时间列名、精确金额和批次提示。
  * [POS]: 指标编辑、即席查询和服务发布共用。最终校验在 Go 端执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -59,6 +59,14 @@ export function groupLabels(q,concepts,timeGrains={}){
     const period=grainAt(q.periods,k)||grainAt(timeGrains,k)||timeLimit(source)
     return [k,(source?.name||k)+(period?'（'+periods[period]+'）':'')]
   }))
+}
+
+export function groupSummary(query,concepts,grains){
+  const headers=groupLabels(query,concepts,grains)
+  const groups=query.group?.map(k=>headers[k])||[]
+  const level=query.hierarchy?.level
+  if(level)groups.unshift(concepts[level]?.body?.name||level)
+  return groups.join('、')||'总计'
 }
 
 export function batchNotice(state,hasBatch){

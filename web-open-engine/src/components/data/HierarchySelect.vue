@@ -1,10 +1,12 @@
 <!--
 [INPUT]: 层级目录、兼容的最细层级、选择草稿和查询或发布模式。
-[OUTPUT]: 选择关系、默认层级和最细下钻范围。指出限制钻取的指标和版本变更。
+[OUTPUT]: 选择关系、默认层级和最细下钻范围。按名称指出限制钻取的指标与层级版本变更。
 [POS]: 指标预览与查询共用。预计算和 API 只开放选定范围。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import {labels} from '../../store/catalog.js'
+const name=code=>labels.find(([,key])=>key===code)?.[0]||code
 const props=defineProps({options:Array,choice:Object,selection:Object,analysis:Boolean})
 const emit=defineEmits(['change'])
 function choose(code) {
@@ -19,7 +21,7 @@ function setLimit(code){
 }
 </script>
 <template>
- <section v-if="options.length||choice.code" class="space-y-2 border-y border-slate-100 py-3">
+ <section v-if="options.length||choice.code" class="space-y-3 border-b border-slate-100 pb-4">
   <div class="flex flex-wrap items-center gap-2">
    <strong>关系层级</strong>
    <InfoTip text="选择层级后，从根层到当前层的编码都会显示。系统按目标层级重算，支持上卷和按行下钻。"/>
@@ -46,13 +48,20 @@ function setLimit(code){
     <span class="text-xs text-slate-500 mr-1">{{analysis?'起始层级':'默认层级'}}</span>
     <template v-for="(l,i) in selection.levels.slice().reverse()" :key="l.code">
      <i v-if="i" class="fa-solid fa-angle-right text-xs text-slate-400" aria-hidden="true"></i>
-     <button type="button" :aria-pressed="l.code===choice.level" :class="l.code===choice.level?'primary':'minor'" class="max-w-full truncate"
+     <button type="button" :aria-pressed="l.code===choice.level" class="level-button max-w-full truncate"
         :disabled="i>=selection.allowed.length" :title="l.code" @click="emit('change',{...choice,level:l.code})">{{l.name}}</button>
     </template>
    </div>
-   <p v-if="selection.floor" class="text-xs text-amber-800">指标 {{selection.limiting.join('、')}} 最细到{{selection.levels[selection.floor].name}}，不能拆分给下级。</p>
+   <p v-if="selection.floor" class="text-xs text-amber-800">指标 {{selection.limiting.map(name).join('、')}} 最细到{{selection.levels[selection.floor].name}}，不能拆分给下级。</p>
    <p v-if="choice.revision&&choice.revision!==selection.revision" class="text-xs text-amber-800">层级由 v{{choice.revision}} 变更为 v{{selection.revision}}，请核对后再提交。</p>
   </template>
   <p v-if="selection?.error" role="alert" class="text-rose-600 text-xs">{{selection.error}}</p>
  </section>
 </template>
+
+<style scoped>
+.level-button{background:#f2f4f9;color:#40506b;font-size:13px;padding:5px 13px;border-radius:6px}
+.level-button[aria-pressed=true]{background:#ebeaff;color:var(--metric-accent);font-weight:600}
+.level-button:hover:not(:disabled){box-shadow:inset 0 0 0 1px #adaff7}
+.level-button:disabled{opacity:.48;text-decoration:line-through}
+</style>

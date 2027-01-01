@@ -1,7 +1,7 @@
 /**
  * [INPUT]: Vite 构建产物、Go 主入口、metricSeed、shared/samples/geography.sql 和本机 Chromium 浏览器。
  * [OUTPUT]: 创建临时 SQLite 实例，使用真实登录、授权、指标与概念登记接口准备环境。允许权限管理员授予或撤销样例订阅。
- * [POS]: metricScenarios.js 独占的回环测试。退出后关闭进程并清除该次测试目录。
+ * [POS]: metricScenarios.js 与 workbenchScenarios.js 的隔离回环测试。退出后关闭进程并清除该次测试目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from 'node:assert/strict'

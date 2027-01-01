@@ -1,11 +1,11 @@
 <!--
 [INPUT]: model 和 field 预填挂载模型与字段。name 选择已有标签。mode 指定定义方式。v-choice 选择模型、关联键和标签规则。
-[OUTPUT]: 显示挂载模型的划分状态。SQL 草稿保存在本地。模板只引用可用字段。按勾选顺序生成多字段分组，提交前校验关联和聚合。
-[POS]: 数据源浏览、数据领域、标签目录、模型详情和标签定义共用。CodeBlock 渲染预览。
+[OUTPUT]: 显示挂载模型的划分状态。选择关联模型后再配置关联键。SQL 草稿保存在本地。模板只引用可用字段。按勾选顺序生成多字段分组，提交前校验关联和聚合。
+[POS]: 数据源浏览、数据领域、标签目录、模型详情和标签定义共用。CodeSample 按需展示可视化生成的 SQL。SQL 编辑器旁只保留样例预览。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import CodeBlock from '../../components/editor/CodeBlock.vue'
+import CodeSample from '../../components/data/CodeSample.vue'
 import SqlEditor from '../../components/editor/SqlEditor.vue'
 import ScriptDraftStatus from '../../components/editor/ScriptDraftStatus.vue'
 import {useScriptDraft} from '../../store/scriptDraft'
@@ -14,7 +14,7 @@ import {dimensions} from '../../mock/metric'
 import {models,confirmed,modelRow,modelSpec,tags,tagSpec,specSql,parseSql,saveTag,previewSpec,TAG_FUNCS,maxLevel,M} from '../../mock/catalog'
 const props=defineProps({model:String,name:String,field:String,type:String,mode:{type:String,default:'visual'}})
 const emit=defineEmits(['close','saved'])
-const dialog=ref()
+const dialog=ref(),showSql=ref(false)
 const editing=computed(()=>tags().find(t=>t.values[0]===props.name))
 const TYPES=['基础','统计','组合','规则','SQL']
 const pool=computed(()=>models().filter(confirmed))
@@ -34,6 +34,8 @@ const form=reactive({
 })
 const fieldsOf=m=>modelSpec(m).fields.filter(f=>f.change!=='已删除')
 const mainFields=computed(()=>fieldsOf(form.model))
+watch(()=>form.mode,()=>{showSql.value=false})
+watch(()=>form.join.model,()=>{form.join.key=form.join.on=''})
 const joinFields=computed(()=>form.join.model?fieldsOf(form.join.model):[])
 const allFields=computed(()=>[...mainFields.value.map(f=>({...f,from:form.model})),...joinFields.value.filter(f=>!mainFields.value.some(x=>x.field===f.field)).map(f=>({...f,from:form.join.model}))])
 watch(()=>form.model,()=>{if(!mainFields.value.some(f=>f.field===form.field))form.field=mainFields.value.find(f=>/amt|cnt|id/.test(f.field))?.field||mainFields.value[0]?.field||''},{immediate:true})
@@ -110,7 +112,7 @@ function submit(){
 onMounted(()=>dialog.value.showModal())
 </script>
 <template>
-<dialog ref="dialog" class="semi-modal w-[clamp(920px,68vw,1280px)]" :aria-label="editing?'编辑标签定义':'新建标签'" @close="draft.flush()?emit('close'):dialog.showModal()" @click.stop>
+<dialog ref="dialog" class="semi-modal tag-editor" :aria-label="editing?'编辑标签定义':'新建标签'" @close="draft.flush()?emit('close'):dialog.showModal()" @click.stop>
  <form @submit.prevent="submit">
   <header class="semi-modal-h">
    <h2 tabindex="-1" autofocus>{{editing?'编辑标签定义':'新建标签'}}</h2>
@@ -118,7 +120,7 @@ onMounted(()=>dialog.value.showModal())
    <ScriptDraftStatus v-if="form.mode==='sql'" :draft="draft" @discard="dialog.close()"/>
    <button type="button" class="op-icon ml-auto" aria-label="关闭" @click="dialog.close()"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
   </header>
-  <div class="semi-modal-b grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,30%)]">
+  <div class="semi-modal-b tag-layout">
    <div class="space-y-4 min-w-0">
     <div class="grid gap-3 sm:grid-cols-2">
      <label class="text-sm">标签名称<span class="text-coral-500">*</span><input v-model="form.name" class="field" placeholder="如：门店支付金额" aria-label="标签名称"></label>
@@ -138,8 +140,8 @@ onMounted(()=>dialog.value.showModal())
     <div v-if="form.mode==='visual'" id="tag-visual" class="space-y-3">
      <div class="grid gap-3 sm:grid-cols-3">
       <label class="text-sm">关联模型<select v-choice v-model="form.join.model" class="field" aria-label="关联模型"><option value="">不关联</option><option v-for="m in pool.filter(x=>x.values[0]!==form.model)" :key="m.id" :value="m.values[0]">{{m.values[0]}}</option></select></label>
-      <label class="text-sm" :class="{'opacity-40':!form.join.model}">主模型关联键<select v-choice v-model="form.join.key" class="field" :disabled="!form.join.model" aria-label="主模型关联键"><option value="">选择字段</option><option v-for="f in mainFields" :key="f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select></label>
-      <label class="text-sm" :class="{'opacity-40':!form.join.model}">关联模型关联键<select v-choice v-model="form.join.on" class="field" :disabled="!form.join.model" aria-label="关联模型关联键"><option value="">选择字段</option><option v-for="f in joinFields" :key="f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select></label>
+      <label v-if="form.join.model" class="text-sm">主模型关联键<select v-choice v-model="form.join.key" class="field" :disabled="!form.join.model" aria-label="主模型关联键"><option value="">选择字段</option><option v-for="f in mainFields" :key="f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select></label>
+      <label v-if="form.join.model" class="text-sm">关联模型关联键<select v-choice v-model="form.join.on" class="field" :disabled="!form.join.model" aria-label="关联模型关联键"><option value="">选择字段</option><option v-for="f in joinFields" :key="f.field" :value="f.field">{{f.cn}} {{f.field}}</option></select></label>
      </div>
      <div class="grid gap-3 sm:grid-cols-3">
       <label class="text-sm">标签函数<select v-choice v-model="form.fn" class="field" aria-label="标签函数"><option v-for="[k,l] in TAG_FUNCS" :key="k" :value="k">{{l}} {{k==='FLAG'?'':k.replace('_',' ')}}</option></select></label>
@@ -148,7 +150,7 @@ onMounted(()=>dialog.value.showModal())
        <span class="field flex items-center truncate" :title="form.grain.join(' × ')">{{form.fn==='FLAG'?'逐行判断':form.grain.join(' × ')||'整表'}}</span></label>
      </div>
      <fieldset v-if="form.fn!=='FLAG'" class="text-xs">
-      <legend class="mb-1 text-slate-500">分组字段 · 可多选，不选则汇总整表</legend>
+      <legend class="mb-1 text-slate-500">分组字段 <InfoTip text="可选择多个分组字段，留空汇总整表。"/></legend>
       <div class="flex flex-wrap gap-1.5 max-h-28 overflow-auto">
        <label v-for="f in allFields" :key="f.field" class="chip cursor-pointer flex items-center gap-1" :class="form.grain.includes(f.field)?'text-indigo-600 bg-indigo-50':''">
         <input type="checkbox" v-model="form.grain" :value="f.field">{{f.cn || f.field}}
@@ -170,19 +172,26 @@ onMounted(()=>dialog.value.showModal())
     </div>
     <div v-else id="tag-sql" class="space-y-2">
      <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">模板<button type="button" class="chip" :disabled="!mainFields.length" @click="template('single')">单函数</button><button type="button" class="chip" :disabled="!joinTemplate" @click="template('join')">关联其他表</button><InfoTip :text="'须引用 '+table(form.model)+'，输出一个聚合列。'"/></div>
-     <div class="h-44"><SqlEditor v-model="form.sql" label="标签 SQL"/></div>
+     <div class="tag-code"><SqlEditor v-model="form.sql" label="标签 SQL"/></div>
      <p v-if="parsed" class="text-xs text-slate-500">识别为：<b class="text-slate-700">{{TAG_FUNCS.find(f=>f[0]===parsed.fn)?.[1]}}</b> {{parsed.field}}<template v-if="parsed.grain">，按 {{parsed.grain}} 统计</template><template v-if="parsed.filter">，条件 {{parsed.filter}}</template></p>
     </div>
     <label class="block text-sm">业务口径<textarea v-model="form.note" class="field !h-16" placeholder="用业务语言说明这个标签怎么算，如：支付成功订单的实付金额合计，不含退款" aria-label="业务口径"></textarea></label>
    </div>
-   <aside class="min-w-0 space-y-3">
-    <div class="rounded-lg bg-slate-50 p-3"><div class="flex items-center text-xs text-slate-500 mb-1.5">生成的 SQL<span class="ml-auto pill">{{level}}</span></div><CodeBlock id="tag-sql-preview" class="text-11 leading-5 font-mono text-slate-700 whitespace-pre-wrap break-all" :text="sql||'—'"/></div>
-    <div class="rounded-lg border border-slate-100 p-3">
-     <div class="text-xs text-slate-500 mb-1.5">数据预览</div>
+   <aside class="preview">
+    <div class="preview-header">
+     <div v-if="form.mode!=='sql'" role="group" aria-label="标签预览" class="semi-tabs">
+      <button type="button" :aria-pressed="!showSql" :class="{on:!showSql}" @click="showSql=false">数据预览</button>
+      <button type="button" :aria-pressed="showSql" :class="{on:showSql}" @click="showSql=true">生成的 SQL</button>
+     </div>
+     <strong v-else>数据预览</strong>
+     <span class="pill">{{level}}</span>
+    </div>
+    <CodeSample v-if="showSql&&form.mode!=='sql'" :items="[{name:'标签 SQL',language:'sql',text:sql||'—'}]"/>
+    <template v-else>
      <table v-if="previewValues.length" class="w-full text-xs"><tbody><tr v-for="(r,i) in previewValues.slice(0,4)" :key="i" class="border-t border-slate-100 first:border-0"><td class="py-1 font-mono text-slate-500">{{r.key}}</td><td class="py-1 text-right font-medium tabular-nums">{{r.value}}</td></tr></tbody></table>
      <p v-else-if="preview.issue" class="text-xs text-coral-600" role="alert">{{preview.issue}}</p>
-      <p v-else class="text-xs text-slate-400">暂无可预览的数据</p>
-    </div>
+     <p v-else class="text-xs text-slate-500">暂无可预览的数据</p>
+    </template>
    </aside>
   </div>
   <footer class="semi-modal-f">
@@ -194,6 +203,24 @@ onMounted(()=>dialog.value.showModal())
 </dialog>
 </template>
 <style scoped>
+.tag-editor{width:1060px;font-size:13px;color:#202942}
+.tag-editor :is(.text-sm,.field,.semi-tabs button,.primary,.minor){font-size:13px}
+.tag-editor .text-xs{font-size:12px;line-height:1.5}
+.tag-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(238px,31%);gap:24px}
+.tag-layout .field{min-height:34px;background:white;border:1px solid #dfe4ef;border-radius:7px}
+.tag-layout .grid>*{min-width:0}
+.tag-code{height:clamp(165px,23dvh,280px)}
+.tag-editor .semi-modal-h{flex-wrap:wrap}
+.tag-editor .semi-modal-f{border-top:1px solid #e6e9f0;padding-block:15px;margin-top:8px}
+.preview{min-width:0;overflow-wrap:anywhere;padding-left:20px;border-left:1px solid #e6e9f0;color:#52617a;--sample-height:42dvh}
+.preview-header{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:16px}
+.preview-header .semi-tabs{gap:14px;flex:1}
+.preview-header .semi-tabs .on{color:#4c4edb}
+.preview td{padding:10px 5px}
+@media(max-width:900px){
+ .tag-layout{grid-template-columns:minmax(0,1fr);gap:14px}
+ .preview{padding-left:0;border:0}
+}
 @media(max-width:540px){
  .cond-row{display:grid;grid-template-columns:4.5rem minmax(0,1fr) 2rem;gap:.375rem}
  .cond-row select:first-of-type{grid-column:2/4}

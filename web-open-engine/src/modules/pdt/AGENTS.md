@@ -6,7 +6,7 @@ CatalogTree.vue 标签目录浏览树：业务域分组标题 → 多级文件�
 ModelDetail.vue 展示真实的来源差异、负责人和可见下游。按模块权限引导查询及创建 API。
 ModelView.vue 展示数据阅览、字段变更、标签和字段血缘。已有记录追加标签计算列。无记录时展示空态。modelServices 提供当前模型的下游服务。悬停列头时按视口定位字段说明和关联标签。支持从字段新建标签。
 SourceExplorer.vue 无数据时展示空态。缺少字段类型时不生成 DDL。分列展示数据源、模型和内容。窄窗口改用选择框。切换数据源或模型后默认打开数据阅览。其余页签依次为 DDL、下游依赖、标签。suspended 在查看详情时保留选中项和页签。
-TagEditor.vue 新建与编辑标签，支持多选分组、单聚合 SQL、草稿恢复和复合键预览。
-TagDetail.vue 只能查看标签时提供来源模型申请。已授权标签详情抽屉：「编辑定义」打开 TagEditor；来源异常时提示暂停原因；已保存的口径、计算规则、来源模型和下游 API 引用，按状态提供提交审核 / 发布 / 停用 / 重新启用。
+TagEditor.vue 编辑标签与恢复草稿。支持多选分组和复合键。可视化模式切换 SQL 与数据，SQL 模式仅保留一个编辑器。
+TagDetail.vue 在授权范围内展示口径、来源与引用。按需展开计算 SQL。提供来源申请、编辑、审核、发布和停启操作。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

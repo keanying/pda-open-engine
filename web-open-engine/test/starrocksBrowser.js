@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 StarRocks 样例、8089 主入口、联调开发者和 Chromium 浏览器。
- * [OUTPUT]: 从本体来源粒度到关系画布，逐级查询。用同一批次核对定时 GET 的省市金额，复核实时 POST。在本地保存各步截图。
+ * [OUTPUT]: 从本体来源粒度到关系画布，逐级查询。用同一批次核对定时 GET 的省市金额，复核实时 POST。核对目录返回、管理、表格、JSON 和条件保留。在本地保存各步截图。
  * [POS]: 独立于离线测试。--show 使用可见窗口逐步操作，结束后保留已登录的开发者页面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -34,7 +34,7 @@ async function ready(){
 }
 async function open(route,entry){
   if(await modal.count()){
-    await modal.locator('footer').getByRole('button',{name:'关闭'}).click()
+    await modal.locator('.semi-modal-h').getByRole('button',{name:'关闭'}).click()
     await page.locator('dialog[open]').waitFor({state:'hidden'})
   }
   await page.goto(baseURL+'/#/'+route)
@@ -100,11 +100,20 @@ async function verify(){
   await ready()
   await text('27500')
   await capture('09-读取真实批次',table)
-  const response=modal.getByLabel('响应 JSON')
+  const response=modal.getByLabel('响应 JSON',{exact:true})
   await open('endpoints','指标 API')
+  await capture('09a-接口目录')
+  const search=modal.getByLabel('搜索接口',{exact:true})
+  await search.fill('11 月成交')
+  await click('11 月成交对账 · 定时')
+  await click('接口管理')
+  await capture('09b-接口管理')
+  await click('返回接口列表')
+  assert.equal(await search.inputValue(),'11 月成交')
   await click('11 月成交对账 · 定时')
   await click('预览响应')
   await ready()
+  await click('响应 JSON')
   await response.waitFor()
   // 可见演示会跨过整分钟。若批次刚刚切换，显式重读，再从省级开始核对。
   for(let attempt=0;attempt<2;attempt++){
@@ -112,12 +121,12 @@ async function verify(){
     assert.ok(start.batch&&start.batchState==='ready')
     assert.equal(start.hierarchy.level,'province')
     assert.deepEqual(start.data.map(r=>[r.biz_date,r.province,r.trade,r.balance]),[['2026-11','贵州',242.20,-17.80]])
-    await capture('09a-定时对账省份',response)
+    await capture('09c-定时对账省份',response)
     await click('下钻 贵州 的城市')
     await ready()
     const down=JSON.parse(await response.innerText())
     if(attempt===0&&down.code===4091){
-      await click('默认请求')
+      await click('按省份查询')
       await click('重读最新批次')
       await ready()
       continue
@@ -125,14 +134,16 @@ async function verify(){
     assert.equal(down.batch,start.batch)
     assert.equal(down.hierarchy.level,'city')
     assert.deepEqual(down.data.map(r=>[r.biz_date,r.city,r.trade]),[['2026-11','安顺',42.19],['2026-11','贵阳',200.01]])
-    await capture('09b-同批次城市下钻',response)
+    await capture('09d-同批次城市下钻',response)
     break
   }
   await open('endpoints','指标 API')
   await click('景区净支付 · 实时')
+  await click('请求示例')
   await click('看 JSON')
   await click('预览响应')
   await ready()
+  await click('响应 JSON')
   async function inspect(name,level,amounts){
     await response.waitFor()
     const parsed=JSON.parse(await response.innerText())
@@ -161,6 +172,7 @@ async function verify(){
   await ready()
   await text('9007199254740993.17')
   await capture('14-日月粒度与高精度',table)
+  await click('修改条件')
   await click('添加筛选')
   await select('筛选维度','biz_date')
   await modal.getByLabel('筛选值',{exact:true}).fill('2026-11')
@@ -179,20 +191,43 @@ async function verify(){
   await capture('16-按月下钻到城市',table)
   await open('endpoints','指标 API')
   await click('成交与月度计划')
-  await modal.getByLabel('筛选参数 biz_date',{exact:true}).fill('2026-11')
-  await click('看 JSON')
   await click('预览响应')
   await ready()
+  await text('9007199254740993.17')
+  await capture('16a-接口金额精度',table)
+  const periodFilter=modal.getByLabel('筛选参数 biz_date',{exact:true})
+  await periodFilter.fill('2026-11')
+  await click('接口管理')
+  await click('返回调试')
+  assert.equal(await periodFilter.inputValue(),'2026-11')
+  assert.equal(await table.count(),0)
+  await capture('16b-请求参数')
+  await click('请求示例')
+  await click('看 JSON')
+  await capture('16c-请求示例',modal.getByLabel('请求体 JSON'))
+  await click('预览响应')
+  await ready()
+  await text('242.20')
+  await text('-17.80')
+  await capture('17-月度接口筛选',table)
+  await click('响应 JSON')
   await response.waitFor()
   const monthly=JSON.parse(await response.innerText())
   assert.equal(monthly.data.length,1)
   assert.equal(monthly.data[0].balance,-17.8)
-  await capture('17-月度接口筛选',response)
+  await click('数据预览')
   await click('下钻 贵州 的城市')
   await ready()
+  await text('200.01')
+  await text('-19.99')
+  await text('42.19')
+  await text('2.19')
+  await click('响应 JSON')
   const cities=JSON.parse(await response.innerText()).data
   assert.deepEqual(cities.map(row=>[row.city,row.trade,row.balance]),[['安顺',42.19,2.19],['贵阳',200.01,-19.99]])
-  await capture('18-月度接口下钻',response)
+  await capture('17a-响应原文',response)
+  await click('数据预览')
+  await capture('18-月度接口下钻',table)
   assert.deepEqual(errors,[])
 }
 

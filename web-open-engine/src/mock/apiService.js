@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 当前环境和账号、ledger 的 API 和订阅、catalog 的模型与标签、sqlrun 的只读查询和 apiParams 的请求参数树。
- * [OUTPUT]: 按已有 API 规格校验本地数据预览。
+ * [OUTPUT]: 按已有 API 规格校验本地数据预览。SQL 按勾选的列名与顺序返回。
  *   apiSpecOf 读取模型、标签或 SQL 来源，兼容旧的单键关联。每个 LEFT JOIN 的 conditions 全部命中才算匹配；
  *   addSqlParams 和 fillSql 共用嵌套路径，支持对象子字段和 IN 列表；
  *   默认请求参数 apiId / page / pageSize。POST 参数可嵌套，调试按字段路径校验和过滤，示例按相同结构生成。
  *   saveApi 新建或更新。apiKey、createApiKey 和 revokeApiKey 按环境和账号隔离本地调试 Key。subscribed 和 subscribe 维护订阅。
  *   API_KEY_HEADER 统一本机预览请求、curl 和 OpenAPI 的请求头名。API_KEY_HINT 供弹窗和订阅页使用。
- *   tagPlan 解析多字段分组。callApi 校验请求头、订阅与参数并返回标准输出。curlOf 生成 GET 和 POST 示例。
+ *   tagPlan 解析多字段分组。callApi 校验请求头、订阅与参数并返回标准输出。curlOf 生成 GET 和 POST 示例。sampleEnvelope 统一详情、文档与 OpenAPI 的标准输出。
  * [POS]: PDD 新建 API 弹窗、API 详情、调试弹窗共用；本机预览只读取已授权的现有记录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -231,7 +231,16 @@ function groupedData(spec,args){
 
 function dataOf(spec,args){
  const src=spec.source
- if(src.kind==='sql'){const r=runSql(fillSql(src.sql,args,spec.params));if(!r.ok)throw new Error(r.error);return r.rows.map(x=>Object.fromEntries(r.columns.map((c,i)=>[c,x[i]])))}
+ if(src.kind==='sql'){
+  const result=runSql(fillSql(src.sql,args,spec.params))
+  if(!result.ok)throw new Error(result.error)
+  const indexes=new Map(result.columns.map((name,i)=>[name,i]))
+  const fields=spec.fields.map(({name})=>{
+   if(!indexes.has(name))throw new Error('返回字段已失效，请重新配置 '+name)
+   return [name,indexes.get(name)]
+  })
+  return result.rows.map(row=>Object.fromEntries(fields.map(([name,index])=>[name,row[index]])))
+ }
  if(src.kind==='tag')return groupedData(spec,args)
  const main=src.models?.[0],ms=modelSpec(main)
  let out=ms.rows.map(r=>Object.fromEntries(ms.fields.map((f,i)=>[f.field,r[i]])))
@@ -272,6 +281,12 @@ export function callApi(req){
  const sliced=spec.paging?data.slice((page-1)*size,page*size):data
  return sliced.length?env(0,'成功',{data:sliced,...paging,...(spec.paging?{total:data.length}:{})}):env(3001,'查询结果为空',paging)
 }
+// 文档和导出只使用字段结构，不读取业务行。
+export function sampleEnvelope(spec){
+ const row=Object.fromEntries(spec.fields.map(f=>[f.name,'…']))
+ return {traceId:'<traceId>',code:0,msg:'成功',schemaVersion:SCHEMA_VERSION,data:[row],...(spec.paging?{page:1,pageSize:50}:{})}
+}
+
 // 预览跳过 Key、订阅及输入条件，展示来源的关联结果和返回字段。
 export function previewEnvelope(spec){
  const data=dataOf(spec,{})

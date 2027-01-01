@@ -1,6 +1,6 @@
 <!--
 [INPUT]: backend/test/starrocks、本机 8089 主入口及 web-open-engine/test 下的实库脚本。
-[OUTPUT]: 复现单节点启动、分组对账、定时恢复、权限隔离与可见浏览器操作。
+[OUTPUT]: 复现单节点启动、分组对账、定时恢复、权限隔离与可见浏览器的表格和原文核对。
 [POS]: 开发联调手册。配合指标执行与发布及指标场景回归使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -24,7 +24,7 @@
 | PDT 共享指标 | 计算任务中打开「景区净支付 · 每分钟」 | 确认最近成功时间和批次 |
 | PDQ 指标查询 | 选择「引用计算任务」，选景区净支付 | 核对批次号与省市景区各层 |
 | PDD 指标 API | 选「11 月成交对账 · 定时」，预览后点击贵州 | 确认两层返回相同的 batch 和月份 |
-| PDD 指标 API | 选成交与月度计划，填 `2026-11`，点「看 JSON」「预览响应」 | 点击贵州下钻。核对两座城市和月份 |
+| PDD 指标 API | 选「成交与月度计划」，填 `2026-11`。点「请求示例 → 看 JSON」，再点「预览响应」 | 在表格点贵州下钻。核对两座城市、月份与响应 JSON |
 
 ## 独立实例
 
@@ -92,7 +92,8 @@ pnpm --dir web-open-engine run test:starrocks:browser --show
 
 [页面脚本](../web-open-engine/test/starrocksBrowser.js)记录每一步。
 无头截图在 `bin/starrocks-local/screens`。可见窗口截图在 `bin/starrocks-local/visible`。
-脚本检查列名、月份、金额、层级、页面异常和弹窗溢出。
+脚本核对目录返回、请求参数、接口管理和响应页签。检查列名、月份、金额、层级、页面异常和弹窗溢出。
+查看 `09a-接口目录.png`、`17-月度接口筛选.png` 和 `18-月度接口下钻.png` 核对列表与调试页面。
 
 ## 对账口径
 

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 已确认的本体映射、PDS 的指标和字段目录、PDT 已登记版本及个人标签。
-[OUTPUT]: 提示下游影响，复核单位冲突，编辑物理字段映射或组合公式。核对依赖版本，说明补零条件，提交前按共同维度或关系层级预览。
+[OUTPUT]: 提示下游影响，复核单位冲突，编辑物理字段映射或组合公式。核对依赖版本，说明补零条件，定义和试算分开显示。返回定义保留未改动的试算与层级。
 [POS]: 从个人标签显式导入单表口径。不会把原始 SQL 送到共享执行器。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -29,7 +29,9 @@ const fields=computed(()=>(specs[form.value.model]?.fields||[]).map(([k])=>k).fi
 const draft=computed(()=>tags().find(t=>t.values[1]===code.value && t.spec))
 const operands=computed(()=>props.book.metrics.filter(m=>m.code!==code.value&&!dependents.value.has(m.code)))
 const pendingFields=computed(()=>fields.value.filter(k=>!entries.value.some(r=>r.field===k)))
-const nextField=ref('')
+const nextField=ref(''),showPreview=ref(false)
+watch(preview,v=>{showPreview.value=!!v})
+
 const previewChoice=ref({})
 const revision=ref(0)
 const changed=computed(()=>(stored.value?.revision||0)!==revision.value)
@@ -121,17 +123,18 @@ function submit(save,position={}){
 }
 </script>
 <template>
- <section v-if="allowed.length" class="space-y-4">
+ <section v-if="allowed.length" class="definition">
   <div class="flex flex-wrap items-end gap-3">
-   <label class="flex-1 min-w-0">授权指标
+   <label class="metric-label">授权指标
     <select v-model="code" v-choice class="field" aria-label="授权指标">
      <option v-for="[name,k] in allowed" :key="k" :value="k">{{name}} · {{k}}{{status(k)}}</option>
     </select>
    </label>
    <span class="text-xs text-slate-500 py-2">{{stored?'v'+stored.revision+' · '+stored.owner:'待登记'}}</span>
-   <button type="button" class="op" @click="refresh">刷新引用</button>
+   <button type="button" class="op-icon ml-auto" v-tip="'刷新引用'" aria-label="刷新引用" @click="refresh"><i aria-hidden="true" class="fa-solid fa-rotate-right"></i></button>
    <button v-if="draft && own&&!changed" type="button" class="minor" @click="importTag">导入个人标签</button>
   </div>
+  <div v-show="!showPreview" class="definition-body">
   <div v-if="pending.length" class="flex flex-wrap items-center gap-2 text-xs text-amber-900 bg-amber-50 rounded-md px-3 py-2">
    <strong>需复核单位 · {{pending.length}} 项</strong>
    <button v-for="m in pending" :key="m.code" type="button" class="op" :aria-pressed="m.code===code" @click="code=m.code">{{metricName(m.code)}} v{{m.revision}}</button>
@@ -144,11 +147,11 @@ function submit(save,position={}){
    当前指标已变更，草稿仍保留。重新载入会覆盖本次编辑。
    <button type="button" class="op" @click="fill(stored?.body)">载入最新定义</button>
   </p>
-  <div class="flex gap-2 flex-wrap">
-   <button v-for="[id,name] in [['field','模型聚合'],['formula','组合公式']]" :key="id" type="button" :aria-pressed="form.kind===id" :class="form.kind===id?'primary':'minor'" @click="form.kind=id">{{name}}</button>
+  <div class="def-type" role="group" aria-label="定义方式">
+   <button v-for="[id,name] in [['field','模型聚合'],['formula','组合公式']]" :key="id" type="button" :aria-pressed="form.kind===id" @click="form.kind=id">{{name}}</button>
   </div>
   <template v-if="form.kind==='field'">
-   <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+   <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_.75fr]">
     <label>物理模型<select v-model="form.model" v-choice class="field" aria-label="物理模型" @change="changeModel">
      <option v-for="[name,k] in models" :key="k" :value="k">{{name}} · {{k}}</option>
     </select></label>
@@ -159,7 +162,7 @@ function submit(save,position={}){
    <div class="flex items-center flex-wrap gap-2">
     <strong>可用维度</strong>
     <InfoTip text="维度名用于当前来源。跨模型时在「业务本体」确认同码或对照关系。未添加维度时只计算总值。"/>
-    <div v-if="pendingFields.length" class="ml-auto flex items-center gap-2">
+    <div v-if="pendingFields.length" class="ml-auto flex max-w-full min-w-0 items-center gap-2">
      <select v-model="nextField" v-choice class="field" aria-label="待添加的维度"><option v-for="k in pendingFields" :key="k">{{k}}</option></select>
      <button type="button" class="minor" @click="entries.push({field:nextField,name:nextField})">添加维度</button>
     </div>
@@ -171,8 +174,8 @@ function submit(save,position={}){
      <button type="button" class="op" @click.prevent="entries.splice(i,1)">移除</button>
     </label>
    </div>
-   <div class="flex items-center gap-2">
-    <strong>固定条件</strong><span class="text-xs text-slate-500">全部满足后参与聚合</span>
+   <div class="flex flex-wrap items-center gap-2">
+    <strong>固定条件</strong><InfoTip text="全部满足后参与聚合。"/>
     <button type="button" class="minor ml-auto" :disabled="!fields.length" @click="form.filters.push({field:fields[0],op:'=',value:''})">添加条件</button>
    </div>
    <div v-for="(f,i) in form.filters" :key="i" class="flex flex-wrap items-center gap-2">
@@ -196,19 +199,30 @@ function submit(save,position={}){
     </label>
    </div>
    <p v-if="draftInfo.versions" class="text-xs text-slate-500 break-words">依赖版本 · {{Object.entries(draftInfo.versions).map(([k,v])=>metricName(k)+' v'+v).join('、')}}</p>
-   <p v-if="formulaGrain" class="text-sm text-brand-600">{{formulaGrain}}</p>
+   <p v-if="formulaGrain" class="text-sm text-slate-600">{{formulaGrain}} <InfoTip text="先按共同维度聚合，再计算公式。除数为零时返回 NULL。"/></p>
    <label v-if="['+','-'].includes(form.formula.op)" class="flex items-center gap-2"><input type="checkbox" v-model="form.formula.zeroMissing">未匹配的分组按零计算</label>
    <p v-if="['+','-'].includes(form.formula.op)&&form.formula.zeroMissing" class="text-xs text-slate-500">仅一侧缺少记录时补零。金额为空或两侧均无记录时仍返回 NULL。</p>
-   <p class="text-xs text-slate-500">先按共同维度聚合，再计算公式。除数为零时返回 NULL。</p>
   </template>
   <HierarchySelect :options="options" :choice="previewChoice" :selection="selection" analysis @change="previewChoice=$event"/>
-  <p v-if="selection" class="text-xs text-slate-500">层级仅用于本次预览，登记指标时保留原始粒度。</p>
-  <div class="flex items-center flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
+  </div>
+  <MetricRows v-if="showPreview" :data="preview" :columns="columns" :metrics="[code]" preview @navigate="submit(false,$event)"/>
+  <div class="def-actions">
+   <button v-if="preview" class="op mr-auto" type="button" @click="showPreview=!showPreview">{{showPreview?'修改定义':'返回预览'}}</button>
    <span v-if="!own" class="mr-auto text-xs text-slate-500">当前版本由 {{stored.owner}} 维护</span>
-   <button type="button" class="minor" :disabled="!book.ready || !can('query') || !!selection?.error" @click="submit(false)">预览前 20 行</button>
+   <button v-if="!showPreview" type="button" class="minor" v-tip="'层级仅用于预览，登记时保留原始粒度'" :disabled="!book.ready || !can('query') || !!selection?.error" @click="submit(false)">预览前 20 行</button>
    <button v-if="own&&can('develop')&&can('query')" type="button" class="primary" :disabled="changed" @click="submit(true)">{{stored?'保存新版本':'登记指标'}}</button>
   </div>
-  <MetricRows :data="preview" :columns="columns" preview @navigate="submit(false,$event)"/>
  </section>
  <p v-else class="py-8 text-center text-slate-500">未找到可用指标。请在当前环境的授权目录中登记标签编码，并向安全中心申请标签及模型字段权限。</p>
 </template>
+
+<style scoped>
+.definition,.definition-body{display:flex;flex-direction:column;gap:17px;min-width:0;overflow-wrap:anywhere}
+.metric-label{display:flex;align-items:center;gap:12px;white-space:nowrap;max-width:100%}
+.metric-label select{width:min(265px,55vw)}
+.def-type{display:flex;align-self:flex-start;gap:4px;padding:3px;background:#f0f2f7;border-radius:8px}
+.def-type button{padding:5px 16px;border-radius:6px;color:var(--metric-muted)}
+.def-type [aria-pressed=true]{background:white;color:var(--metric-accent);font-weight:600;box-shadow:0 1px 3px #26334c14}
+.definition-body .grid>label:not(.flex) .field{margin-top:6px}
+.def-actions{position:sticky;bottom:-2px;z-index:2;display:flex;align-items:center;flex-wrap:wrap;gap:9px;justify-content:flex-end;background:white;border-top:1px solid var(--metric-line);padding-top:15px}
+</style>

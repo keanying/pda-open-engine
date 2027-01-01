@@ -12,7 +12,7 @@
     "dev": "vite",
     "build": "pnpm install --frozen-lockfile --prefer-offline && vite build",
     "preview": "vite preview",
-    "test:metrics": "vite build && node --test test/metricScenarios.js",
+    "test:metrics": "vite build && node --test --test-concurrency=1 test/metricScenarios.js test/workbenchScenarios.js",
     "test:starrocks": "node test/starrocksScenarios.js",
     "test:starrocks:browser": "node test/starrocksBrowser.js",
     "test": "node --test \"test/**/*.test.js\""

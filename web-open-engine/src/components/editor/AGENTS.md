@@ -5,7 +5,7 @@ CodeBlock.vue 统一渲染只读 SQL、JSON 和编辑器着色层。展示 SQL �
 SqlEditor.vue 同步输入、行号与着色层。服务于标签和 API 表单以及查询历史的只读预览。
 EditorShortcuts.vue 从状态栏打开快捷键说明。即席查询另列出 SQL 补全键。
 ScriptDraftStatus.vue 显示 SQL 本地草稿状态。支持立即保存、重试和二次确认放弃。
-highlightJson.js 转义 JSON 原文并标记键、字符串、数字与字面量。
+highlightJson.js 共享 JSON 词法规则。转义并高亮编辑片段。为指标表格读取完整 JSON 中的数字原文。
 sqlLanguage.js 按 PDQ 词表生成着色区间。CodeMirror 和 CodeBlock 共用词法规则。计算候选项与替换范围。statementAt 跳过引号与注释内的分号，按正文光标定位语句。
 sqlTools.js 合并并发词表请求。把待格式化的 SQL 发给 PDQ。
 editor.css 统一代码中文字宽与查找面板样式。

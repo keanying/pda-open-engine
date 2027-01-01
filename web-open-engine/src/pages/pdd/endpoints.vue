@@ -1,7 +1,7 @@
 <!--
 [INPUT]: MetricWorkbench 连接服务端指标发布与订阅。resources 提供 API 列。workspace 提供当前环境的目录树。apiService 提供 API Key。
 [OUTPUT]: 收起后显示服务目录。左侧目录树（全部 / 多级目录 / 未分组；标题「+」新建目录，目录悬停「+」新建子目录、删除，点三角或目录文字可展开 / 收起），
-         右侧按目录（含子目录）筛选的 API 列表；「新建 API」「配置」打开 ApiEditor 弹窗（数据标签 / 数据模型 / 自定义 SQL），「调试」打开 ApiDebug，页头「API Key」管理当前环境的 Key；点击接口名称查看详情。
+         右侧按目录（含子目录）筛选的 API 列表；「新建 API」「配置」打开 ApiEditor 弹窗（数据标签 / 数据模型 / 自定义 SQL），「调试」打开 ApiDebug。关闭调试和详情时同步本机 Key 状态。
 [POS]: PDD 路由内容，导航和顶部搜索由 App 提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -109,9 +109,9 @@ watch(()=>ui.apiIntent,it=>{if(!it)return;ui.apiIntent=null;if(it.mode==='edit'&
   </template>
   <DataList class="lg:h-full" v-bind="resources.endpoints" :title="title" create-text="新建 API" :scope="scope" :on-open="row=>detail=row" :on-create="create" :on-action="onAction"/>
  </SideLayout>
- <ApiDetail v-if="detail" :row="detail" @close="detail=null"/>
+ <ApiDetail v-if="detail" :row="detail" @close="detail=null;hasKey=!!apiKey()"/>
  <ApiEditor v-if="editor" v-bind="editor" @close="editor=null" @saved="r=>detail=null"/>
- <ApiDebug v-if="debug" :row="debug" @close="debug=null"/>
+ <ApiDebug v-if="debug" :row="debug" @close="debug=null;hasKey=!!apiKey()"/>
  <ApiKeyDialog v-if="keyOpen" @close="keyOpen=false;hasKey=!!apiKey()"/>
 </main>
 </template>
