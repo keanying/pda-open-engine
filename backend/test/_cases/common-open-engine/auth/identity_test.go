@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 显式授权目录、临时会话库、独立 MySQL 测试库与并发审批、进程隔离的测试账号和受信网关请求。
- * [OUTPUT]: 验证跨模块复用、身份失效、授权联系人、管理员建号授权、审批候选人、模块与数据边界、角色边界和网关头清除。
+ * [OUTPUT]: 验证跨模块复用、身份失效、授权联系人、管理员建号授权、审批候选人、单库并发审批的审计事件、模块与数据边界、角色边界和网关头清除。
  * [POS]: 模拟主入口和独立服务共享会话，不依赖企业身份源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -398,6 +398,9 @@ func TestMySQLManagedAccounts(t *testing.T) {
 	c1, c2 := <-decisions, <-decisions
 	if (c1 != 200 || c2 != 409) && (c1 != 409 || c2 != 200) {
 		t.Fatalf("并发审批结果 %d / %d", c1, c2)
+	}
+	if events := auditPage(t, s, admin, s.stage, "?key="+a.ID).Entries; len(events) != 2 || events[0].Action != "approve" || events[1].Action != "submit" {
+		t.Fatal("并发审批只能记录一次成功", events)
 	}
 	live, err := other.liveAccount(ctx, "analyst.1")
 	if err != nil || len(live.Data.Tags) != 1 || live.Data.Tags[0] != a.Asset {

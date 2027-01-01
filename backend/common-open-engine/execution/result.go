@@ -1,6 +1,6 @@
 /**
  * [INPUT]: DLC 的 TaskInfo、结果列、原文或 Base64 行集。也接收 PDQ 本地查询行。
- * [OUTPUT]: Table 保留列序与 NULL，限制预览大小。read 只跟随当前任务的 NextToken。
+ * [OUTPUT]: Table 保留列序与 NULL，限制预览大小。模型编码仅供服务端审计。read 只跟随当前任务的 NextToken。
  * [POS]: 限制单次查询快照，浏览器无权传入云任务或游标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,6 +22,7 @@ const MaxBytes = 2 << 20
 const MaxColumns = 128
 
 type Table struct {
+	Models    []string `json:"-"`
 	Columns   []string `json:"columns"`
 	Rows      [][]any  `json:"rows"`
 	Truncated bool     `json:"truncated"`

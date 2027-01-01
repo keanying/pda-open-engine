@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDS 申请单、PDG 本人上线单、模型与标签目录、PDQ 缺权提示和批准下载的查询预览。
- * [OUTPUT]: 仅合并当前账号在当前环境提交的申请。区分授权已通过和上线待发布。核对可申请字段和筛选范围。补列单沿用原行权限。清理申请输入，生成 CSV 或电子表格。
+ * [OUTPUT]: 仅合并当前账号在当前环境提交的申请。区分授权已通过和上线待发布。核对可申请字段和已有单据。补列单沿用原行权限。清理申请输入，生成 CSV 或电子表格。
  * [POS]: 本人申请、运维审批、授权回收与导出记录共享展示逻辑。服务端决定操作资格。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,6 +20,14 @@ export function queryGrant(hint) {
   const selected = columns.map(([key]) => key).filter(key => requested.has(key))
   if (requested.size && !selected.length) return null
   return { asset, fieldOnly:hint.kind==='field', columns, selected }
+}
+
+// 同一模型只允许一张待审单或有效临时授权。避免弹出无法提交的表单。
+export function queryGrantNotice(orders, asset) {
+  const active = orders.find(row => row.kind==='model' && row.asset===asset && ['pending','approved'].includes(row.state))
+  if (!active) return ''
+  return active.state==='pending' ? '该模型已有申请审批中，通过后请重新运行。'
+    : '该模型已有临时授权。如需更多字段，请联系管理员调整范围。'
 }
 
 export const kinds = { model:'模型查询', tag:'标签查看', ops:'临时运维', export:'查询导出', release:'上线申请' }

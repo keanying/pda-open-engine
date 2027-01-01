@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 受控查询请求、提交时的数据授权、开发参数、进程上下文、只读内存库、环境 StarRocks 授权来源或 DLC。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
- * [OUTPUT]: Service 按环境创建查询池并等待退出。限制并发与保存期限。授权失败的终态只附本人申请目标，结果快照保持只读。
+ * [OUTPUT]: Service 按环境创建查询池并等待退出。限制并发与保存期限。先写 PDS 审计摘要，再返回终态和只读快照。缺权只附申请目标。
  * [POS]: PDQ 查询生命周期。HTTP 轮询结束不影响执行。日志不包含 SQL、云游标或行值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -30,6 +30,7 @@ import (
 type querySource struct {
 	local    auth.DataAccess
 	analysis *metrics.Analysis
+	audit    func(auth.QuerySummary) error
 }
 
 type Service struct {
@@ -68,11 +69,12 @@ type snapshot struct {
 }
 type query struct {
 	snapshot
-	owner   string
-	start   time.Time
-	expires time.Time
-	cancel  context.CancelFunc
-	table   *execution.Table
+	owner      string
+	start      time.Time
+	expires    time.Time
+	cancel     context.CancelFunc
+	finalizing bool
+	table      *execution.Table
 }
 
 func New() *Service {
@@ -269,37 +271,57 @@ func (s *Service) execute(ctx context.Context, q *query, source querySource, sql
 			table, err = s.cloud.Run(ctx, text, s.maxRows, report)
 		}
 	}
+	// 固定取消结果。审计写库期间仍计算并发，不阻塞其他查询的轮询。
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	q.MS = time.Since(q.start).Milliseconds()
-	defer func() {
-		logging.Outcome(q.Status).Str("stage", s.runtime).Str("query_id", q.ID).Int("rows", q.Total).
-			Int64("elapsed_ms", q.MS).Msg("PDQ 结束查询")
-	}()
-	q.expires = time.Now().Add(s.ttl)
-	q.cancel = nil
+	q.finalizing = true
+	done := q.view()
+	stop := ctx.Err()
+	s.mu.Unlock()
 	switch {
 	case errors.Is(err, execution.ErrUncertain):
-		q.Status, q.Error = "unknown", err.Error()
+		done.Status, done.Error = "unknown", err.Error()
 	case errors.Is(err, execution.ErrFailed):
-		q.Status, q.Error = "failed", err.Error()
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		q.Status, q.Error = "failed", "查询已超时"
-	case errors.Is(err, execution.ErrCanceled) || ctx.Err() != nil:
-		q.Status, q.Error = "canceled", "查询已取消"
+		done.Status, done.Error = "failed", err.Error()
+	case errors.Is(stop, context.DeadlineExceeded):
+		done.Status, done.Error = "failed", "查询已超时"
+	case errors.Is(err, execution.ErrCanceled) || stop != nil:
+		done.Status, done.Error = "canceled", "查询已取消"
 	case err != nil:
-		q.Status, q.Error = "failed", err.Error()
-		errors.As(err, &q.Access)
+		done.Status, done.Error = "failed", err.Error()
+		errors.As(err, &done.Access)
 	default:
-		q.table = table
-		q.Status, q.Total, q.Truncated = "success", len(table.Rows), table.Truncated
-		if q.Truncated {
-			q.log("WARN", "结果达到预览上限，仅展示部分数据")
-		}
-		q.log("INFO", fmt.Sprintf("返回 %d 行 · %d ms · 快照最多保留 %d 分钟", q.Total, q.MS, int(s.ttl.Minutes())))
+		done.Status, done.Total, done.Truncated = "success", len(table.Rows), table.Truncated
+	}
+	if source.audit != nil && source.audit(done.summary(table)) != nil {
+		log.Error().Str("stage", s.runtime).Str("query_id", done.ID).Msg("PDQ 查询审计写入失败")
+		done.Status, done.Error = "failed", "无法记录查询审计，请稍后重试"
+		done.Total, done.Truncated, done.Access = 0, false, nil
+	}
+	logging.Outcome(done.Status).Str("stage", s.runtime).Str("query_id", done.ID).Int("rows", done.Total).
+		Int64("elapsed_ms", done.MS).Msg("PDQ 结束查询")
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	q.snapshot, q.cancel, q.expires = done, nil, time.Now().Add(s.ttl)
+	if q.Status != "success" {
+		q.log("ERROR", q.Error)
 		return
 	}
-	q.log("ERROR", q.Error)
+	q.table = table
+	if q.Truncated {
+		q.log("WARN", "结果达到预览上限，仅展示部分数据")
+	}
+	q.log("INFO", fmt.Sprintf("返回 %d 行 · %d ms · 快照最多保留 %d 分钟", q.Total, q.MS, int(s.ttl.Minutes())))
+}
+
+func (v snapshot) summary(table *execution.Table) auth.QuerySummary {
+	e := auth.QuerySummary{ID: v.ID, Mode: v.Mode, Status: v.Status, MS: v.MS, Rows: v.Total}
+	if v.Access != nil {
+		e.Status, e.Models, e.Fields = "denied", []string{v.Access.Asset}, len(v.Access.Fields)
+	} else if v.Status == "success" {
+		e.Models, e.Fields = table.Models, len(table.Columns)
+	}
+	return e
 }
 
 // 终态行只写一次，不把表附在状态轮询响应中。
@@ -311,7 +333,7 @@ func (s *Service) get(id, owner string, stop bool) (snapshot, *execution.Table, 
 	if q == nil || q.owner != owner {
 		return snapshot{}, nil, false
 	}
-	if stop && q.Status == "running" {
+	if stop && q.Status == "running" && !q.finalizing {
 		q.Status = "canceling"
 		q.log("WARN", "已请求取消，等待执行端确认")
 		q.cancel()

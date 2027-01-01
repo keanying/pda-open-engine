@@ -34,6 +34,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
   `test:starrocks` 对账实际调度和订阅调用。`test:starrocks:browser` 操作 8089 本机联调页面。
   `test:starrocks:endpoints` 验证普通 API 的独立调用。`test:starrocks:endpoints:browser` 在页面验证三种来源。
   `test:starrocks:pdq`、`test:starrocks:pdq:browser` 和 `test:starrocks:roles` 对账 SQL、模型、组合指标转 API 和八种角色。见 docs/PDQ即席分析与API联调.md。
+  `test:starrocks:pds` 验证 PDQ 缺权原页申请、管理员审批、重查、按列导出、回收与审计。复用八类角色的管理员和运维。
   路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
   PDQ 仅在当前 SQL 执行返回缺权目标时弹出 PDS 申请。追加字段保留原行范围。审批后由本人重跑。
   PDQ、PDT、PDD 在原列表标识他人登记且可见的资产。分享标识不影响 PDS 授权。
@@ -52,7 +53,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
   所有角色的 PDA 工作台均不展示模块卡片。模块切换由顶栏和导航抽屉提供。
   管理员负责日常授权、数据与导出审批及上线。运维仅处理运维审批。超级管理员分配高权限角色。
   超级管理员在各环境固定拥有全部模块、功能和目录数据权限。管理员保留全部业务模块和日常管理权限。其余账号含管理员按环境授权模型、字段、行、标签、导出和 DLC。所有导出均需审批。
-  common-open-engine/auth 持久化账号、授权版本、申请轨迹和导出快照。访问审计分开发操作与授权变更。
+  common-open-engine/auth 持久化账号、授权版本、申请轨迹和导出快照。访问审计分开发操作、查询与审批、授权变更、指标与服务。按环境写入查询、审批、回收和下载摘要。
   PDA 消息、PDQ 导出记录、PDG 临时运维与 PDS 审批共用申请单。上线单由 PDG 独立保存。PDS 和 PDA 的「我的申请」按类型合并本人记录。
   PDG 直达数据开发。开发者进入空闲任务时自动加锁。持锁窗口隐藏自己的锁，右键页签可释放。其他窗口显示闭合锁，只读查看，确认抢锁后才能编辑。工作流允许多人协作，仅受上线锁限制。
   PDG 单独同步新文件和新增画布成员。目录与画布约每 2 秒检查版本。工作流按成员合并，任务以云端更新为准，保留独立草稿。

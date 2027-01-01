@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDQ 路由、统一登录会话与运行环境、授权版本或可信网关身份和本地查询标识、模式与可选开发参数。
- * [OUTPUT]: 按环境、会话和授权版本隔离查询、取消、分页和导出。按环境选择独立查询池与云执行网关。
+ * [OUTPUT]: 按环境、会话和授权版本隔离查询、取消、分页和导出。提交时绑定当前环境的审计写入器。
  * [POS]: zerolog 用 query_id 关联请求与异步执行。状态与行数据分开输出。StarRocks 返回可读模型、分享标识和字段，不返回物理连接与行规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -120,7 +120,7 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := auth.Current(r)
-	var source querySource
+	source := querySource{audit: auth.BindQueryAudit(r)}
 	if s.mode == "starrocks" {
 		analysis, err := metrics.BindAnalysis(r)
 		if err != nil {

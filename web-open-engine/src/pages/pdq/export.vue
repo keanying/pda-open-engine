@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 即席查询传入已完成的查询编号、预览列和行数。申请人指定列序号和用途。
-[OUTPUT]: 对当前快照发起导出审批。获批后从本人记录下载授权列。
+[OUTPUT]: 对当前快照发起导出审批。本人仅在审批通过且原授权仍有效时下载所选列。
 [POS]: PDQ 导出入口复用 PDS 申请列表。浏览器不提交查询结果或任意 SQL。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -31,7 +31,7 @@ async function submit() {
 </script>
 <template>
   <main id="main" class="px-4 sm:px-6 pb-8 space-y-4" @click.stop>
-    <PageHeader title="导出记录" desc="从即席查询选择结果列。提交后 7 天内，获批的申请人可下载。授权变更会使原快照失效。">
+    <PageHeader title="导出记录" desc="从即席查询选择结果列。审批通过后仅本人可下载。自提交起最多保留 7 天，临时授权到期或授权变更时提前失效。">
       <a v-if="canExport()" class="minor" href="#/query">前往即席查询</a>
       <span v-else class="text-xs text-slate-500">申请导出请联系平台管理员开通导出权限</span>
     </PageHeader>

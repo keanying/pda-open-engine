@@ -140,7 +140,7 @@ defineExpose({ refresh })
         <option value="">全部状态</option>
         <option v-for="(title,id) in states" :key="id" :value="id">{{ title }}</option>
       </select>
-      <button class="minor" :disabled="busy" @click="refresh"><i class="fa-solid fa-arrows-rotate"></i>刷新</button>
+      <button class="minor" :disabled="busy" @click="refresh"><i aria-hidden="true" class="fa-solid fa-arrows-rotate"></i>刷新</button>
     </div>
     <p v-if="error" role="alert" class="text-rose-600">{{ error }}</p>
     <p v-if="detailError" role="alert" class="text-rose-600">{{ detailError }}</p>

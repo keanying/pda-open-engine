@@ -1,12 +1,12 @@
 <!--
 [INPUT]: 同源统一会话、授权联系人与登录模式。浏览器凭据由 HTTP Cookie 承载。
-[OUTPUT]: 登录页标题只显示图标和平台名称。主入口和独立模块复用平台身份，提供本机账号选择、平台密码登录与网关身份提示。
-[POS]: 按标签页恢复环境、对应授权和个人记录后再加载 App。授权或临时范围变更时重新加载。过期时卸载旧账号页面，重新加载时保留原路由。
+[OUTPUT]: 登录页仅展示图标与平台名称。主入口和独立模块共用登录、到期检查和会话复核。等待补权的查询页可原地接收增量。
+[POS]: 恢复环境、授权和个人记录后再加载 App。收权或授权版本变更时重载。过期时卸载旧账号页面。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { ref, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
-import { identity, rolesOf, leaveWorkspace } from '../../store/identity'
+import { ref, onMounted, onBeforeUnmount, defineAsyncComponent, provide } from 'vue'
+import { identity, rolesOf, leaveWorkspace, extendsQueryAccess } from '../../store/identity'
 import { openRecords, flushRecords, warnUnsaved } from '../../store/records.js'
 import { restoreEnvironment } from '../../store/environment.js'
 import { serviceRequest, serviceJSON } from '../../api/http'
@@ -79,7 +79,9 @@ async function expire() {
   mode.value = 'expired'
 }
 const refresh = () => location.reload()
-let checking = false, expiryTimer
+let checking, expiryTimer
+const sessionAccess = { check: checkAccess, onGrant: null }
+provide('sessionAccess', sessionAccess)
 function scheduleExpiry() {
   clearTimeout(expiryTimer)
   const until = identity.user?.accessExpires
@@ -87,18 +89,27 @@ function scheduleExpiry() {
   const remaining = until - Date.now()
   expiryTimer = setTimeout(remaining > 86400000 ? scheduleExpiry : checkAccess, Math.min(86400000, Math.max(1000, remaining + 200)))
 }
-async function checkAccess() {
-  if (checking || expired || !allowed.value) return
-  checking = true
+function checkAccess() {
+  if (expired || !allowed.value) return false
+  // 窗口聚焦与用户点击运行可能同时到达，二者共用一次复核。
+  return checking ??= verifySession().finally(() => { checking = null })
+}
+async function verifySession() {
   try {
-    const { user } = await serviceRequest(identity.service, '/session', { cache: 'no-store' })
+    const { user, environment, mode } = await serviceRequest(identity.service, '/session', { cache: 'no-store' })
+    if (expired) return false
     if (!user || user.id !== identity.user.id) return expire()
-    if (user.revision !== identity.user.revision || user.scope !== identity.user.scope) await reloadAccess()
-    else scheduleExpiry()
+    if (environment !== identity.environment || mode !== identity.mode) return reloadAccess()
+    if (user.revision !== identity.user.revision || user.scope !== identity.user.scope) {
+      if (!sessionAccess.onGrant || !extendsQueryAccess(identity.user, user)) return reloadAccess()
+      identity.user = user
+      scheduleExpiry()
+      await sessionAccess.onGrant()
+    } else scheduleExpiry()
+    return true
   } catch {
     // 短暂离线不丢弃草稿。下个业务请求仍由服务端校验。
-  } finally {
-    checking = false
+    return false
   }
 }
 async function reloadAccess() {

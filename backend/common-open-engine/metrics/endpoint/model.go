@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 环境库名、PDS 已裁剪的模型字段、行限制和已校验的请求参数。
- * [OUTPUT]: CompileModel 为 PDT 编译单表预览。Compile 与 CompileStatement 共用授权查询。按输出列稳定排序。PDQ 限行取样，PDD 另取总行数。
+ * [OUTPUT]: CompileModel 为 PDT 编译单表预览。Compile 与 CompileStatement 按输出列排序。计划只登记通过校验的物理来源供 PDQ 审计。
  * [POS]: 行过滤先于关联和聚合。模型模式与 SQL 模式共用受限子查询和参数绑定。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -39,6 +39,7 @@ type Plan struct {
 	Args    []any
 	Columns []Field
 	Order   []string
+	Models  []string `json:"-"`
 }
 
 func quote(s string) string { return "`" + s + "`" }
@@ -81,6 +82,9 @@ func (q *Plan) table(scope Scope, model, alias string) (string, error) {
 			values = append(values, q.bind(value))
 		}
 		source += " WHERE " + quote(meta.RowField) + " IN (" + strings.Join(values, ",") + ")"
+	}
+	if !slices.Contains(q.Models, model) {
+		q.Models = append(q.Models, model)
 	}
 	return source + ") AS " + quote(alias), nil
 }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前环境的 MySQL 连接池或 SQLite 申请分表、身份来源、请求内的环境授权目录与申请范围。
- * [OUTPUT]: 读取本人和分类待办，按唯一键防重，用旧状态保护审批与回收。限频清理过期导出。
+ * [OUTPUT]: 读取本人和分类待办，按唯一键防重。提交和处理单据与审计同事务。权限变化清除旧导出。
  * [POS]: 首次分表时保留旧库，按运维目标分配历史申请。查询结果与单据信息分列，只有下载路径读取内容。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -60,7 +60,7 @@ const requestTable = "pda.src_opr_pds_request_f"
 const requestWhere = " FROM " + requestTable + " WHERE provider_type=? "
 
 func (s *Identity) readRequests(ctx context.Context, filter string, args ...any) ([]application, error) {
-	rows, err := s.policyDB.QueryContext(ctx, s.accountSQL("SELECT request_body"+requestWhere+filter), append([]any{s.config.Mode}, args...)...)
+	rows, err := s.policyDB.QueryContext(ctx, s.accountSQL("SELECT request_body,export_body IS NULL"+requestWhere+filter), append([]any{s.config.Mode}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -69,11 +69,16 @@ func (s *Identity) readRequests(ctx context.Context, filter string, args ...any)
 	for rows.Next() {
 		var raw []byte
 		var a application
-		if err = rows.Scan(&raw); err != nil {
+		var missing bool
+		if err = rows.Scan(&raw, &missing); err != nil {
 			return nil, err
 		}
 		if err = json.Unmarshal(raw, &a); err != nil {
 			return nil, err
+		}
+		// 原范围后来恢复时，已清除的文件仍不可审批或下载。
+		if a.Kind == "export" && missing && (a.State == "pending" || a.State == "approved") && a.Until > time.Now().UnixMilli() {
+			a.State = "invalid"
 		}
 		list = append(list, a)
 	}
@@ -116,6 +121,10 @@ func (s *Identity) submitRequest(ctx context.Context, u Account, a application, 
 	a.Trail = []decision{{Action: "submit", Actor: u.ID, Name: u.Name, Time: now}}
 	if a.Kind == "export" {
 		a.Until = now + 7*dayMillis
+		// 导出与提交时的授权快照绑定，不能比其中最早到期的授权更长。
+		if u.Expires > 0 && u.Expires < a.Until {
+			a.Until = u.Expires
+		}
 	}
 	raw, err := json.Marshal(a)
 	if err != nil {
@@ -145,6 +154,9 @@ func (s *Identity) submitRequest(ctx context.Context, u Account, a application, 
 		}
 		return a, err
 	}
+	if err = s.writeEvent(ctx, tx, a.event(u.ID, "submit", "success")); err != nil {
+		return a, err
+	}
 	return a, tx.Commit()
 }
 
@@ -157,15 +169,32 @@ func (s *Identity) writeDecision(ctx context.Context, a application, prior strin
 	if a.State != "approved" {
 		clear = ",claim_key=NULL,export_body=NULL"
 	}
-	res, err := s.policyDB.ExecContext(ctx, s.accountSQL("UPDATE "+requestTable+" SET request_state=?,request_body=?,expire_time=?"+clear+
-		" WHERE provider_type=? AND request_id=? AND request_state=? AND (expire_time=0 OR expire_time>?)"), a.State, raw, a.Until, s.config.Mode, a.ID, prior, time.Now().UnixMilli())
+	tx, err := s.policyDB.BeginLocal(ctx, true)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, s.accountSQL("UPDATE "+requestTable+" SET request_state=?,request_body=?,expire_time=?"+clear+
+		" WHERE provider_type=? AND request_id=? AND request_state=? AND (expire_time=0 OR expire_time>?) AND (request_type<>'export' OR export_body IS NOT NULL)"), a.State, raw, a.Until, s.config.Mode, a.ID, prior, time.Now().UnixMilli())
 	if err != nil {
 		return err
 	}
 	if n, err := res.RowsAffected(); err != nil || n != 1 {
 		return errConflict
 	}
-	return nil
+	if a.Kind != "export" && (a.State == "approved" || a.State == "revoked") {
+		// 同一授权版本的临时范围也会改变。清除旧快照，单据保留供审计。
+		if _, err = tx.ExecContext(ctx, s.accountSQL("UPDATE "+requestTable+` SET export_body=NULL,claim_key=NULL
+ WHERE provider_type=? AND account_id=? AND revision_no=? AND request_type='export' AND export_body IS NOT NULL`),
+			s.config.Mode, a.Owner, a.Revision); err != nil {
+			return err
+		}
+	}
+	step := a.Trail[len(a.Trail)-1]
+	if err = s.writeEvent(ctx, tx, a.event(step.Actor, step.Action, "success")); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // 每分钟至多清理一次文件。下载时仍按当前时间单独校验。

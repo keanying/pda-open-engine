@@ -26,6 +26,7 @@
     "backend/common-open-engine/auth/environments_test.go": "backend/test/_cases/common-open-engine/auth/environments_test.go",
     "backend/common-open-engine/auth/identity_test.go": "backend/test/_cases/common-open-engine/auth/identity_test.go",
     "backend/common-open-engine/auth/records_test.go": "backend/test/_cases/common-open-engine/auth/records_test.go",
+    "backend/common-open-engine/auth/data_audit_test.go": "backend/test/_cases/common-open-engine/auth/data_audit_test.go",
     "backend/common-open-engine/auth/requests_test.go": "backend/test/_cases/common-open-engine/auth/requests_test.go",
     "backend/common-open-engine/config/environment_test.go": "backend/test/_cases/common-open-engine/config/environment_test.go",
     "backend/common-open-engine/data/clients_test.go": "backend/test/_cases/common-open-engine/data/clients_test.go",

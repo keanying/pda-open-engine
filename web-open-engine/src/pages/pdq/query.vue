@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 查询文件、当前语句、环境授权模型和服务端执行状态。PDA 传入模型编码。PDT 传入待问指标。AI 小数提供草稿或指标方案。
-[OUTPUT]: 原文件树与编辑器共用查询结果、分页和钻取。仅手写 SQL 执行缺权时按服务端提示弹出申请。
+[INPUT]: 查询文件与环境执行状态。平台复核原页补权。PDA 带入模型，PDT 预填问数，AI 小数提供草稿或指标方案。
+[OUTPUT]: 按光标执行 SQL。缺权时显示申请或待审状态。获批后手动重跑，保留编辑器。结果支持分页与钻取。
 [POS]: PDQ 即席查询入口。PDS 受理申请。转 API 传成功语句或模型选列。导出只传快照编号和列信息。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,7 @@ import MetricWorkbench from '../../components/data/MetricWorkbench.vue'
 import MetricRows from '../../components/data/MetricRows.vue'
 import {hierarchyColumns,resultPage} from '../../components/data/hierarchyQuery.js'
 import {metricRequest} from '../../api/metrics.js'
-import {ref,computed,watch,onMounted,onUnmounted,nextTick} from 'vue'
+import {ref,computed,watch,onMounted,onUnmounted,nextTick,inject} from 'vue'
 import ModelQuery from '../../modules/pdq/ModelQuery.vue'
 import {chooseModel,modelQuery} from '../../modules/pdq/modelQuery.js'
 import QueryTree from '../../modules/pdq/QueryTree.vue'
@@ -17,7 +17,8 @@ import QueryEditor from '../../modules/pdq/QueryEditor.vue'
 import QueryResults from '../../modules/pdq/QueryResults.vue'
 import QueryAssistant from '../../modules/pdq/QueryAssistant.vue'
 import QueryAccessDialog from '../../modules/pds/QueryAccessDialog.vue'
-import {queryGrant} from '../../modules/pds/requests.js'
+import {loadRequests} from '../../api/pds.js'
+import {queryGrant,queryGrantNotice} from '../../modules/pds/requests.js'
 import TaskLog from '../../components/data/TaskLog.vue'
 import {tasks,addTask,saveTask,activeTaskId,rememberTask} from '../../store/queries'
 import {useEditorSave} from '../../store/editorSave'
@@ -161,16 +162,29 @@ async function connect(){
  finally{connecting.value=false}
 }
 onMounted(connect)
-const access=ref(null),submitted=ref(false)
-watch(input,()=>{submitted.value=false})
+const sessionAccess=inject('sessionAccess')
+const access=ref(null),grantNotice=ref('')
+watch(input,()=>{grantNotice.value=''})
+// 仅等待补权的原文件接受增量，补全词表不重建编辑器。
+async function receiveGrant(){
+ const seq=generation
+ const options=await queryMode()
+ if(seq!==generation||!grantNotice.value)return
+ if(options.mode!==mode.value)throw new Error('查询模式已变更，请重新连接')
+ catalog.value=options.models||{}
+ grantNotice.value='权限已更新，请重新运行。'
+}
+watch(grantNotice,notice=>{
+ sessionAccess.onGrant=notice?receiveGrant:null
+},{flush:'sync'})
 function closeAccess(sent){
  access.value=null
- submitted.value=sent
+ if(sent)grantNotice.value='申请已提交，审批通过后请重新运行。'
  nextTick(()=>editor.value?.focus())
 }
 function resetOutput(){
  access.value=null
- submitted.value=false
+ grantNotice.value=''
  generation++
  metricController?.abort()
  metricController=undefined
@@ -183,7 +197,11 @@ function resetOutput(){
  logs.value=[]
  result.value=null
 }
-onUnmounted(()=>{generation++;metricController?.abort()})
+onUnmounted(()=>{
+ if(sessionAccess.onGrant===receiveGrant)sessionAccess.onGrant=null
+ generation++
+ metricController?.abort()
+})
 async function stopQuery(){
  if(metricController){metricController.abort();return}
  if(!queryId.value||canceling.value)return
@@ -201,6 +219,16 @@ async function run(){
  if(!can('query')||running.value)return
  if(!mode.value)return connect()
  if(!input.value||!modelMode.value&&!task.value)return
+ if(grantNotice.value){
+  const seq=generation,original=input.value
+  running.value=true
+  const ready=await sessionAccess.check()
+  if(seq!==generation)return
+  running.value=false
+  if(!ready){connectionIssue.value='未能核对最新权限，请稍后重新运行';return}
+  connectionIssue.value=''
+  if(original!==input.value)return
+ }
  const active=modelMode.value?{sql:plan.value.sql}:statementAt(body.value,editor.value?.bodyCaret()??0)
  if(!active.sql||!fileSave.flush())return
  const text=modelMode.value?active.sql:active.multiple?withSQLBody(header.value,active.sql):sql.value
@@ -228,7 +256,14 @@ async function run(){
   tab.value=out.ok?'result':'log'
   // 其他文件、过期语句、模型选列和非权限错误都不打断编辑。
   if(!out.ok&&out.access&&!modelMode.value&&lastRun.value?.input===input.value){
-   access.value=queryGrant(out.access)
+   const target=queryGrant(out.access)
+   if(target){
+    // 已在审批中的同一模型不能重复申请。失败时保留常规申请入口，由服务端防重。
+    const orders=await loadRequests().catch(()=>[])
+    if(!attached()||lastRun.value?.input!==input.value)return
+    grantNotice.value=queryGrantNotice(orders,target.asset)
+    if(!grantNotice.value)access.value=target
+   }
   }
  }catch(e){
   if(!attached())return
@@ -330,7 +365,7 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
       <button v-else class="primary !h-8" :disabled="connecting||!!mode&&!input" v-tip="!mode?'重新读取查询选项':modelMode?'执行模型查询（Ctrl + Enter）':'运行光标所在的 SQL（Ctrl + Enter）'" @click="run"><i aria-hidden="true" class="fa-solid text-xs fa-play"></i>{{connecting?'连接中…':mode==='dlc'?'运行 DLC':mode?'运行':'重新连接'}}<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
      </div>
     </div>
-    <p v-if="submitted" role="status" class="mb-2 text-xs text-emerald-700">申请已提交，审批通过后请重新运行。</p>
+    <p v-if="grantNotice" role="status" class="mb-2 text-xs text-emerald-700">{{grantNotice}}</p>
     <p v-if="connectionIssue" role="alert" class="mb-2 break-words text-xs text-rose-600">{{connectionIssue}}</p>
     <ModelQuery v-if="modelMode" :key="selection.code" v-model="selection" :models="catalog" :plan="plan" @run="run"/>
     <div v-show="!modelMode" class="sql-box">

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 统一登录使用的服务入口和 PDG 全局治理接口。
- * [OUTPUT]: 读取全站账号和当前环境的授权、申请、导出和审计。新建任务开关全局共享。
+ * [OUTPUT]: 读取全站账号和当前环境的授权、申请和导出。按账号或编号追查数据审计。新建任务开关全局共享。
  * [POS]: PDS 复用平台登录服务，业务请求由 http.js 发送当前环境。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -33,6 +33,14 @@ export const saveTaskPolicy = (data) => serviceRequest('pdg', '/task-policy', {
 export function loadAccessAudit({ actor, account, page }) {
   const query = new URLSearchParams({ actor: actor.trim(), account: account.trim(), page })
   return serviceRequest(identity.service, '/session/access-audit?' + query, { cache: 'no-store' })
+}
+
+export function loadDataAudit({ actor, action, before }) {
+  const query = new URLSearchParams()
+  if (actor?.trim()) query.set('key', actor.trim())
+  if (action) query.set('action', action)
+  if (before) query.set('before', before)
+  return serviceRequest(identity.service, '/session/data-audit?' + query, { cache: 'no-store' })
 }
 
 export function loadAudit({ actor, action, before }) {

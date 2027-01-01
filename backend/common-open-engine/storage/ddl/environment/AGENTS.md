@@ -12,4 +12,5 @@
 0007_dispatch_indexes.sql 对齐运行历史、排队、失联回收、基线摘要、过期清理和有效授权复核。
 
 0008_metrics.sql 按环境存指标、任务、发布版本、订阅、密钥摘要、批次和审计。
+0009_data_audit.sql 分环境存查询、授权申请、处理和下载摘要。按账号和关联编号定位流水。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台登录返回的账号、管理员姓名、角色、有效授权和共享角色目录。浏览器只保留展示信息。
- * [OUTPUT]: 记录会话入口。按当前账号识别他人登记的可见条目。区分本人申请与管理员上线单。判断页面访问、创建 API、模型字段、标签和导出操作范围、环境与账号隔离的业务存储键与离开前保存入口。
+ * [OUTPUT]: 记录会话入口。判断页面、上线、API 和数据权限。识别仅增加查询权限的会话。按环境和账号隔离业务存储，在离开前保存工作区。
  * [POS]: 登录完成后再加载业务页面。正式账号与本机演示数据分开。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -71,6 +71,27 @@ export const canField = (name, field, data = identity.user?.data) =>
   canModel(name, data) && (!data?.fields?.[name] || data.fields[name].includes(field))
 export const canTag = (code, data = identity.user?.data) =>
   !identity.user || !!(data?.allTags || data?.tags?.includes(code))
+
+// 原地更新只接受增量。权限回收、角色变更或行范围变化须卸载旧工作区。
+export function extendsQueryAccess(before, after) {
+  if (!before?.id || !before.scope || !before.data || !after?.data || !after.accessExpires || !after.scope || before.scope === after.scope) return false
+  for (const key of ['id','revision','roles','modules','features','operationStages']) {
+    if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) return false
+  }
+  const a = before.data, b = after.data
+  if (['allModels','allTags','export','dlc'].some(k => a[k] !== b[k])) return false
+  if (a.tags?.some(tag => !b.tags?.includes(tag))) return false
+  const existing = a.allModels
+    ? new Set([a.fields,b.fields,a.rows,b.rows].flatMap(map => Object.keys(map || {})))
+    : a.models || []
+  for (const key of existing) {
+    if (!b.allModels && !b.models?.includes(key)) return false
+    if (JSON.stringify(a.rows?.[key]) !== JSON.stringify(b.rows?.[key])) return false
+    const cols = b.fields?.[key]
+    if (cols && !a.fields?.[key]?.every(field => cols.includes(field))) return false
+  }
+  return true
+}
 
 export function accountKey(key) {
   const { mode, user } = identity

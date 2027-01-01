@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 空库和显式载入的脱敏数据、内存 HTTP 服务、独立会话与可取消上下文。
- * [OUTPUT]: 覆盖聚合、关联、语句边界、超时、取消、跨环境并发、配额、快照与云端隔离、StarRocks 环境绑定和模式切换、模型与字段授权、申请目标与伪列排除、行过滤、撤权、过期和分页。
+ * [OUTPUT]: 覆盖聚合、关联、语句边界、超时、取消、跨环境并发、配额、快照与云端隔离、StarRocks 环境绑定和模式切换、模型与字段授权、申请目标与伪列排除、审计终态与失败隔离、行过滤、撤权、过期和分页。
  * [POS]: PDQ 在无腾讯云凭据与外部数据库时的执行回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@ package query
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -272,12 +273,76 @@ func TestQueryAccessSnapshot(t *testing.T) {
 		if got.Access != nil && (got.Access.Kind != tc.kind || got.Access.Asset != tc.asset) {
 			t.Fatal(tc.sql, got.Access)
 		}
+		if tc.kind == "field" {
+			want := "store_id"
+			if tc.sql == "SELECT * FROM dim_store" {
+				want = "store_id,store_name,region,open_date,status"
+			}
+			if strings.Join(got.Access.Fields, ",") != want {
+				t.Fatal("待申请字段与所选未授权列不一致", tc.sql, got.Access.Fields)
+			}
+		}
+		if tc.status == "success" && (len(rows.Models) != 1 || rows.Models[0] != "dim_store") {
+			t.Fatal("缺少审计模型", rows.Models)
+		}
 		body, _ := json.Marshal(got)
 		if strings.Contains(string(body), "SH001") || strings.Contains(string(body), tc.sql) {
 			t.Fatal("快照泄露行条件或 SQL")
 		}
 		if _, _, ok := s.get(v.ID, "other", false); ok {
 			t.Fatal("跨会话读取申请目标")
+		}
+	}
+}
+
+func TestQueryAuditBeforePublish(t *testing.T) {
+	s := queryFixture(t)
+	for _, tc := range []struct {
+		text, status string
+		fail         bool
+	}{
+		{"SELECT 1 AS private_alias", "success", false},
+		{"SELECT city FROM dim_store", "denied", false},
+		{"SELECT FROM", "failed", false},
+		{"SELECT 1", "success", true},
+	} {
+		calls := 0
+		src := querySource{audit: func(e auth.QuerySummary) error {
+			calls++
+			if e.Status != tc.status || e.Mode != "local" || e.ID == "" {
+				t.Errorf("查询终态不符 %+v", e)
+			}
+			if e.Status == "success" && (e.Fields != 1 || e.Rows != 1) {
+				t.Errorf("查询结果计数不符 %+v", e)
+			}
+			if e.Status == "denied" && (len(e.Models) != 1 || e.Models[0] != "dim_store") {
+				t.Errorf("缺少拒绝对象 %+v", e)
+			}
+			raw, _ := json.Marshal(e)
+			if strings.Contains(string(raw), "private_alias") || strings.Contains(string(raw), "SELECT") {
+				t.Error("审计泄露原文")
+			}
+			// 写审计时可轮询，不允许提前取数或覆盖已确定的执行结果。
+			v, table, ok := s.get(e.ID, "one", true)
+			if !ok || v.Status != "running" || table != nil {
+				t.Error("审计之前已暴露快照或被取消")
+			}
+			if tc.fail {
+				return errors.New("不公开的存储错误")
+			}
+			return nil
+		}}
+		v, err := s.submit("one", src, tc.text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Wait()
+		got, table, _ := s.get(v.ID, "one", false)
+		if calls != 1 {
+			t.Fatal("终态审计次数", calls)
+		}
+		if tc.fail && (got.Status != "failed" || got.Total != 0 || table != nil || got.Error != "无法记录查询审计，请稍后重试") {
+			t.Fatal("审计失败仍暴露结果或内部错误", got)
 		}
 	}
 }

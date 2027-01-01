@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号与授权目录配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
  * [OUTPUT]: 启动前校验预置账号。校验请求环境。PDD 指标入口与版本路径只使用环境凭据。鉴权前核对跨实例提交并固定环境目录。用环境连接核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。StageMembers 仅返回指定环境和角色的账号标识和姓名。
- * [POS]: 独立服务与主入口使用同一个会话库。环境切换不签发新身份。访问日志只使用已验证账号。
+ * [POS]: 独立服务与主入口共用会话。向 PDQ 绑定本环境审计与导出入口。审计只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package auth
@@ -523,8 +523,13 @@ func (root *Identity) Wrap(api string, next http.Handler) http.Handler {
 			s.requests(w, r, u.Account, rest)
 			return
 		}
-		if module == "pdq" && r.Method == "POST" && strings.HasSuffix(rest, "/exports") {
+		if module == "pdq" && r.Method == "POST" && (rest == "queries" || strings.HasSuffix(rest, "/exports")) {
 			*r = *r.WithContext(context.WithValue(r.Context(), approvalKey{}, s))
+		}
+		if knownModule && rest == "session/data-audit" {
+			r.Pattern = api + "/session/data-audit"
+			s.dataAudit(w, r, u.Account)
+			return
 		}
 		if knownModule && rest == "session/access-audit" {
 			r.Pattern = api + "/session/access-audit"

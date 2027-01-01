@@ -1,6 +1,6 @@
 /**
  * [INPUT]: fixtures 显式提供测试目录。Node 测试框架、隔离的浏览器存储、PDS 角色和本地审批规则。
- * [OUTPUT]: 验证检索与收藏隔离、模块准入、数据范围、授权草稿、账号隔离、回收筛选、到期边界、字段分级、SQL 补列申请、查询、API 调用和明文导出资格。
+ * [OUTPUT]: 验证检索与收藏隔离、模块准入、数据范围、授权草稿、账号隔离、回收筛选、到期边界、字段分级、SQL 补列申请与增量授权、查询、API 调用和明文导出资格。
  * [POS]: 独立进程模拟登录账号。样例与平台授权分开验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,9 +9,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { routes } from '../src/router/routes.js'
 import { editPolicy, toPolicy, accessSummary } from '../src/modules/pds/access.js'
-import { queryGrant, requestInput, requestScope } from '../src/modules/pds/requests.js'
+import { queryGrant, queryGrantNotice, requestInput, requestScope } from '../src/modules/pds/requests.js'
 import { createAccount, saveAccess } from '../src/api/pds.js'
-import { identity, roleLabels, scoped, canPage, canModule, canField, canExport } from '../src/store/identity.js'
+import { identity, extendsQueryAccess, roleLabels, scoped, canPage, canModule, canField, canExport } from '../src/store/identity.js'
 import { permissions, filterAccounts } from '../src/modules/pds/governance.js'
 import {
   approvalBlocker, approvalNodes, assetAccess, grant, hasPlain, hasQuery, inApprovalScope, recordStatus, modelSpec, models, tags
@@ -134,6 +134,38 @@ test('新账号只有工作台与本人申请，业务模块和导出能力需�
   assert.equal(canExport(account), false)
   assert.equal(canPage({ page: 'export', group: 'PDQ' }, account), false)
   assert.equal(canPage({ page: 'home', group: 'PDA' }, { modules: [] }), true)
+})
+
+test('PDQ 仅同一模型的待审或有效临时授权阻止再次申请', () => {
+  const asset = 'ticket'
+  const record = {kind:'model', asset, state:'pending'}
+  assert.match(queryGrantNotice([record],asset), /审批中/)
+  assert.match(queryGrantNotice([{...record,state:'approved'}],asset), /联系管理员/)
+  assert.equal(queryGrantNotice([{...record,kind:'tag'}, {...record,asset:'other'}], asset), '')
+  for (const state of ['withdrawn','rejected','revoked','expired','invalid']) {
+    assert.equal(queryGrantNotice([{...record,state}],asset), '')
+  }
+})
+
+test('PDQ 同一账号可原页补列或增加模型，回收和行限制变化必须重建工作区', () => {
+  const before = {...user, revision:3, scope:'old', modules:['PDQ'], features:['query'],
+    data:{models:['ticket'], fields:{ticket:['poi']}, rows:{ticket:{field:'poi',values:['001']}}, tags:['trade']}}
+  const after = {...before, scope:'new', accessExpires:Date.now()+86400000,
+    data:{...before.data, fields:{ticket:['poi','buyer']}}}
+  assert.equal(extendsQueryAccess(before,after),true)
+  assert.equal(extendsQueryAccess(before,{...after,data:{...before.data,models:['ticket','region']}}),true)
+  for (const override of [{id:'other'}, {roles:['admin']}, {features:[]}, {modules:[]}, {revision:4},
+    {operationStages:['prod']}, {scope:'old'}, {accessExpires:0}]) {
+    assert.equal(extendsQueryAccess(before,{...after,...override}),false)
+  }
+  for (const override of [{models:[]}, {rows:{}}, {rows:{ticket:{field:'poi',values:['002']}}},
+    {tags:[]}, {fields:{ticket:['buyer']}}, {allModels:true}, {export:true}, {dlc:true}]) {
+    assert.equal(extendsQueryAccess(before,{...after,data:{...after.data,...override}}),false)
+  }
+  const all = {...before,data:{allModels:true}}
+  assert.equal(extendsQueryAccess(all,{...after,data:{allModels:true,fields:{ticket:['poi']}}}),false)
+  assert.equal(extendsQueryAccess(null,after),false)
+  assert.equal(extendsQueryAccess(before,null),false)
 })
 
 test('PDQ 仅提示已登记的未授权字段，PDS 补列审批沿用原行范围', t => {

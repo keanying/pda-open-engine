@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 按请求创建空内存库。仅从服务实例显式提供的表加载授权行。
- * [OUTPUT]: localQuery 按 SQLite 读操作校验模型和字段。缺权时只完成语法检查，执行前仅返回目录中的申请目标。
+ * [OUTPUT]: localQuery 按 SQLite 读操作校验模型和字段。记录已校验的来源。缺权只完成语法检查，返回目录中的申请目标。
  * [POS]: PDQ 默认执行端。真实库连接与开发脚本均无法进入该进程内的查询连接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -92,7 +92,12 @@ func loadLocalTable(conn *sqlite.Conn, name string, t localTable, access auth.Da
 	return nil
 }
 
-func protect(conn *sqlite.Conn, tables map[string]localTable, access auth.DataAccess, denied *auth.MissingAccess) error {
+type localAccess struct {
+	auth.MissingAccess
+	models []string
+}
+
+func protect(conn *sqlite.Conn, tables map[string]localTable, access auth.DataAccess, observed *localAccess) error {
 	if err := conn.Exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY;"); err != nil {
 		return err
 	}
@@ -116,14 +121,21 @@ func protect(conn *sqlite.Conn, tables map[string]localTable, access auth.DataAc
 					if field != "" && !slices.ContainsFunc(meta.Fields, func(f []string) bool { return f[0] == field }) {
 						return sqlite.AUTH_DENY
 					}
+					denied := &observed.MissingAccess
 					if denied.Asset == "" {
 						denied.Asset, denied.Kind = table, "model"
 						if access.Model(table) {
 							denied.Kind = "field"
 						}
 					}
+					if field != "" && denied.Asset == table && !slices.Contains(denied.Fields, field) {
+						denied.Fields = append(denied.Fields, field)
+					}
 					// 不读取列值。让 SQLite 继续核对后续字段和语法，拒绝的语句不进入 Step。
 					return sqlite.AUTH_IGNORE
+				}
+				if !slices.Contains(observed.models, table) {
+					observed.models = append(observed.models, table)
 				}
 				return sqlite.AUTH_OK
 			}
@@ -152,8 +164,8 @@ func (s *Service) localQuery(ctx context.Context, access auth.DataAccess, sql st
 			return nil, fmt.Errorf("无法载入本地表 %s", name)
 		}
 	}
-	denied := auth.MissingAccess{Cause: errors.New("无权查询该模型或字段，请联系平台管理员授权")}
-	if err = protect(conn, s.tables, access, &denied); err != nil {
+	var observed localAccess
+	if err = protect(conn, s.tables, access, &observed); err != nil {
 		return nil, errors.New("无法启用只读限制")
 	}
 	stmt, tail, err := conn.Prepare(sql)
@@ -170,8 +182,9 @@ func (s *Service) localQuery(ctx context.Context, access auth.DataAccess, sql st
 	if !stmt.ReadOnly() || strings.TrimSpace(tail) != "" || stmt.BindCount() != 0 {
 		return nil, errors.New("只允许单条无占位符的只读查询")
 	}
-	if denied.Asset != "" {
-		return nil, &denied
+	if observed.Asset != "" {
+		observed.Cause = errors.New("无权查询该模型或字段，请联系平台管理员授权")
+		return nil, &observed.MissingAccess
 	}
 	columns := make([]string, stmt.ColumnCount())
 	for i := range columns {
@@ -181,6 +194,7 @@ func (s *Service) localQuery(ctx context.Context, access auth.DataAccess, sql st
 	if err != nil {
 		return nil, err
 	}
+	table.Models = observed.models
 	for stmt.Step() {
 		if err := ctx.Err(); err != nil {
 			return nil, err

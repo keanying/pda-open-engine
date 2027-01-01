@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDS 当前会话、当前环境的模型归属、StarRocks 连接与 endpoint 的只读编译器。
- * [OUTPUT]: BindAnalysis 冻结本次授权。Run 生成有界快照，授权拒绝时仅复核本人可申请的模型和显式列。
+ * [OUTPUT]: BindAnalysis 冻结本次授权。Run 为有界快照附上编译后的来源供审计。拒绝时仅复核本人可申请的模型和显式列。
  * [POS]: PDT 预览与 PDQ、PDD 共享模型边界和连接额度。异步执行不持有 HTTP 请求，也不读取离线库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -116,6 +116,7 @@ func (a *Analysis) preview(ctx context.Context, plan endpoint.Plan, limit int) (
 		if err != nil {
 			return nil, err
 		}
+		table.Models = plan.Models
 		for rows.Next() {
 			if rows.Scan(dest...) != nil {
 				return nil, endpointReadError

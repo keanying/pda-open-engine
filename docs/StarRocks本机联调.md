@@ -1,6 +1,6 @@
 <!--
 [INPUT]: backend/test/starrocks、本机 8089 主入口及 web-open-engine/test 下的实库脚本。
-[OUTPUT]: 复现单节点启动、模型采集、标签定义、任务详情、AI 辅助、即席分析转 API、分组对账、定时恢复、权限隔离与可见浏览器的表格和原文核对。
+[OUTPUT]: 复现单节点启动、模型采集、标签定义、任务详情、AI 辅助、即席分析转 API、分组对账、定时恢复、权限申请、审计与可见浏览器的表格和原文核对。
 [POS]: 开发联调手册。配合指标执行与发布及指标场景回归使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -92,6 +92,7 @@ pnpm --dir web-open-engine run test:starrocks
 ## PDQ 查询与转 API
 
 按[即席分析与 API 联调](PDQ即席分析与API联调.md)运行 `test:starrocks:pdq`、`test:starrocks:pdq:browser` 和 `test:starrocks:roles`。
+使用 `test:starrocks:pds` 复验[审批、重查、导出与回收](PDQ即席分析与API联调.md#权限全流程验收)。先初始化八类角色，首次运行该脚本时追加 `--setup`。
 这三组用例与修改源表的完整指标回归串行执行。
 
 ## 普通 API 验收

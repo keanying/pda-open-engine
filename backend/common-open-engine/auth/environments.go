@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已启用的服务器环境、同源请求头及全局登录目录。
- * [OUTPUT]: 为每个环境绑定独立的授权库连接，拒绝多值、空值、库名和未启用的环境。
+ * [OUTPUT]: 为每个环境绑定独立的授权库连接。初始化离线授权、申请和审计表。拒绝未知环境。
  * [POS]: 会话、账号、角色和密码失败计数全站共享。授权、审批和导出清理按环境独立。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -78,6 +78,9 @@ func (s *Identity) accountSQL(query string) string {
 }
 
 func (s *Identity) initLocalAccounts() error {
+	if err := s.initLocalAudit(); err != nil {
+		return err
+	}
 	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS main.src_opr_pds_account_f (
  provider_type TEXT NOT NULL, account_id TEXT NOT NULL, display_name TEXT NOT NULL,
  password_hash BLOB, PRIMARY KEY(provider_type,account_id));

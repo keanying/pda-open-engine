@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前会话、请求内固定的环境授权目录、审核功能、本人身份及带版本的申请单。
- * [OUTPUT]: 通过环境连接查询与审批单据、回收授权和下载导出。提交与审批都核对模型是否只补字段。临时运维仅可申请当前环境。
+ * [OUTPUT]: 查询与审批单据、回收授权和下载导出。拒绝越权处理并记录。下载先写入审计，只有申请人可读快照。
  * [POS]: PDS 统一身份接口。会话身份确定操作人与可见范围，客户端不能提交状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -160,6 +160,7 @@ func (s *Identity) requests(w http.ResponseWriter, r *http.Request, u Account, r
 	}
 	a := rows[0]
 	if u.ID != a.Owner && !u.HasFeature(a.reviewer()) {
+		s.denyEvent(ctx, a, u.ID, action)
 		http.Error(w, "无权处理此申请", 403)
 		return
 	}
@@ -176,13 +177,31 @@ func (s *Identity) requests(w http.ResponseWriter, r *http.Request, u Account, r
 			return
 		}
 		if !slices.Contains(a.actions(u, state), "download") {
+			s.denyEvent(ctx, a, u.ID, action)
 			http.Error(w, "只能下载本人已批准且仍有效的查询结果", 403)
 			return
 		}
+		tx, err := s.policyDB.BeginLocal(ctx, true)
+		if err != nil {
+			accountError(w, r, err)
+			return
+		}
+		defer tx.Rollback()
+		query := "SELECT export_body" + requestWhere + "AND request_id=? AND account_id=? AND request_state='approved' AND expire_time>?"
+		if tx.IsMySQL() {
+			query += " FOR UPDATE"
+		}
 		var raw []byte
-		err = s.policyDB.QueryRowContext(ctx, s.accountSQL("SELECT export_body"+requestWhere+"AND request_id=? AND account_id=? AND request_state='approved' AND expire_time>?"), s.config.Mode, id, u.ID, now).Scan(&raw)
+		err = tx.QueryRowContext(ctx, s.accountSQL(query), s.config.Mode, id, u.ID, time.Now().UnixMilli()).Scan(&raw)
 		if err != nil || len(raw) == 0 {
 			http.Error(w, "导出内容已失效", 409)
+			return
+		}
+		if err = s.writeEvent(ctx, tx, a.event(u.ID, action, "success")); err == nil {
+			err = tx.Commit()
+		}
+		if err != nil {
+			accountError(w, r, err)
 			return
 		}
 		log.Ctx(ctx).Info().Str("actor", u.ID).Str("request", id).Msg("PDQ 下载审批结果")
@@ -203,6 +222,7 @@ func (s *Identity) requests(w http.ResponseWriter, r *http.Request, u Account, r
 		return
 	}
 	if !slices.Contains(a.actions(u, state), action) {
+		s.denyEvent(ctx, a, u.ID, action)
 		http.Error(w, "无权执行该操作，申请人不能审批自己的申请", 403)
 		return
 	}

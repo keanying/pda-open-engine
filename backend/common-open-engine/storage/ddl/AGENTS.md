@@ -12,7 +12,8 @@
 0008_permission_requests.sql 按登录方式保存权限单。独立索引限制同范围并发申请。
 0009_platform.sql 绑定环境库。提取全局账号角色和上线单提交人。补充审批和审计索引。
 0010_instances.sql 按绑定标识区分不同实例上的同名库。记录待恢复的跨实例事务决定。
-environment/ 独立维护环境库授权、工作区、个人业务记录和运行记录的版本序列。
+environment/ 独立维护环境库授权、审计、工作区、个人业务记录和运行记录的版本序列。
 0011_applicant_order.sql 按账号、来源环境、时间降序和单号升序建立本人上线单索引。
+0012_data_audit.sql 兼容单库的申请与查询审计。分库部署只写入环境库同名表。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
