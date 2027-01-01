@@ -34,6 +34,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
   `test:starrocks:endpoints` 验证普通 API 的独立调用。`test:starrocks:endpoints:browser` 在页面验证三种来源。
   `test:starrocks:pdq`、`test:starrocks:pdq:browser` 和 `test:starrocks:roles` 对账 SQL、模型、组合指标转 API 和八种角色。见 docs/PDQ即席分析与API联调.md。
   路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
+  PDQ、PDT、PDD 在原列表标识他人登记且可见的资产。分享标识不影响 PDS 授权。
   PDT 与 PDD 在未配置数仓时共用本机多维预览。已配置数仓时，PDD 目录与订阅读取服务端版本。PDA 检索和 PDT 引用按接口编号定位。
   PDT 本体关系画布与 PDG 工作流共用坐标、缩放和环路检测。PDQ 与 PDD 共用层级选择和结果导航。刷新目录保留表单，固定批次翻页核对批次号。
   PDT、PDQ 与 PDD 共用指标结果表。金额保留精确文本。目录与单项操作分开显示。PDD 的表格、请求示例与响应原文按需切换。
@@ -88,6 +89,8 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
 
 业务包通过 common.Service.Register 扩展子路由。独立入口与主入口共享业务包。
 业务包不依赖主应用。前端不导入后端源码。新增代码按职责放入已有层。
+
+产品、架构、开发和测试按 [团队分工与验收](docs/开发指南.md#团队分工与验收) 交接。优先复用既有流程。
 
 ## Git 提交规范
 

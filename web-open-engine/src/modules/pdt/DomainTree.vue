@@ -1,7 +1,7 @@
 <!--
-[INPUT]: v-model 当前节点（"b:业务域" 或 "d:数据域"）、是否可编辑、节点计数函数；当前登录身份和业务域、数据域文件夹。
-[OUTPUT]: 文件夹树：业务域为第 1 层，数据域可逐层嵌套，最多 MAX_DEPTH（5）层；点三角或点有下级的文字展开 / 收起。可编辑时：悬停「+」新建下级文件夹（到第 5 层不再显示），右键（或悬停「⋯」）菜单「更名 / 删除 / 移动」——文件夹内还有下级文件夹、模型或标签时删除置灰，需先把内容移走；移动只列出不会超过 5 层、且不是自身或下级的位置。
-[POS]: 数据领域页管理目录（标签目录的浏览树见 CatalogTree）；数据领域页右侧可调 add / rename / move。
+[INPUT]: 数据领域页传入当前节点、计数和联机目录。离线直接读取账号文件夹。
+[OUTPUT]: 选择、折叠和维护五级目录。含授权模型的节点禁止更名、移动和删除。
+[POS]: 只写账号文件夹。服务端数据域按业务域区分，同名文件夹不共享展开或选中状态。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -13,7 +13,7 @@ import {domainTree,folderContent,folderEmpty,moveTargets,moveFolder,renameFolder
 import ContextMenu from '../../components/base/ContextMenu.vue'
 import DropdownItem from '../../components/base/dropdown/DropdownItem.vue'
 import DropdownDivider from '../../components/base/dropdown/DropdownDivider.vue'
-const props=defineProps({modelValue:String,editable:Boolean,count:Function})
+const props=defineProps({modelValue:String,editable:Boolean,count:Function,directory:Object})
 const emit=defineEmits(['update:modelValue'])
 const pick=k=>emit('update:modelValue',k)
 const folded=ref([])
@@ -21,39 +21,62 @@ const toggle=k=>folded.value=folded.value.includes(k)?folded.value.filter(x=>x!=
 // 先序展开成行：{key,name,depth,kids,node}；折叠的节点不展开下级
 const rows=computed(()=>{
  const out=[]
- const walk=(n,key)=>{out.push({key,name:n.name,depth:n.depth,kids:n.children.length>0,node:n});if(!folded.value.includes(key))n.children.forEach(c=>walk(c,'d:'+c.name))}
- domainTree().forEach(b=>walk(b,'b:'+b.name))
+ const walk=n=>{
+  const key=n.key||((n.depth===1?'b:':'d:')+n.name)
+  out.push({key,name:n.name,depth:n.depth,kids:n.children.length>0,node:n})
+  if(!folded.value.includes(key))n.children.forEach(walk)
+ }
+ const roots=props.directory?.roots??domainTree()
+ roots.forEach(walk)
  return out
 })
-const pathKeys=k=>{const n=k?.slice(2);if(!n)return [];if(k.startsWith('b:'))return [k];const p=domainPath(n);return ['b:'+p[0],...p.slice(1).map(x=>'d:'+x)]}
-// 点有下级的文字：折叠时展开并选中；已展开且当前选中在这一支里时收起；否则只选中
+function pathKeys(k){
+ if(!k)return []
+ if(props.directory)return props.directory.nodes.get(k)?.path||[]
+ if(k.startsWith('b:'))return [k]
+ const p=domainPath(k.slice(2))
+ return ['b:'+p[0],...p.slice(1).map(x=>'d:'+x)]
+}
+// 联机点上级时改选整个分支。再次点击收起。离线沿用原来的路径折叠。
 function pickRow(r){
  if(!r.kids)return pick(r.key)
  if(folded.value.includes(r.key)){toggle(r.key);return pick(r.key)}
- if(pathKeys(props.modelValue).includes(r.key))return toggle(r.key)
+ if(props.modelValue===r.key||(!props.directory&&pathKeys(props.modelValue).includes(r.key)))return toggle(r.key)
  pick(r.key)
 }
 // 行内输入：新建（parent 为上级 key，'' 表示新建业务域）或更名（rename 为被改名的 key）
 const editing=ref(null),draft=ref(''),error=ref(''),input=ref()
-const names=()=>[...domainTree().map(b=>b.name),...list('domains',resources.domains.seed).map(d=>d.values[0])]
+const canChange=key=>props.editable&&(!props.directory||props.directory.nodes.get(key)?.codes.length===0)
+const canAdd=r=>props.editable&&r.depth<MAX_DEPTH&&r.node.local!==false
+function nameTaken(name,e){
+ if(domainTree().some(b=>b.name===name)||list('domains',resources.domains.seed).some(d=>d.values[0]===name))return true
+ if(!props.directory)return false
+ const folder=e.parent||(e.rename?.startsWith('d:')&&e.rename)
+ const business=props.directory.nodes.get(folder)?.business
+ return props.directory.nodes.has(business?'g:'+JSON.stringify([business,name]):'b:'+name)
+}
 async function add(parent=''){
+ if(!props.editable||parent&&props.directory&&!props.directory.nodes.get(parent)?.local)return
  editing.value={parent};draft.value='';error.value=''
  if(parent)folded.value=folded.value.filter(x=>x!==parent)
  await nextTick();[].concat(input.value)[0]?.focus()
 }
-async function rename(key){editing.value={rename:key};draft.value=key.slice(2);error.value='';await nextTick();[].concat(input.value)[0]?.select()}
+async function rename(key){
+ if(!canChange(key))return
+ editing.value={rename:key};draft.value=key.slice(2);error.value=''
+ await nextTick();[].concat(input.value)[0]?.select()
+}
 function confirm(){
  const name=draft.value.trim(),e=editing.value
  if(!e)return
  if(!name)return error.value='请输入名称'
+ if(e.rename&&(!canChange(e.rename)||name===e.rename.slice(2))){editing.value=null;return}
+ if(nameTaken(name,e))return error.value='名称已存在'
  if(e.rename){
-  if(name===e.rename.slice(2)){editing.value=null;return}
-  if(names().includes(name))return error.value='名称已存在'
   renameFolder(e.rename,name);editing.value=null
   if(props.modelValue===e.rename)pick(e.rename.slice(0,2)+name)
   return
  }
- if(names().includes(name))return error.value='名称已存在'
  const id=Date.now(),code=id.toString(36).toUpperCase().slice(-5)
  if(!e.parent)commit('business',{id,values:[name,'B_'+code,identity.user?.name||'','']})
  else{
@@ -64,25 +87,30 @@ function confirm(){
  editing.value=null;pick((e.parent?'d:':'b:')+name)
 }
 function blur(){if(!draft.value.trim())editing.value=null}
-const depthOf=k=>rows.value.find(r=>r.key===k)?.depth||domainPath(k.slice(2)).length
-const canAdd=r=>r.depth<MAX_DEPTH
 // 右键菜单
 const menu=ref(),target=ref(null)
-function context(e,r){if(!props.editable)return;e.preventDefault();target.value=r;menu.value.open(e.clientX,e.clientY)}
+function context(e,r){if(!canChange(r.key))return;e.preventDefault();target.value=r;menu.value.open(e.clientX,e.clientY)}
 function more(e,r){target.value=r;const b=e.currentTarget.getBoundingClientRect();menu.value.open(b.right-8,b.bottom+4)}
 const content=k=>{const c=folderContent(k);return [c.folders&&c.folders+' 个文件夹',c.models&&c.models+' 个模型',c.tags&&c.tags+' 个标签'].filter(Boolean).join('、')}
 function remove(r){
- if(!folderEmpty(r.key))return
+ if(!r||!canChange(r.key)||!folderEmpty(r.key))return
  if(!window.confirm(`删除「${r.name}」？`))return
+ const up=pathKeys(r.key)
  if(r.key.startsWith('b:'))commit('business',list('business',resources.business.seed).find(x=>x.values[0]===r.name),true)
  else commit('domains',list('domains',resources.domains.seed).find(x=>x.values[0]===r.name),true)
- if(props.modelValue===r.key){const up=pathKeys(r.key);pick(up[up.length-2]||'')}
+ if(props.modelValue===r.key)pick(up[up.length-2]||'')
 }
 // 移动文件夹：选择目标位置
 const dialog=ref(),moving=ref(null),dest=ref('')
 const targets=computed(()=>moving.value?moveTargets(moving.value.name):[])
-async function move(r){moving.value=r;dest.value='';await nextTick();dialog.value.showModal()}
-function doMove(){moveFolder(moving.value.name,dest.value);folded.value=folded.value.filter(x=>x!==dest.value);dialog.value.close();pick(moving.value.key)}
+async function move(r){if(!canChange(r.key))return;moving.value=r;dest.value='';await nextTick();dialog.value.showModal()}
+function doMove(){
+ if(!canChange(moving.value.key))return dialog.value.close()
+ moveFolder(moving.value.name,dest.value)
+ folded.value=folded.value.filter(x=>x!==dest.value)
+ dialog.value.close()
+ pick(moving.value.key)
+}
 defineExpose({add,rename,move:key=>move(rows.value.find(r=>r.key===key)||{key,name:key.slice(2)}),remove:key=>remove(rows.value.find(r=>r.key===key))})
 </script>
 <template>
@@ -98,10 +126,10 @@ defineExpose({add,rename,move:key=>move(rows.value.find(r=>r.key===key)||{key,na
    <button class="dir-name" :class="{'font-medium':r.depth===1}" @click="pickRow(r)">
     <i aria-hidden="true" :class="r.depth===1?'fa-solid fa-briefcase text-brand-500':modelValue===r.key||(r.kids&&!folded.includes(r.key))?'fa-solid fa-folder-open text-amber-400':'fa-solid fa-folder text-amber-300'"></i><span class="truncate">{{r.name}}</span>
    </button>
-   <small :class="{'group-hover:hidden group-focus-within:hidden':editable}">{{count?count(r.key.slice(0,1),r.node):''}}</small>
-   <span v-if="editable" class="dir-ops">
+   <small :class="{'group-hover:hidden group-focus-within:hidden':canAdd(r)||canChange(r.key)}">{{count?count(r.key.slice(0,1),r.node):''}}</small>
+   <span v-if="canAdd(r)||canChange(r.key)" class="dir-ops">
     <button v-if="canAdd(r)" class="op-icon" :title="'在「'+r.name+'」下新建文件夹'" :aria-label="'新建文件夹 '+r.name" @click="add(r.key)"><i aria-hidden="true" class="fa-solid fa-plus"></i></button>
-    <button class="op-icon" :title="'更多操作'" :aria-label="'更多操作 '+r.name" @click="more($event,r)"><i aria-hidden="true" class="fa-solid fa-ellipsis"></i></button>
+    <button v-if="canChange(r.key)" class="op-icon" :title="'更多操作'" :aria-label="'更多操作 '+r.name" @click="more($event,r)"><i aria-hidden="true" class="fa-solid fa-ellipsis"></i></button>
    </span>
   </div>
   <form v-if="editing?.parent===r.key" class="dir-add" :style="{'--d':r.depth}" @submit.prevent="confirm">

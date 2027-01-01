@@ -1,6 +1,6 @@
 <!--
 [INPUT]: v-tip 操作提示。store/queries 读写文件。editorSave 识别保存快捷键。
-[OUTPUT]: 根目录可新建查询和文件夹。文件夹最多 3 层（可折叠，点文字也可展开 / 收起），查询任务为叶子；悬停文件夹出现「+」（新建查询 / 新建子文件夹，第 3 层不能再建子文件夹）；右键文件夹：新建查询 / 新建子文件夹 / 更名 / 删除（有内容时置灰）；右键查询：更名 / 删除。更名、新建都在行内输入，回车确认、Esc 取消。
+[OUTPUT]: 仅对带分享标记的文件显示「已分享」。根目录可新建查询和文件夹。文件夹最多 3 层（可折叠，点文字也可展开 / 收起），查询任务为叶子；悬停文件夹出现「+」（新建查询 / 新建子文件夹，第 3 层不能再建子文件夹）；右键文件夹：新建查询 / 新建子文件夹 / 更名 / 删除（有内容时置灰）；右键查询：更名 / 删除。更名、新建都在行内输入，回车确认、Esc 取消。
 [POS]: PDQ 即席查询左侧面板；和 PDT 数据领域的 DomainTree 同一套交互。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -71,7 +71,7 @@ defineExpose({add})
   </div>
   <div v-else class="dir-row" :class="{on:modelValue===row.task.id}" :style="{paddingLeft:row.depth*14+4+'px'}" @contextmenu.prevent="open($event,row)">
    <form v-if="isRename(row)" class="flex-1 min-w-0" @submit.prevent="confirm"><input ref="input" v-model="draft" class="dir-input" aria-label="查询名称" @keydown.esc.prevent="cancel" @blur="confirm"></form>
-   <button v-else class="dir-name" v-tip="row.task.values[0]+' · 更新于 '+row.task.values[3]" @click="emit('update:modelValue',row.task.id)"><i aria-hidden="true" class="fa-solid fa-file-code text-brand-400"></i><span class="truncate">{{row.task.values[0]}}</span></button>
+   <button v-else class="dir-name" v-tip="row.task.values[0]+' · 更新于 '+row.task.values[3]" @click="emit('update:modelValue',row.task.id)"><i aria-hidden="true" class="fa-solid fa-file-code text-brand-400"></i><span class="truncate">{{row.task.values[0]}}</span><small v-if="row.task.shared===true" class="pill shrink-0">已分享</small></button>
   </div>
  </template>
  <p v-if="err" class="px-3 py-1 text-11 text-rose-600" role="alert">{{err}}</p>

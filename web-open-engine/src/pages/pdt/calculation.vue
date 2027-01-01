@@ -1,7 +1,7 @@
 <!--
-[INPUT]: StarCatalog 按会话环境读取 StarRocks 目录。离线环境使用个人目录。MetricWorkbench 连接服务端指标和计算任务。TaskList 从当前环境读取计算任务。
-[OUTPUT]: 联机展示真实任务和批次。离线视图提供以下操作。计算任务列表与执行日志：点击任务在右侧查看日志，可立即运行、取消。
-[POS]: PDT 路由内容，导航和顶部搜索由 App 提供。
+[INPUT]: StarCatalog 读取当前环境的计算任务和批次。离线环境从 TaskList 读取计算记录。
+[OUTPUT]: 联机查看任务和批次，按权限计算或查询结果。离线查看日志、立即运行或取消。
+[POS]: PDT 标签计算页。离线页保留 MetricWorkbench 的指标任务入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>

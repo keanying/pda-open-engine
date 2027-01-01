@@ -1,14 +1,12 @@
 <!--
-[INPUT]: StarCatalog 按会话环境读取 StarRocks 目录。以下为个人目录。当前账号的数据授权、本地业务域 / 数据域、已确认划分的模型和标签；ModelView 的数据阅览、字段、标签与血缘。
-[OUTPUT]: 联机环境优先显示共享资产。个人视图提供以下操作。收起显示即席目录。目录树按业务域、数据域、模型组织。单独授权的标签可直接打开。右侧阅览模型并提供查询和新建标签入口。窄屏将模型信息和操作分行显示。
-[POS]: PDT 路由内容，导航和顶部搜索由 App 提供；新建的标签在「标签定义」中维护；待确认划分和已归档的模型不进目录，来源异常的模型在树上标红并显示暂停计算的标签。
+[INPUT]: StarCatalog 提供授权模型和标签。离线环境使用 CatalogTree 和 ModelView。
+[OUTPUT]: 联机按模型筛选标签。离线按域展示已确认模型，单列无可见模型的授权标签。
+[POS]: PDT 标签目录页。提供模型阅览、查询和新建标签入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import StarCatalog from '../../modules/pdt/StarCatalog.vue'
 import {source as catalogSource} from '../../store/catalog.js'
-import {ref as toggleRef} from 'vue'
-const personalView=toggleRef(false)
 import {ref,computed} from 'vue'
 import CatalogTree from '../../modules/pdt/CatalogTree.vue'
 import ModelView from '../../modules/pdt/ModelView.vue'
@@ -48,9 +46,8 @@ function newTag(mode='visual'){editor.value={model:model.value,mode}}
 function query(){ui.asset=model.value;ui.sql=modelSQL(model.value);go('query')}
 </script>
 <template>
-<StarCatalog v-if="catalogSource.starrocks&&!personalView" page="tags" @personal="personalView=true"/>
+<StarCatalog v-if="catalogSource.starrocks" page="tags"/>
 <main v-else id="main" class="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pb-8 pt-1">
- <button v-if="catalogSource.starrocks" type="button" class="op" @click="personalView=false"><i class="fa-solid fa-arrow-left mr-2" aria-hidden="true"></i>返回 StarRocks 共享目录</button>
  <SideLayout title="即席目录" icon="fa-folder-tree" width="232px">
   <template #head><label class="search-box !w-full" @click.stop><i aria-hidden="true" class="fa-solid fa-magnifying-glass"></i><input v-model="term" type="search" placeholder="搜索模型、表名或独立标签" aria-label="搜索模型"></label></template>
   <template #side>

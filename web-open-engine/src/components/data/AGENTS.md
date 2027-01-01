@@ -11,7 +11,7 @@ resultCopy.js 将表格数据转为 TSV。writeClipboard 写入剪贴板。useCo
 SqlAssistant.vue 共享 AI 小数草稿预览、确认与撤销。切换文件或模型使旧响应失效。
 MetricWorkbench.vue 共用弹窗标题、返回和关闭。PDQ 转发布时保留查询。关闭后销毁表单、结果与密钥。
 MetricDefinition.vue 编辑聚合、SQL 和公式。转换失败时保留原稿，提示用户。单表标签可从 AI 建议生成草稿。定义和试算分开显示。修改定义后清除旧结果。提示下游影响和单位冲突。
-MetricPlanner.vue 配置共享查询、任务和服务。分开展示条件与结果。保留已执行口径和共同时间列名。按开发权限开放转 API，沿用实时查询或计算任务。
+MetricPlanner.vue 配置查询、任务和服务。标识已分享的计算任务。分开展示条件与结果。保留已执行口径和共同时间列名。按开发权限开放转 API，沿用实时查询或计算任务。
 MetricSelection.vue 普通 API 可只选分组。配置分组与筛选。显示共同时间粒度。按需查看公式依赖和映射路径。
 MetricRows.vue 展示试算、查询和批次结果。保留分页、提示和上卷。将逐行钻取交给 MetricResultTable。
 MetricRegistry.vue 与普通接口共享凭据状态。任务与指标 API 共用可筛选分页目录。返回时保留位置和保存回执。单独处理编辑、订阅指令和密钥更换。
@@ -27,7 +27,7 @@ HierarchySelect.vue 选择起始层级。限制最细下钻范围。按名称指
 hierarchyQuery.js 求共同粒度与祖先范围。按完整路径去重。生成示例和预览共用的多值参数与批次请求。
 MetricCallExample.vue 单项请求区。切换层级和多值条件，沿用响应批次。授权的订阅者通过登录会话预览。
 CodeSample.vue 在请求、响应和命令行示例中只展示当前一项。CodeBlock 高亮 JSON，CopyButton 复制原文。
-MetricPicker.vue 搜索指标，显示选择数。仅看已选时仍保留其余选项。查询、发布与计算共用。
+MetricPicker.vue 搜索指标，标记已分享条目并显示选择数。仅看已选时仍保留其余选项。查询、发布与计算共用。
 MetricResultTable.vue PDT、PDQ、PDD 共用结果表。按调用方列序展示精确金额和单位。下钻时传完整路径。
 MetricRegistryInfo.vue 展示所选任务或接口的版本、范围、引用和批次。把编辑、授权、刷新和停用交给目录。
 MetricCallOutput.vue 以表格显示原始金额。切换请求示例和响应原文，复制当前内容。通知请求区钻取、翻页和重读。

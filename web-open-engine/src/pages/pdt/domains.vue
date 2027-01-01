@@ -1,15 +1,13 @@
 <!--
-[INPUT]: StarCatalog 按会话环境读取 StarRocks 目录。以下为个人目录。mock/catalog 的业务域 / 数据域文件夹、模型、标签定义。
-[OUTPUT]: 联机环境优先显示共享资产。个人视图提供以下操作。左侧树管理五级目录。右侧按数据模型、数据标签切换列表。业务域汇总下级资产，数据域显示直属资产。
-模型页签提供表名匹配和归入，标签页签提供新建和编辑。两类资产均可查看详情和移动。
-[POS]: PDT 路由内容，导航和顶部搜索由 App 提供；资产组织的起点。
+[INPUT]: domainTree 读取账号文件夹。StarCatalog 提供获授权的模型分组。
+[OUTPUT]: 同一棵树展示账号目录和模型所在域。默认显示全部表。选中节点后按来源筛选资产。
+[POS]: PDT 数据领域页。联机右栏复用 StarCatalog。离线保留表名规则和资产移动。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import StarCatalog from '../../modules/pdt/StarCatalog.vue'
+import {mergeDomainTree} from '../../modules/pdt/pdtAssets.js'
 import {source as catalogSource} from '../../store/catalog.js'
-import {ref as toggleRef} from 'vue'
-const personalView=toggleRef(false)
 import {ref,computed,nextTick,watch} from 'vue'
 import DomainTree from '../../modules/pdt/DomainTree.vue'
 import ModelDetail from '../../modules/pdt/ModelDetail.vue'
@@ -19,17 +17,20 @@ import {domainTree,flatDomains,findDomain,domainPath,subtree,models,modelsIn,tag
 import {commit,list} from '../../store/ledger'
 import {resources} from '../../mock/resources'
 import {go} from '../../store/workspace'
-const tree=ref()
-const first=domainTree()[0]
+const tree=ref(),catalog=ref()
+const live=catalogSource.starrocks
+const directory=computed(()=>live?mergeDomainTree(domainTree(),catalog.value?.groups||[]):null)
+const first=live?null:domainTree()[0]
 const node=ref(first?.children[0]?'d:'+first.children[0].name:first?'b:'+first.name:'')
 const kind=computed(()=>node.value.slice(0,1)),name=computed(()=>node.value.slice(2))
 const domain=computed(()=>kind.value==='d'?findDomain(name.value):null)
-const current=computed(()=>kind.value==='b'?domainTree().find(b=>b.name===name.value):domain.value)
+const current=computed(()=>live?directory.value.nodes.get(node.value):kind.value==='b'?domainTree().find(b=>b.name===name.value):domain.value)
 // 内容：数据域看直接内容；业务域汇总其下全部数据域
 const scope=computed(()=>kind.value==='d'?[name.value]:flatDomains(name.value).map(d=>d.name))
 const shownModels=computed(()=>scope.value.flatMap(d=>modelsIn(d)))
 const shownTags=computed(()=>scope.value.flatMap(d=>tagsIn(d)))
 const count=(k,n)=>{
+ if(live)return n.codes.length
  const names=k==='b'?flatDomains(n.name).map(d=>d.name):subtree(n.name)
  return names.reduce((sum,d)=>sum+modelsIn(d).length,0)
 }
@@ -73,15 +74,15 @@ const newTag=()=>editor.value={model:shownModels.value[0]?.values[0]||''}
 const editTag=t=>editor.value={name:t}
 </script>
 <template>
-<StarCatalog v-if="catalogSource.starrocks&&!personalView" page="domains" @personal="personalView=true"/>
-<main v-else id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <button v-if="catalogSource.starrocks" type="button" class="op" @click="personalView=false"><i class="fa-solid fa-arrow-left mr-2" aria-hidden="true"></i>返回 StarRocks 共享目录</button>
- <PageHeader title="数据领域" desc="业务域下按文件夹（数据域）归类模型和标签，最多 5 层；右键文件夹可更名、删除、移动。"/>
- <SideLayout title="数据领域" width="220px" :count="domainTree().length">
+<main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
+ <PageHeader title="数据领域" :desc="live?'按业务域和数据域筛选模型与标签。已采集模型的归属在同步模型时修改。':'按文件夹归类模型和标签，最多 5 层。右键文件夹可更名、删除或移动。'"/>
+ <SideLayout title="数据领域" width="220px" :count="directory?.roots.length??domainTree().length">
+  <template v-if="live" #head><button type="button" class="op" :aria-pressed="!current" @click.stop="node=''">全部数据域</button></template>
   <template #actions><button class="op-icon" v-tip="'新建业务域'" aria-label="新建业务域" @click.stop="tree.add('')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i></button></template>
-  <template #side><DomainTree ref="tree" v-model="node" editable :count="count"/></template>
+  <template #side><DomainTree ref="tree" v-model="node" editable :count="count" :directory="directory"/></template>
 
-  <EmptyState v-if="!current" text="还没有业务域" hint="点左上角「+」新建业务域，再在业务域下新建文件夹"/>
+  <StarCatalog v-if="live" ref="catalog" page="domains" :domain="current" @model-saved="node=''"/>
+  <EmptyState v-else-if="!current" text="还没有业务域" hint="点左上角「+」新建业务域，再在业务域下新建文件夹"/>
   <section v-else id="folder-content" class="panel min-w-0">
    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 mb-4 border-b border-slate-100">
     <div class="semi-tabs !border-0 mr-auto" role="tablist" aria-label="领域资产" @keydown="navigateTabs">
@@ -129,7 +130,7 @@ const editTag=t=>editor.value={name:t}
   </section>
  </SideLayout>
 
- <dialog ref="dialog" class="semi-modal w-[520px]" aria-label="归入模型" @click.stop>
+ <dialog v-if="!live" ref="dialog" class="semi-modal w-[520px]" aria-label="归入模型" @click.stop>
   <form @submit.prevent="save">
    <header class="semi-modal-h"><h2>归入「{{name}}」</h2></header>
    <div class="semi-modal-b">
@@ -142,7 +143,7 @@ const editTag=t=>editor.value={name:t}
    <footer class="semi-modal-f"><button type="button" class="minor" @click="dialog.close()">取消</button><button class="primary" :disabled="!picked.length">归入 {{picked.length||''}} 个模型</button></footer>
   </form>
  </dialog>
- <dialog ref="mover" class="semi-modal w-[448px]" aria-label="移动" @click.stop>
+ <dialog v-if="!live" ref="mover" class="semi-modal w-[448px]" aria-label="移动" @click.stop>
   <form v-if="moving" @submit.prevent="doMove">
    <header class="semi-modal-h"><h2>移动{{moving.kind}}「{{moving.name}}」</h2></header>
    <div class="semi-modal-b">

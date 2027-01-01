@@ -243,7 +243,7 @@ func previewModel(r request) (any, error) {
 	if err != nil {
 		return nil, endpointError(err)
 	}
-	a := Analysis{r.environment, scope}
+	a := Analysis{env: r.environment, scope: scope, viewer: r.user.ID}
 	table, err := a.preview(r.Context(), q, 20)
 	if err != nil {
 		return nil, err

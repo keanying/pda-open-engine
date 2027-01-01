@@ -1,6 +1,6 @@
 <!--
 [INPUT]: ModelQuery 与侧栏复用授权模型。MetricWorkbench 连接服务端指标查询与发布。store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。StarRocks 使用服务端 AI 草稿。
-[OUTPUT]: 空目录可直接新建根查询。收起后显示即席目录。在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。运行光标所在的语句。可停止、查看日志和分页结果。
+[OUTPUT]: 同一侧栏就地标记已分享模型。空目录可直接新建根查询。收起后显示即席目录。在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。运行光标所在的语句。可停止、查看日志和分页结果。
 [POS]: PDQ 即席查询入口。queryRun 跟踪服务端只读查询。按授权展示转为 API 与申请导出。转为 API 只传本次成功语句或模型选列。导出只传快照编号和列信息。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -245,6 +245,7 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
      :aria-pressed="modelMode&&selection.code===code" :title="model.name+' · '+code" @click="openModel(code)">
      <i class="fa-solid fa-table text-xs" aria-hidden="true"></i>
      <span class="min-w-0"><span class="block truncate">{{model.name}}</span><code class="block truncate text-xs text-slate-500">{{code}}</code></span>
+     <small v-if="model.shared" class="pill shrink-0 ml-auto">已分享</small>
     </button>
     <p v-if="!matchingModels.length" class="text-xs text-slate-500">未找到模型</p>
    </nav>

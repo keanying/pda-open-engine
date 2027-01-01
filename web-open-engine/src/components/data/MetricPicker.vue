@@ -1,11 +1,12 @@
 <!--
-[INPUT]: 当前目录内可读取的指标、指标名称和选择顺序。
-[OUTPUT]: 按名称、编码或来源搜索，随时切换到已选项。保留已失效的选择供用户移除。
+[INPUT]: 当前账号、可读取的指标、负责人、指标名称和选择顺序。
+[OUTPUT]: 就地标识已分享的指标。按名称、编码或来源搜索，随时切换到已选项。保留已失效的选择供用户移除。
 [POS]: 即席查询、计算任务和指标 API 共用的选择栏。结果列沿用用户的勾选顺序。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,ref,watch} from 'vue'
+import {isShared} from '../../store/identity.js'
 import {labels} from '../../store/catalog.js'
 const props=defineProps({metrics:Array})
 const selected=defineModel({type:Array,required:true})
@@ -39,7 +40,7 @@ function toggle(){
    <button v-for="k in absent" :key="k" type="button" class="op-danger" @click="selected=selected.filter(s=>s!==k)">移除不可用指标 {{k}}</button>
    <label v-for="m in visible" :key="m.code" v-tip="name(m.code)+' · '+m.code+' v'+m.revision+' · '+(m.body.model||'组合公式')">
     <input v-model="selected" type="checkbox" :value="m.code" :aria-label="name(m.code)">
-    <span>{{name(m.code)}}</span><small>{{m.body.unit}}</small>
+    <span>{{name(m.code)}}</span><small v-if="isShared(m)" class="pill shrink-0">已分享</small><small>{{m.body.unit}}</small>
    </label>
    <p v-if="!visible.length">{{metrics.length?'未找到匹配的指标':'暂无指标，请先在标签中心登记并申请权限。'}}</p>
   </div>

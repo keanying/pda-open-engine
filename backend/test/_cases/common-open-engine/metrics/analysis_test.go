@@ -1,6 +1,6 @@
 /**
  * [INPUT]: scene 的隔离内存表、会话模型目录与 endpoint 编译器。
- * [OUTPUT]: 验证共享权限、字段来源、投影排序、行过滤、限行、金额原文和空值。核对执行端忙碌、取消与非法输入。
+ * [OUTPUT]: 验证分享标识、授权边界、字段来源、投影排序、行过滤、限行、金额原文和空值。核对执行端忙碌、取消与非法输入。
  * [POS]: 在 Go 回归中验证查询计划和快照。跨引擎行为由真实 StarRocks 脚本核对。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,6 +15,7 @@ import (
 
 	"pda-open-engine/backend/common-open-engine/auth"
 	"pda-open-engine/backend/common-open-engine/metrics/endpoint"
+	"pda-open-engine/backend/common-open-engine/storage"
 )
 
 func analysisFixture(t *testing.T) *Analysis {
@@ -26,13 +27,40 @@ func analysisFixture(t *testing.T) *Analysis {
 		Rows:   map[string]auth.RowScope{"payment": {Field: "channel", Values: []string{"web"}}},
 	}
 	env := &environment{warehouse: wh, catalog: catalog, slots: make(chan struct{}, 1)}
-	return &Analysis{env, request{environment: env, user: u}.endpointScope()}
+	return &Analysis{env: env, scope: request{environment: env, user: u}.endpointScope(), viewer: u.ID}
+}
+
+func TestAnalysisSharedModel(t *testing.T) {
+	a := analysisFixture(t)
+	db := a.env.warehouse.db
+	if _, err := db.Exec(localSchema); err != nil {
+		t.Fatal(err)
+	}
+	a.env.store = store{db: &storage.Database{DB: db}, stage: "dev", provider: "demo"}
+	for _, code := range []string{"payment", "refund"} {
+		if _, err := a.env.appendPlan(t.Context(), "model", code, "alice", 0, physicalModel{}, false, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.viewer = "bob"
+	want := map[string]row{"payment": {"name": "", "fields": []string{"store", "cents"}, "shared": true}}
+	if got := a.Models(t.Context()); !reflect.DeepEqual(got, want) {
+		t.Fatalf("分享标识不能增加字段、模型或暴露账号 %v", got)
+	}
+	a.viewer = "alice"
+	if _, found := a.Models(t.Context())["payment"]["shared"]; found {
+		t.Fatal("本人登记的模型不标为他人分享")
+	}
+	a.viewer, a.env.stage = "bob", "pre"
+	if _, found := a.Models(t.Context())["payment"]["shared"]; found {
+		t.Fatal("跨环境出现分享标识")
+	}
 }
 
 func TestAnalysisPermissionsAndSnapshot(t *testing.T) {
 	a := analysisFixture(t)
-	if !reflect.DeepEqual(a.Models(), map[string]row{"payment": {"name": "", "fields": []string{"store", "cents"}}}) {
-		t.Fatalf("目录返回了非授权列或行规则 %v", a.Models())
+	if !reflect.DeepEqual(a.Models(t.Context()), map[string]row{"payment": {"name": "", "fields": []string{"store", "cents"}}}) {
+		t.Fatalf("目录返回了非授权列或行规则 %v", a.Models(t.Context()))
 	}
 	ctx := context.Background()
 	result, err := a.Run(ctx, "SELECT * FROM payment ORDER BY cents DESC", 2)

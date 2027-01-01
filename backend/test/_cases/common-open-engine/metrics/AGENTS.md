@@ -3,7 +3,7 @@
 
 models_test.go 验证按列投影、模型结构变化、标签依赖和 AI 草稿的授权范围。使用 MySQL 核验跨环境目录。
 compute_test.go 验证跨表统计日、门店、多粒度去重、公式精度、行权限和分片。
-analysis_test.go 核对 PDQ 与 PDD 共享授权、排序、空值和截断。验证取消与额度释放。
+analysis_test.go 核对模型分享标识、环境隔离、PDQ 与 PDD 共享授权、排序、空值和截断。验证取消与额度释放。
 endpoint_test.go 用版本路径核对普通 API 的草稿、参数、授权、订阅和版本隔离。验证字段归属、动态筛选与绑定顺序。
 lifecycle_test.go 同时挂载指标与普通 API。提供开发者、运维与管理员的隔离登录环境。验证发布、订阅、批次和跨环境访问。
 ontology_test.go 核对景区异码归并、授权裁剪、无效映射和单位冲突。

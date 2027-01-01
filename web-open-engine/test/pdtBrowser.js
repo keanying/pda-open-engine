@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 专用联调账号、可选本机模型与 PDS 授权的真实 StarRocks 表。
- * [OUTPUT]: 验证创建模型、样例、AI 或手写标签、撤销、保存和日成交查询。复查批次。--ai 检验 PDQ 多语句、手工确认、执行、撤销和重新打开后的持久化。
+ * [OUTPUT]: 核对 PDT 和 PDQ 的分享标识、行操作与窗口适配。验证采集、标签试算、保存和批次。--ai 检验 PDQ 多语句、确认执行与撤销。
  * [POS]: 只写联调模型、首版标签和测试查询文件。不覆盖已有定义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -24,7 +24,8 @@ const dialog=page.locator('dialog[open]').last()
 const button=(name,root=page)=>root.getByRole('button',{name,exact:true})
 const label=(name,root=dialog)=>root.getByLabel(name,{exact:true})
 const click=(name,root=dialog)=>button(name,root).click()
-const row=code=>page.getByRole('row').filter({hasText:code})
+const row=code=>page.getByRole('row').filter({has:page.getByRole('cell',{name:code,exact:true})})
+const other=item=>!!item.owner&&item.owner!=='alice'
 const ready=()=>dialog.locator('fieldset:not([disabled])').waitFor()
 const shown=text=>dialog.getByText(text,{exact:true}).first().waitFor()
 
@@ -32,14 +33,32 @@ async function capture(name,width,height){
   if(width)await page.setViewportSize({width,height})
   await page.evaluate(()=>document.fonts.ready)
   const overflow=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(
-    'dialog[open],.definition,.model-inspect,.def-actions,.ai-draft,.semi-modal-h,.semi-modal-f'
+    'dialog[open],.definition,.model-inspect,.def-actions,.ai-draft,.semi-modal-h,.semi-modal-f,.model-link,.metric-picker .choices label'
   )].filter(el=>el.clientWidth&&el.scrollWidth>el.clientWidth+3).map(el=>[el.className,el.clientWidth,el.scrollWidth]))
   assert.deepEqual(overflow,[],name)
   await page.screenshot({path:join(folder,name+'.png'),animations:'disabled'})
 }
 
+async function directory(route,title){
+  await page.goto(baseURL+'/#/'+route)
+  await page.locator('#main h1').filter({hasText:title}).waitFor()
+  await page.locator('#main .ledger').waitFor()
+  assert.equal(await page.getByRole('button',{name:/^(个人目录|共享目录|共享指标|共享计算任务)$/}).count(),0,title)
+}
+
+async function checkRow(search,item,blocked){
+  if(!item)return
+  await label(search,page).fill(item.code)
+  const entry=row(item.code)
+  await entry.waitFor()
+  const marks=entry.locator('td').first().getByText(/^已分享/)
+  assert.equal(await marks.count(),Number(other(item)),item.code)
+  if(other(item))assert.equal(await button(blocked,entry).count(),0,item.code+' 不应允许'+blocked)
+}
+
 async function collect(){
-  await page.goto(baseURL+'/#/models')
+  await directory('models','模型管理')
+  await label('查询物理模型',page).fill(model.code)
   const entry=row(model.code)
   await entry.waitFor()
   if(!(await getModel(api)).revision){
@@ -129,27 +148,61 @@ async function define(){
   console.log('日成交模型、六行预览、标签登记和版本通过',local?'实测本机 AI 与撤销':'使用手写 SQL')
 }
 
+async function catalogs(){
+  const {models}=await api.get('pdt/metrics/models')
+  await directory('domains','数据领域')
+  await checkRow('查询物理模型',models.find(m=>!m.revision))
+  await directory('sources','数据源管理')
+  assert.equal(await page.getByRole('button',{name:/^(测试连接|同步数据源表)$/}).count(),0)
+  await click('刷新表结构',page)
+  await page.getByText('已核对授权表和字段结构',{exact:true}).waitFor()
+  await checkRow('查询物理模型',models.find(m=>m.code===model.code))
+  await checkRow('查询物理模型',models.find(other),'同步模型')
+  await capture('04a-物理模型',1040,740)
+
+  await page.goto(baseURL+'/#/query')
+  const links=page.getByRole('navigation',{name:'可查询的模型'})
+  await links.waitFor()
+  assert.equal(await page.locator('#main').getByText(/^(个人目录|共享目录)$/).count(),0)
+  const visible=await links.getByRole('button').evaluateAll(nodes=>nodes.map(n=>[
+    n.querySelector('code').textContent,n.querySelector('small')?.textContent==='已分享'
+  ]))
+  const options=await api.get('pdq/queries/options')
+  assert.deepEqual(visible.map(([code])=>code).sort(),Object.keys(options.models).sort())
+  for(const [code,marked] of visible){
+    assert.equal(marked,models.some(m=>m.code===code&&other(m)),code)
+  }
+  await capture('04b-即席目录')
+}
+
 async function follow(){
-  const {jobs,services}=await api.catalog()
-  await page.goto(baseURL+'/#/definition')
-  await label('查询共享标签',page).fill(daily.code)
-  await row(daily.code).waitFor()
-  await capture('05-共享目录',900,720)
+  const {metrics,jobs,services}=await api.catalog()
+  await directory('tags','标签目录')
+  await checkRow('查询标签',metrics.find(other),'编辑')
+  await directory('definition','标签定义')
+  await checkRow('查询标签',metrics.find(m=>m.code===daily.code))
+  await capture('05-标签目录',900,720)
   const box=await button('组合查询',row(daily.code)).boundingBox()
   assert.ok(box&&box.x+box.width<=900,'窄桌面须直接显示组合查询')
-  await capture('05-移动目录',390,844)
+  await capture('05-窄窗口',390,844)
   await page.setViewportSize({width:900,height:720})
   await click('组合查询',row(daily.code))
   await ready()
   assert.ok(await dialog.getByRole('checkbox',{name:daily.name,exact:true}).isChecked())
+  const marked=await dialog.locator('.metric-picker label').filter({hasText:'已分享'}).locator('input[type=checkbox]')
+    .evaluateAll(inputs=>inputs.map(input=>input.value).sort())
+  assert.deepEqual(marked,metrics.filter(other).map(m=>m.code).sort())
+  await capture('05a-选择指标')
   await click('查询指标')
   await ready()
   await dialog.getByText(/共 \d+ 行/).first().waitFor()
   await capture('06-即席查询',1440,900)
   await click('关闭')
-  if(!jobs.some(x=>x.code===job.code&&x.refresh?.batch))return
-  await page.goto(baseURL+'/#/calculation')
-  await label('查询计算任务',page).fill(job.code)
+  await directory('calculation','标签计算')
+  await checkRow('查询计算任务',jobs.find(other),'立即计算')
+  const task=jobs.find(x=>x.code===job.code)
+  if(!task?.refresh?.batch)return
+  await checkRow('查询计算任务',task,'立即计算')
   await click('查询结果',row(job.code))
   await ready()
   await click('查询指标')
@@ -253,6 +306,7 @@ try{
   await definitions(api)
   await collect()
   await define()
+  await catalogs()
   await follow()
   if(process.argv.includes('--ai'))await assistQuery()
   assert.deepEqual(errors,[])

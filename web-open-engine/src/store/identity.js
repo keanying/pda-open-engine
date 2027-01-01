@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台登录返回的账号、管理员姓名、角色、有效授权和共享角色目录。浏览器只保留展示信息。
- * [OUTPUT]: 记录会话入口。区分本人申请与管理员上线单。判断页面访问、创建 API、模型字段、标签和导出操作范围、环境与账号隔离的业务存储键与离开前保存入口。
+ * [OUTPUT]: 记录会话入口。按当前账号识别他人登记的可见条目。区分本人申请与管理员上线单。判断页面访问、创建 API、模型字段、标签和导出操作范围、环境与账号隔离的业务存储键与离开前保存入口。
  * [POS]: 登录完成后再加载业务页面。正式账号与本机演示数据分开。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -62,6 +62,9 @@ export function securityMenu(items, user = identity.user) {
   return rows
 }
 export const canExport = (user = identity.user) => canModule('PDQ', user) && !!user.data?.export && (!user.features || can('query',user))
+// 仅用于已授权目录的展示。条目未登记或没有归属时不推断分享。
+export const isShared = (item, user = identity.user) =>
+  item.shared === true || (item.shared == null && !!user?.id && !!item.owner && item.owner !== user.id)
 export const canModel = (name, data = identity.user?.data) =>
   !identity.user || !!(data?.allModels || data?.models?.includes(name))
 export const canField = (name, field, data = identity.user?.data) =>

@@ -1,12 +1,17 @@
 /**
- * [INPUT]: 真实目录的模型状态、字段快照、维度别名和多层标签公式。
- * [OUTPUT]: 验证来源去重、缺列、变型、循环、口径转换及整数范围外的金额。
- * [POS]: 用纯数据核对共享标签目录。数据库和调度由 pdtScenarios.js 验证。
+ * [INPUT]: 账号领域树、授权资产的负责人、模型状态、字段快照、标签公式和 PDQ 文件树模板。
+ * [OUTPUT]: 验证领域合并、分享标识与授权边界。核对来源、列变化、循环、口径转换和精确金额。
+ * [POS]: 用内存数据核对 PDT 资产与 PDQ 文件。数据库和调度由 pdtScenarios.js 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {lineage,groupDomains,jobStatus,canEditModel} from '../src/modules/pdt/pdtAssets.js'
+import {readFileSync} from 'node:fs'
+import {compile,createSSRApp} from 'vue'
+import {parse} from 'vue/compiler-sfc'
+import {renderToString} from 'vue/server-renderer'
+import {identity,isShared,canModel,canTag} from '../src/store/identity.js'
+import {lineage,groupDomains,mergeDomainTree,jobStatus,canEditModel,assetFlag} from '../src/modules/pdt/pdtAssets.js'
 import {definitionFromSql,definitionSql} from '../src/components/data/metricPlan.js'
 
 const table={code:'orders',revision:1,business:'景区',domain:'交易',columns:[{name:'price',type:'DECIMAL(22,2)'}]}
@@ -15,7 +20,39 @@ const net={code:'net',body:{formula:{left:'total',op:'-',right:'refund'}}}
 const refund={code:'refund',body:{...total.body,filters:[{field:'returned',op:'=',value:'1'}]}}
 const book={metrics:[net,total,refund],names:{total:'支付金额',refund:'退款金额'}}
 
-test('共享标签 · 公式沿用可见来源并传递上游列变化',()=>{
+test('资产 · 分享标识保留异常信息，不增加数据或编辑权限',t=>{
+  const before=identity.user
+  t.after(()=>{identity.user=before})
+  identity.user={id:'alice',data:{models:['orders'],tags:['total']}}
+  const other={...table,owner:'bob',editable:false}
+  assert.equal(assetFlag({...table,owner:'alice'}),'')
+  assert.equal(assetFlag({status:'available',revision:0}),'')
+  assert.equal(assetFlag(other),'已分享')
+  assert.equal(assetFlag({...other,issue:'字段变化'}),'已分享 · 字段变化')
+  assert.equal(assetFlag({owner:'alice',issue:'字段变化'}),'字段变化')
+  assert.equal(isShared({shared:true}),true)
+  assert.equal(isShared({...other,shared:false}),false)
+  assert.equal(isShared(other,null),false)
+  assert.equal(canEditModel(other),false)
+  assert.equal(canModel('history'),false)
+  assert.equal(canTag('refund'),false)
+})
+
+test('PDQ · 同一文件夹仅标记显式分享的 SQL 文件',async()=>{
+  const source=readFileSync(new URL('../src/modules/pdq/QueryTree.vue',import.meta.url),'utf8')
+  const render=compile(parse(source).descriptor.template.content)
+  const rows=[undefined,false,'true',true].map((shared,id)=>({
+    key:id,type:'task',depth:1,task:{id,owner:'bob',shared,values:['文件'+id]}
+  }))
+  const app=createSSRApp({render,setup:()=>({rows,modelValue:0,isRename:()=>false,err:''})})
+  for(const name of ['ContextMenu','DropdownItem','DropdownDivider'])app.component(name,()=>null)
+  app.directive('tip',{})
+  const html=await renderToString(app)
+  assert.doesNotMatch(html,/个人目录|共享目录/)
+  assert.equal(html.replace(/<[^>]*>|\s/g,''),'文件0文件1文件2文件3已分享')
+})
+
+test('标签 · 公式沿用可见来源并传递上游列变化',()=>{
   const [formula,,item]=lineage(book,[table])
   assert.deepEqual(formula.sources,['orders'])
   assert.equal(formula.expression,'支付金额 - 退款金额')
@@ -36,6 +73,21 @@ test('物理表 · 同名数据域按业务域分开，未采集的表不计入'
   assert.deepEqual(marked.find(g=>g.business==='景区').codes,['orders','history'])
   assert.equal(canEditModel({editable:true,status:'missing'}),false)
   assert.equal(canEditModel({editable:true,status:'changed'}),true)
+})
+
+test('数据领域 · 保留空业务域，按业务域合并同名数据域且不改写账号目录',()=>{
+  const folders=[
+    {name:'仓储',children:[]},
+    {name:'景区',children:[{name:'经营',children:[{name:'交易',children:[]}]}]}
+  ]
+  const before=structuredClone(folders)
+  const groups=groupDomains([table,{...table,business:'票务',code:'sales'}])
+  const {roots,nodes}=mergeDomainTree(folders,groups)
+  assert.deepEqual(roots.find(r=>r.name==='仓储').codes,[])
+  assert.deepEqual(nodes.get('b:景区').children.map(d=>d.name),['经营'])
+  for(const key of ['b:景区','d:经营','d:交易'])assert.deepEqual(nodes.get(key).codes,['orders'])
+  assert.deepEqual(nodes.get('b:票务').children.map(d=>[d.name,d.codes]),[['交易',['sales']]])
+  assert.deepEqual(folders,before)
 })
 
 test('计算任务 · 停用、权限和版本状态优先于上一次刷新',()=>{

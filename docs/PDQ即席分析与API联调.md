@@ -1,6 +1,6 @@
 <!--
 [INPUT]: PDQ 查询协议、StarRocks 联调配置、PDS 角色、指标目录和 PDD 调用契约。
-[OUTPUT]: 用同一批样本复验 AI 草稿、SQL、模型、跨粒度指标与转 API。给出可核对的结果与权限边界。
+[OUTPUT]: 用同一批样本复验分享标识、AI 草稿、SQL、模型、跨粒度指标与转 API。给出可核对的结果与权限边界。
 [POS]: 从即席分析进入数据服务的操作与回归手册。环境启动见 StarRocks本机联调.md。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,7 +8,9 @@
 
 启动[本机联调环境](StarRocks本机联调.md)。使用开发环境 `dev`。
 先按该手册初始化共享指标和授权。打开[即席查询](http://127.0.0.1:8089/#/query)。
-左侧列出授权模型。窄屏在「模型查询」中选择。
+左侧保留一棵 SQL 文件树。文件只在已有 `shared: true` 时标注「已分享」。
+授权模型、指标和计算任务在原位置标记其他账号登记的条目。
+窄屏在「模型查询」中选择。操作权限仍由 PDS 判定。
 执行成功后，检查结果栏的数据来源为 StarRocks。
 
 ## 配置和权限
@@ -21,7 +23,7 @@
 2. 令 `metrics.dev.database` 指向开发环境的分析库。
 3. 在 `identity.catalogs.dev` 登记模型、字段与标签。授予账号所需的模型、字段、行和标签范围。
 4. 设置 `execution.stages.dev.pdq.mode: starrocks`。仅配置运行环境时也可用 `execution.pdq.mode`。重启进程。
-5. 核对 `GET /api/pdq/queries/options`。环境头为 `X-PDA-Environment: dev`。`mode` 应为 `starrocks`。`models` 只列出该账号可查的模型名和字段。
+5. 核对 `GET /api/pdq/queries/options`。环境头为 `X-PDA-Environment: dev`。`mode` 应为 `starrocks`。`models` 只列出可查的模型名和字段。他人登记的模型额外返回 `shared: true`，不返回负责人账号。
 
 缺少分析库绑定时，服务拒绝启动。查询失败不会回退到本地数据。
 PDG「数据查询」复用同一执行入口。工作流的执行器由 PDG 单独配置。

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: PDQ 预填已查询的模型选列或单条 SQL。本地草稿按本次查询编号恢复。普通 API 目录提供授权字段与发布版本。指标目录提供标签和确认的概念。离线模式使用个人配置。
+[INPUT]: PDQ 预填已查询的模型选列或单条 SQL。本地草稿按本次查询编号恢复。普通 API 目录提供授权字段、分享标识与发布版本。指标目录提供标签和确认的概念。离线模式使用个人配置。
 [OUTPUT]: 三步编辑来源、分层参数与返回列。识别 SQL 后由服务端校验列。保存草稿和上线分开提交。
 [POS]: PDD API 目录的新建 / 编辑入口；其他页面的「创建 API」经 startFlow 进到这里。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -32,7 +32,7 @@ const remote=!!directory.engine
 const prefix=remote?directory.prefix:'/api'
 const pool=computed(()=>remote?Object.keys(directory.models).sort():models().filter(m=>m.values[M.domain]&&m.values[M.assign]!=='待确认'&&m.values[M.src]!=='已归档').map(m=>m.values[0]))
 const activeFields=model=>remote?(directory.models[model]?.fields||[]).map(field=>({field})):localFields(model)
-const modelLabel=model=>remote?directory.models[model]?.name+' · '+model:model
+const modelLabel=model=>remote?directory.models[model]?.name+' · '+model+(directory.models[model]?.shared?' · 已分享':''):model
 const tagPool=computed(()=>remote?[]:tags().filter(t=>pool.value.includes(t.values[3])))
 const presetKind=props.preset?.kind||(remote?'model':'tag')
 const matched=pool.value.find(code=>code===props.preset?.asset||directory.models[code]?.name===props.preset?.asset)

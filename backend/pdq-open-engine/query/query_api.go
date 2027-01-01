@@ -1,7 +1,7 @@
 /**
  * [INPUT]: PDQ 路由、统一登录会话与运行环境、授权版本或可信网关身份和本地查询标识、模式与可选开发参数。
  * [OUTPUT]: 按环境、会话和授权版本隔离查询、取消、分页和导出。按环境选择独立查询池与云执行网关。
- * [POS]: zerolog 用 query_id 关联请求与异步执行。状态与行数据分开输出。StarRocks 返回可读模型和字段，不返回物理连接与行规则。
+ * [POS]: zerolog 用 query_id 关联请求与异步执行。状态与行数据分开输出。StarRocks 返回可读模型、分享标识和字段，不返回物理连接与行规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package query
@@ -45,7 +45,7 @@ func (s *Service) Register(parent *http.ServeMux) {
 				http.Error(w, err.Error(), http.StatusForbidden)
 				return
 			}
-			options["engine"], options["models"] = "StarRocks", source.Models()
+			options["engine"], options["models"] = "StarRocks", source.Models(r.Context())
 		} else if s.cloud != nil {
 			options["engine"] = s.cloud.TaskType()
 		}

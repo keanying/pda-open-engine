@@ -1,5 +1,5 @@
 <!--
-[INPUT]: PDQ 查询选项中的授权模型、当前选择和 modelQuery 生成的语句。
+[INPUT]: PDQ 查询选项中的授权模型与分享标识、当前选择和 modelQuery 生成的语句。
 [OUTPUT]: 选择返回字段、筛选条件与排序。预览高亮 SQL。运行和另存 SQL 由父页触发。
 [POS]: 与 SQL 编辑器共享查询输出。模型选择只保留在当前页面，不改动原文件。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -31,7 +31,7 @@ function addFilter() {
   <section class="projection">
    <label>数据模型
     <select class="field w-full mt-1" :value="draft.code" @change="switchModel">
-     <option v-for="(model,code) of models" :value="code" :key="code">{{model.name}} · {{code}}</option>
+     <option v-for="(model,code) of models" :value="code" :key="code">{{model.name}} · {{code}}{{model.shared?' · 已分享':''}}</option>
     </select>
    </label>
    <div class="flex items-center gap-2 mt-4">

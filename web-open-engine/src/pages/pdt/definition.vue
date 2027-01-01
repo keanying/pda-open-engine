@@ -1,14 +1,12 @@
 <!--
-[INPUT]: StarCatalog 按会话环境读取 StarRocks 目录。以下为个人目录。MetricWorkbench 连接服务端指标和计算任务。canTag 限制可见标签。Dropdown 将五种新建方式收进列表工具栏。resources 提供标签与计算任务的列定义。mock/catalog 的标签函数、规格与来源异常。
-[OUTPUT]: 联机环境优先显示共享资产。个人视图提供以下操作。按授权展示标签，通过新建菜单预设类型与方式。查看详情、编辑、审核、发布与停用。标签计算页签展示任务及日志。
-[POS]: PDT 路由内容，导航和顶部搜索由 App 提供。
+[INPUT]: StarCatalog 提供授权标签与计算任务。离线环境按 canTag 筛选已登记标签。
+[OUTPUT]: 联机登记和试算标签。离线保留五种新建方式、审核、发布、停用和计算日志。
+[POS]: PDT 标签定义页。MetricWorkbench 连接指标服务。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import StarCatalog from '../../modules/pdt/StarCatalog.vue'
 import {source as catalogSource} from '../../store/catalog.js'
-import {ref as toggleRef} from 'vue'
-const personalView=toggleRef(false)
 import MetricWorkbench from "../../components/data/MetricWorkbench.vue"
 import Dropdown from '../../components/base/dropdown/Dropdown.vue'
 import DropdownItem from '../../components/base/dropdown/DropdownItem.vue'
@@ -38,9 +36,8 @@ const create=w=>editor.value={mode:w.mode,type:w.type}
 const onAction=(a,r)=>{if(a!=='编辑')return false;editor.value={name:r.values[0]};return true}
 </script>
 <template>
-<StarCatalog v-if="catalogSource.starrocks&&!personalView" page="definition" @personal="personalView=true"/>
+<StarCatalog v-if="catalogSource.starrocks" page="definition"/>
 <main v-else id="main" class="px-4 sm:px-6 pb-8 space-y-4">
- <button v-if="catalogSource.starrocks" type="button" class="op" @click="personalView=false"><i class="fa-solid fa-arrow-left mr-2" aria-hidden="true"></i>返回 StarRocks 共享目录</button>
  <PageHeader title="标签定义" desc="每个标签都要挂载到一个数据模型。可在这里新建标签、提交审核、发布或停用标签，并查看计算任务。"><MetricWorkbench module="pdt"/></PageHeader>
  <div class="semi-tabs" role="tablist" aria-label="标签定义">
   <button role="tab" :aria-selected="tab==='list'" :class="{on:tab==='list'}" @click.stop="tab='list'"><i aria-hidden="true" class="fa-solid fa-list"></i>标签列表</button>

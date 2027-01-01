@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 StarRocks 样例、8089 主入口、联调开发者和 Chromium 浏览器。
- * [OUTPUT]: 从本体来源粒度到关系画布，逐级查询。用同一批次核对定时 GET 的省市金额，复核实时 POST。核对目录返回、管理、表格、JSON 和条件保留。在本地保存各步截图。
+ * [OUTPUT]: 从本体来源粒度到关系画布，逐级查询。按任务编码打开行详情。用同一批次核对定时 GET 的省市金额，复核实时 POST。核对目录返回、表格、JSON 和条件保留。
  * [POS]: 独立于离线测试。--show 使用可见窗口逐步操作，结束后保留已登录的开发者页面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@ import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {setTimeout as pause} from 'node:timers/promises'
 import {chromium} from 'playwright-core'
-import {baseURL,session,work} from './starrocksClient.js'
+import {baseURL,session,work,job} from './starrocksClient.js'
 
 const show=process.argv.includes('--show')
 const output=join(work,show?'visible':'screens')
@@ -32,12 +32,15 @@ async function ready(){
   const alert=modal.getByRole('alert')
   if(await alert.count())throw Error(await alert.first().innerText())
 }
-async function open(route,entry){
+async function visit(route){
   if(await modal.count()){
     await modal.locator('.semi-modal-h').getByRole('button',{name:'关闭'}).click()
     await page.locator('dialog[open]').waitFor({state:'hidden'})
   }
   await page.goto(baseURL+'/#/'+route)
+}
+async function open(route,entry){
+  await visit(route)
   await button(entry,page).first().click()
   await ready()
 }
@@ -89,13 +92,17 @@ async function verify(){
   await ready()
   await text('50000')
   await capture('07-景区和城市目标',table)
-  await open('definition','共享指标')
-  await click('计算任务')
-  await click('景区净支付 · 每分钟')
+  await visit('calculation')
+  await page.getByLabel('查询计算任务',{exact:true}).fill(job.code)
+  const task=page.getByRole('row').filter({has:page.getByRole('cell',{name:job.code,exact:true})})
+  await button('详情',task).click()
+  await ready()
+  await text('任务信息')
+  await modal.getByText(job.code,{exact:true}).filter({visible:true}).waitFor()
   await capture('08-定时任务')
   await open('query','指标查询')
   await select('计算方式','materialized')
-  await select('计算任务','regional')
+  await select('计算任务',job.code)
   await click('查询指标')
   await ready()
   await text('27500')

@@ -1,10 +1,15 @@
 /**
- * [INPUT]: PDT 按会话投影的物理模型、指标、任务与 API 版本。
- * [OUTPUT]: 解析组合指标的所有来源，标记字段变化，生成域分组与任务列表状态。
+ * [INPUT]: PDT 授权模型、指标、任务与账号领域树。identity 判断条目归属。
+ * [OUTPUT]: 追溯指标来源，生成分享与异常标记、任务状态和领域筛选树。
  * [POS]: 仅展示可见依赖。计算和授权在服务端执行，浏览器不拼接结果行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {aggregates} from '../../components/data/metricPlan.js'
+import {isShared} from '../../store/identity.js'
+
+export function assetFlag(item){
+  return [isShared(item)&&'已分享',item.issue].filter(Boolean).join(' · ')
+}
 
 export const modelStatus={available:'待采集',missing:'来源缺失',changed:'结构变化',registered:'已采集'}
 export function jobStatus(job){
@@ -57,6 +62,31 @@ export function groupDomains(models){
     groups.get(id).codes.push(item.code)
   }
   return [...groups.values()].sort((a,b)=>a.business.localeCompare(b.business,'zh')||a.domain.localeCompare(b.domain,'zh'))
+}
+
+// 账号文件夹保留原键。授权模型只按业务域和数据域归入树，不写回账号记录。
+export function mergeDomainTree(folders,groups){
+  const roots=[],nodes=new Map(),domains=new Map()
+  function add(folder,parent,key,local){
+    const business=parent?.business||folder.name
+    const node={...folder,key,business,local,depth:parent?parent.depth+1:1,
+      path:[...(parent?.path||[]),key],codes:[],children:[]}
+    nodes.set(key,node)
+    if(parent){
+      parent.children.push(node)
+      domains.set(JSON.stringify([business,node.name]),node)
+    }else roots.push(node)
+    for(const child of folder.children||[])add(child,node,'d:'+child.name,true)
+    return node
+  }
+  for(const folder of folders)add(folder,null,'b:'+folder.name,true)
+  for(const group of groups){
+    const key='b:'+group.business
+    const root=nodes.get(key)||add({name:group.business},null,key,false)
+    const domain=domains.get(group.id)||add({name:group.domain},root,'g:'+group.id,false)
+    for(const ancestor of domain.path)nodes.get(ancestor).codes.push(...group.codes)
+  }
+  return {roots,nodes}
 }
 
 export function canEditModel(model){

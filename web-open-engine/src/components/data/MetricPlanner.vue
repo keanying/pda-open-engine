@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 已确认本体映射、共享指标目录、可用任务、已选择的版本和用户选择的查询。
-[OUTPUT]: 独立选择指标，按步骤配置分组与查看结果。刷新后展示版本差异，保留可用草稿。保留已执行时间分组的中文列名。保存分层任务，按开发和查询权限保留计算方式和已选范围转为 API。
+[OUTPUT]: 标注已分享的计算任务。独立选择指标，按步骤配置分组与查看结果。刷新后展示版本差异，保留可用草稿。保留已执行时间分组的中文列名。保存分层任务，按开发和查询权限保留计算方式和已选范围转为 API。
 [POS]: 三个模块使用同一查询结构。跨模块只传口径，不传结果行。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,7 +8,7 @@
 import {computed,ref,watch} from 'vue'
 import MetricPicker from './MetricPicker.vue'
 import {labels} from '../../store/catalog.js'
-import {can,canCreateApi} from '../../store/identity.js'
+import {can,canCreateApi,isShared} from '../../store/identity.js'
 import {metricRequest} from '../../api/metrics.js'
 import {planChanges,queryDraft,queryBody,groupLabels,inspectMetrics,conceptVersions,modes,groupSummary,batchNotice} from './metricPlan.js'
 import MetricSelection from './MetricSelection.vue'
@@ -151,7 +151,7 @@ function submit(){
      <select v-model="jobCode" v-choice class="field mt-2" aria-label="计算任务">
       <option value="">选择任务</option>
       <option v-if="jobCode&&!job" :value="jobCode" disabled>{{jobCode}}（已失效）</option>
-      <option v-for="item in jobs" :key="item.code" :value="item.code">{{item.name}} · {{item.code}} v{{item.revision}}</option>
+      <option v-for="item in jobs" :key="item.code" :value="item.code">{{item.name}} · {{item.code}} v{{item.revision}}{{isShared(item)?' · 已分享':''}}</option>
      </select>
     </label>
     <p v-if="!jobs.length" class="hint">暂无可用任务，请先到标签中心保存计算任务。</p>
