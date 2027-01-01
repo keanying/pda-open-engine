@@ -1,6 +1,6 @@
 /**
  * [INPUT]: fixtures 显式提供测试目录。PDD 的 API 规格、请求头、参数树、模型样例和内存存储。
- * [OUTPUT]: 验证按环境隔离的密钥、请求传递与 curl、关联、嵌套请求、过滤、接口文档、SQL 返回字段裁剪、金额精度、JSON 高亮和旧规格兼容性。
+ * [OUTPUT]: 验证按环境隔离的密钥、请求传递与 curl、关联、嵌套请求和接口文档。核对 SQL 注释两侧的可选筛选、参数绑定、返回字段裁剪、金额精度、JSON 高亮和旧规格兼容性。
  * [POS]: 使用 Node 测试框架隔离本地记录，不读取浏览器数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -209,6 +209,29 @@ test('SQL 识别对象、数组和对象数组，省略可选条件时仍应用�
   const result=send({filters:{stores,minAmt:99.5},items:[{channel:'小程序'}]})
   assert.deepEqual(result.data,[{store_id:'SH001',channel:'小程序'}])
  }
+})
+
+test('SQL 参数忽略注释和引号内的冒号，本机预览保留行尾注释前的筛选',()=>{
+ const sql=[
+  'SELECT order_id FROM dwd_order_detail /* :page',
+  '   :unused */',
+  'WHERE order_id = :id # :pageSize',
+  "AND channel <> 'it''s :literal' -- :apiId"
+ ].join('\n')
+ const params=[]
+ addSqlParams(sql,params)
+ assert.deepEqual(params.map(p=>p.name),['id'])
+ publish({kind:'sql',sql},params)
+ assert.deepEqual(send({id:'O20250617006'}).data,[{order_id:'O20250617006'}])
+})
+
+test('跨行注释两侧的参数各自可选。省略一项时保留另一项筛选',()=>{
+ const sql='SELECT order_id FROM dwd_order_detail\nWHERE order_id=:id /* :page\n*/ AND channel=:channel'
+ const params=[]
+ addSqlParams(sql,params)
+ publish({kind:'sql',sql},params)
+ assert.deepEqual(send({id:'O20250617006'}).data,[{order_id:'O20250617006'}])
+ assert.deepEqual(send({channel:'外卖平台'}).data,[{order_id:'O20250617003'}])
 })
 
 test('请求与响应高亮区分键、转义字符串、负数、布尔值和空值',()=>{

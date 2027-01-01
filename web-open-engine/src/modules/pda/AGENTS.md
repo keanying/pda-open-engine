@@ -1,7 +1,8 @@
 # pda/
 > L2 | Parent: ../AGENTS.md
 
-ownership.js 按环境和账号保存收藏，统一资产归属和授权状态筛选。
-SearchResults.vue 按 API ID 定位详情、文档和订阅。资产表格：点击行打开详情（模型 → ModelDetail，字段 → 仅在所属模型存在时定位字段，标签 → TagDetail，API → ApiDetail），行内主操作、按资产类型发起查询或定位订阅和收藏，共享收藏和贴底分页；全局搜索时显示可清除的关键词。 窄屏将操作排在资产名下方。
+assetIndex.js 从 PDT 读取可见模型和标签。按模型编码关联业务域和数据域，保留 PDD 接口和离线目录。
+ownership.js 按账号和环境保存收藏。联机模型与标签按类型和编码定位，API 按 ID 定位。兼容旧名称收藏。
+SearchResults.vue 共用分类、关键词、领域筛选和分页。按编码查看模型或标签。查询交给 PDQ。按 API ID 定位详情、文档和订阅。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

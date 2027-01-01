@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机联调实例、共享八类角色与独立的浏览器会话。
- * [OUTPUT]: 校验 PDS 菜单、只读查询、角色上限、服务端拒绝以及 PDT 模型、AI、PDQ 与 PDG 共享的字段和行权限。
+ * [OUTPUT]: 校验 PDS 菜单、角色上限与服务端拒绝。验证 PDA 搜索重置筛选并在连接恢复后选中授权模型。核对 PDT、AI、PDQ 与 PDG 的行列权限。
  * [POS]: 仅 --setup 为本机专用实例建号。复用已有超级管理员，不改动已有业务账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -52,6 +52,43 @@ async function fixture(role,profile){
  return {id,password}
 }
 
+async function assetQuery(page){
+ await page.goto(baseURL+'/#/home')
+ const input=page.getByRole('searchbox',{name:'全局搜索',exact:true})
+ const submit=page.getByRole('search').filter({has:input}).getByRole('button',{name:'搜索',exact:true})
+ const search=async()=>{await input.fill('ticket');await submit.click()}
+ await search()
+ await page.waitForURL('**/#/catalog')
+ const results=page.locator('#results')
+ await results.getByRole('heading',{name:'资产列表',exact:true}).waitFor()
+ const ticket=results.getByRole('row').filter({has:page.getByText('ticket',{exact:true})})
+ await ticket.getByText('门票售票明细',{exact:true}).waitFor()
+ const tabs=page.getByRole('tablist',{name:'资产分类'})
+ await tabs.getByRole('tab',{name:'数据模型'}).click()
+ // 清空关键词后检查完整模型范围，避免关键词遮住越权条目。
+ await page.getByRole('button',{name:'清除关键词',exact:true}).click()
+ assert.deepEqual(await results.locator('tbody .c-name code').allTextContents(),scope.models)
+ await tabs.getByRole('tab',{name:'数据标签'}).click()
+ await results.getByText('没有找到匹配的资产',{exact:true}).waitFor()
+ await search()
+ await tabs.getByRole('tab',{name:'全部',exact:true,selected:true}).waitFor()
+ await page.getByText('关键词：ticket',{exact:true}).waitFor()
+ // 仅当前浏览器首个选项请求失败。没有 SQL 文件时也必须能重试。
+ const options='**/api/pdq/queries/options*'
+ await page.route(options,route=>route.fulfill({status:503,json:{error:'第一次连接失败'}}),{times:1})
+ const submitted=[]
+ const track=request=>{
+  if(request.method()==='POST'&&request.url().endsWith('/api/pdq/queries'))submitted.push(request.url())
+ }
+ page.on('request',track)
+ await ticket.getByRole('button',{name:'模型查询',exact:true}).click()
+ await page.waitForURL('**/#/query')
+ await page.getByRole('button',{name:/重新连接/}).click()
+ await page.getByRole('button',{name:'模型查询',exact:true,pressed:true}).waitFor()
+ assert.equal(await page.getByRole('combobox',{name:'数据模型',exact:true}).inputValue(),'ticket')
+ page.off('request',track)
+ assert.deepEqual(submitted,[],'重连只恢复选择，不能执行查询')
+}
 
 async function sharedQuery(page,expectedRows){
  await page.goto(baseURL+'/#/projectQuery')
@@ -127,14 +164,15 @@ async function check(role,browser){
   page.setDefaultTimeout(8000)
   const errors=[]
   page.on('pageerror',err=>errors.push(err.message))
-  await page.goto(baseURL+'/#/query')
+  if(dev)await assetQuery(page)
+  else await page.goto(baseURL+'/#/query')
   if(!hasQuery){
    await page.getByText(/没有权限/).first().waitFor()
    assert.equal(await page.locator('#editor').count(),0)
    await page.goto(baseURL+'/#/home')
    await page.locator('main').waitFor()
   }else if(role!=='superadmin'){
-   await page.getByRole('button',{name:'模型查询',exact:true}).click()
+   if(!dev)await page.getByRole('button',{name:'模型查询',exact:true}).click()
    assert.equal(await page.getByRole('button',{name:'转为 API',exact:true}).count(),edit?1:0)
    assert.equal(await page.getByRole('checkbox',{name:'buyer'}).count(),0)
    await page.locator('.query-tools .primary').click()

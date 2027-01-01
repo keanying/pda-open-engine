@@ -1,7 +1,7 @@
 /**
  * [INPUT]: PDQ 下发的词条、SQL 原文和光标位置。
- * [OUTPUT]: 词表索引、着色区间、HTML 着色、补全和光标所在的语句范围。
- * [POS]: 即席查询、普通 SQL 编辑器和 AI小数共用词法边界。词表由 PDQ 下发。
+ * [OUTPUT]: 词表索引、着色区间、HTML 着色、补全和光标所在的语句范围。sqlCode 保留原行列供校验与参数绑定使用。
+ * [POS]: 即席查询、普通 SQL 编辑器、AI小数和 PDD 共用词法边界。词表由 PDQ 下发。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export function compileCatalog(terms){
@@ -21,6 +21,15 @@ function literalType(token){
  if(/^--|^#(?!\{)|^\/\*/.test(token))return 'c'
  if(/^['"`]/.test(token))return 's'
  if(/^[\d.]/.test(token))return 'n'
+}
+
+// 保持行列位置，避免跨行注释两侧的可选条件合并为一行。
+export function sqlCode(text,maskStrings=false){
+ return text.replace(tokens,word=>{
+  const type=literalType(word)
+  if(type==='c'||maskStrings&&type==='s')return word.replace(/[^\r\n]/g,' ')
+  return word
+ })
 }
 
 export function* sqlTokens(text,catalog){

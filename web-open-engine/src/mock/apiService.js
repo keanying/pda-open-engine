@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 个人目录、会话身份、模型字段、标签、只读预览和分层参数。
- * [OUTPUT]: 为表单、文档和调试提供规格、槽位识别、示例和错误码。保存并运行个人预览。
+ * [INPUT]: 账号记录、会话身份、模型字段、标签、SQL 词法边界、只读预览和分层参数。
+ * [OUTPUT]: 为表单、文档和调试提供规格、示例和错误码。跳过注释和引号识别 SQL 参数，按原有行绑定可选条件。
  * [POS]: 服务端调用由 api/endpoints.js 发起。此处只读写本机记录和个人预览密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,7 @@ import {modelSpec,tags,metricGroups,metricDefinition} from './catalog.js'
 import {copyParams,newParam,paramFilter,paramRows,sampleParams,validateArgs} from './apiParams.js'
 import {dimensions} from './metric.js'
 import {runSql} from './sqlrun.js'
+import {sqlCode} from '../components/editor/sqlLanguage.js'
 
 export const CODES={0:'成功',3001:'查询结果为空',4001:'必填参数为空',4002:'参数类型错误',4005:'请求方法不匹配',4011:'API Key 无效',4031:'未订阅此版本或当前授权不足',4041:'API 不存在或未上线',4091:'接口或依赖版本已变更',5001:'执行失败'}
 export {PARAM_TYPES} from './apiParams.js'
@@ -106,17 +107,17 @@ export const findApi=apiId=>rows().find(r=>apiSpecOf(r).id===apiId)
 
 // ---------- 本机预览 ----------
 const trace=()=>Array.from({length:26},()=>'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random()*36)]).join('')
-// 识别和替换共用占位符语法，跳过字符串和行注释。例：:filters.city、:items[].storeId。
-const slots=/'(?:''|[^'])*'|--[^\n]*|:([A-Za-z_]\w*(?:(?:\[\])?\.[A-Za-z_]\w*)*)/g
+// 识别和绑定共用分层参数语法，如 :filters.city 和 :items[].storeId。
+const slots=/:([A-Za-z_]\w*(?:(?:\[\])?\.[A-Za-z_]\w*)*)/g
 export function addSqlParams(sql,params){
- for(const match of sql.matchAll(slots)){
+ const code=sqlCode(sql,true)
+ for(const match of code.matchAll(slots)){
   const path=match[1]
-  if(!path)continue
   const parts=path.split('.')
   let group=params
   for(const [i,key] of parts.entries()){
    const name=key.replace(/\[\]$/,''),leaf=i===parts.length-1
-   const many=key.endsWith('[]')||leaf&&!path.includes('[]')&&/\bIN\s*\(\s*$/i.test(sql.slice(0,match.index))
+   const many=key.endsWith('[]')||leaf&&!path.includes('[]')&&/\bIN\s*\(\s*$/i.test(code.slice(0,match.index))
    let p=group.find(p=>p.name===name)
    if(!p){
     const type=leaf?(/amt|cnt|num|size|count/i.test(name)?'number':'string'):'object'
@@ -145,19 +146,24 @@ const lit=v=>typeof v==='number'?String(v):"'"+(typeof v==='object'?JSON.stringi
 // 空值省略所在条件，示例 SQL 的每个可选条件放在单独一行。
 export function fillSql(sql,args,params){
  const paths=new Set(paramRows(params).map(p=>p.path))
- const lines=(sql||'').split('\n').flatMap(line=>{
+ // 先按完整语句识别跨行注释和字符串，再逐行判断可选条件。
+ const code=sqlCode(sql||'',true).split('\n')
+ let omitted=false
+ const lines=sqlCode(sql||'').split('\n').flatMap((line,i)=>{
   let missing=false
-  const bound=line.replace(slots,(token,path)=>{
-   if(!path)return token
+  const bound=line.replace(slots,(token,path,at)=>{
+   if(code[i][at]!==':')return token
    const values=paths.has(path)?sqlValue(args,path):[]
    if(!values.length)missing=true
    return values.map(lit).join(', ')
   })
   if(!missing)return [bound]
+  omitted=true
   const head=line.match(/^(.+?\bFROM\s+\w+.*?)\s+WHERE\b/i)
   return head?[head[1]]:[]
  })
  let s=lines.join('\n')
+ if(!omitted)return s
  s=s.replace(/WHERE\s*\n\s*GROUP/i,'\nGROUP').replace(/WHERE\s*$/i,'').replace(/\bWHERE\s+AND\b/i,'WHERE')
  return s.replace(/(FROM\s+\w+\s*)\n\s*AND\b/i,'$1\nWHERE')
 }

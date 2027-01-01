@@ -27,6 +27,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
 - shared/permissions.json 定义八类角色的业务模块和功能上限。Go 嵌入同一份定义，Vue 直接引用。
 - shared/samples/ 只供测试显式载入脱敏工作流、查询表、标签与景区指标 SQL。应用不嵌入样例。
 - web-open-engine/ 构建 43 个 Vue 页面（源码在 src/，页面按模块分目录），提供统一登录、跨环境上线审批、只读查询和独立代理。
+  PDA 顶栏搜索已授权模型和标签。联机时复用 PDT 的领域树与来源。按编码打开 PDQ 模型查询。
   全局搜索旁统一选择环境。前端按账号和标签页记住环境。所有业务请求携带 X-PDA-Environment。切换前保存原工作区，重载后按目标环境鉴权。
   test/ 集中放置前端测试。执行 `pnpm --dir web-open-engine test`。`pnpm --dir web-open-engine test:metrics` 另用 playwright-core 1.55.1 验证指标钻取、标签与普通 API 的浏览器流程。
   `test:starrocks:pdt`、`test:starrocks:pdt:browser` 复验模型、AI 标签、定时计算、单项授权与发布。见 docs/PDT模型与标签联调.md。
@@ -42,7 +43,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
   PDG 数据开发、数据查询与 PDQ 即席查询共用 CodeMirror 编辑快捷键。PDD 和 PDT 复用 PDQ editor 的词表与排版，保留各模块的授权边界。
   PDG 新建 SQL、Python 和 Shell 与 PDQ 新建 SQL 共用文件头。
   自动填写文件名、作者和创建日期。用途、说明和变更记录由用户手填。
-  PDQ 自动保存查询文件。PDD 和 PDT 的 SQL 编辑器自动保存本地草稿。三处都支持 Ctrl+S。
+  PDQ 自动保存查询文件。PDD 和 PDT 的 SQL 编辑器自动保存本地草稿。PDD 恢复时核对来源查询和接口修订号。旧窗口不能覆盖新修订的本机草稿。三处都支持 Ctrl+S。
   PDS 超级管理员配置新建任务类型和 SQL 引擎。全局开关只限制新增任务。Flink SQL 和 Flink JAR 固定实时。
   PDS 功能授权页按角色展示默认模块和功能。点击角色名称筛选账号。
   新账号默认为普通角色。业务模块仅可访问工作台。PDS 另按功能开放，非审批人只看本人记录。

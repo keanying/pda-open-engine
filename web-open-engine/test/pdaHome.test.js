@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDA 工作台 Vue 模板和两种工作台展示范围。
- * [OUTPUT]: 验证所有账号均无模块卡片，完整工作台在页头后直接展示最近工作和待办。
+ * [OUTPUT]: 区分收藏加载、失败和空结果。验证所有账号均无模块卡片，完整工作台在页头后直接展示最近工作和待办。
  * [POS]: 使用空记录渲染工作台。具体角色的路由授权由 pdsRoles.test.js 覆盖。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,11 +14,11 @@ import { renderToString } from 'vue/server-renderer'
 const source = readFileSync(new URL('../src/pages/pda/home.vue', import.meta.url), 'utf8')
 const render = compile(parse(source).descriptor.template.content)
 
-async function home(full) {
+async function home(full, catalog = {loading:false,error:''}) {
   const app = createSSRApp({
     render,
     setup: () => ({
-      full, mock: { currentUser: { name: '测试账号' } }, today: '', mine: '#/review',
+      full, catalog, mock: { currentUser: { name: '测试账号' } }, today: '', mine: '#/review',
       pending: [], expiring: [], failed: 0, mayApply: () => true, ui: { recent: '全部' },
       recent: [], todos: [], tasks: [], notices: [], unread: 0, favorites: [], failure: ''
     })
@@ -38,3 +38,13 @@ for (const full of [false, true]) {
     if (full) assert.match(html, /<\/header>(?:<!--.*?-->\s*)*<section id="row-work"/)
   })
 }
+
+test('读取标签与模型失败时提供重试，加载中和失败时均不误报空收藏', async () => {
+  assert.match(await home(true), /暂无收藏资产/)
+  const loading=await home(true,{loading:true,error:''})
+  assert.doesNotMatch(loading, /暂无收藏资产|读取失败/)
+  const failed=await home(true,{loading:false,error:'目录请求失败'})
+  assert.doesNotMatch(failed, /暂无收藏资产/)
+  assert.match(failed, /模型和标签读取失败.*重试/)
+  assert.doesNotMatch(await home(false,{error:'目录请求失败'}), /读取失败|暂无收藏资产/)
+})

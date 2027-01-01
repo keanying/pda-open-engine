@@ -1,5 +1,5 @@
 <!--
-[INPUT]: ModelQuery 与侧栏复用授权模型。MetricWorkbench 连接服务端指标查询与发布。store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。StarRocks 使用服务端 AI 草稿。
+[INPUT]: 按 PDA 传入的编码打开授权模型，重连保留原目标。ModelQuery 与侧栏复用授权模型。MetricWorkbench 连接服务端指标查询与发布。store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。StarRocks 使用服务端 AI 草稿。
 [OUTPUT]: 同一侧栏就地标记已分享模型。空目录可直接新建根查询。收起后显示即席目录。在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。运行光标所在的语句。可停止、查看日志和分页结果。
 [POS]: PDQ 即席查询入口。queryRun 跟踪服务端只读查询。按授权展示转为 API 与申请导出。转为 API 只传本次成功语句或模型选列。导出只传快照编号和列信息。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -116,6 +116,7 @@ const transferTip=computed(()=>{
 function setMode(model){
  if(modelMode.value===model||!fileSave.flush())return
  modelMode.value=model
+ connectionIssue.value=''
  ai.value=false
  resetOutput()
 }
@@ -128,8 +129,15 @@ async function openSQL(){
  editor.value?.focus?.()
 }
 let generation=0
+// 目标只属于本页。选项请求失败时允许重试，连接成功也不自动执行。
+const requested=ui.queryModel
+ui.queryModel=''
+const connecting=ref(false),connectionIssue=ref('')
 async function connect(){
+ if(connecting.value)return
  if(!can('query')){engine.value='未获查询执行权限';return}
+ connecting.value=true
+ connectionIssue.value=''
  try {
   const options=await queryMode()
   mode.value=options.mode
@@ -139,7 +147,12 @@ async function connect(){
   }
   if(modelMode.value&&!hasModels.value)setMode(false)
   engine.value=engineName(mode.value)
- }catch(e){engine.value=e.message}
+  if(requested){
+   if(mode.value==='starrocks'&&Object.hasOwn(catalog.value,requested))openModel(requested)
+   else connectionIssue.value='该模型当前不可用，请核对数据权限'
+  }
+ }catch(e){connectionIssue.value=e.message}
+ finally{connecting.value=false}
 }
 onMounted(connect)
 function resetOutput(){
@@ -166,9 +179,9 @@ async function stopQuery(){
  }
 }
 async function run(){
- if(!can('query'))return
- if(running.value||!input.value||!modelMode.value&&!task.value)return
+ if(!can('query')||running.value)return
  if(!mode.value)return connect()
+ if(!input.value||!modelMode.value&&!task.value)return
  const active=modelMode.value?{sql:plan.value.sql}:statementAt(body.value,editor.value?.bodyCaret()??0)
  if(!active.sql||!fileSave.flush())return
  const text=modelMode.value?active.sql:active.multiple?withSQLBody(header.value,active.sql):sql.value
@@ -278,9 +291,10 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
       <button v-if="!modelMode" type="button" class="minor !h-8" :disabled="!dirty" v-tip="'立即保存文件（Ctrl + S）'" aria-keyshortcuts="Control+s Meta+s" @click="fileSave.save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
       <button v-if="running" type="button" class="primary danger !h-8" :disabled="!queryId||canceling" @click="stopQuery"><i aria-hidden="true" class="fa-solid fa-stop text-xs"></i>{{canceling?'取消中':'停止'}}</button>
       <button v-else-if="!can('query')" class="minor !h-8" disabled>未获查询执行权限</button>
-      <button v-else class="primary !h-8" :disabled="!!mode&&!input" v-tip="modelMode?'执行模型查询（Ctrl + Enter）':'运行光标所在的 SQL（Ctrl + Enter）'" @click="run"><i aria-hidden="true" class="fa-solid text-xs fa-play"></i>{{mode==='dlc'?'运行 DLC':mode?'运行':'重新连接'}}<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
+      <button v-else class="primary !h-8" :disabled="connecting||!!mode&&!input" v-tip="!mode?'重新读取查询选项':modelMode?'执行模型查询（Ctrl + Enter）':'运行光标所在的 SQL（Ctrl + Enter）'" @click="run"><i aria-hidden="true" class="fa-solid text-xs fa-play"></i>{{connecting?'连接中…':mode==='dlc'?'运行 DLC':mode?'运行':'重新连接'}}<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
      </div>
     </div>
+    <p v-if="connectionIssue" role="alert" class="mb-2 break-words text-xs text-rose-600">{{connectionIssue}}</p>
     <ModelQuery v-if="modelMode" :key="selection.code" v-model="selection" :models="catalog" :plan="plan" @run="run"/>
     <div v-show="!modelMode" class="sql-box">
      <QueryEditor v-if="task" ref="editor" :key="current" :models="catalog" v-model="sql" @run="run"/>
@@ -304,7 +318,7 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
      <span v-if="stale" class="text-xs text-amber-700">条件已更改，请重新运行</span>
      <StatusTag v-else-if="status" :text="status"/>
      <span v-if="result?.ok" class="hidden md:inline truncate">{{result.truncated?'仅预览 ':''}}{{result.total}} 行 · {{result.ms}}ms · {{result.table}}</span>
-     <span v-else class="hidden md:inline text-slate-400">{{engine}}</span>
+     <span v-else-if="!connectionIssue" class="hidden md:inline text-slate-400">{{engine}}</span>
     </template>
     <template #actions>
      <template v-if="tab==='result'&&result?.ok&&result.rows.length">

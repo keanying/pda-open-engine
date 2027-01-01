@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 当前账号可见的环境目录、sqlFile 正文和查询输入。测试可注入内存表。
+ * [INPUT]: 当前账号可见的环境目录、sqlFile 正文与 sqlCode 的注释识别。测试可注入内存表。
  * [OUTPUT]: runSql 仅对可见行做本机只读预览。assist 依据当前语句与追问生成分行 SQL，或检查订单明细的投影和分组。
  * [POS]: 实际查询由 PDQ 服务执行。本机助手只在目录存在匹配字段时建议 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,6 +7,7 @@
 import {models,modelSpec,M} from './catalog.js'
 import {mock} from './mock.js'
 import {sqlBody} from '../store/sqlFile.js'
+import {sqlCode} from '../components/editor/sqlLanguage.js'
 
 const num=v=>{const n=Number(String(v??'').replace(/,/g,''));return v===''||v==null||isNaN(n)?null:n}
 const fmt2=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -33,7 +34,7 @@ function cond(c,get){
  return {'=':both?a===b:x===v,'!=':both?a!==b:x!==v,'<>':both?a!==b:x!==v,'>':both&&a>b,'<':both&&a<b,'>=':both&&a>=b,'<=':both&&a<=b}[op]
 }
 
-const cleanSQL=sql=>sqlBody(sql||'').replace(/^[ \t]*#(?!\{)[^\r\n]*/gm,'').replace(/--[^\n]*/g,'').replace(/\s+/g,' ').trim().replace(/;$/,'')
+const cleanSQL=sql=>sqlCode(sqlBody(sql||'')).replace(/\s+/g,' ').trim().replace(/;$/,'')
 const selectParts=clean=>clean.replace(/'(?:''|[^'])*'|\b[A-Za-z_]\w*\.([A-Za-z_]\w*)/g,(token,field)=>field||token).match(/^select (.+?) from (\w+)(?: (?:as )?(?!where\b|group\b|order\b|limit\b)\w+)?(?: where (.+?))?(?: group by (.+?))?(?: order by (.+?))?(?: limit (\d+))?$/i)
 
 // 执行只读 SQL；返回 {ok, columns, rows, log, ms, table, model}

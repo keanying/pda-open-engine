@@ -1,6 +1,6 @@
 /**
  * [INPUT]: fixtures 显式提供测试目录。Node 测试框架、隔离的浏览器存储、PDS 角色和本地审批规则。
- * [OUTPUT]: 验证模块准入、数据范围、授权草稿、账号隔离、回收筛选、到期边界、字段分级、查询、API 调用和明文导出资格。
+ * [OUTPUT]: 验证检索与收藏隔离、模块准入、数据范围、授权草稿、账号隔离、回收筛选、到期边界、字段分级、查询、API 调用和明文导出资格。
  * [POS]: 独立进程模拟登录账号。样例与平台授权分开验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -25,6 +25,7 @@ installRecords()
 const user = { id: 'u01', name: '一号', roles: ['analyst'] }
 Object.assign(identity, { mode: 'platform', user })
 const { mock } = await import('../src/mock/mock.js')
+const { projectAssets } = await import('../src/modules/pda/assetIndex.js')
 const { favorite, matchesTab } = await import('../src/modules/pda/ownership.js')
 const now = new Date('2026-12-15T00:00:00Z')
 const item = { name: '订单明细模型', level: 'F2', owner: user.name }
@@ -206,4 +207,45 @@ test('PDS 建号和授权复用登录入口，携带当前环境和账号版本'
     ['/api/pdg/session/accounts','POST',user.id,'pre',account],
     ['/api/pdg/session/accounts/a%40local','PUT',user.id,'pre',access]
   ])
+})
+
+test('PDA 联机检索按授权模型归域，组合标签只列一次，复核项不进入结果', () => {
+  const physical = [
+    {code:'m1', name:'明细', owner:user.id, revision:1, business:'票务',domain:'交易',level:'F2'},
+    {code:'m2', name:'明细', owner:'u02', revision:2, business:'酒店',domain:'交易'},
+    {code:'m3', name:'待采集', status:'available'}
+  ]
+  const tag = (code,model) => ({code, owner:'u02', body:{model,aggregate:'SUM',field:'amount'}})
+  const {rows,groups} = projectAssets({
+    metrics:[tag('in','m1'),tag('out','m2'),{code:'net',body:{formula:{left:'in',op:'-',right:'out'}}}],
+    reviewMetrics:[tag('review','m2')],
+    names:{net:'净额'}
+  },physical)
+  assert.equal(groups.length,2)
+  assert.equal(new Set(groups.map(g=>g.id)).size,2)
+  assert.deepEqual(rows.map(x=>x.code),['m1','m2','m3','in','out','net'])
+  for(const group of groups){
+    const found=rows.filter(r=>r.sources.some(k=>group.codes.includes(k)))
+    assert.deepEqual(found.map(r=>r.code),group.business==='票务'?['m1','in','net']:['m2','out','net'])
+  }
+  assert.equal(rows[0].level,'F2')
+  assert.equal(rows[5].name,'净额')
+  assert.ok(matchesTab(rows[0],'我创建的',user.name))
+  assert.ok(!matchesTab(rows[1],'我负责的','u02'))
+  assert.deepEqual(rows.slice(0,3).map(m=>m.shared),[false,true,false])
+  assert.deepEqual(projectAssets({metrics:[]},[]).rows,[])
+})
+
+test('PDA 同名资产按类型和编码收藏，改名保留，取消仅影响该条目', () => {
+  const model={name:'订单',type:'模型',code:'order',live:{}}
+  const others=[{...model,code:'orders'},{...model,type:'标签'},{...model,type:'API',apiId:'order'}]
+  const saved=item=>matchesTab(item,'已收藏')
+  favorite(model)
+  assert.ok(saved({...model,name:'更名'}))
+  assert.ok(!others.some(saved))
+  favorite(others[0])
+  favorite(model)
+  assert.ok(!saved(model))
+  assert.ok(saved(others[0]))
+  favorite(others[0])
 })

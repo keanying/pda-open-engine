@@ -1,6 +1,6 @@
 /**
  * [INPUT]: editorSave、scriptDraft 和 queries。从空目录创建文件，使用 Vue 作用域、可控时钟和内存存储。
- * [OUTPUT]: 验证保存时机、快捷键、失败重试、当前文件、跨查询草稿隔离与清理。
+ * [OUTPUT]: 验证保存时机、快捷键、失败重试和当前文件。核对转入 SQL 与接口修订的草稿隔离。检查旧窗口的写入与清理。
  * [POS]: Web 编辑器测试。独立进程模拟浏览器事件，不触发运行、审批或发布。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {effectScope,reactive,ref} from 'vue'
 import {useEditorSave,flushEditors,SAVE_DELAY} from '../src/store/editorSave.js'
-import {useScriptDraft} from '../src/store/scriptDraft.js'
+import {apiDraftSource,useScriptDraft} from '../src/store/scriptDraft.js'
 import {activeTaskId,rememberTask,addTask,saveTask,removeTask,tasks} from '../src/store/queries.js'
 
 globalThis.window=new EventTarget()
@@ -149,29 +149,64 @@ test('同一文件已被另一窗口修改时另存副本。保留手填注释�
  assert.equal(tasks().find(t=>t.id===task.id).values[2],'SELECT 1')
 })
 
-function open(t,identity,mode='kind',queryId){
- const form=reactive({[mode]:'sql',name:'原名',sql:'SELECT 1',params:[{name:'id'}]})
+function open(t,identity,mode='kind',preset,revision){
+ const form=reactive({[mode]:'sql',name:'原名',sql:preset?.sql??'SELECT 1',params:[{name:'id'}]})
  const dialog=ref({open:true})
- const session=mount(t,()=>useScriptDraft(form,mode,dialog,identity,queryId))
+ const session=mount(t,()=>useScriptDraft(form,mode,dialog,identity,apiDraftSource(preset),revision))
  return {form,...session}
 }
 
-test('PDD 恢复空 SQL、名称和嵌套表单。其他接口和 PDT 不读取这份草稿',t=>{
- const id=['api',12]
- const a=open(t,id)
- a.form.name='未提交'
- a.form.sql=''
- a.form.params[0].name='storeId'
- assert.ok(shortcut())
- a.stop()
- const b=open(t,id)
- assert.equal(b.editor.state.value,'restored')
- assert.equal(b.form.sql,'')
- assert.equal(b.form.name,'未提交')
- assert.equal(b.form.params[0].name,'storeId')
- assert.equal(open(t,['api',13]).form.name,'原名')
- assert.equal(open(t,['tag',12],'mode').form.name,'原名')
- assert.ok(b.editor.clear())
+for(const [entry,id] of Object.entries({离线编辑:['api',12],新建:['api','new','model','','']})){
+ test('PDD '+entry+'恢复空 SQL、名称和嵌套表单。其他接口和 PDT 不读取这份草稿',t=>{
+  const a=open(t,id)
+  a.form.name='未提交'
+  a.form.sql=''
+  a.form.params[0].name='storeId'
+  assert.ok(shortcut())
+  a.stop()
+  const b=open(t,id)
+  assert.equal(b.editor.state.value,'restored')
+  assert.equal(b.form.sql,'')
+  assert.equal(b.form.name,'未提交')
+  assert.equal(b.form.params[0].name,'storeId')
+  assert.equal(open(t,['api',13]).form.name,'原名')
+  assert.equal(open(t,['tag',12],'mode').form.name,'原名')
+  assert.ok(b.editor.clear())
+ })
+}
+
+test('PDD 仅恢复同一修订的草稿。旧窗口清理不影响新版',t=>{
+ const load=revision=>open(t,['api','tickets'],'kind',undefined,revision)
+ const legacy=load()
+ legacy.form.sql='SELECT 0'
+ legacy.stop()
+ const old=load(2)
+ assert.equal(old.form.sql,'SELECT 1')
+ old.form.sql='SELECT 2'
+ old.form.name='旧名称'
+ old.form.params[0].name='oldId'
+ old.editor.flush()
+ assert.deepEqual(load(2).form,old.form)
+ const current=load(3)
+ assert.equal(current.editor.state.value,'')
+ assert.deepEqual(current.form,{kind:'sql',sql:'SELECT 1',name:'原名',params:[{name:'id'}]})
+ current.form.sql='SELECT 3'
+ current.editor.flush()
+ assert.ok(old.editor.clear())
+ assert.equal(load(3).form.sql,'SELECT 3')
+})
+
+test('PDD 旧修订窗口关闭时自动保存，不覆盖新修订的本机草稿',t=>{
+ const load=revision=>open(t,['api','orders'],'kind',undefined,revision)
+ const old=load(2)
+ const current=load(3)
+ current.form.sql='SELECT 333'
+ current.stop()
+ old.form.sql='SELECT 2222'
+ assert.equal(old.editor.flush(),false)
+ assert.equal(old.editor.state.value,'failed')
+ old.stop()
+ assert.equal(load(3).form.sql,'SELECT 333')
 })
 
 test('PDT 切回可视化前保留脚本快照。提交或放弃后不再写回',t=>{
@@ -192,9 +227,18 @@ test('PDT 切回可视化前保留脚本快照。提交或放弃后不再写回'
  assert.equal(c.editor.state.value,'')
 })
 
+test('本机与 DLC 同名查询未带编号时，仅恢复相同 SQL 的草稿',t=>{
+ const load=sql=>open(t,['api','new','sql','','订单'],'kind',{kind:'sql',sql})
+ const first=load('SELECT 1')
+ first.form.sql='SELECT 111'
+ first.stop()
+ assert.equal(load('SELECT 1').form.sql,'SELECT 111')
+ assert.equal(load('SELECT 2').form.sql,'SELECT 2')
+})
+
 test('PDQ 同名查询重跑时带入新 SQL。旧窗口清理时保留新草稿',t=>{
  const id=['api','new','sql','','门票','pdq']
- const load=queryId=>open(t,id,'kind',queryId)
+ const load=queryId=>open(t,id,'kind',{kind:'sql',queryId,sql:'SELECT 1'})
  const a=load('first')
  a.form.sql='SELECT 2'
  a.editor.flush()

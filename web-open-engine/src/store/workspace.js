@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前环境的 API 目录集合、登录会话与路由。旧本地目录只回退至所属账号和环境。
- * [OUTPUT]: 提供 ui 工作状态、PDQ 选中的返回字段和按 API ID 定位的草稿、跨页定位的订阅、账号与申请编号、路由跳转、API 目录分组（apiDirs / dirTree）和 startFlow（其他页面发起新建 / 编辑 API 时写入 ui.apiIntent 并跳到 API 目录打开弹窗）。
+ * [OUTPUT]: 提供 ui 工作状态、待打开的模型编码、PDQ 选中的返回字段和按 API ID 定位的草稿、跨页定位的订阅、账号与申请编号、路由跳转、API 目录分组（apiDirs / dirTree）和 startFlow（其他页面发起新建 / 编辑 API 时写入 ui.apiIntent 并跳到 API 目录打开弹窗）。
  * [POS]: 在搜索、查询和申请之间保留用户输入。申请仅传递尚未提交的目标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,7 +12,7 @@ export function go(page){location.hash='/'+page}
 export const ui=reactive({
  path:'',filters:[],columns:[],metrics:[],dimensions:[],measures:[],
  get statement(){return this.sql},
- method:"POST",jump:go,keyword:'',type:'全部',level:'',tag:'全部',recent:'全部',sql:'',asset:'',
+ method:"POST",jump:go,keyword:'',type:'全部',level:'',tag:'全部',recent:'全部',sql:'',asset:'',queryModel:'',
  owner:'',domains:[],access:'全部',applicant:'用户',scope:'',
  format:'CSV',fields:[],accessIntent:null,subscriptionTarget:'',accountFocus:'',requestBox:'',requestFocus:'',exportDraft:null,exportReason:'',reason:'',period:'30 日',years:1,operations:['查询'],plainFields:[],exportPlain:[],records:mock.list(),
  // 统一搜索已去掉：搜索落到数据资产（关键词经 ui.keyword 传过去）

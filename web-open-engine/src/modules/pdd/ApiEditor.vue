@@ -1,15 +1,16 @@
 <!--
-[INPUT]: PDQ 预填已查询的模型选列或单条 SQL。本地草稿按本次查询编号恢复。普通 API 目录提供授权字段、分享标识与发布版本。指标目录提供标签和确认的概念。离线模式使用个人配置。
-[OUTPUT]: 三步编辑来源、分层参数与返回列。识别 SQL 后由服务端校验列。保存草稿和上线分开提交。
-[POS]: PDD API 目录的新建 / 编辑入口；其他页面的「创建 API」经 startFlow 进到这里。
+[INPUT]: PDQ 预填模型选列或单条 SQL。接口目录提供授权字段、分享标识和修订号。指标目录提供标签和概念。
+[OUTPUT]: 编辑来源、分层参数与返回列。跳过 SQL 前导注释校验查询开头。保存或上线时提交原文和打开时的修订号。
+[POS]: PDD 普通 API 的新建和编辑入口。按转入来源和修订号恢复草稿。提示跨窗口修订冲突。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import CodeSample from '../../components/data/CodeSample.vue'
 import {ref,toRef,reactive,computed,onMounted,watch} from 'vue'
 import SqlEditor from '../../components/editor/SqlEditor.vue'
+import {sqlCode} from '../../components/editor/sqlLanguage.js'
 import ScriptDraftStatus from '../../components/editor/ScriptDraftStatus.vue'
-import {useScriptDraft} from '../../store/scriptDraft'
+import {apiDraftSource,useScriptDraft} from '../../store/scriptDraft'
 import ApiParamRows from './ApiParamRows.vue'
 import {apiSpecOf,tagPlan,fieldsOf,saveApi,newApiId,DEFAULT_PARAMS,previewEnvelope,sampleEnvelope,activeFields as localFields,joinError,sampleArgs,addSqlParams} from '../../mock/apiService'
 import {copyParams,newParam,paramError} from '../../mock/apiParams'
@@ -29,6 +30,8 @@ const dialog=ref()
 const editing=!!props.row
 const old=props.row?apiSpecOf(props.row):null
 const remote=!!directory.engine
+// 编辑期间目录可刷新。恢复和提交始终使用打开表单时的修订号。
+const revision=remote&&editing?(props.row.endpoint?.revision??0):undefined
 const prefix=remote?directory.prefix:'/api'
 const pool=computed(()=>remote?Object.keys(directory.models).sort():models().filter(m=>m.values[M.domain]&&m.values[M.assign]!=='待确认'&&m.values[M.src]!=='已归档').map(m=>m.values[0]))
 const activeFields=model=>remote?(directory.models[model]?.fields||[]).map(field=>({field})):localFields(model)
@@ -75,7 +78,7 @@ watch(()=>form.kind,kind=>{if(remote&&kind==='tag'&&!book.value)readTags()},{imm
 const identity=editing?['api',props.row.id]:['api','new',presetKind,props.preset?.dir||'',props.preset?.asset||'']
 // 同名查询多次执行时，不恢复另一次查询留在本机的 SQL。
 if(props.preset?.queryId)identity.push('pdq')
-const draft=useScriptDraft(form,'kind',dialog,identity,props.preset?.queryId)
+const draft=useScriptDraft(form,'kind',dialog,identity,apiDraftSource(props.preset),revision)
 const tab=ref('source')
 const TABS=[['source','① 数据来源'],['params','② 请求参数'],['response','③ 返回与分页']]
 const KINDS=[['tag','数据标签','fa-tags','不同模型的标签组合成一个 API'],['model','数据模型','fa-table','单模型，或多个模型关联'],['sql','自定义 SQL','fa-code','开发者写 SQL 作为逻辑']]
@@ -159,7 +162,7 @@ const sourceIssue=computed(()=>{
  const invalidJoin=remote&&form.kind==='tag'?'':joinError(source.value,activeFields)
  if(invalidJoin)return invalidJoin
  if(grouping.value.issue)return grouping.value.issue
- if(form.kind==='sql'&&!/^\s*(--[^\n]*\n\s*)*(select|with)\b/i.test(form.sql))return 'SQL 须为只读查询（SELECT / WITH）'
+ if(form.kind==='sql'&&!/^\s*(select|with)\b/i.test(sqlCode(form.sql)))return 'SQL 须为只读查询（SELECT / WITH）'
  return ''
 })
 const responseIssue=computed(()=>{
@@ -169,7 +172,7 @@ const responseIssue=computed(()=>{
 })
 const checks={source:sourceIssue,params:paramIssue,response:responseIssue}
 const tried=ref('')
-const error=computed(()=>serverError.value||(tried.value===tab.value?checks[tab.value].value:''))
+const error=computed(()=>serverError.value||(draft.state.value==='failed'&&draft.conflict.value)||(tried.value===tab.value?checks[tab.value].value:''))
 function validateThrough(step){
  for(const [key] of TABS){
   if(checks[key].value){
@@ -235,7 +238,7 @@ function submit(status){
   if(remote){
    const spec=payload()
    if(status==='已发布'&&props.row?.endpoint?.online&&!window.confirm('发布新版本后，原版本订阅将失效。确认发布？'))return
-   const saved=await endpointRequest('save',{spec,revision:props.row?.endpoint?.revision||0,publish:status==='已发布'})
+   const saved=await endpointRequest('save',{spec,revision:revision??0,publish:status==='已发布'})
    await reloadEndpoints()
    dirKey=endpointKeyForId(saved.apiId)
    row=endpointRows.value.find(r=>r.id===saved.apiId&&r.endpoint.revision===saved.revision)

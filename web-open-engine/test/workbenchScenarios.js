@@ -1,6 +1,6 @@
 /**
  * [INPUT]: metricBrowser 的隔离应用与真实登录会话。仅写临时库，使用授权模型元数据。
- * [OUTPUT]: 验证标签入口、本体目录、普通 API 草稿、真实无会话调用、订阅与文档、指标目录返回和窄屏交互。
+ * [OUTPUT]: 验证标签入口、本体目录和普通 API 草稿。注释中的参数名不影响发布。核对无会话调用、订阅与文档、指标目录返回和窄屏交互。
  * [POS]: 补充指标对账用例。从页面操作进入，核对下载文件和显示的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -97,7 +97,7 @@ test('普通接口与标签 · 按需看代码、切换结果、密钥遮蔽、�
  await modal.getByRole('alert').filter({hasText:'请至少返回一个字段'}).waitFor()
  await modal.getByRole('checkbox',{name:/orders/}).check()
  await click('修改')
- await input('API 查询 SQL').fill('SELECT COUNT(*) AS orders, COUNT(buyer) AS visitors FROM ticket')
+ await input('API 查询 SQL').fill('/* :page */ SELECT COUNT(*) AS orders, COUNT(buyer) AS visitors FROM ticket # :pageSize')
  await click('下一步')
  await click('下一步')
  assert.ok(await modal.getByRole('checkbox',{name:/orders/}).isChecked())

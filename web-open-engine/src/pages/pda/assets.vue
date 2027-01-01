@@ -1,5 +1,5 @@
 <!--
-[INPUT]: SearchResults、当前账号的资产归属规则和当前环境的授权记录。
+[INPUT]: assetIndex 与 SearchResults 共用授权资产。ownership 按账号判定归属。
 [OUTPUT]: 我的资产按归属切换页签。窄屏将页签分为两列。按数据模型、数据标签或 API 筛选资产。
 [POS]: PDA 个人资产入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,6 +10,7 @@ import SearchResults from '../../modules/pda/SearchResults.vue'
 import VanishingInput from '../../components/base/VanishingInput.vue'
 import Dropdown from '../../components/base/dropdown/Dropdown.vue'
 import DropdownItem from '../../components/base/dropdown/DropdownItem.vue'
+import {useAssets} from '../../modules/pda/assetIndex.js'
 import {mock} from '../../mock/mock'
 import {ui} from '../../store/workspace'
 const TABS=[['我创建的','fa-pen-to-square'],['我负责的','fa-user-check'],['已获权','fa-key'],['已收藏','fa-star']]
@@ -17,7 +18,8 @@ const KINDS=[['全部','全部类型','fa-layer-group'],['模型','数据模型'
 const tab=ref('我创建的'),kind=ref('全部'),query=ref('')
 const types=computed(()=>kind.value==='全部'?['模型','标签','API']:[kind.value])
 import {matchesTab} from '../../modules/pda/ownership.js'
-const all=computed(()=>mock.search('','全部','',ui.records).filter(x=>['模型','标签','API'].includes(x.type)))
+const catalog=useAssets(ui)
+const all=computed(()=>catalog.items.filter(x=>['模型','标签','API'].includes(x.type)))
 const count=t=>all.value.filter(x=>matchesTab(x,t,mock.currentUser.name)).length
 function reset(){kind.value='全部';query.value=''}
 </script>
@@ -42,6 +44,6 @@ function reset(){kind.value='全部';query.value=''}
    <button class="op" @click="reset">清空</button>
   </div>
  </section>
- <SearchResults :tab="tab" :types="types" kind="全部" :query="query" @reset="reset"/>
+ <SearchResults :catalog="catalog" :tab="tab" :types="types" :query="query" @reset="reset"/>
 </main>
 </template>

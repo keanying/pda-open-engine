@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 登录账号、PDS 本人申请、已读事件、有效资产和 PDD 草稿 ID。
+[INPUT]: assetIndex 按收藏加载已授权的模型和标签。登录账号、PDS 本人申请、已读事件、有效资产和 PDD 草稿 ID。
 [OUTPUT]: 展示问候、真实工作记录与申请提醒。完整工作台在页头下方直接展示最近工作与待办。
 [POS]: PDA 工作台按账号展示业务内容。模块切换由 App 的顶栏与导航抽屉提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -13,7 +13,8 @@ import { ui, startFlow } from "../../store/workspace.js"
 import {computed,onMounted} from 'vue'
 import { canModule, mayApply } from '../../store/identity.js'
 import { pending, requests, failure, notices, unread, markRead, refreshInbox as load, eventTime } from '../../store/inbox.js'
-import { matchesTab } from '../../modules/pda/ownership.js'
+import { useAssets } from '../../modules/pda/assetIndex.js'
+import { favorites as saved, matchesTab } from '../../modules/pda/ownership.js'
 import { tasks as queries, rememberTask } from '../../store/queries.js'
 import { kinds, dateTime, states, assetName } from '../../modules/pds/requests.js'
 import { go } from '../../store/workspace.js'
@@ -41,13 +42,13 @@ function inspect(row) {
 const today=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})
 const failed=computed(()=>tasks.filter(t=>t.values[3]==='失败').length)
 onMounted(load)
-const assets = computed(() => mock.search('', '全部', '', ui.records))
-const favorites = computed(() => assets.value.filter(x=>matchesTab(x,'已收藏',mock.currentUser.name)))
+const catalog = useAssets(ui, saved.value.length>0)
+const favorites = computed(() => catalog.items.filter(x=>matchesTab(x,'已收藏',mock.currentUser.name)))
 const recent = computed(() => {
  const files = canModule('PDQ') ? queries().filter(r=>r.values[3]).map(r=>({
     id:r.id, name:r.values[0], summary:r.values[1], time:r.values[3], kind:'查询'
  })) : []
- const drafts = assets.value.filter(x=>x.type==='API' && x.values[4]==='草稿' && x.owner===mock.currentUser.name)
+ const drafts = catalog.items.filter(x=>x.type==='API' && x.values[4]==='草稿' && x.owner===mock.currentUser.name)
    .map(x=>({id:x.apiId||x.code,apiId:x.apiId,name:x.name,summary:x.description,kind:'API 草稿'}))
  return [...files.sort((a,b)=>b.time.localeCompare(a.time)),...drafts].filter(x=>ui.recent==='全部'||x.kind===ui.recent).slice(0,5)
 })
@@ -209,14 +210,15 @@ function hint(record){
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
-                <tr v-for="item in favorites.slice(0,5)" :key="item.type+item.code">
+                <tr v-for="item in favorites.slice(0,5)" :key="item.type+(item.apiId||item.code)">
                   <td class="px-5 py-3">{{ item.name }}<small class="block text-slate-500">{{ item.code }}</small></td>
                   <td class="px-3 py-3">{{ item.level }}</td>
                   <td class="px-3 py-3">{{ item.description }}</td>
                   <td class="px-3 py-3">{{ item.type==='API'?item.values[4]:item.access }}</td>
                   <td class="px-5 py-3 text-right"><button class="op" @click.stop="viewFavorite(item)">查看</button></td>
                 </tr>
-                <tr v-if="!favorites.length"><td colspan="5" class="p-5 text-center text-slate-500">暂无收藏资产</td></tr>
+                <tr v-if="catalog.error"><td colspan="5" class="p-5 text-center text-rose-600">模型和标签读取失败 <button class="op" @click="catalog.refresh">重试</button></td></tr>
+                <tr v-else-if="!favorites.length&&!catalog.loading"><td colspan="5" class="p-5 text-center text-slate-500">暂无收藏资产</td></tr>
               </tbody>
             </table>
           </div>
