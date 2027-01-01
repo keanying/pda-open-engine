@@ -24,7 +24,7 @@ function visit(level,row){
  <section v-if="data" class="metric-rows">
   <header class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
    <strong class="rows-heading">{{preview?'样例预览':'查询结果'}}</strong>
-   <span>共 {{data.total}} 行</span><time class="ml-auto">{{new Date(data.asOf).toLocaleString()}}</time>
+   <span>共 {{data.total}} 行</span><time class="ml-auto">{{new Date(data.asOf).toLocaleString('zh-CN',{hour12:false})}}</time>
    <span v-if="data.batch" :title="data.batch">批次 {{data.batch.slice(0,10)}}</span>
    <InfoTip v-else-if="!preview" text="实时读取，翻页会重新计算。"/>
    <span v-if="preview && data.total>data.pageSize">仅显示前 {{data.pageSize}} 行</span>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 环境库名、PDS 已裁剪的模型字段、行限制和已校验的请求参数。
- * [OUTPUT]: Compile 与 CompileStatement 共用授权查询。按输出列稳定排序。PDQ 限行取样，PDD 另取总行数。
+ * [OUTPUT]: CompileModel 为 PDT 编译单表预览。Compile 与 CompileStatement 共用授权查询。按输出列稳定排序。PDQ 限行取样，PDD 另取总行数。
  * [POS]: 行过滤先于关联和聚合。模型模式与 SQL 模式共用受限子查询和参数绑定。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -90,6 +90,12 @@ func Compile(spec Spec, scope Scope, args Args) (Plan, error) {
 		return Plan{}, err
 	}
 	return compileSource(spec, scope, args)
+}
+
+// CompileModel 只读一张已授权的物理表，不接收调用方的 SQL、参数或关联。
+func CompileModel(code string, scope Scope) (Plan, error) {
+	spec := Spec{Source: Source{Kind: "model", Models: []string{code}}}
+	return compileSource(spec, scope, Args{})
 }
 
 // CompileStatement 与 API 共用 SQL 边界。即席分析没有 API 参数或发布元数据。

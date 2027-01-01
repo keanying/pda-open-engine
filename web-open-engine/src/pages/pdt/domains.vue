@@ -1,11 +1,15 @@
 <!--
-[INPUT]: mock/catalog 的业务域 / 数据域文件夹、模型、标签定义。
-[OUTPUT]: 左侧树管理五级目录。右侧按数据模型、数据标签切换列表。业务域汇总下级资产，数据域显示直属资产。
+[INPUT]: StarCatalog 按会话环境读取 StarRocks 目录。以下为个人目录。mock/catalog 的业务域 / 数据域文件夹、模型、标签定义。
+[OUTPUT]: 联机环境优先显示共享资产。个人视图提供以下操作。左侧树管理五级目录。右侧按数据模型、数据标签切换列表。业务域汇总下级资产，数据域显示直属资产。
 模型页签提供表名匹配和归入，标签页签提供新建和编辑。两类资产均可查看详情和移动。
 [POS]: PDT 路由内容，导航和顶部搜索由 App 提供；资产组织的起点。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
+import StarCatalog from '../../modules/pdt/StarCatalog.vue'
+import {source as catalogSource} from '../../store/catalog.js'
+import {ref as toggleRef} from 'vue'
+const personalView=toggleRef(false)
 import {ref,computed,nextTick,watch} from 'vue'
 import DomainTree from '../../modules/pdt/DomainTree.vue'
 import ModelDetail from '../../modules/pdt/ModelDetail.vue'
@@ -69,7 +73,9 @@ const newTag=()=>editor.value={model:shownModels.value[0]?.values[0]||''}
 const editTag=t=>editor.value={name:t}
 </script>
 <template>
-<main id="main" class="px-4 sm:px-6 pb-8 space-y-4">
+<StarCatalog v-if="catalogSource.starrocks&&!personalView" page="domains" @personal="personalView=true"/>
+<main v-else id="main" class="px-4 sm:px-6 pb-8 space-y-4">
+ <button v-if="catalogSource.starrocks" type="button" class="op" @click="personalView=false"><i class="fa-solid fa-arrow-left mr-2" aria-hidden="true"></i>返回 StarRocks 共享目录</button>
  <PageHeader title="数据领域" desc="业务域下按文件夹（数据域）归类模型和标签，最多 5 层；右键文件夹可更名、删除、移动。"/>
  <SideLayout title="数据领域" width="220px" :count="domainTree().length">
   <template #actions><button class="op-icon" v-tip="'新建业务域'" aria-label="新建业务域" @click.stop="tree.add('')"><i aria-hidden="true" class="fa-solid fa-plus text-xs"></i></button></template>

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 当前会话、环境授权目录、审核功能、本人身份及带版本的申请单。
+ * [INPUT]: 当前会话、请求内固定的环境授权目录、审核功能、本人身份及带版本的申请单。
  * [OUTPUT]: 通过环境连接查询与审批单据、回收授权和下载导出。临时运维仅可申请当前环境。
  * [POS]: PDS 统一身份接口。会话身份确定操作人与可见范围，客户端不能提交状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -136,7 +136,7 @@ func (s *Identity) requests(w http.ResponseWriter, r *http.Request, u Account, r
 				http.Error(w, "请先切换到申请运维的目标环境", 422)
 				return
 			}
-			if err := input.valid(u, s.config.Stages, s.catalog()); err != nil {
+			if err := input.valid(u, s.config.Stages, s.catalog(r.Context())); err != nil {
 				http.Error(w, err.Error(), 422)
 				return
 			}
@@ -215,7 +215,7 @@ func (s *Identity) requests(w http.ResponseWriter, r *http.Request, u Account, r
 		return
 	}
 	if action == "approve" && a.Kind != "export" {
-		if err := a.RequestInput.valid(owner, s.config.Stages, s.catalog()); err != nil {
+		if err := a.RequestInput.valid(owner, s.config.Stages, s.catalog(r.Context())); err != nil {
 			http.Error(w, err.Error(), 409)
 			return
 		}

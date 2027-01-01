@@ -41,13 +41,18 @@ metricScenarios.js 用真实页面核对连线、钻取、改版和授权。对�
 metricGuide.js 读取手册中的 JSON 和 GET 参数。将四种读取方式的九行结果与独立 SQL 对照。返回换批验证的初始值。
 metricSeed.js 为 SQLite 和 StarRocks 登记相同的景区、退款、目标和概念映射。
 modelQuery.test.js 核对模型投影、组合筛选、排序、精度和转 API 来源。
-starrocksClient.js 读取 PDQ 快照。使用专用开发者与受限账号。共享独立 SQL 对账入口与首次密钥签发。通过正式接口确认口径并订阅，分离应用调用和开发会话。
+starrocksClient.js 等待指定任务的整分钟调度。核对模型版本。读取 PDQ 快照。使用专用开发者与受限账号。共享独立 SQL 对账入口与首次密钥签发。通过正式接口确认口径并订阅，分离应用调用和开发会话。
 endpointBrowser.js 在联调页面实测普通 API 的三种来源。核对请求不带会话、金额精度、线上文档、调用追踪号和窄屏布局。
 endpointScenarios.js 在 8089 对账普通 API 的草稿、发布、订阅、鉴权、换版、日月组合与真实调用。
-roleScenarios.js 逐个登录八类角色。核对创建 API、PDQ 和 PDG 的行列范围及审批边界。仅显式 --setup 建立受限账号。
+pdtAssets.test.js 核对共享标签来源、列变化、任务状态和 SQL 口径互转。
+pdtFixture.js 定义跨粒度标签的固定口径和独立 SQL 对账。
+pdtReader.js 用专用分析师核对单标签授权、城市行限制和权限回收。
+pdtScenarios.js 核对列版本、权限与跨月公式。等待真实定时计算后对账 PDQ 与正式 API。
+pdtBrowser.js 复查 SQL 与可视化切换及小屏操作。采集模型、试算并核对日成交。仅连接本机 pda-coder 时验证 AI 草稿和撤销。--ai 复验 PDQ 多语句编辑、查询、撤销和重新加载。
+roleScenarios.js 逐个登录八类角色。核对 PDT 预览与 AI 的授权范围。核对创建 API、PDQ 和 PDG 的行列范围及审批边界。仅显式 --setup 建立受限账号。
 analysisBrowser.js 点击 SQL、模型、指标查询与转 API。核对固定省份、月份、上卷和窗口宽度。保留城市指标示例。
 analysisScenarios.js 对比 PDQ 快照、独立 SQL、普通 API 调试、指标调用与受限用户结果。
 starrocksScenarios.js 对账实时、预计算和两个定时任务。核对授权与异常隔离。复原退款、成交和编码三行。
-starrocksBrowser.js 点击本体与画布，核对定时 GET 同批次下钻和实时 POST 筛选。比对表格与响应原文。支持可见窗口与无头截图。
+starrocksBrowser.js 按接口名称定位分页后的记录。点击本体与画布，核对定时 GET 同批次下钻和实时 POST 筛选。比对表格与响应原文。支持可见窗口与无头截图。
 workbenchScenarios.js 在临时库检查标签、分步发布、返回列、接口调试、文档下载与订阅。验证目录定位、窄屏布局及取消转发布。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

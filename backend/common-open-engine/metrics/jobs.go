@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDT 编排的指标、概念与层级版本、分组、固定筛选及计算周期。
- * [OUTPUT]: 标记失效引用及范围变更。给任务与服务目录附上已对齐的时间粒度。按批次号向 PDQ 和 PDD 提供同一份结果。PDQ 可请求精确数值文本。
+ * [OUTPUT]: 冻结任务前核验物理模型。标记失效引用及范围变更。给任务与服务目录附上已对齐的时间粒度。按批次号向 PDQ 和 PDD 提供同一份结果。PDQ 可请求精确数值文本。
  * [POS]: 任务与接口各自维护版本。两端引用任务时共用一个批次指针。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -64,6 +64,9 @@ func saveJob(r request) (any, error) {
 	}
 	p, err := r.resolve(in.Query)
 	if err != nil {
+		return nil, err
+	}
+	if err := r.verifyModels(p); err != nil {
 		return nil, err
 	}
 	pub := Publication{Name: strings.TrimSpace(in.Name), Plan: p.Plan, Mode: in.Mode, Interval: in.Interval}

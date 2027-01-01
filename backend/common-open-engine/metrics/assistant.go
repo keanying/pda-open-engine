@@ -1,0 +1,132 @@
+/**
+ * [INPUT]: PDS 的查询与开发权限、endpointScope 可见列、请求环境内的 agent.Engine。
+ * [OUTPUT]: 为 PDT 与 PDQ 返回 AI 状态或只读 SQL 草稿。标签只接受当前单表的单项聚合。
+ * [POS]: 业务层决定字段范围并编译草稿。模型无权执行 SQL，生成过程不查询数据行。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+package metrics
+
+import (
+	"errors"
+	"maps"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+
+	"pda-open-engine/backend/common-open-engine/agent"
+	"pda-open-engine/backend/common-open-engine/execution"
+	"pda-open-engine/backend/common-open-engine/metrics/endpoint"
+)
+
+type assistance struct {
+	Question string `json:"question"`
+	Current  string `json:"current"`
+	Model    string `json:"model"`
+}
+
+func assistant(metric bool) action {
+	return func(r request) (any, error) {
+		if !r.user.HasFeature("query") || metric && !canEdit(r.user) {
+			return nil, denied
+		}
+		engine := agent.From(r.Context(), r.stage)
+		if r.Method == http.MethodGet {
+			if !r.catalog.StarRocks {
+				return agent.Status{}, nil
+			}
+			return engine.Status(), nil
+		}
+		var in assistance
+		if err := r.decode(&in); err != nil {
+			return nil, err
+		}
+		if !r.catalog.StarRocks || engine == nil {
+			return nil, agent.ErrOffline
+		}
+		task, err := r.sqlTask(in, metric)
+		if err != nil {
+			return nil, err
+		}
+		answer, err := engine.Suggest(r.Context(), task)
+		if err != nil {
+			return nil, err
+		}
+		if answer.Draft != "" {
+			// 只保留通过编译的那一条语句。注释及尾分隔符不带回编辑器。
+			answer.Draft, err = execution.Statement(answer.Draft, true)
+			if err != nil {
+				return nil, agent.ErrDraft
+			}
+		}
+		return answer, nil
+	}
+}
+
+func (r request) sqlTask(in assistance, metric bool) (agent.Task, error) {
+	scope := r.endpointScope()
+	if metric && in.Model == "" {
+		return agent.Task{}, errors.New("请选择标签的来源模型")
+	}
+	if in.Model != "" {
+		table, ok := scope.Models[in.Model]
+		if !ok {
+			return agent.Task{}, denied
+		}
+		scope.Models = map[string]endpoint.Model{in.Model: table}
+	}
+	if len(scope.Models) == 0 {
+		return agent.Task{}, denied
+	}
+	models := make([]agent.SQLModel, 0, len(scope.Models))
+	for _, code := range slices.Sorted(maps.Keys(scope.Models)) {
+		models = append(models, agent.SQLModel{Code: code, Name: r.catalog.Models[code].Name, Fields: scope.Models[code].Fields})
+	}
+	if in.Current != "" {
+		sql, err := execution.Statement(in.Current, true)
+		if err != nil {
+			return agent.Task{}, errors.New("请只附上一条只读 SQL，或取消附带当前语句")
+		}
+		if _, err = endpoint.CompileStatement(sql, scope); errors.Is(err, endpoint.ErrScope) {
+			return agent.Task{}, denied
+		}
+		in.Current = sql
+	}
+	check := func(sql string) error {
+		if _, err := endpoint.CompileStatement(sql, scope); err != nil {
+			return err
+		}
+		if metric && !metricShape(sql, in.Model) {
+			return agent.ErrDraft
+		}
+		return nil
+	}
+	return agent.SQLTask(models, in.Question, in.Current, metric, check), nil
+}
+
+// 仅识别能无损转成标签结构的语句。完整语法、只读与字段权限已由 endpoint 编译器校验。
+var tagSelect = regexp.MustCompile(`(?is)^select\s+((?:\w+\s*,\s*)*)(sum|count|avg|max|min)\s*\(\s*(distinct\s+)?\w+\s*\)(?:\s+(?:as\s+)?\w+)?\s+from\s+(\w+)(?:\s+where\s+(.+?))?(?:\s+group\s+by\s+(\w+(?:\s*,\s*\w+)*))?$`)
+var tagPredicate = regexp.MustCompile(`(?is)^\w+\s*(?:>=|<=|!=|=|>|<)\s*(?:'(?:[^']|'')*'|-?\d+(?:\.\d+)?)(?:\s+and\s+|$)`)
+
+func metricShape(raw, model string) bool {
+	sql, err := execution.Statement(raw, true)
+	if err != nil {
+		return false
+	}
+	m := tagSelect.FindStringSubmatch(sql)
+	if m == nil || m[4] != model || (m[3] != "" && !strings.EqualFold(m[2], "count")) {
+		return false
+	}
+	group := strings.TrimSuffix(strings.TrimSpace(m[1]), ",")
+	if strings.Join(strings.Fields(group), "") != strings.Join(strings.Fields(m[6]), "") {
+		return false
+	}
+	for rest := strings.TrimSpace(m[5]); rest != ""; {
+		term := tagPredicate.FindString(rest)
+		if term == "" {
+			return false
+		}
+		rest = rest[len(term):]
+	}
+	return true
+}

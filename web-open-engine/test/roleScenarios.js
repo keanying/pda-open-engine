@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机联调实例、共享八类角色与独立的浏览器会话。
- * [OUTPUT]: 校验 PDS 菜单、只读查询、角色上限、服务端拒绝以及 PDQ 与 PDG 共享的字段和行权限。
+ * [OUTPUT]: 校验 PDS 菜单、只读查询、角色上限、服务端拒绝以及 PDT 模型、AI、PDQ 与 PDG 共享的字段和行权限。
  * [POS]: 仅 --setup 为本机专用实例建号。复用已有超级管理员，不改动已有业务账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -93,6 +93,25 @@ async function check(role,browser){
   await get('pdg/releases?scope=mine',manage||dev)
   if(!manage)await request('POST','pdg/releases/pdq_it_nonexistent/approve',{comment:'test'},{status:403})
   if(!manage&&!dev)await request('POST','pdg/releases/pdq_it_nonexistent/deploy',{comment:'test'},{status:403})
+  const modelBook=await get('pdt/metrics/models',hasQuery)
+  const ai=await get('pdq/metrics/assist',hasQuery)
+  await get('pdt/metrics/assist',edit||role==='superadmin')
+  if(role==='superadmin')assert.deepEqual(modelBook.models,[])
+  else if(hasQuery){
+   assert.equal(modelBook.models.length,1)
+   const [ticket]=modelBook.models
+   assert.equal(ticket.code,'ticket')
+   assert.equal(ticket.editable,false)
+   assert.deepEqual(ticket.columns.map(c=>c.name),['poi','cents'])
+   const preview=await request('POST','pdt/metrics/models/preview',{code:'ticket'})
+   assert.deepEqual(preview.columns,['poi','cents'])
+   assert.deepEqual(preview.rows,[['001','10000'],['002','5000']])
+   await request('POST','pdt/metrics/models/preview',{code:'day_trade'},{status:403})
+   await request('POST','pdt/metrics/models',{code:'ticket',stamp:ticket.stamp,revision:ticket.revision,business:'景区',domain:'受限'},{status:403})
+   if(ai.enabled)await request('POST','pdq/metrics/assist',{question:'查询成交',model:'day_trade'},{status:403})
+   await request('POST','pdt/metrics',{definition:{code:'limited_value',name:'受限口径',aggregate:'SUM',model:'ticket',field:'cents'},revision:0},{status:403})
+   if(!edit)await request('POST','pdt/metrics/assist',{model:'ticket',question:'统计票价'},{status:403})
+  }
   const opts=await get('pdq/queries/options',hasQuery)
   if(hasQuery){
    assert.equal(opts.mode,'starrocks')

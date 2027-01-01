@@ -1,6 +1,6 @@
 /**
  * [INPUT]: config.yaml、变量文件、启动标识和各公共包的配置结构。
- * [OUTPUT]: readConfig 严格读取 YAML 和各模块的旧文件导入开关。load 绑定全站环境、指标来源、MySQL 实例、Redis 逻辑库、账号与分环境执行器，核对 PDQ 与 StarRocks 库、API 前缀和监听地址。
+ * [OUTPUT]: readConfig 严格读取 YAML 和各模块的旧文件导入开关。load 绑定全站环境、分环境 AI 模型、指标来源、MySQL 实例、Redis 逻辑库、账号与分环境执行器，核对 PDQ 与 StarRocks 库、API 前缀和监听地址。
  * [POS]: 主入口和独立入口共享的配置边界。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,6 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"pda-open-engine/backend/common-open-engine/agent"
 	"pda-open-engine/backend/common-open-engine/auth"
 	settings "pda-open-engine/backend/common-open-engine/config"
 	"pda-open-engine/backend/common-open-engine/data"
@@ -37,6 +38,7 @@ type config struct {
 	Logging      logging.Config
 	Identity     auth.Config
 	Metrics      map[string]metrics.Source
+	Agent        agent.Settings
 	Environments *settings.Environments
 }
 
@@ -81,6 +83,9 @@ func load(path, envPath, id string) (string, config, error) {
 	}
 	if err := c.Environments.Resolve(env); err != nil {
 		return "", c, fmt.Errorf("environments: %w", err)
+	}
+	if err := c.Agent.Bind(env, c.Environments.Enabled); err != nil {
+		return "", c, err
 	}
 	if err := c.Data.BindRedis(c.Environments.Enabled); err != nil {
 		return "", c, err

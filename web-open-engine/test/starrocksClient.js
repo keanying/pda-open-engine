@@ -1,6 +1,6 @@
 /**
  * [INPUT]: bin/starrocks-local 中的本地账号、固定回环服务和 metricSeed 的景区定义。
- * [OUTPUT]: 分开登录管理员、开发者与限定景区的账号，登记口径和版本。client 固定回环地址与开发环境。读取 PDQ 状态和分页，执行独立对账 SQL。首次创建专用密钥。普通与指标 API 的应用调用都不带会话。
+ * [OUTPUT]: 分开登录管理员、开发者与限定景区的账号，登记口径和版本。client 固定回环地址与开发环境。等待 PDG 整分钟批次，读取 PDQ 状态和分页，执行独立对账 SQL。首次创建专用密钥。普通与指标 API 的应用调用都不带会话。
  * [POS]: StarRocks 真实场景与可见浏览器共用。校验既有口径。只为专用测试账号分配初始授权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import {existsSync,readFileSync,writeFileSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {request} from 'playwright-core'
+import {setTimeout as wait} from 'node:timers/promises'
 import {seedMetrics} from './metricSeed.js'
 
 export const work=resolve(import.meta.dirname,'../../bin/starrocks-local')
@@ -139,7 +140,13 @@ export async function definitions({post,catalog}){
     const old=current[collection].find(m=>m.code===input.definition.code)
     if(!old)return post(route,input)
     if(old.code!=='biz_date')assert.equal(old.revision,1,'请保留联调初始版本 '+old.code)
-    assert.deepEqual(old.body,input.definition,'已有联调口径不符 '+old.code)
+    // 先采集再登记时，服务端附上实际使用的列类型和模型版本。业务口径仍须逐项一致。
+    const {modelRevision,schema,...body}=old.body
+    if(modelRevision!==undefined||schema!==undefined){
+      assert.ok(body.model&&modelRevision>0&&schema?.[body.field])
+      assert.deepEqual(Object.keys(schema).sort(),[...new Set([body.field,...Object.values(body.dimensions||{}),...(body.filters||[]).map(x=>x.field)])].sort())
+    }
+    assert.deepEqual(body,input.definition,'已有联调口径不符 '+old.code)
   }
   await seedMetrics(create,[{model:'day_trade',field:'city'},{model:'month_plan',field:'city'}])
   for(const [code,model,date] of [['trade','day_trade','sold_on'],['budget','month_plan','month_key']]){
@@ -184,4 +191,28 @@ export async function prepare(api){
     if(!old?.subscribed)await api.admin('POST','pdd/metrics/subscription',{apiId:input.apiId,revision:old?.revision||1,account:'alice'})
   }
   return months
+}
+
+export async function scheduled(api,previous=0,expected='ready',target=job){
+  const deadline=Date.now()+110000
+  let state
+  while(Date.now()<deadline){
+    const entry=(await api.catalog()).jobs.find(x=>x.code===target.code)
+    assert.ok(entry?.mode==='scheduled'&&entry.interval===1&&entry.revision===target.revision&&!entry.disabled&&!entry.stale)
+    state=entry.refresh
+    if(state?.claim>previous&&state.state!=='running'){
+      // 重启后先等新的整分钟结果，跳过上次手动刷新或已失败的批次。
+      if(!previous&&(state.state!=='ready'||state.claim%60000!==0)){
+        previous=state.claim
+        continue
+      }
+      assert.equal(state.state,expected,'请核对调度状态 '+JSON.stringify(state))
+      assert.equal(state.claim%60000,0,'不是整分钟调度的计算')
+      assert.ok(state.batch)
+      console.log(target.code,new Date(state.claim).toISOString(),state.state,state.batch.slice(0,12))
+      return state
+    }
+    await wait(2000)
+  }
+  throw Error('未等到 PDG 自动计算 '+JSON.stringify(state))
 }

@@ -7,5 +7,5 @@ queryExecution.js 按环境选择本地只读、StarRocks 或 DLC。传递授权
 pds.js 通过登录服务维护全站账号及当前环境授权。查询授权历史。提交、审批和回收本人申请。向 PDQ 申请按列导出。通过 PDG 读写全局任务配置和查询操作审计。
 pdg.js 封装工作区、锁、环境对比、运行和 JAR 请求。在来源环境查本人申请。审批和部署指定单据目标环境。
 
-metrics.js 基于认证和环境请求读写指标。表格请求精确数值。按分页、路径与多值参数生成正式调用示例。
+metrics.js 基于认证和环境请求物理模型、AI 草稿和指标。支持中止生成。表格请求精确数值。按分页、路径与多值参数生成正式调用示例。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

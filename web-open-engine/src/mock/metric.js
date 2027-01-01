@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 受权字段、原始行、可视化定义或单聚合 SQL。
- * [OUTPUT]: 解析维度和筛选，按完整维度键汇总，输出分组及明细回填位置。
+ * [OUTPUT]: 共享标签导入时保留常量原文。解析维度和筛选，按完整维度键汇总，输出分组及明细回填位置。
  * [POS]: PDT 预览和 PDD 本机调试共用。禁止执行输入的任意 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,14 +15,14 @@ const valid = (v) => v !== '' && v !== '—' && v != null
 const numberOf = v => Number(String(v).replaceAll(',', ''))
 
 // 拒绝不能完整解释的分组和条件。避免截掉第二个分组或忽略 OR。
-export function predicates(text = '') {
+export function predicates(text = '', preserveNumbers = false) {
   if (!text.trim()) return []
   const result = []
   let rest = text.trim()
   while (rest) {
     const m = rest.match(/^(?:[a-z_]\w*\.)?([a-z_]\w*)\s*(>=|<=|!=|=|>|<)\s*('(?:[^']|'')*'|-?\d+(?:\.\d+)?)(?:\s+AND\s+(?=\S)|$)/i)
     if (!m) throw Error('仅支持字段与常量比较，多个条件用 AND 连接')
-    result.push({field:m[1], op:m[2], value:m[3][0] === "'" ? m[3].slice(1,-1).replaceAll("''","'") : Number(m[3])})
+    result.push({field:m[1], op:m[2], value:m[3][0] === "'" ? m[3].slice(1,-1).replaceAll("''","'") : preserveNumbers ? m[3] : Number(m[3])})
     rest = rest.slice(m[0].length)
   }
   return result

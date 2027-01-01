@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已校验的层级计划、目标层级和祖先路径，或指定版本的分片批次。
- * [OUTPUT]: 预览与实时查询按目标键重算。定时和手动刷新在一次读取内分别保存每一层。读取时核对批次、限定路径再分页。
+ * [OUTPUT]: 分层计算前一次核验物理模型。预览与实时查询按目标键重算。定时和手动刷新在一次读取内分别保存每一层。读取时核对批次、限定路径再分页。
  * [POS]: PDQ、PDD 和 PDG 复用同一计算入口。不从子级结果累加去重数或均值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -36,6 +36,9 @@ func (e *environment) materialize(ctx context.Context, p compiled) (result, erro
 }
 
 func (w warehouse) rollup(ctx context.Context, p compiled) (result, error) {
+	if err := w.verifyModels(ctx, p); err != nil {
+		return result{}, err
+	}
 	return withSource(ctx, w, func(s sourceView) (result, error) { return s.layers(ctx, p) })
 }
 

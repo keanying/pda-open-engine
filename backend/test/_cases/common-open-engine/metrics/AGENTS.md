@@ -1,6 +1,7 @@
 # metrics/
 > L2 | Parent: ../AGENTS.md
 
+models_test.go 验证按列投影、模型结构变化、标签依赖和 AI 草稿的授权范围。使用 MySQL 核验跨环境目录。
 compute_test.go 验证跨表统计日、门店、多粒度去重、公式精度、行权限和分片。
 analysis_test.go 核对 PDQ 与 PDD 共享授权、排序、空值和截断。验证取消与额度释放。
 endpoint_test.go 用版本路径核对普通 API 的草稿、参数、授权、订阅和版本隔离。验证字段归属、动态筛选与绑定顺序。
@@ -19,5 +20,5 @@ concurrency_test.go 核对目录交叉改版、刷新互斥与硬链接指向同
 service_preview_test.go 使用真实订阅核对浏览器预览与正式调用。覆盖版本、密钥、审计、批次和权限变更。
 batch_integrity_test.go 模拟首次漏写、中间片与尾片缺失、等长替换和执行权转移。核对旧批次与故障恢复。
 period_test.go 验证日月对齐、固定与动态筛选、旧版映射和异常日期拒绝上卷。
-starrocks_local_test.go 显式使用专用容器和正式驱动验证跨语句分片、精确数值和缺片保护。只清理本次随机批次。
+starrocks_local_test.go 比对物理表和历史精度快照。显式使用专用容器和正式驱动验证跨语句分片、精确数值和缺片保护。只清理本次随机批次。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

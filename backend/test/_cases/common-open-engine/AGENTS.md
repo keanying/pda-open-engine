@@ -1,6 +1,7 @@
 # common-open-engine/
 > L2 | Parent: ../AGENTS.md
 
+agent/ 验证分环境配置、Eino 调用、取消和模型输出的校验。
 auth/ 验证 backend/common-open-engine/auth 包。
 config/ 验证 backend/common-open-engine/config 包。
 data/ 验证 backend/common-open-engine/data 包。

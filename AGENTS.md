@@ -6,16 +6,18 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 执行服务使用 go-sqlite3 0.26.3 和 cron/v3 3.0.1。
 腾讯云 Go SDK 的 common 和 dlc 为 1.3.240。oceanus 为 1.3.232。
 账号使用 x/crypto 0.56.0。终端设密使用 x/term 0.45.0。日志使用 zerolog 1.35.1。
+AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.13。
 
 ## 目录
 
 - backend/ 存放 Go 服务。业务模块通过 common.Service 声明接口。公共 server 负责进程启动。
   - test/ 集中放置 Go 用例和测试辅助包。用例按 `_cases/模块/包/` 分目录，新增文件须登记 `overlay.json`。保留 `go test ./...` 入口。
   - test/starrocks/ 显式启动单节点联调。使用独立的回环端口、数据库、账号和样本。启动说明见 docs/StarRocks本机联调.md。
-  - common-open-engine/ 分为 auth、config、data、execution、logging、metrics、records、server 和 storage。storage 在监听前按库迁移。records 分环境保存账号的业务记录。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
+  - common-open-engine/ 分为 agent、auth、config、data、execution、logging、metrics、records、server 和 storage。storage 在监听前按库迁移。records 分环境保存账号的业务记录。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
+  - common-open-engine/agent/ 编排各环境的模型请求。业务包提供授权范围和草稿校验器。PDT、PDQ 共用 AI 小数。采用、运行和发布各自确认。见 docs/AI小数与公共Agent.md。
   - pda-open-engine-app/ 组合五个服务，编译时嵌入 Vue 构建产物。
   - pdd-open-engine/ 数据服务。普通 API 从授权模型、共享指标或只读 SQL 取数。草稿修订与发布版本分开。普通与指标 API 共用环境密钥，按发布版本订阅。见 docs/普通API执行与联调.md。开发会话可预览已订阅的响应。按返回路径钻取，固定批次沿用响应批次号。PDS 单独记录预览。
-  - pdt-open-engine/ 标签中心。登记共享指标、业务本体和计算任务。PDG 按环境刷新，PDQ 与 PDD 复用同一批次。
+  - pdt-open-engine/ 标签中心。按 PDS 范围采集 StarRocks 物理表。按业务域、数据域归档，登记共享指标、业务本体和计算任务。PDG 按环境刷新，PDQ 与 PDD 复用同一批次。
   - metrics 位于 common-open-engine/。跨模型分组和筛选固定 PDT 确认的概念版本。PDQ 与 PDD 共用映射及单位校验。时间概念可声明来源粒度。共同周期同时约束分组和筛选。见 docs/业务本体与指标语义.md。
   - PDT 可检查对照表，人工确认上下级单链。指标草稿可试算各层，预览与登记核对依赖版本。PDQ 与 PDD 只开放所有指标支持的层级。按各层分别聚合，固定批次一次切换。见 docs/本体关系画布与层级查询.md。
   - 指标刷新在切换批次前，按片号回读结果并比对原文。校验失败保留上次成功批次。
@@ -27,6 +29,7 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 - web-open-engine/ 构建 43 个 Vue 页面（源码在 src/，页面按模块分目录），提供统一登录、跨环境上线审批、只读查询和独立代理。
   全局搜索旁统一选择环境。前端按账号和标签页记住环境。所有业务请求携带 X-PDA-Environment。切换前保存原工作区，重载后按目标环境鉴权。
   test/ 集中放置前端测试。执行 `pnpm --dir web-open-engine test`。`pnpm --dir web-open-engine test:metrics` 另用 playwright-core 1.55.1 验证指标钻取、标签与普通 API 的浏览器流程。
+  `test:starrocks:pdt`、`test:starrocks:pdt:browser` 复验模型、AI 标签、定时计算、单项授权与发布。见 docs/PDT模型与标签联调.md。
   `test:starrocks` 对账实际调度和订阅调用。`test:starrocks:browser` 操作 8089 本机联调页面。
   `test:starrocks:endpoints` 验证普通 API 的独立调用。`test:starrocks:endpoints:browser` 在页面验证三种来源。
   `test:starrocks:pdq`、`test:starrocks:pdq:browser` 和 `test:starrocks:roles` 对账 SQL、模型、组合指标转 API 和八种角色。见 docs/PDQ即席分析与API联调.md。
@@ -65,7 +68,7 @@ Go 1.26.0 语言版本 + yaml.v3 3.0.1 + Vue 3.5.48 + Vite 7.3.8
 ## 配置与构建
 
 - metrics 按环境绑定 StarRocks 库或只读离线文件。离线来源按文件身份排重。默认不注入数据。指标执行与发布见 docs/指标执行与发布.md。
-- config.yaml 声明地址、API 前缀、前端代理、连接、日志和身份来源。默认平台密码登录。
+- config.yaml 声明地址、API 前缀、前端代理、连接、日志和身份来源。agent 按环境读取模型地址、名称和密钥引用。空配置停用。默认平台密码登录。
 - 首次在终端执行 `go run ./backend/pda-open-engine-app -init-admin`。只向指定变量文件追加 admin 的 bcrypt 哈希。未设置密码时拒绝启动。
 - identity.catalogs 按环境声明授权元数据。缺省为空，不提供数据行。前端不为服务端空集合补记录。
 - .env.example 是后端变量模板。config/ 优先读进程变量，再读 YAML 同目录的 .env。-env 指定的文件取代默认文件。MySQL 模式要求 MYSQL_PASSWORD，兼容 PDA_MYSQL_PASSWORD。

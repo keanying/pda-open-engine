@@ -1,0 +1,121 @@
+<!--
+[INPUT]: 本机 StarRocks、PDS 表与列名单、真实任务调度和 PDD 版本订阅。
+[OUTPUT]: 给出模型采集、标签试算、日月组合、固定批次发布和独立 SQL 验算方法。
+[POS]: PDT 实库验收手册。与 StarRocks 本机联调和指标执行手册共同使用。
+[PROTOCOL]: Update this header on change, then check AGENTS.md
+-->
+
+# PDT 模型与标签联调
+
+## 跑通一份城市成交差额月报
+
+本例的源表粒度是城市每天的成交额、城市每月的计划额。
+两张表分别汇总到城市和月份，再计算差额。直接按城市连接会让计划重复计入。
+
+| 城市 | 月份 | 成交额（元） | 计划额（元） | 成交额 − 计划额（元） |
+| --- | --- | ---: | ---: | ---: |
+| 安顺 | 2026-11 | 42.19 | 40.00 | 2.19 |
+| 安顺 | 2026-12 | 0.01 | 2.01 | -2.00 |
+| 昆明 | 2026-12 | 9007199254740993.17 | 9007199254740993.10 | 0.07 |
+| 贵阳 | 2026-11 | 200.01 | 220.00 | -19.99 |
+| 贵阳 | 2026-12 | 150.00 | 100.00 | 50.00 |
+
+### 准备
+
+先按 [StarRocks 本机联调](StarRocks本机联调.md)启动 8089。
+使用专用开发账号 `alice`。先运行 `test:starrocks --quick` 建立基础口径和映射。
+模型接入依赖 `metrics` 的环境库和 `identity.catalogs` 的可见表清单。PDQ 查询模式设为 `starrocks`。
+需要本地 AI 时，先按 [AI 小数与公共 Agent](AI小数与公共Agent.md)启用模型。
+
+### 在界面操作
+
+1. 打开 [模型管理](http://127.0.0.1:8089/#/models)。点击「同步数据源表」。在「新建模型」中选「每日成交」`day_trade`，业务域填「景区经营」，数据域填「交易分析」。已采集时直接打开模型。
+2. 核对 `sold_on`、`city` 和 `amount`。预览有六行，金额类型为 `DECIMAL(22,2)`。点击「新建标签」。
+3. 标签名填「每日城市成交额」，编码 `pdt_daily_total`，单位「元」。用模型聚合选 `SUM(amount)` 和维度 `city`、`sold_on`。也可在「SQL 定义」填写下方语句，或用 AI 小数生成。预览后确认创建。
+4. 打开 [标签定义](http://127.0.0.1:8089/#/definition)。新建「城市成交与计划差额」`pdt_plan_gap`，用组合公式选择「每日城市成交额」减 `budget`。后者是样本中的月计划额。先预览，再登记。
+5. 在 [标签计算](http://127.0.0.1:8089/#/calculation) 建任务 `pdt_city_month`。选日成交、月计划和差额。按 `city` 和 `biz_date` 分组，选择月。保存定时任务，联调间隔 1 分钟。等待状态变成「计算成功」。
+6. 点「查询结果」进入 PDQ，点「查询指标」。核对表中五行。用同样口径做实时组合查询，按月结果一致。改成日会提示调整粒度。
+7. 从固定批次结果转为指标 API，编码 `pdt_city_report`，名称「城市成交差额月报」，请求方式 POST。授权应用订阅发布版本，打开 [API 目录](http://127.0.0.1:8089/#/endpoints) 的「指标 API」查看响应。
+
+```sql
+SELECT city, sold_on, SUM(amount) AS tag_value
+FROM day_trade
+GROUP BY city, sold_on
+```
+
+`city` 取已确认的城市概念。`biz_date` 将 `day_trade.sold_on` 的日与 `month_plan.month_key` 的月对齐。共同粒度为月或年。
+参考 [业务本体与指标语义](业务本体与指标语义.md)。
+若两张表只有省市映射，不能直接把计划细拆到景区。
+
+## 版本、权限与存储
+
+- `GET /api/pdt/metrics/models` 只枚举当前环境已授权的物理表。读取 `information_schema` 中的列、类型、可空性和备注。模型状态分为待采集、已采集、结构变化和来源缺失。
+- `POST /api/pdt/metrics/models` 接收 `code`、`stamp`、`revision`、`business`、`domain`。新建时版本为 0。服务端重新采集并比对列签名。结构或版本冲突返回 409。模型登记只写平台元数据，不建源表。
+- `POST /api/pdt/metrics/models/preview` 只接收 `code`。复用只读模型编译器和 PDS 行列范围，最多返回 20 行。只授予部分字段时禁止替整表登记快照。
+- 采集需要查询和开发权限。改版要求模型负责人或系统管理权限。新建共享标签还要求全部标签权限。已有授权编码仍可单独登记。新编码首版名称进入当前环境 PDS 授权目录。单项授权用户需要获得标签、来源模型和使用字段的授权。组合标签仍检查依赖。
+- 环境 MySQL 的 `src_opr_pdt_plan_f` 分别存模型、标签和任务版本。标签冻结模型版本与实际引用的列类型。单位、分组和筛选按结构保存。SQL 只转换为单表聚合定义。跨表计算用组合公式和已确认的概念映射。
+- 已绑定模型的标签在执行前核对依赖列。缺失或改型时拒绝重算。只调整业务域或新增无关列不影响已有口径。旧版未绑定模型的预设标签保持兼容。
+- 定时任务在 StarRocks 的 `src_opr_pdt_result_f` 保存固定批次。完整回读后才切换批次。失败保留上一成功批次。PDQ 读取与 PDD 调用复核授权和行范围。版本订阅与失效规则见 [指标执行与发布](指标执行与发布.md)。
+
+## 独立验算
+
+在样本库运行。下列 SQL 用等值连接，因为本例的五个城市月份在两张表都有记录。一般场景应先核对两边缺失的键，不能默认缺值等于零。
+
+```sql
+SELECT d.city, d.biz_date, d.total, p.total AS plan_amount, d.total - p.total AS gap
+FROM (
+  SELECT city, DATE_FORMAT(sold_on, '%Y-%m') AS biz_date, SUM(amount) AS total
+  FROM day_trade GROUP BY city, DATE_FORMAT(sold_on, '%Y-%m')
+) d
+JOIN (
+  SELECT city, month_key, SUM(amount) AS total
+  FROM month_plan GROUP BY city, month_key
+) p ON d.city = p.city AND d.biz_date = p.month_key
+ORDER BY d.city, d.biz_date
+```
+
+向 `POST /api/pdq/metrics/query` 提交下列查询。使用当前会话和 `X-PDA-Environment: dev`。核对精度时加 `X-PDA-Metric-Numbers: text`。本例省略可选版本，复验脚本用当前目录中的概念版本。
+
+```json
+{
+  "query": {
+    "metrics": ["pdt_daily_total", "budget", "pdt_plan_gap"],
+    "group": ["city", "biz_date"],
+    "periods": {"biz_date": "month"}
+  }
+}
+```
+
+正式服务用订阅账号的 `xpftkey`，不携带登录会话。`POST /api/pdd/invoke` 的首个请求如下。
+
+```json
+{"apiId":"pdt_city_report","page":1,"pageSize":2}
+```
+
+读取响应的 `batch`。第二、三页保持同一批次和每页条数。缺少批次时业务码为 4002，已换批时为 4091。换批后从第一页重新读取。下方节选第二页的一行，实际响应另含版本、批次和追踪号。
+
+```json
+{
+  "code": 0,
+  "total": 5,
+  "data": [
+    {"city":"昆明","biz_date":"2026-12","pdt_daily_total":9007199254740993.17,"budget":9007199254740993.10,"pdt_plan_gap":0.07}
+  ]
+}
+```
+
+请用十进制解析器读取正式接口。金额表格保留精确文本。公式结果省略小数末尾的零。
+
+## 重复验证
+
+执行完整 StarRocks 回归时会临时修改样本。请等样本恢复后，在仓库根目录依次执行。
+
+```powershell
+pnpm --dir web-open-engine run test:starrocks:pdt
+pnpm --dir web-open-engine run test:starrocks:pdt:browser
+```
+
+- [服务端场景](../web-open-engine/test/pdtScenarios.js)等下一个整分钟。先比实时结果，再核对 PDQ 固定批次和三页正式调用。只补缺少的联调记录，已有版本与预期不一致时停止。
+- [单项授权场景](../web-open-engine/test/pdtReader.js)使用专用 `pdt_it_reader` 分析师。只授权日成交和昆明行。验证后收回，再核对原会话和新登录。
+- [浏览器场景](../web-open-engine/test/pdtBrowser.js)既可先创建，也可对已有标签试算。输出在 `bin/starrocks-local/screens/pdt`。需要验证本机 AI 和 PDQ 多语句撤销时追加 `--ai`。
+- 单独启动 PDT 时，使用同一份配置和变量文件，从联调运行目录运行 `pdt-open-engine.exe -config config.yaml -env .env`。独立端口为 8082。自动调度仍由 PDG 承担。

@@ -1,12 +1,13 @@
 /**
- * [INPUT]: identity.catalogs 中的环境及模型、字段、标签标识。
- * [OUTPUT]: 校验授权目录。过滤下架对象的历史授权，不修改数据库。
- * [POS]: PDS 从受信配置读取元数据。个人创建的记录不能扩充授权范围。
+ * [INPUT]: identity.catalogs 的基础目录与服务端登记的环境标签。
+ * [OUTPUT]: 在请求内固定环境目录。失效授权从账号的有效范围中移除。
+ * [POS]: PDS 只信任环境配置和指标服务。个人记录不能扩充授权范围。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package auth
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"slices"
@@ -15,8 +16,9 @@ import (
 
 // 只有目录标识与展示名称参与授权。此处没有连接信息或数据行。
 type Catalog struct {
-	Models map[string]CatalogModel `json:"models"`
-	Tags   map[string]string       `json:"tags"`
+	StarRocks bool                    `yaml:"-" json:"starrocks,omitempty"`
+	Models    map[string]CatalogModel `json:"models"`
+	Tags      map[string]string       `json:"tags"`
 }
 
 type CatalogModel struct {
@@ -26,7 +28,30 @@ type CatalogModel struct {
 	Fields []string `json:"fields"`
 }
 
-func (s *Identity) catalog() Catalog { return s.config.Catalogs[s.stage] }
+// 一个请求从恢复授权到执行查询共用同一目录。跨环境读取不能借用当前快照。
+type catalogKey string
+
+func RequestCatalog(ctx context.Context, stage string, base Catalog) Catalog {
+	if current, ok := ctx.Value(catalogKey(stage)).(Catalog); ok {
+		return current
+	}
+	return base
+}
+
+func (s *Identity) catalog(ctx context.Context) Catalog {
+	return RequestCatalog(ctx, s.stage, s.config.Catalogs[s.stage])
+}
+
+func (root *Identity) bindCatalog(ctx context.Context, stage string) (context.Context, error) {
+	if root.ResolveCatalog == nil || ctx.Value(catalogKey(stage)) != nil {
+		return ctx, nil
+	}
+	snapshot, err := root.ResolveCatalog(ctx, stage)
+	if err != nil {
+		return ctx, err
+	}
+	return context.WithValue(ctx, catalogKey(stage), snapshot), nil
+}
 
 var catalogCode = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,127}$`)
 

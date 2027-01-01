@@ -1,5 +1,5 @@
 <!--
-[INPUT]: ModelQuery 与侧栏复用授权模型。MetricWorkbench 连接服务端指标查询与发布。store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。
+[INPUT]: ModelQuery 与侧栏复用授权模型。MetricWorkbench 连接服务端指标查询与发布。store/queries 读写查询任务。editorSave 合并修改并处理 Ctrl+S。QueryEditor 共享开发快捷键和文件头。QueryAssistant 按文件协助编辑。StarRocks 使用服务端 AI 草稿。
 [OUTPUT]: 空目录可直接新建根查询。收起后显示即席目录。在编辑器内填写文件注释并与 SQL 一起保存。切换查询前保存当前文件。AI 修改后清除旧结果。运行光标所在的语句。可停止、查看日志和分页结果。
 [POS]: PDQ 即席查询入口。queryRun 跟踪服务端只读查询。按授权展示转为 API 与申请导出。转为 API 只传本次成功语句或模型选列。导出只传快照编号和列信息。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -289,7 +289,7 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
     </div>
    </section>
 
-   <QueryAssistant v-if="task&&!modelMode" :key="current" :open="ai" :name="task.values[0]" :body="body" :editor="editor"
+   <QueryAssistant v-if="task&&!modelMode" :key="current" :open="ai" :live="mode==='starrocks'" :models="catalog" :name="task.values[0]" :body="body" :editor="editor"
     @close="ai=false" @changed="resetOutput"/>
   </div>
 

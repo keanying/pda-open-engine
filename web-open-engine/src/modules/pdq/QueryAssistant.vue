@@ -1,16 +1,18 @@
 <!--
-[INPUT]: 当前查询名、SQL 正文、QueryEditor 的主光标和编辑接口。sqlrun 只对可见订单模型提供本机建议。
+[INPUT]: 当前查询名、SQL 正文、QueryEditor 的主光标和编辑接口。StarRocks 使用 SqlAssistant，离线仅对可见订单模型提供规则建议。
 [OUTPUT]: 无匹配模型时保留原文。有可用模型时追问缺少的条件，直接更新当前语句。修改或撤销后通知页面清除旧结果。
-[POS]: 即席查询按文件挂载。关闭面板保留草稿。对话只在本页生效，不触发查询。
+[POS]: 即席查询按文件挂载。关闭服务端面板时取消生成。对话只在本页生效，不触发查询。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {ref,shallowRef,computed,watch,nextTick,onMounted} from 'vue'
+import SqlAssistant from '../../components/data/SqlAssistant.vue'
 import VanishingInput from '../../components/base/VanishingInput.vue'
 import {statementAt} from '../../components/editor/sqlLanguage.js'
 import {assist,orderModel} from '../../mock/sqlrun.js'
 
-const props=defineProps({open:Boolean,name:String,body:String,editor:Object})
+const props=defineProps({open:Boolean,name:String,body:String,editor:Object,live:Boolean,models:Object})
+const assistant=ref()
 const emit=defineEmits(['close','changed'])
 const draft=ref(''),messages=ref([]),box=ref(),prompt=ref()
 const context=shallowRef(null),lastEdit=shallowRef(null)
@@ -36,6 +38,7 @@ watch(()=>props.body,body=>{
  if(lastEdit.value?.body!==body)lastEdit.value=null
 })
 function reset(){
+ if(props.live){assistant.value?.reset();return}
  messages.value=[]
  draft.value=''
  context.value=lastEdit.value=null
@@ -83,6 +86,8 @@ function undo(){
   <button type="button" class="op ml-auto text-xs whitespace-nowrap" @click="reset"><i aria-hidden="true" class="fa-solid fa-plus mr-1"></i>新对话</button>
   <button type="button" class="op-icon" aria-label="关闭AI小数协助" v-tip="'关闭AI小数协助'" @click="emit('close')"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button>
  </header>
+ <SqlAssistant v-if="live" ref="assistant" module="pdq" :body="body" :editor="editor" :models="models" @changed="emit('changed')"/>
+ <template v-else>
  <div class="flex items-center gap-2 px-4 py-2 bg-slate-50 text-xs text-slate-500 shrink-0">
   <i aria-hidden="true" class="fa-regular fa-file-code text-brand-500"></i>
   <span class="truncate">{{name}}</span>
@@ -120,6 +125,7 @@ function undo(){
  <footer class="shrink-0 p-3 border-t border-slate-100">
   <VanishingInput ref="prompt" v-model="draft" multiline label="描述查询需求" :placeholders="hints" @submit="send"/>
  </footer>
+ </template>
 </aside>
 </template>
 

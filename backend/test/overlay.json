@@ -1,5 +1,7 @@
 {
   "Replace": {
+    "backend/common-open-engine/agent/engine_test.go": "backend/test/_cases/common-open-engine/agent/engine_test.go",
+    "backend/common-open-engine/metrics/models_test.go": "backend/test/_cases/common-open-engine/metrics/models_test.go",
     "backend/common-open-engine/metrics/grain_scenarios_test.go": "backend/test/_cases/common-open-engine/metrics/grain_scenarios_test.go",
     "backend/common-open-engine/metrics/batch_scenarios_test.go": "backend/test/_cases/common-open-engine/metrics/batch_scenarios_test.go",
     "backend/common-open-engine/metrics/inspection_test.go": "backend/test/_cases/common-open-engine/metrics/inspection_test.go",

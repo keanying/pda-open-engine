@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDA_TEST_STARROCKS_LOCAL=1、本机专用配置和 StarRocks 指标结果表。
- * [OUTPUT]: 用正式连接池验证跨语句分片、金额原文、缺片拒读与定点清理。
+ * [OUTPUT]: 用正式连接池核对物理列、过期标签、跨语句分片、金额原文、缺片拒读与定点清理。
  * [POS]: 按需运行的实库测试。仅在专用回环库写入随机批次，不修改应用的批次指针。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -61,6 +61,25 @@ func TestStarRocksLocalParts(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Log("StarRocks", version)
+	t.Run("核对日成交快照与真实列", func(t *testing.T) {
+		// 用历史快照模拟类型变更，保留联调表及其权限。
+		d := Definition{Code: "daily", Model: "day_trade", ModelRevision: 1,
+			Aggregate: "SUM", Field: "amount", Dimensions: map[string]string{"period": "sold_on"},
+			Schema: map[string]string{"amount": "DECIMAL(22,2)", "sold_on": "DATE"}}
+		p := compiled{Plan: Plan{Definitions: map[string]Definition{d.Code: d}}}
+		if err := e.warehouse.verifyModels(ctx, p); err != nil {
+			t.Fatal("真实列不匹配", err)
+		}
+		d.Schema["amount"] = "DECIMAL(22,4)"
+		if err := e.warehouse.verifyModels(ctx, p); !errors.Is(err, staleModel) {
+			t.Fatal("未拒绝金额精度变化", err)
+		}
+		d.Schema["amount"] = "DECIMAL(22,2)"
+		d.Schema["old_city"] = "VARCHAR(64)"
+		if err := e.warehouse.verifyModels(ctx, p); !errors.Is(err, staleModel) {
+			t.Fatal("未拒绝已删除字段", err)
+		}
+	})
 	batch := randomID()
 	// 只删除本用例持有的随机编号。用户任务与调度器仍在使用同一张结果表。
 	defer func() {

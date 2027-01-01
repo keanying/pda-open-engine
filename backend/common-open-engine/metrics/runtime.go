@@ -1,6 +1,6 @@
 /**
  * [INPUT]: config.yaml 的按环境数仓配置、平台身份和共享连接。
- * [OUTPUT]: 为即席查询、指标路由与调度绑定同一运行环境，按文件身份隔离离线来源，按环境隔离查询额度和元数据。层级批次和归属检查各占一次执行额度。
+ * [OUTPUT]: 按请求绑定环境目录。为即席查询、指标路由与调度绑定同一运行环境，按文件身份隔离离线来源，按环境隔离查询额度和元数据。层级批次和归属检查各占一次执行额度。
  * [POS]: 由 server 在监听前装配。未配置来源时保持空库，不使用样例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -33,6 +33,7 @@ type environment struct {
 	sourceID  string
 	warehouse warehouse
 	catalog   auth.Catalog
+	labels    *labelIndex
 	lookup    func(context.Context, string, string) (auth.Account, error)
 	slots     chan struct{}
 }
@@ -78,6 +79,8 @@ func Open(base string, sources map[string]Source, config auth.Config, identity *
 			}
 			occupied[strings.ToLower(src.Database)] = true
 			e.warehouse = warehouse{star, src.Database, false}
+			e.catalog.StarRocks = true
+			e.labels = &labelIndex{}
 			continue
 		}
 		if src.Database != "" || src.File == "" {
@@ -135,7 +138,9 @@ func (rt Runtime) Identify(ctx context.Context, stage, key string) (string, erro
 func (rt Runtime) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if env := rt[r.Header.Get("X-PDA-Environment")]; env != nil {
-			*r = *r.WithContext(context.WithValue(r.Context(), envKey{}, env))
+			snapshot := *env
+			snapshot.catalog = auth.RequestCatalog(r.Context(), env.stage, env.catalog)
+			*r = *r.WithContext(context.WithValue(r.Context(), envKey{}, &snapshot))
 		}
 		next.ServeHTTP(w, r)
 	})

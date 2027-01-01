@@ -1,6 +1,6 @@
 <!--
 [INPUT]: PDQ 查询协议、StarRocks 联调配置、PDS 角色、指标目录和 PDD 调用契约。
-[OUTPUT]: 用同一批样本复验 SQL、模型、跨粒度指标与转 API。给出可核对的结果与权限边界。
+[OUTPUT]: 用同一批样本复验 AI 草稿、SQL、模型、跨粒度指标与转 API。给出可核对的结果与权限边界。
 [POS]: 从即席分析进入数据服务的操作与回归手册。环境启动见 StarRocks本机联调.md。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -50,6 +50,11 @@ go build -o bin/starrocks-local/pdq.exe ./backend/pdq-open-engine/cmd
 Push-Location .\bin\starrocks-local
 try { .\pdq.exe -config config.yaml -env .env } finally { Pop-Location }
 ```
+
+## AI 辅助查询
+
+先配置 [AI 小数](AI小数与公共Agent.md)。选 `day_trade` 生成城市汇总，采用后运行。核对三行成交额，点击撤销。多语句文件按光标定位。
+若要从物理表开始验算，[PDT 模型与标签联调](PDT模型与标签联调.md)给出五个城市月份的独立 SQL。
 
 ## SQL 查询到普通 API
 

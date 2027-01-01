@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDS 鉴权后的模块路由、结构化定义、查询或发布请求。
- * [OUTPUT]: PDT 展示待复核公式，校验草稿依赖，登记指标、本体与任务，检查归属及分层预览，PDQ 查询，按需保留表格数值原文。PDD 发布、订阅、轮换密钥、响应预览与调用。
+ * [OUTPUT]: 挂载物理表采集、预览和授权 AI 草稿。PDT 展示待复核公式，校验草稿依赖，按授权登记新标签、字段版本、本体与任务，检查归属及分层预览，PDQ 查询，按需保留表格数值原文。PDD 发布、订阅、轮换密钥、响应预览与调用。
  * [POS]: 三个模块只挂载各自操作。固定环境和身份来自中间件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,6 +18,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	common "pda-open-engine/backend/common-open-engine"
+	"pda-open-engine/backend/common-open-engine/agent"
 	"pda-open-engine/backend/common-open-engine/auth"
 )
 
@@ -56,11 +57,13 @@ func handle(mux *http.ServeMux, route, operation string, fn action) {
 			switch {
 			case errors.Is(err, denied):
 				status = 403
-			case errors.Is(err, staleBatch), errors.Is(err, staleJob), errors.Is(err, staleHierarchy), errors.Is(err, staleConcept), errors.Is(err, conflict), errors.Is(err, notReady):
+			case errors.Is(err, staleModel), errors.Is(err, staleBatch), errors.Is(err, staleJob), errors.Is(err, staleHierarchy), errors.Is(err, staleConcept), errors.Is(err, conflict), errors.Is(err, notReady):
 				status = 409
 			case errors.Is(err, invalid):
 				status = 400
-			case errors.Is(err, unavailable):
+			case errors.Is(err, agent.ErrBusy):
+				status = 429
+			case errors.Is(err, unavailable), errors.Is(err, agent.ErrOffline), errors.Is(err, agent.ErrModel):
 				status = 503
 			}
 		}
@@ -85,6 +88,11 @@ func (r request) decode(value any) error {
 }
 
 func RegisterPDT(mux *http.ServeMux) {
+	handle(mux, "GET /metrics/assist", "", assistant(true))
+	handle(mux, "POST /metrics/assist", "assistant.metric", assistant(true))
+	handle(mux, "GET /metrics/models", "", models)
+	handle(mux, "POST /metrics/models", "model.save", saveModel)
+	handle(mux, "POST /metrics/models/preview", "model.preview", previewModel)
 	handle(mux, "GET /metrics", "", func(r request) (any, error) { return directory(r, canEdit(r.user)) })
 	handle(mux, "POST /metrics", "metric.save", saveMetric)
 	handle(mux, "POST /metrics/concepts", "concept.save", saveConcept)
@@ -95,6 +103,8 @@ func RegisterPDT(mux *http.ServeMux) {
 	handle(mux, "POST /metrics/jobs/refresh", "job.refresh", refreshJob)
 }
 func RegisterPDQ(mux *http.ServeMux) {
+	handle(mux, "GET /metrics/assist", "", assistant(false))
+	handle(mux, "POST /metrics/assist", "assistant.query", assistant(false))
 	handle(mux, "GET /metrics", "", catalog)
 	handle(mux, "POST /metrics/query", "metric.query", query)
 	handle(mux, "POST /metrics/batch", "job.read", readJob)
@@ -166,6 +176,16 @@ func directory(r request, review bool) (any, error) {
 		return nil, err
 	}
 	out := row{"hierarchies": chains, "concepts": visible, "ready": r.warehouse.db != nil, "metrics": items, "jobs": jobs, "services": services}
+	if r.catalog.StarRocks {
+		names := make(map[string]string)
+		for _, item := range items {
+			names[item.Code] = r.catalog.Tags[item.Code]
+		}
+		for _, item := range pending {
+			names[item.Code] = r.catalog.Tags[item.Code]
+		}
+		out["names"] = names
+	}
 	if review {
 		out["reviewMetrics"] = pending
 	}
@@ -201,6 +221,9 @@ func saveMetric(r request) (any, error) {
 	}
 	code := in.Definition.Code
 	r.audit.Subject = code
+	if err := r.bindDefinition(&in.Definition, defs[code]); err != nil {
+		return nil, err
+	}
 	defs[code] = in.Definition
 	p, err := compile(r.catalog, r.user, Plan{Query: Query{Metrics: []string{code}}, Definitions: defs})
 	if err != nil {
@@ -208,6 +231,9 @@ func saveMetric(r request) (any, error) {
 	}
 	if in.Versions != nil && !maps.Equal(in.Versions, p.versions(saved, code)) {
 		return nil, conflict
+	}
+	if err := r.verifyModels(p); err != nil {
+		return nil, err
 	}
 	// 指标版本只追加。所有编码的最新版本之和就是当前目录序号。
 	// 两个进程基于同一张依赖图登记时，唯一键只允许一个成功。
@@ -239,6 +265,9 @@ func preview(r request) (any, error) {
 	}
 	d := in.Definition
 	r.audit.Subject = d.Code
+	if err := r.bindDefinition(&d, defs[d.Code]); err != nil {
+		return nil, err
+	}
 	defs[d.Code] = d
 	p, err := r.currentPlan(r.Context(), r.user, Plan{Query: Query{Metrics: []string{d.Code}, Group: in.Group, Concepts: in.Concepts, Hierarchy: in.Hierarchy}, Definitions: defs})
 	if err != nil {

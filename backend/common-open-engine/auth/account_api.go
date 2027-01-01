@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共用的初始密码校验、已登录的平台管理员、同源 JSON 请求与账号存储层。
- * [OUTPUT]: 按权限提供环境授权目录、联系人及账号清单。建号和基础角色全站生效。按版本修改环境授权。
+ * [OUTPUT]: 按权限提供含新登记标签的环境授权目录、联系人及账号清单。建号和基础角色全站生效。按版本修改环境授权。
  * [POS]: 统一会话下的 PDS 管理接口。建号按单角色模板初始化。授予业务数据需独立提交。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -56,7 +56,7 @@ func (s *Identity) accessContacts(w http.ResponseWriter, r *http.Request, result
 	}
 	result["accessContacts"] = names
 	if u.HasFeature("grant") || u.HasModule("PDT") || u.HasModule("PDQ") || u.HasModule("PDA") {
-		result["catalog"] = s.catalog()
+		result["catalog"] = s.catalog(r.Context())
 	}
 	return true
 }
@@ -126,7 +126,7 @@ func (s *Identity) accounts(w http.ResponseWriter, r *http.Request, who Principa
 	if !u.Managed {
 		ceiling = s.users[id]
 	}
-	if err := form.validate(ceiling, s.catalog()); err != nil {
+	if err := form.validate(ceiling, s.catalog(r.Context())); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}

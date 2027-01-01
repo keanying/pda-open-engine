@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 环境目录、PDS 当前账号、已保存的结构化指标、关系层级和 period.go 的周期规则。
- * [OUTPUT]: 校验依赖图、筛选和单位。区分授权不足与单位冲突，按依赖顺序输出计划。普通接口的动态筛选只在本次调用生效。
+ * [OUTPUT]: 记录新标签、模型版本和来源字段。校验依赖图、筛选和单位。区分授权不足与单位冲突，按依赖顺序输出计划。普通接口的动态筛选只在本次调用生效。
  * [POS]: PDT、PDQ 与 PDD 共用。不同模型只有已确认的本体映射可对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -44,14 +44,18 @@ type Formula struct {
 }
 
 type Definition struct {
-	Unit       string            `json:"unit,omitempty"`
-	Code       string            `json:"code"`
-	Model      string            `json:"model,omitempty"`
-	Field      string            `json:"field,omitempty"`
-	Aggregate  string            `json:"aggregate,omitempty"`
-	Dimensions map[string]string `json:"dimensions,omitempty"`
-	Filters    []Filter          `json:"filters,omitempty"`
-	Formula    *Formula          `json:"formula,omitempty"`
+	Name          string            `json:"name,omitempty"`
+	Description   string            `json:"description,omitempty"`
+	ModelRevision int64             `json:"modelRevision,omitempty"`
+	Schema        map[string]string `json:"schema,omitempty"`
+	Unit          string            `json:"unit,omitempty"`
+	Code          string            `json:"code"`
+	Model         string            `json:"model,omitempty"`
+	Field         string            `json:"field,omitempty"`
+	Aggregate     string            `json:"aggregate,omitempty"`
+	Dimensions    map[string]string `json:"dimensions,omitempty"`
+	Filters       []Filter          `json:"filters,omitempty"`
+	Formula       *Formula          `json:"formula,omitempty"`
 }
 
 type Query struct {

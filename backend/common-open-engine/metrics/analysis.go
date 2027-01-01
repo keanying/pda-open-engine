@@ -1,7 +1,7 @@
 /**
  * [INPUT]: PDS 当前会话、按环境注册的 StarRocks 连接与 endpoint 的只读编译器。
  * [OUTPUT]: BindAnalysis 冻结本次授权。Models 只返回可读列，Run 生成有界快照并保留 NULL 和数值原文。
- * [POS]: PDQ 与 PDD 共享模型边界和连接额度。异步执行不持有 HTTP 请求，也不读取离线库。
+ * [POS]: PDT 预览与 PDQ、PDD 共享模型边界和连接额度。异步执行不持有 HTTP 请求，也不读取离线库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
@@ -53,6 +53,10 @@ func (a *Analysis) Run(ctx context.Context, statement string, limit int) (*execu
 	if err != nil {
 		return nil, err
 	}
+	return a.preview(ctx, plan, limit)
+}
+
+func (a *Analysis) preview(ctx context.Context, plan endpoint.Plan, limit int) (*execution.Table, error) {
 	return withCapacity(ctx, a.env, func(ctx context.Context) (*execution.Table, error) {
 		rows, err := a.env.warehouse.db.QueryContext(ctx, plan.PreviewSQL(limit), plan.Args...)
 		if err != nil {

@@ -1,11 +1,12 @@
 <!--
-[INPUT]: 当前业务模块、服务端指标目录、目录子视图标题和返回动作。
-[OUTPUT]: 打开业务本体和层级画布、指标登记、任务、查询或发布弹窗，转 API 时保留查询视图，统一列表、单项操作及选择栏的弹窗框架。
+[INPUT]: PDT 物理模型或标签目录预选项。当前业务模块、服务端指标目录、目录子视图标题和返回动作。
+[OUTPUT]: 支持指定标签、计算任务及查询初值。打开业务本体和层级画布、指标登记、任务、查询或发布弹窗，转 API 时保留查询视图，统一列表、单项操作及选择栏的弹窗框架。
 [POS]: PDT、PDQ、PDD 页面入口。关闭弹窗后销毁表单、结果和一次性密钥。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,ref,nextTick,watch} from 'vue'
+import {source} from '../../store/catalog.js'
 import {identity} from '../../store/identity.js'
 import {metricRequest} from '../../api/metrics.js'
 import MetricDefinition from './MetricDefinition.vue'
@@ -14,7 +15,9 @@ import MetricHierarchy from './MetricHierarchy.vue'
 import MetricRegistry from './MetricRegistry.vue'
 import MetricPlanner from './MetricPlanner.vue'
 
-const props=defineProps({module:String,label:String,start:String})
+const props=defineProps({module:String,label:String,start:String,headless:Boolean})
+const emit=defineEmits(['closed'])
+const initial=ref({})
 const dialog=ref(),book=ref(),tab=ref(''),busy=ref(false),error=ref(''),notice=ref(''),transfer=ref()
 const registry=ref(),ontology=ref(),body=ref(),heading=ref()
 const screen=computed(()=>registry.value?.screen||ontology.value?.screen)
@@ -36,7 +39,11 @@ function back(){
   else screen.value?.back()
 }
 async function reload(){
-  book.value=await metricRequest(props.module)
+  const next=await metricRequest(props.module)
+  if(props.module==='pdt'&&source.starrocks&&tab.value==='pdt'){
+    next.physical=(await metricRequest('pdt','/models')).models
+  }
+  book.value=next
 }
 async function act(operation,message=''){
   if(busy.value)return
@@ -48,27 +55,35 @@ async function act(operation,message=''){
   }catch(e){error.value=e.message||'请求失败，请稍后再试'}
   finally{busy.value=false}
 }
-function choose(name){
+function createJob(code){
+  choose('jobs',{query:{metrics:[code]}})
+}
+function choose(name,spec){
+  transfer.value=spec
   error.value=notice.value=''
   tab.value=name
+  if(name==='pdt'&&source.starrocks&&book.value&&!book.value.physical)act(reload)
 }
-async function open(){
-  choose(props.start||props.module)
+async function open(options={}){
+  initial.value=options
+  choose(options.tab||props.start||props.module,options.transfer)
   dialog.value.showModal()
   await act(reload)
 }
 async function publish(spec){
-  transfer.value=spec
-  choose('publish')
+  choose('publish',spec)
   await nextTick()
 }
+defineExpose({open})
 function clear(){
+  initial.value={}
   transfer.value=book.value=null
+  emit('closed')
   tab.value=''
 }
 </script>
 <template>
- <button type="button" class="minor" @click.stop="open"><i aria-hidden="true" class="fa-solid text-xs" :class="start==='relations'?'fa-sitemap':'fa-chart-column'"></i>{{label||titles[module]}}</button>
+ <button v-if="!headless" type="button" class="minor" @click.stop="open()"><i aria-hidden="true" class="fa-solid text-xs" :class="start==='relations'?'fa-sitemap':'fa-chart-column'"></i>{{label||titles[module]}}</button>
  <dialog ref="dialog" class="semi-modal metric-dialog" :class="{'registry-mode':inRegistry,'split-mode':split,'wide-mode':tab==='relations'||tab==='pdq'}" :aria-label="title" @click.stop @close="clear" @cancel="busy&&$event.preventDefault()">
   <form @submit.prevent>
   <header class="semi-modal-h">
@@ -94,13 +109,13 @@ function clear(){
      <button type="button" :class="{on:tab==='jobs'}" @click="choose('jobs')">计算任务</button>
     </nav>
     <p v-if="!book.ready" class="p-3 text-xs bg-amber-50 rounded-md text-amber-800">当前环境尚未连接指标数据源。请配置 metrics.{{identity.environment}} 后再查询、计算或发布。</p>
-    <MetricDefinition v-if="tab==='pdt'" :book="book" :act="act" :reload="reload"/>
+    <MetricDefinition v-if="tab==='pdt'&&(!source.starrocks||book.physical)" :initial="initial" @calculate="createJob" :book="book" :act="act" :reload="reload"/>
     <MetricOntology ref="ontology" v-else-if="tab==='concepts'" :book="book" :act="act" :reload="reload"/>
     <MetricHierarchy v-else-if="tab==='relations'" :book="book" :act="act" :reload="reload" @concepts="choose('concepts')"/>
     <KeepAlive v-if="module==='pdq'">
-     <MetricPlanner v-if="tab==='pdq'" module="pdq" :book="book" :act="act" :reload="reload" @publish="publish"/>
+     <MetricPlanner v-if="tab==='pdq'" :asset="initial.asset" module="pdq" :book="book" :act="act" :reload="reload" @publish="publish"/>
     </KeepAlive>
-    <MetricRegistry v-if="inRegistry" ref="registry" @change="clearNotice" @back-to-query="choose('pdq')" :module="tab==='publish'?'pdd':module" :book="book" :act="act" :reload="reload" :source="transfer"/>
+    <MetricRegistry v-if="inRegistry" ref="registry" @change="clearNotice" @back-to-query="choose('pdq')" :module="tab==='publish'?'pdd':module" :book="book" :act="act" :reload="reload" :source="transfer" :initial-code="initial.job"/>
    </fieldset>
    <button v-else-if="!busy" type="button" class="minor" @click="act(reload)">重新加载</button>
   </div>

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 根配置、.env.example、构建脚本和后端命令行。
-[OUTPUT]: 说明平台首次设密、新库初始化、同实例或跨实例启动、独立调度、全站环境切换、共享画布、即席查询、实例详情和个人发布入口。
+[OUTPUT]: 说明平台首次设密、新库初始化、同实例或跨实例启动、独立调度、全站环境切换、共享画布、模型采集、AI 小数、即席查询、实例详情和个人发布入口。
 [POS]: 仓库入口。部署和故障排查见 docs/。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -16,6 +16,8 @@ Go 主入口组合数据服务、标签中心、即席分析、数据开发、�
 - [backend](backend/) 包含 Go 主程序、公共组件和五个独立服务。
 - [web-open-engine](web-open-engine/) 是 Vue 和 pnpm 的工作目录。
 - [后端测试](backend/test/) 和 [前端测试](web-open-engine/test/) 单独存放。运行方式见[开发验证](docs/开发指南.md#开发验证)。画布、层级查询、固定批次与 API 的浏览器验证见[指标场景回归](docs/指标场景回归.md)。
+- [PDT 模型与标签联调](docs/PDT模型与标签联调.md)从物理模型登记到组合查询和发布月报。
+- [AI 小数与公共 Agent](docs/AI小数与公共Agent.md)说明 Go 框架选型、本机模型和 PDT、PDQ 辅助开发。
 - [StarRocks 本机联调](docs/StarRocks本机联调.md)提供独立 Docker 实例、日月指标对账、层级钻取、整分钟调度和可见浏览器演示。
 - [shared/samples](shared/samples/) 只供自动化测试显式载入，不随主程序或网页构建。
 

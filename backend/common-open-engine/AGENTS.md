@@ -3,6 +3,7 @@
 
 service.go 定义 Service 契约。OpenStorage 接收模块目录、环境连接和旧文件导入开关。BindMetrics 将按环境触发的回调传给 PDG。
 response.go 使用 WriteJSON 输出不缓存的 JSON。
+agent/ 通过 Eino 编排分环境模型与受控草稿。业务包提供授权目录和校验函数。
 auth/ 共用会话、账号和基础角色。按环境保存业务授权版本、审批单和导出快照。
 config/ 读取进程变量与变量文件。校验环境顺序、运行端、库名和独立连接引用。
 data/ 按实例选择 MySQL 池，按环境选择 Redis 逻辑库。公共连接统一检查与关闭。

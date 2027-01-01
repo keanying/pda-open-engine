@@ -1,7 +1,7 @@
 /**
  * [INPUT]: PDS 验证的应用身份或开发会话、固定版本订阅及 GET 或 POST 参数。
  * [OUTPUT]: 以同一执行口径返回接口结果和带追踪号的预览 JSON。校验明细筛选、共同周期参数和翻页批次。
- * [POS]: 执行前核对冻结的本体版本与 PDD 计划。权限校验与 PDQ 共用。
+ * [POS]: 结构变化返回复核提示。执行前核对冻结的本体版本与 PDD 计划。权限校验与 PDQ 共用。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
@@ -235,6 +235,8 @@ func errResponse(err error) row {
 		return envelope(4002, err.Error())
 	case errors.Is(err, invalidView):
 		return envelope(4002, invalidView.Error())
+	case errors.Is(err, staleModel):
+		return envelope(4091, staleModel.Error())
 	case errors.Is(err, staleBatch):
 		return envelope(4091, staleBatch.Error())
 	case errors.Is(err, staleJob):

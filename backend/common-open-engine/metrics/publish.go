@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 用户选择的输出列、分组、公开参数、任务引用和预期版本。
- * [OUTPUT]: 核验本体参数和下钻范围并冻结指标图。区分手动刷新目标，授权前复核任务版本。普通与指标 API 共用密钥签发、轮换和撤销。
+ * [OUTPUT]: 服务发布前检查物理模型。核验本体参数和下钻范围并冻结指标图。区分手动刷新目标，授权前复核任务版本。普通与指标 API 共用密钥签发、轮换和撤销。
  * [POS]: 发布不接受自行构造的依赖快照。调用端只能选择已发布接口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -84,6 +84,9 @@ func publish(r request) (any, error) {
 		if r.warehouse.db == nil {
 			return nil, unavailable
 		}
+		if err := r.verifyModels(plan); err != nil {
+			return nil, err
+		}
 		pub := Publication{Name: strings.TrimSpace(in.Name), Method: in.Method, Mode: in.Mode, Job: in.Job, Plan: plan.Plan}
 		return r.save(r.Context(), "service", in.Code, r.user.ID, in.Revision, pub, admin)
 	}
@@ -102,6 +105,9 @@ func publish(r request) (any, error) {
 	}
 	p, err := r.resolve(in.Query)
 	if err != nil {
+		return nil, err
+	}
+	if err := r.verifyModels(p); err != nil {
 		return nil, err
 	}
 	seen := map[string]bool{}

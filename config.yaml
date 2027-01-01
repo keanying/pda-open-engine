@@ -1,5 +1,5 @@
 # [INPUT]: 后端优先读取进程变量，再读取 -env 指定文件或同目录 .env。前端只读取公开的地址配置。
-# [OUTPUT]: 定义地址、分环境连接、授权目录、指标来源、查询模式、登录、日志和调度范围。
+# [OUTPUT]: 定义地址、分环境连接、授权目录、AI 模型、指标来源、查询模式、登录、日志和调度范围。
 # [POS]: 主入口、独立服务和前端代理共享此配置。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 # domain 同时指定本地监听主机和端口。API 使用同源路径。
@@ -45,6 +45,13 @@ services:
 # metrics:
 #   dev: {database: analytics_dev}
 metrics: {}
+
+# AI 小数按环境启用。开发环境的地址和模型均留空时关闭，密钥只引用变量。
+agent:
+  dev:
+    base_url: "${PDA_AGENT_BASE_URL:-}"
+    model: "${PDA_AGENT_MODEL:-}"
+    api_key: "${PDA_AGENT_API_KEY:-}"
 
 # 全站环境按上线顺序启用。首项负责开发，也可只开 [pre, prod]。
 # data.mysql 指向公共库。各环境可以使用不同的 MySQL 实例。

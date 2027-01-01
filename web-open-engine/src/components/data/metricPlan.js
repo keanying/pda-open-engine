@@ -1,11 +1,11 @@
 /**
  * [INPUT]: ontology.js 的有效映射、本环境已授权的指标依赖和本地单表标签口径。
- * [OUTPUT]: 比较调用口径，查找引用链，按依赖顺序列出计算口径和所用映射。校验共同分组和多值条件，识别同名字段已确认的映射。统一分组摘要、时间列名、精确金额和批次提示。
+ * [OUTPUT]: 在单表 SQL 和模型聚合之间转换，保留维度别名和精确常量。比较调用口径，查找引用链，按依赖顺序列出计算口径和所用映射。校验共同分组和多值条件，识别同名字段已确认的映射。统一分组摘要、时间列名、精确金额和批次提示。
  * [POS]: 指标编辑、即席查询和服务发布共用。最终校验在 Go 端执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {relevantConcepts,timeLimit,periods} from './ontology.js'
-import {dimensions,predicates} from '../../mock/metric.js'
+import {dimensions,predicates,parseSql} from '../../mock/metric.js'
 
 const valid = name => /^[A-Za-z_]\w{0,127}$/.test(name)
 export const aggregates = {SUM:'求和',COUNT:'计数',COUNT_DISTINCT:'去重计数',AVG:'平均值',MAX:'最大值',MIN:'最小值'}
@@ -140,7 +140,25 @@ export function baseDefinition(code,model,spec) {
   }
   return {code, model,field:spec.field,aggregate:spec.fn,
     dimensions:Object.fromEntries(dimensions(spec.grain).map(k=>[k,k])),
-    filters:predicates(spec.filter).map(f=>({...f,value:String(f.value)}))}
+    filters:predicates(spec.filter,true).map(f=>({...f,value:String(f.value)}))}
+}
+
+export function definitionFromSql(code,model,sql,entries) {
+  const parsed=parseSql(sql,model)
+  if(!parsed || parsed.join)throw Error('请使用当前单表、一个聚合列、常量条件和一致的分组列')
+  const definition=baseDefinition(code,model,parsed)
+  const aliases=new Map(entries.map(({name,field})=>[field,name]))
+  definition.dimensions=dimensionMap(Object.keys(definition.dimensions).map(field=>({field,name:aliases.get(field)??field})))
+  return definition
+}
+
+export function definitionSql(form,entries) {
+  if(!form.model||!form.field||!form.aggregate)return ''
+  const aggregate=form.aggregate==='COUNT_DISTINCT'?'COUNT(DISTINCT '+form.field+')':form.aggregate+'('+form.field+')'
+  const group=entries.map(e=>e.field)
+  const where=form.filters.map(c=>c.field+' '+c.op+" '"+String(c.value).replaceAll("'","''")+"'")
+  return 'SELECT '+[...group,aggregate+' AS tag_value'].join(', ')+'\nFROM '+form.model+
+    (where.length?'\nWHERE '+where.join(' AND '):'')+(group.length?'\nGROUP BY '+group.join(', '):'')
 }
 
 export function dimensionMap(entries) {

@@ -8,14 +8,15 @@ Conditions.vue 共享模型、标签和可视化查询的条件组。
 CopyButton.vue 用 hint 展示复制范围。text 接收文本或取值函数。日志、DDL、API ID、密钥和请求示例共用。
 resultCopy.js 将表格数据转为 TSV。writeClipboard 写入剪贴板。useCopyFeedback 只显示最近一次操作的结果，切页或卸载时清除。
 
+SqlAssistant.vue 共享 AI 小数草稿预览、确认与撤销。切换文件或模型使旧响应失效。
 MetricWorkbench.vue 共用弹窗标题、返回和关闭。PDQ 转发布时保留查询。关闭后销毁表单、结果与密钥。
-MetricDefinition.vue 编辑聚合与公式。定义和试算分开显示。修改定义后清除旧结果。提示下游影响和单位冲突。
+MetricDefinition.vue 编辑聚合、SQL 和公式。转换失败时保留原稿，提示用户。单表标签可从 AI 建议生成草稿。定义和试算分开显示。修改定义后清除旧结果。提示下游影响和单位冲突。
 MetricPlanner.vue 配置共享查询、任务和服务。分开展示条件与结果。保留已执行口径和共同时间列名。按开发权限开放转 API，沿用实时查询或计算任务。
 MetricSelection.vue 普通 API 可只选分组。配置分组与筛选。显示共同时间粒度。按需查看公式依赖和映射路径。
 MetricRows.vue 展示试算、查询和批次结果。保留分页、提示和上卷。将逐行钻取交给 MetricResultTable。
 MetricRegistry.vue 与普通接口共享凭据状态。任务与指标 API 共用可筛选分页目录。返回时保留位置和保存回执。单独处理编辑、订阅指令和密钥更换。
 MetricHistory.vue 识别普通 API 操作。PDS 查看指标审计。PDD 监控仅查正式调用。追踪号按列宽截断，悬停与复制均保留原文。
-metricPlan.js 解析引用和共同维度，校验多值条件。统一业务列名、时间粒度、精确金额与批次提示。
+metricPlan.js 在单表 SQL 和模型聚合间保留别名与常量。解析引用和共同维度，校验多值条件。统一业务列名、时间粒度、精确金额与批次提示。
 MetricOntology.vue 按类型和关键词查找本体。单独查看来源与引用。编辑直连、对照表和时间来源粒度。
 ontology.js 推荐映射并核对来源。限定选中指标共同支持的时间粒度。旧版映射保留原值。
 MetricHierarchy.vue 在画布上确认连线。检查归属后定位问题边。收起引用明细，保留变更影响和停用确认。

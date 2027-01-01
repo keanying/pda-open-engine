@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 普通 API 定义、当前环境数仓、调用账号的模型和行列权限。
- * [OUTPUT]: 构造授权来源，解析返回列。发布前核对实际列。调用时下推分页并保留精确数值。
+ * [OUTPUT]: 排除平台分片表。构造授权来源，解析返回列。发布前核对实际列。调用时下推分页并保留精确数值。
  * [POS]: 复用指标环境的只读连接、执行限额和超时。查询失败不切换数据源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -33,7 +33,7 @@ func (r request) endpointScope() endpoint.Scope {
 		return scope
 	}
 	for model, meta := range r.catalog.Models {
-		if !identifier.MatchString(model) || !access.Model(model) {
+		if !identifier.MatchString(model) || !access.Model(model) || strings.EqualFold(model, "src_opr_pdt_result_f") {
 			continue
 		}
 		table := endpoint.Model{AllFields: meta.Fields}

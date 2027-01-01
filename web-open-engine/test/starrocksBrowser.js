@@ -138,6 +138,7 @@ async function verify(){
     break
   }
   await open('endpoints','指标 API')
+  await search.fill('景区净支付')
   await click('景区净支付 · 实时')
   await click('请求示例')
   await click('看 JSON')
@@ -190,6 +191,7 @@ async function verify(){
   await text('42.19')
   await capture('16-按月下钻到城市',table)
   await open('endpoints','指标 API')
+  await search.fill('成交与月度计划')
   await click('成交与月度计划')
   await click('预览响应')
   await ready()

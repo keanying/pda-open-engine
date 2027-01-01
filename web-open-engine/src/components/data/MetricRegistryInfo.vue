@@ -43,7 +43,7 @@ const versions=group=>Object.entries(group||{}).map(([k,v])=>k+' v'+v).join('、
    <div><dt>计算方式</dt><dd>{{modes[item.mode]}}<span v-if="item.mode==='scheduled'">每 {{item.interval}} 分钟</span></dd></div>
    <template v-if="query">
     <div v-if="item.job"><dt>引用任务</dt><dd>{{book.jobs?.find(t=>t.code===item.job.code)?.name||item.job.code}} v{{item.job.revision}}</dd></div>
-    <div v-if="item.refresh?.ready"><dt>最近成功</dt><dd>{{new Date(item.refresh.ready).toLocaleString()}}</dd></div>
+    <div v-if="item.refresh?.ready"><dt>最近成功</dt><dd>{{new Date(item.refresh.ready).toLocaleString('zh-CN',{hour12:false})}}</dd></div>
     <div class="line"><dt>输出指标</dt><dd>{{query.metrics.map(k=>names.get(k)||k).join('、')}}</dd></div>
     <div><dt>默认分组</dt><dd>{{groups}}</dd></div>
     <div v-if="levels.length"><dt>可查层级</dt><dd>{{levels.map(l=>l.name).join(' → ')}}</dd></div>

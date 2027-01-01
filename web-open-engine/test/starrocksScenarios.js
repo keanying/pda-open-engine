@@ -1,5 +1,5 @@
 /**
- * [INPUT]: starrocksClient 的独立容器 SQL 校验、平台会话与专用应用凭据。
+ * [INPUT]: starrocksClient 的整分钟调度、独立容器 SQL 校验、平台会话与专用应用凭据。
  * [OUTPUT]: 校验跨粒度组合、上卷下钻、行权限、真实定时换批、失败回退、分片与无会话 GET/POST。
  * [POS]: 仅在本机专用项目执行。异常日期使用空闲主键。变更已知样本先核对原值，测试结束恢复并等下一轮调度。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,37 +7,12 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {setTimeout as wait} from 'node:timers/promises'
-import {session,prepare,geography,targets,job,monthlyJob,closingJob,closingQuery,sql,kit} from './starrocksClient.js'
+import {session,prepare,scheduled,geography,targets,job,monthlyJob,closingJob,closingQuery,sql,kit} from './starrocksClient.js'
 
 const live=(api,input)=>api.post('pdq/metrics/query',{query:geography,...input})
 const fixed=(api,input)=>api.post('pdq/metrics/batch',{...job,...input})
 const region=(api,input)=>api.invoke('GET',{apiId:'region_batch',...input})
 const postLive=(api,input)=>api.invoke('POST',{apiId:'region_net',...input})
-
-async function scheduled(api,previous=0,expected='ready',target=job){
-  const deadline=Date.now()+110000
-  let state
-  while(Date.now()<deadline){
-    const entry=(await api.catalog()).jobs.find(x=>x.code===target.code)
-    assert.ok(entry?.mode==='scheduled'&&entry.interval===1&&entry.revision===target.revision&&!entry.disabled&&!entry.stale)
-    state=entry.refresh
-    if(state?.claim>previous&&state.state!=='running'){
-      // 重启后先等新的整分钟结果，跳过上次手动刷新或已失败的批次。
-      if(!previous&&(state.state!=='ready'||state.claim%60000!==0)){
-        previous=state.claim
-        continue
-      }
-      assert.equal(state.state,expected,'请核对调度状态 '+JSON.stringify(state))
-      assert.equal(state.claim%60000,0,'不是整分钟调度的计算')
-      assert.ok(state.batch)
-      console.log(target.code,new Date(state.claim).toISOString(),state.state,state.batch.slice(0,12))
-      return state
-    }
-    await wait(2000)
-  }
-  throw Error('未等到 PDG 自动计算 '+JSON.stringify(state))
-}
 
 // 预留下一次调度前的稳定窗口，避免两次有意跨批。
 async function stable(api,target=job){

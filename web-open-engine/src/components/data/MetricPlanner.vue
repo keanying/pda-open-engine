@@ -157,7 +157,7 @@ function submit(){
     <p v-if="!jobs.length" class="hint">暂无可用任务，请先到标签中心保存计算任务。</p>
     <div v-if="job" class="job-summary">
      <span>{{job.code}} · v{{job.revision}}</span>
-     <span>{{job.refresh?.ready?'最近计算 '+new Date(job.refresh.ready).toLocaleString():'尚无成功批次'}}</span>
+     <span>{{job.refresh?.ready?'最近计算 '+new Date(job.refresh.ready).toLocaleString('zh-CN',{hour12:false}):'尚无成功批次'}}</span>
     </div>
    </template>
    <MetricPicker v-else v-model="draft.metrics" :metrics="book.metrics"/>

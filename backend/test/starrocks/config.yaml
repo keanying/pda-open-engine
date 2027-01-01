@@ -1,11 +1,12 @@
 # [INPUT]: 本机联调容器及 bin/starrocks-local/.env 中的专用凭据。
-# [OUTPUT]: 主入口用 8089，独立 PDQ 用 8083。仅启用开发环境。PDS 校验密码，PDQ 读取 StarRocks，PDG 每分钟检查到期指标。
+# [OUTPUT]: 主入口用 8089，独立 PDT 和 PDQ 用 8082 和 8083。AI 小数按变量启用。仅启用开发环境。PDS 校验密码，PDQ 读取 StarRocks，PDG 每分钟检查到期指标。
 # [POS]: 仅由联调工具复制到 bin。独立于根配置，不读取项目开发库。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 app: {domain: "http://127.0.0.1:8089"}
 api: /api
 logging: {directory: logs, level: info}
 services:
+  pdt: {domain: "http://127.0.0.1:8082"}
   pdq: {domain: "http://127.0.0.1:8083"}
   pdg: {storage: work}
 identity:
@@ -42,6 +43,11 @@ environments:
 execution:
   pdg: {mode: preview, scheduler: true, timezone: Asia/Shanghai}
   pdq: {mode: starrocks}
+agent:
+  dev:
+    base_url: "${PDA_AGENT_BASE_URL:-}"
+    model: "${PDA_AGENT_MODEL:-}"
+    api_key: "${PDA_AGENT_API_KEY:-}"
 metrics:
   dev: {database: pda_sr_analytics}
 data:

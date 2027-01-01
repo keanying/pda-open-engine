@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前项目下的专用配置、平台设密规则与系统随机源。
- * [OUTPUT]: 仅在 bin/starrocks-local 写入本机密码、配置和环境变量。重复启动复用同一组凭据。
+ * [OUTPUT]: 仅在 bin/starrocks-local 写入本机密码、配置和环境变量。重复启动复用同一组凭据。保留本机 AI 模型变量。
  * [POS]: 联调命令的本机配置边界。服务与容器分别读取所需变量，不读取根目录的 .env。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"pda-open-engine/backend/common-open-engine/auth"
 )
@@ -87,6 +88,22 @@ func settings() (credentials, error) {
 		return c, err
 	}
 	env := fmt.Sprintf("PDA_IT_ADMIN_HASH='%s'\nPDA_IT_ALICE_HASH='%s'\nPDA_IT_MYSQL=%s\nPDA_IT_REDIS=%s\nPDA_IT_SR=%s\n", admin, alice, c.MySQL, c.Redis, c.Star)
+	// 只保留模型的三项可选配置。联调账号与数据库凭据由本工具重新生成。
+	prior, err := os.ReadFile(local + ".env")
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return c, err
+	}
+	for line := range strings.Lines(string(prior)) {
+		line = strings.TrimSpace(line)
+		key, _, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		switch strings.TrimSpace(key) {
+		case "PDA_AGENT_BASE_URL", "PDA_AGENT_MODEL", "PDA_AGENT_API_KEY":
+			env += line + "\n"
+		}
+	}
 	db := fmt.Sprintf("PDA_IT_MYSQL_ROOT=%s\nPDA_IT_MYSQL=%s\nPDA_IT_REDIS=%s\nPDA_IT_SR_ROOT=%s\n", c.Root, c.MySQL, c.Redis, c.StarRoot)
 	for name, content := range map[string]string{"config.yaml": string(template), ".env": env, "docker.env": db} {
 		if err = os.WriteFile(local+name, []byte(content), 0600); err != nil {

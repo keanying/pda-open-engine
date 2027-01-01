@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号与授权目录配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
- * [OUTPUT]: 启动前校验预置账号。校验请求环境。PDD 指标入口与版本路径只使用环境凭据。鉴权前核对未完成的跨实例提交。用环境连接核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。StageMembers 仅返回指定环境和角色的账号标识和姓名。
+ * [OUTPUT]: 启动前校验预置账号。校验请求环境。PDD 指标入口与版本路径只使用环境凭据。鉴权前核对跨实例提交并固定环境目录。用环境连接核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。StageMembers 仅返回指定环境和角色的账号标识和姓名。
  * [POS]: 独立服务与主入口使用同一个会话库。环境切换不签发新身份。访问日志只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -122,6 +122,7 @@ func WithPrincipal(r *http.Request, u Principal) *http.Request {
 
 type Identity struct {
 	// 仅服务启动时绑定。回调返回当前环境下凭据对应的账号。
+	ResolveCatalog  func(context.Context, string) (Catalog, error)
 	ResolveKey      func(context.Context, string, string) (string, error)
 	db              *storage.Database
 	config          Config
@@ -241,6 +242,10 @@ func (s *Identity) Effective(ctx context.Context, stage, id string) (Account, er
 		return Account{}, errors.New("无效环境或账号")
 	}
 	if err := env.db.EnsureCommitted(ctx); err != nil {
+		return Account{}, err
+	}
+	ctx, err := s.bindCatalog(ctx, stage)
+	if err != nil {
 		return Account{}, err
 	}
 	return env.liveAccount(ctx, id)
@@ -452,8 +457,13 @@ func (root *Identity) Wrap(api string, next http.Handler) http.Handler {
 			http.Error(w, "跨实例数据尚未就绪，请稍后重试", http.StatusServiceUnavailable)
 			return
 		}
+		ctx, err := root.bindCatalog(r.Context(), s.stage)
+		if err != nil {
+			accountError(w, r, err)
+			return
+		}
+		*r = *r.WithContext(ctx)
 		var u Principal
-		var err error
 		if application {
 			keys := r.Header.Values("xpftkey")
 			var account string

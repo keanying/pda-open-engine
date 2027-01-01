@@ -15,6 +15,6 @@ scriptDraft.js 按账号、接口、标签或新建入口区分本地 SQL 草稿
 sqlFile.js 为 PDQ 和 PDG 生成 # 注释。保留 Shell 解释器声明。分离文件头和正文，定位手填字段，计算变更列宽。fileView 为查询历史提取只读预览。
 workspace.js 按 API ID 定位跨页草稿。传入 PDQ 快照编号和模型选列。暂存跨页搜索、授权、目录和接口草稿。当前环境的 API 目录以服务端记录为准。
 ledger.js 按账号和环境读写列表。未开启集合接口时保留本机存储。
-catalog.js 接收当前环境的模型、字段和标签元数据。空目录不生成表或数据行。
+catalog.js 登记后合并新标签名。接收当前环境的模型、字段和标签元数据。空目录不生成表或数据行。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

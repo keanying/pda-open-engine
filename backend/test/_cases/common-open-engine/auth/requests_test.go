@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 环境授权目录、统一身份中间件、临时 SQLite、独立 MySQL 与真实会话 Cookie。
+ * [INPUT]: 请求内的环境授权目录、统一身份中间件、临时 SQLite、独立 MySQL 与真实会话 Cookie。
  * [OUTPUT]: 核验空目录、范围收窄、八类角色、开发本人发布入口、本人隔离、临时授权生效、重复保存、授权审计、审批竞争、导出投影和快照撤销。
  * [POS]: PDS 服务端回归用例。通过 overlay 访问认证包，不修改业务库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -49,12 +49,12 @@ func TestOnlyConfiguredCatalogIsVisible(t *testing.T) {
 	if w := authRequest(t, s, "GET", "pdg/session", "", nil, nil, 200); strings.Contains(w.Body.String(), "dim_store") {
 		t.Fatal("匿名会话泄漏目录")
 	}
-	account, err := s.environments["prod"].effective("analyst", "", 1, []byte(`{"roles":["analyst"],"modules":["PDQ"],"features":["query"],"data":{"models":["dim_store"],"fields":{"dim_store":["city"]},"tags":["TAG_PAY_AMT_SUM"]}}`))
+	account, err := s.environments["prod"].effective(t.Context(), "analyst", "", 1, []byte(`{"roles":["analyst"],"modules":["PDQ"],"features":["query"],"data":{"models":["dim_store"],"fields":{"dim_store":["city"]},"tags":["TAG_PAY_AMT_SUM"]}}`))
 	if err != nil || !account.HasModule("PDQ") || account.Data.Model("dim_store") || len(account.Data.Tags) > 0 {
 		t.Fatal("已下架范围不能阻塞登录或继续生效", account, err)
 	}
 	rule := DataAccess{AllModels: true, Rows: map[string]RowScope{"dim_store": {Field: "removed", Values: []string{"A"}}}}
-	s.catalog().restrict(&rule)
+	s.catalog(t.Context()).restrict(&rule)
 	if rule.Model("dim_store") || rule.AllModels {
 		t.Fatal("行字段下架不能放宽权限")
 	}
@@ -361,21 +361,21 @@ func TestLegacyRoleCeiling(t *testing.T) {
 	}
 	defer s.Close()
 	for _, old := range []string{"reviewer", "admin"} {
-		u, err := s.effective("legacy", "", 1, []byte(`{"roles":["`+old+`"],"modules":["PDS","PDG"],"data":{}}`))
+		u, err := s.effective(t.Context(), "legacy", "", 1, []byte(`{"roles":["`+old+`"],"modules":["PDS","PDG"],"data":{}}`))
 		if err != nil || u.HasFeature("grant") || u.HasFeature("publish") || !u.HasFeature("approveRelease") {
 			t.Fatal(u, err)
 		}
 	}
 	root := loginRole(t, s, "superadmin")
 	authRequest(t, s, "PUT", "pdg/session/accounts/legacy", `{"revision":0,"roles":["admin"],"modules":["PDG"],"features":["grant"],"data":{}}`, root, nil, 400)
-	u, err := s.effective("ordinary", "", 1, []byte(`{"roles":["developer"],"modules":["PDQ"],"data":{"models":["dim_store"]}}`))
+	u, err := s.effective(t.Context(), "ordinary", "", 1, []byte(`{"roles":["developer"],"modules":["PDQ"],"data":{"models":["dim_store"]}}`))
 	if err != nil || u.HasModule("PDQ") || u.Data.Model("dim_store") {
 		t.Fatal(u, err)
 	}
 	for _, roles := range [][]string{{"developer", "viewer"}, {"developer", "reviewer"}, {"publisher", "reviewer"}} {
 		a := configured(Account{ID: "test", Managed: true, Roles: roles})
 		p := accessPolicy{Roles: a.Roles, Modules: a.Modules, Features: a.Features, Data: a.Data}
-		if p.validate(a, s.catalog()) != nil || a.HasFeature("grant") || a.HasFeature("system") {
+		if p.validate(a, s.catalog(t.Context())) != nil || a.HasFeature("grant") || a.HasFeature("system") {
 			t.Fatal(a)
 		}
 	}

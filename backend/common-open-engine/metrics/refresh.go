@@ -1,7 +1,7 @@
 /**
  * [INPUT]: PDG 环境分钟、任务与服务计划、发布人实时范围、本体和层级版本和已验证的结果库。
  * [OUTPUT]: 领取到期计划，每层独立计算，校验全部分片后切换批次。领取失效时只清理本次未发布的分片。
- * [POS]: 手工预计算和周期调度共用。由 batch.go 写入和回读。失败时保留上次成功批次。
+ * [POS]: 调度先获取当前标签目录，再按作者权限执行。由 batch.go 写入和回读。失败时保留上次成功批次。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
@@ -151,6 +151,13 @@ func (rt Runtime) Tick(ctx context.Context, stage string, at time.Time) error {
 	if e == nil || e.warehouse.db == nil {
 		return nil
 	}
+	snapshot := *e
+	current, err := rt.Catalog(ctx, stage)
+	if err != nil {
+		return err
+	}
+	snapshot.catalog = current
+	e = &snapshot
 	var issues []error
 	for _, kind := range []string{"job", "service"} {
 		assets, err := e.list(ctx, kind, "")

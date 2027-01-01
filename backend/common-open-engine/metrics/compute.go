@@ -1,6 +1,6 @@
 /**
  * [INPUT]: statement.go 的分组查询、来源日期、编码和层级校验结果、已校验计划、环境物理库和 PDS 行范围。
- * [OUTPUT]: 同一离线快照内按事实来源下推过滤与聚合，合并完整键，区分缺行与空值，用有理数计算衍生指标，输出时统一舍入。
+ * [OUTPUT]: 执行前复核登记的字段类型。同一离线快照内按事实来源下推过滤与聚合，合并完整键，区分缺行与空值，用有理数计算衍生指标，输出时统一舍入。
  * [POS]: 所有在线查询及 PDG 刷新共用，禁止拼入用户 SQL 和参数值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -216,6 +216,9 @@ func outputNumber(value any) (any, error) {
 }
 
 func (w warehouse) compute(ctx context.Context, p compiled) (result, error) {
+	if err := w.verifyModels(ctx, p); err != nil {
+		return result{}, err
+	}
 	return withSource(ctx, w, func(s sourceView) (result, error) { return s.aggregate(ctx, p) })
 }
 func (w sourceView) aggregate(ctx context.Context, p compiled) (result, error) {

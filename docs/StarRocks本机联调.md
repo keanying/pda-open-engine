@@ -1,6 +1,6 @@
 <!--
 [INPUT]: backend/test/starrocks、本机 8089 主入口及 web-open-engine/test 下的实库脚本。
-[OUTPUT]: 复现单节点启动、即席分析转 API、分组对账、定时恢复、权限隔离与可见浏览器的表格和原文核对。
+[OUTPUT]: 复现单节点启动、模型采集、标签定义、AI 辅助、即席分析转 API、分组对账、定时恢复、权限隔离与可见浏览器的表格和原文核对。
 [POS]: 开发联调手册。配合指标执行与发布及指标场景回归使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -82,6 +82,12 @@ pnpm --dir web-open-engine run test:starrocks
 - [快速模式](../web-open-engine/test/starrocksScenarios.js)读取真实自动批次，刷新两次预计算。它不改源表。专用账号 `scope_a` 验证行权限，测试结束后撤销其临时密钥和订阅。
 - 完整模式先暂存并移除一条异常月份，再临时修改退款、日成交和编码三行，最后复原。请单独运行。执行期间不要修改样本、手工刷新任务或同时运行演示。
 - 源表按景区与日月两组分别初始化。每组全空时才写入。脚本被强行中止后，先核对样本。如果确定要重写样本主键，用 `go run ./backend/test/starrocks -seed`。该命令不会移除新增行。
+
+## PDT 模型到标签
+
+[模型与标签联调](PDT模型与标签联调.md)从 `day_trade` 的三列开始。运行 `test:starrocks:pdt` 和 `test:starrocks:pdt:browser`。该流程核验日月组合、自动调度、单项授权、版本订阅与三页金额。
+主服务统一端口为 8089。独立 PDT 使用 8082。
+[本机 AI](AI小数与公共Agent.md)可选，推理服务使用 18091。浏览器专项加 `--ai`。
 
 ## PDQ 查询与转 API
 

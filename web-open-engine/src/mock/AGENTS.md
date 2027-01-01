@@ -8,5 +8,5 @@ apiService.js 允许关联校验使用服务端字段。正式契约示例不读
 apiParams.js 统一请求参数树。copyParams 隔离编辑草稿，paramError 校验配置，validateArgs 定位错误路径，paramFilter 编译字段条件。sampleParams、paramRows 和 objectSchema 分别生成示例、文档路径和 OpenAPI 结构。
 sqlrun.js 仅对可见记录做本机只读预览。按已授权表和字段匹配订单规则，无匹配时保留 SQL。
 
-metric.js 解析单聚合 SQL，按完整维度分组。多行关联和未知条件停止预览。
+metric.js 向共享标签保留数值常量原文。解析单聚合 SQL，按完整维度分组。多行关联和未知条件停止预览。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

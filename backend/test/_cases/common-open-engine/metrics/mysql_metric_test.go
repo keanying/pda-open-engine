@@ -1,7 +1,7 @@
 /**
  * [INPUT]: testdb 的 metric 四库、景区样例和各环境独立的指标目录。
  * [OUTPUT]: 核对 MySQL 保存的层级、版本、批次指针、订阅、凭据和审计隔离。核对同时领取、定点金额和跨语句分片读写。
- * [POS]: 回环 MySQL 集成用例。验证通用协议路径。SQLite 单独核对分层聚合。
+ * [POS]: 回环 MySQL 集成用例。验证动态标签隔离和通用协议路径。SQLite 单独核对分层聚合。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
@@ -112,6 +112,7 @@ func TestMySQLMetricMetadata(t *testing.T) {
 			t.Fatal("审计串库", stage, entries)
 		}
 	}
+	t.Run("PDT动态目录", func(t *testing.T) { checkDynamicPDTLabels(t, db) })
 	checkSimultaneousEdits(t, dev.store, u.ID, int64(len(plan.Definitions)+1))
 }
 
