@@ -10,6 +10,8 @@
     "backend/common-open-engine/metrics/concurrency_test.go": "backend/test/_cases/common-open-engine/metrics/concurrency_test.go",
     "backend/common-open-engine/metrics/service_preview_test.go": "backend/test/_cases/common-open-engine/metrics/service_preview_test.go",
     "backend/common-open-engine/metrics/batch_integrity_test.go": "backend/test/_cases/common-open-engine/metrics/batch_integrity_test.go",
+    "backend/common-open-engine/metrics/period_test.go": "backend/test/_cases/common-open-engine/metrics/period_test.go",
+    "backend/common-open-engine/metrics/starrocks_local_test.go": "backend/test/_cases/common-open-engine/metrics/starrocks_local_test.go",
     "backend/common-open-engine/metrics/hierarchy_http_test.go": "backend/test/_cases/common-open-engine/metrics/hierarchy_http_test.go",
     "backend/common-open-engine/metrics/hierarchy_test.go": "backend/test/_cases/common-open-engine/metrics/hierarchy_test.go",
     "backend/common-open-engine/metrics/ontology_test.go": "backend/test/_cases/common-open-engine/metrics/ontology_test.go",

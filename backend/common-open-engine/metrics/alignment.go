@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已展开的指标依赖、查询维度、概念版本与 PDS 行范围。
- * [OUTPUT]: 把每个概念解析到各来源的唯一字段。层级按共同粒度约束查询。
+ * [OUTPUT]: 把每个概念解析到各来源的唯一字段。层级和已声明粒度的时间概念均按共同粒度约束查询。
  * [POS]: 生成 SQL 前完成语义校验。共享名称和相同数据域都不能授权跨表对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -79,6 +79,7 @@ func (p *compiled) bind(c auth.Catalog, u auth.Account) error {
 		}
 	}
 	p.bindings = map[string]map[string]Binding{}
+	p.timeKeys = map[string]string{}
 	for key, version := range q.Concepts {
 		concept, ok := all[key]
 		if !ok || concept.Code != key || concept.Disabled || version <= 0 {
@@ -121,6 +122,9 @@ func (p *compiled) bind(c auth.Catalog, u auth.Account) error {
 					return err
 				}
 			}
+		}
+		if err := p.alignTime(concept); err != nil {
+			return err
 		}
 		p.bindings[key] = byModel
 	}

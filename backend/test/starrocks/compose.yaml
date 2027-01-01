@@ -1,0 +1,69 @@
+# [INPUT]: bin/starrocks-local/docker.env、MySQL 初始化脚本和三个固定版本镜像。
+# [OUTPUT]: 仅在 IPv4 回环地址暴露 SQL 与 Redis。三项服务使用项目专属网络和卷。
+# [POS]: 本机指标联调的单节点拓扑。应用在宿主机启动，不接入现有数据库。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+name: pda-starrocks-local
+services:
+  mysql:
+    image: mysql:8.4.8
+    ports: ["127.0.0.1:13306:3306"]
+    environment:
+      MYSQL_DATABASE: pda_sr
+      MYSQL_USER: pda_it
+      MYSQL_PASSWORD: ${PDA_IT_MYSQL:?}
+      MYSQL_ROOT_PASSWORD: ${PDA_IT_MYSQL_ROOT:?}
+      MYSQL_ROOT_HOST: localhost
+    command: ["--innodb-buffer-pool-size=64M", "--performance-schema=OFF", "--max-connections=48"]
+    volumes:
+      - metadata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -upda_it pda_sr -e 'SELECT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 35
+  redis:
+    image: redis:7.4.7-alpine
+    ports: ["127.0.0.1:16379:6379"]
+    environment:
+      REDISCLI_AUTH: ${PDA_IT_REDIS:?}
+    command: ["/bin/sh", "-ec", "umask 077 && echo requirepass $$REDISCLI_AUTH > /tmp/redis.conf && chown redis:redis /tmp/redis.conf && exec docker-entrypoint.sh redis-server /tmp/redis.conf"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    volumes: ["cache:/data"]
+  starrocks:
+    image: starrocks/allin1-ubuntu:4.0.6
+    ports: ["127.0.0.1:9030:9030"]
+    cpus: 4
+    hostname: pda-starrocks
+    environment:
+      MYSQL_PWD: ${PDA_IT_SR_ROOT:?}
+    # 首次引导由镜像注册 BE，随后工具设置管理员密码。已有卷沿用原密码。
+    # Docker Desktop 的小内存实例限制 FE 堆和 BE 线程，避免按宿主机核数分配。
+    command:
+      - /bin/bash
+      - -ec
+      - |
+        if [ ! -f "$$SR_HOME/fe/meta/image/VERSION" ]; then unset MYSQL_PWD; fi
+        sed -i -E 's/-Xmx8192m/-Xmx1024m -XX:ActiveProcessorCount=4/' "$$SR_HOME/fe/conf/fe.conf"
+        if ! grep -q '^mem_limit =' "$$SR_HOME/be/conf/be.conf"; then
+          printf 'mem_limit = 1600M\nnum_cores = 4\n' >> "$$SR_HOME/be/conf/be.conf"
+        fi
+        exec ./entrypoint.sh
+    healthcheck:
+      test: ["CMD-SHELL", "./health_check.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 26
+    ulimits:
+      nofile: {soft: 65535, hard: 65535}
+    volumes:
+      - catalog:/data/deploy/starrocks/fe/meta
+      - tablets:/data/deploy/starrocks/be/storage
+volumes:
+  metadata:
+  cache:
+  catalog:
+  tablets:

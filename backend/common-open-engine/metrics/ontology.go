@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前环境的授权目录、模型字段和人工确认的业务概念。
- * [OUTPUT]: 登记和停用带版本的字段映射。查询时核对指定的概念、层级及其来源版本。
+ * [OUTPUT]: 登记和停用带版本的字段映射。时间概念可声明每个来源的最细粒度。查询时核对指定的概念、层级及其来源版本。
  * [POS]: 属于 PDT 共享指标。PDS 控制映射、对照表和来源字段的访问。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,6 +27,7 @@ type Binding struct {
 	Field string   `json:"field"`
 	Space string   `json:"space"`
 	Via   *Mapping `json:"via,omitempty"`
+	Grain string   `json:"grain,omitempty"`
 }
 type Concept struct {
 	Code     string    `json:"code"`
@@ -78,7 +79,7 @@ func checkConcept(c auth.Catalog, u auth.Account, v Concept) error {
 			return denied
 		}
 	}
-	return nil
+	return checkTimeSources(v)
 }
 
 type conceptView struct {

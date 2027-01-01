@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已授权的模型、层级路径、概念绑定、行范围与分组条件。
- * [OUTPUT]: 为每个物理指标生成带参数的独立聚合。区分无明细和全空值，检查映射缺失或重复。
+ * [OUTPUT]: 为每个物理指标生成带参数的独立聚合。检查映射和空值。先核对来源日期，再按共同周期筛选与分组。
  * [POS]: 先按下级编码归并再逐层对齐。层级检查与查询复用同一份归属 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,6 +21,13 @@ func (w warehouse) asCode(col string) string {
 	return "CAST(" + col + " AS " + typ + ")"
 }
 
+func periodColumn(col, period string) string {
+	if period == "" {
+		return col
+	}
+	return fmt.Sprintf("SUBSTR(%s,1,%d)", col, len(periodLayout(period)))
+}
+
 func membership(col string, values []string, args *[]any) string {
 	for _, v := range values {
 		*args = append(*args, v)
@@ -29,9 +36,9 @@ func membership(col string, values []string, args *[]any) string {
 }
 
 type sources struct {
-	fields         map[string]string
-	joins, invalid []string
-	args           []any
+	fields                   map[string]string
+	joins, invalid, badDates []string
+	args                     []any
 }
 
 // 概念异码对照要求唯一一行。层级宽表可重复同一对值，但同一下级只允许一个非空上级。
@@ -85,6 +92,9 @@ func (w warehouse) sources(p compiled, d Definition) sources {
 		}
 		if b, ok := p.bindings[key][d.Model]; ok {
 			refs.fields[key] = w.binding(&refs, p, b)
+			if b.Grain != "" {
+				refs.badDates = append(refs.badDates, w.invalidDate(refs.fields[key], b.Grain))
+			}
 		} else {
 			refs.fields[key] = "src." + quote(d.Dimensions[key])
 		}
@@ -98,12 +108,7 @@ func (w warehouse) statement(p compiled, d Definition) (string, []any) {
 	args := refs.args
 	var clauses, keys, filters []string
 	for _, key := range q.Group {
-		col := refs.fields[key]
-		if period := q.Periods[key]; period != "" {
-			size := map[string]int{"day": 10, "month": 7, "year": 4}[period]
-			col = fmt.Sprintf("SUBSTR(%s,1,%d)", col, size)
-		}
-		keys = append(keys, col)
+		keys = append(keys, periodColumn(refs.fields[key], p.groupPeriod(key)))
 	}
 	if scope, ok := p.scope[d.Model]; ok {
 		clauses = append(clauses, membership("src."+quote(scope.Field), scope.Values, &args))
@@ -113,14 +118,15 @@ func (w warehouse) statement(p compiled, d Definition) (string, []any) {
 		args = append(args, f.Value)
 	}
 	for _, k := range slices.Sorted(maps.Keys(q.Where)) {
-		filters = append(filters, membership(refs.fields[k], q.Where[k], &args))
+		filters = append(filters, membership(periodColumn(refs.fields[k], p.timeKeys[k]), q.Where[k], &args))
 	}
 	invalid := strings.Join(refs.invalid, " OR ")
+	badDate := strings.Join(refs.badDates, " OR ")
 	if len(filters) > 0 {
 		condition := strings.Join(filters, " AND ")
 		// 如果映射失败，不能由映射后的筛选把错误行悄悄丢弃。
 		if invalid != "" {
-			condition = "((" + condition + ") OR (" + invalid + "))"
+			condition = "((" + condition + ") OR (" + strings.Join(append(refs.invalid, refs.badDates...), " OR ") + "))"
 		}
 		clauses = append(clauses, condition)
 	}
@@ -130,7 +136,11 @@ func (w warehouse) statement(p compiled, d Definition) (string, []any) {
 	}
 	check := "0"
 	if invalid != "" {
-		check = "MAX(CASE WHEN " + invalid + " THEN 1 ELSE 0 END)"
+		check = "MAX(CASE WHEN " + invalid + " THEN 1"
+		if badDate != "" {
+			check += " WHEN " + badDate + " THEN 2"
+		}
+		check += " ELSE 0 END)"
 	}
 	text := "SELECT " + strings.Join(append(slices.Clone(keys), agg, check, "COUNT(*)"), ",") + " FROM " + w.table(d.Model) + " src" + strings.Join(refs.joins, "")
 	if len(clauses) > 0 {

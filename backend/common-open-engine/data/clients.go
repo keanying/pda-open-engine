@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Config、密码变量引用和 MySQL、Redis、Kafka 驱动。
- * [OUTPUT]: Open 分库创建 Redis 与 MySQL 客户端。StarRocks 使用驱动绑定写入参数。Check 检查每个缓存库，Close 释放资源。MySQLLoginError 解释 1045。
+ * [OUTPUT]: Open 分库创建 Redis 与 MySQL 客户端。StarRocks 保留日期原文并用驱动绑定写入参数。Check 检查每个缓存库，Close 释放资源。MySQLLoginError 解释 1045。
  * [POS]: 按显式连接创建独立的环境池，缺省复用公共池。业务模块负责查询和消息内容。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -35,7 +35,8 @@ func openSQL(c SQLConfig, timeout time.Duration, optional, starRocks bool) (*sql
 	cfg := mysql.NewConfig()
 	cfg.Net, cfg.Addr = "tcp", c.Address
 	cfg.User, cfg.Passwd, cfg.DBName = c.Username, password, c.Database
-	cfg.ParseTime = true
+	// 指标按原始分组值对齐。DATE 不应被通用驱动补成带 UTC 时区的零点时间。
+	cfg.ParseTime = !starRocks
 	// StarRocks 只允许 SELECT 预处理。结果写入和清理也由驱动绑定参数。
 	cfg.InterpolateParams = starRocks
 	cfg.Timeout = timeout

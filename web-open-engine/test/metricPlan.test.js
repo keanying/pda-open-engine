@@ -1,13 +1,47 @@
 /**
  * [INPUT]: 受信概念版本、独立物理字段、组合公式、筛选和查询草稿。
- * [OUTPUT]: 验证目录改版、下游引用、维度交集、依赖顺序、映射范围、任务回填和独立查询参数、批次提示和层级分组。
+ * [OUTPUT]: 验证目录改版、下游引用、精确金额、时间来源粒度、维度交集、依赖顺序、映射范围、任务回填和独立查询参数、批次提示和层级分组。
  * [POS]: 只验证浏览器组装的请求。服务端使用 Go 测试核对结果。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {candidates,conceptBody,conceptDraft} from '../src/components/data/ontology.js'
-import {planChanges,batchNotice,dependentMetrics,groupingText,conceptVersions,baseDefinition,commonKeys,inspectMetrics,dimensionMap,queryBody,queryDraft} from '../src/components/data/metricPlan.js'
+import {candidates,conceptBody,conceptDraft,timeLimit,periodOptions,samplePeriod} from '../src/components/data/ontology.js'
+import {planChanges,batchNotice,metricCell,groupLabels,dependentMetrics,groupingText,conceptVersions,baseDefinition,commonKeys,inspectMetrics,dimensionMap,queryBody,queryDraft} from '../src/components/data/metricPlan.js'
+
+test('元补齐到分，保留精确原文、空值与其他单位',()=>{
+  assert.equal(metricCell('9007199254740993.17','元'),'9007199254740993.17')
+  assert.equal(metricCell('-17.8','元'),'-17.80')
+  assert.equal(metricCell('1.2345','元'),'1.2345')
+  assert.equal(metricCell('0','元'),'0.00')
+  assert.equal(metricCell(null,'元'),'NULL')
+  assert.equal(metricCell('27500','分'),'27500')
+  assert.deepEqual(groupLabels({group:['constructor']},{}),{constructor:'constructor'})
+})
+
+test('日成交与月计划只提供月和年，单独查成交可以按日',()=>{
+  const time={code:'date',name:'经营日期',kind:'time',space:'公历',meaning:'账期',bindings:[
+    {model:'sales',field:'dt',space:'公历',grain:'day'},
+    {model:'plan',field:'mon',space:'公历',grain:'month'}
+  ]}
+  const draft=conceptDraft({body:time})
+  assert.deepEqual(conceptBody(draft),time)
+  const models=time.bindings.map(({model,field})=>({code:model,revision:1,body:{model,dimensions:{dt:field}}}))
+  const info=keys=>inspectMetrics(models,keys,[{code:'date',body:time}])
+  const limit=keys=>timeLimit(info(keys).concepts.date.body)
+  const both=info(['sales','plan'])
+  assert.deepEqual(both.conflicts,[])
+  assert.deepEqual(groupLabels({group:['date'],concepts:{date:1}},both.concepts),{date:'经营日期（月）'})
+  assert.deepEqual(groupLabels({group:['date'],concepts:{date:1}},both.concepts,{date:'year'}),{date:'经营日期（年）'})
+  assert.equal(limit(['sales']),'day')
+  assert.deepEqual(periodOptions(limit(['sales','plan'])),[['month','月'],['year','年']])
+  assert.equal(samplePeriod('month'),'2026-11')
+  assert.equal(groupingText({group:['date']},{date:'month'}),'date（月）')
+  draft.bindings[0].grain=''
+  assert.throws(()=>conceptBody(draft),/所有时间来源/)
+  draft.kind='entity'
+  assert.equal('grain' in conceptBody(draft).bindings[1],false)
+})
 
 test('相同批次在任务目录和查询结果显示一致，层级结果不显示总计',()=>{
   assert.equal(groupingText({group:[]}), '总计')

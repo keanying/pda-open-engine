@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 环境目录、PDS 当前账号、已保存的结构化指标、关系层级和输出粒度。
+ * [INPUT]: 环境目录、PDS 当前账号、已保存的结构化指标、关系层级和 period.go 的周期规则。
  * [OUTPUT]: 校验依赖图、筛选和单位。区分授权不足与单位冲突，按依赖顺序输出计划。
  * [POS]: PDT、PDQ 与 PDD 共用。不同模型只有已确认的本体映射可对齐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -76,6 +76,7 @@ type compiled struct {
 	levelFields map[[2]string]bool
 	finest      int
 	bindings    map[string]map[string]Binding
+	timeKeys    map[string]string
 	units       map[string]string
 	order       []string
 	scope       map[string]auth.RowScope
@@ -155,7 +156,7 @@ func compile(c auth.Catalog, u auth.Account, p Plan) (compiled, error) {
 		used[name] = true
 	}
 	for k, v := range q.Periods {
-		if !slices.Contains(q.Group, k) || !slices.Contains([]string{"day", "month", "year"}, v) {
+		if !slices.Contains(q.Group, k) || periodLayout(v) == "" {
 			return out, errors.New("时间粒度只支持已选分组的日、月或年")
 		}
 	}

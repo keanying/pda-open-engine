@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 已订阅的服务版本、层级、上级编码、开放筛选、分页和批次。
+[INPUT]: 已订阅的服务版本、层级、上级编码、开放筛选、共同时间粒度、分页和批次。
 [OUTPUT]: 展示同一组参数的 cURL 和 POST 请求体。预览原始响应 JSON。按当前页编码下钻。翻页和上卷沿用已读批次，允许保留路径重读。
 [POS]: PDD 指标 API 详情。用登录会话预览。正式调用仍由服务端持密钥发起。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -9,6 +9,7 @@ import {computed,nextTick,ref,shallowRef,watch} from 'vue'
 import {invocationExample,metricRequest} from '../../api/metrics.js'
 import {examplePosition,exampleRequest,previewNavigation} from './hierarchyQuery.js'
 import {batchNotice} from './metricPlan.js'
+import {periods,samplePeriod} from './ontology.js'
 import CopyButton from './CopyButton.vue'
 import CodeBlock from '../editor/CodeBlock.vue'
 
@@ -125,6 +126,7 @@ function preview(target,latest=false){
    </div>
    <div class="grid gap-2 sm:grid-cols-2">
     <label v-for="k in item.parameters" :key="k" class="text-xs min-w-0 break-all">{{k}}
+     <span v-if="item.timeGrains?.[k]"> · 按{{periods[item.timeGrains[k]]}}筛选，如 {{samplePeriod(item.timeGrains[k])}}</span>
      <textarea v-model="filters[k]" :aria-label="'筛选参数 '+k" rows="2" class="field font-mono" placeholder="可选，每行一个值"></textarea>
     </label>
    </div>

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: Vite 构建产物、Go 主入口、shared/samples/geography.sql 和本机 Chromium 浏览器。
+ * [INPUT]: Vite 构建产物、Go 主入口、metricSeed、shared/samples/geography.sql 和本机 Chromium 浏览器。
  * [OUTPUT]: 创建临时 SQLite 实例，使用真实登录、授权、指标与概念登记接口准备环境。允许权限管理员授予或撤销样例订阅。
  * [POS]: metricScenarios.js 独占的回环测试。退出后关闭进程并清除该次测试目录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -15,6 +15,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {setTimeout as wait} from 'node:timers/promises'
 import {chromium} from 'playwright-core'
 import {stringify} from 'yaml'
+import {seedMetrics} from './metricSeed.js'
 
 const root=resolve(import.meta.dirname,'../..')
 
@@ -73,21 +74,6 @@ async function launch(deferred,dir,url){
   throw Error('临时服务未能启动 '+log)
 }
 
-async function seed(post){
-  const define=definition=>post('pdt/metrics',{revision:0,definition})
-  await define({code:'paid',unit:'分',model:'ticket',field:'cents',aggregate:'SUM',dimensions:{site:'poi'}})
-  await define({code:'buyers',unit:'人',model:'ticket',field:'buyer',aggregate:'COUNT_DISTINCT',dimensions:{site:'poi'}})
-  await define({code:'refund',unit:'分',model:'returned',field:'cents',aggregate:'SUM',dimensions:{site:'scenic'}})
-  await define({code:'net',formula:{left:'paid',right:'refund',op:'-',zeroMissing:true}})
-  await define({code:'per',formula:{left:'net',right:'buyers',op:'/'}})
-  await define({code:'goal',model:'target',field:'amount',unit:'分',aggregate:'SUM',dimensions:{city:'city'}})
-  const concept=(code,name,bindings)=>post('pdt/metrics/concepts',{confirmed:true,revision:0,definition:{code,name,kind:'entity',space:name+'编码',meaning:'按'+name+'的标准编码归集门票和退款',bindings:bindings.map(b=>({space:name+'编码',...b}))}})
-  await concept('scenic','景区',[{model:'ticket',field:'poi',space:'售票点',via:{model:'codes',from:'poi',to:'scenic'}},{model:'returned',field:'scenic'}])
-  await concept('city','城市',[{model:'region',field:'city'},{model:'target',field:'city'}])
-  await concept('province','省份',[{model:'region',field:'province'}])
-
-}
-
 export async function metricBrowser(t){
   const base=realpathSync(tmpdir()),dir=mkdtempSync(join(base,'pda-metrics-'))
   // 先关闭浏览器和服务，再清除本次生成的文件。
@@ -121,7 +107,7 @@ export async function metricBrowser(t){
   await req(ctxAdmin,'PUT','pdg/session/accounts/alice',{revision:0,roles:['developer'],modules:['PDD','PDT','PDQ','PDG'],data:{allModels:true,allTags:true}})
   await req(context,'POST','pdg/session',{id:'alice'})
   const post=(path,data,headers)=>req(context,'POST',path,data,headers)
-  await seed(post)
+  await seedMetrics(post)
   const subscribe=(apiId,remove=false)=>req(ctxAdmin,'POST','pdd/metrics/subscription',{apiId,revision:1,account:'alice',remove})
   const get=(search,key)=>req(context,'GET','pdd/invoke'+search,undefined,{xpftkey:key})
   const page=await context.newPage()

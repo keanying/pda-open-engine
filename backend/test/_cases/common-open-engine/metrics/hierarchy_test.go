@@ -32,9 +32,9 @@ func geography() (auth.Catalog, Plan) {
 		{"province", 1, nil},
 	}}
 	concepts := map[string]Concept{
-		"scenic":   {Code: "scenic", Name: "景区", Kind: "entity", Space: "景区码", Meaning: "风景区", Bindings: []Binding{{"ticket", "poi", "售票点", &Mapping{"codes", "poi", "scenic"}}, {"returned", "scenic", "景区码", nil}}},
-		"city":     {Code: "city", Name: "城市", Kind: "entity", Space: "市", Meaning: "行政市", Bindings: []Binding{{"region", "city", "市", nil}, {"target", "city", "市", nil}}},
-		"province": {Code: "province", Name: "省份", Kind: "category", Space: "省", Meaning: "省级行政区", Bindings: []Binding{{"region", "province", "省", nil}}},
+		"scenic":   {Code: "scenic", Name: "景区", Kind: "entity", Space: "景区码", Meaning: "风景区", Bindings: []Binding{{Model: "ticket", Field: "poi", Space: "售票点", Via: &Mapping{"codes", "poi", "scenic"}}, {Model: "returned", Field: "scenic", Space: "景区码"}}},
+		"city":     {Code: "city", Name: "城市", Kind: "entity", Space: "市", Meaning: "行政市", Bindings: []Binding{{Model: "region", Field: "city", Space: "市"}, {Model: "target", Field: "city", Space: "市"}}},
+		"province": {Code: "province", Name: "省份", Kind: "category", Space: "省", Meaning: "省级行政区", Bindings: []Binding{{Model: "region", Field: "province", Space: "省"}}},
 	}
 	defs := map[string]Definition{
 		"paid":   {Code: "paid", Model: "ticket", Field: "cents", Aggregate: "SUM", Unit: "分", Dimensions: map[string]string{"site": "poi"}},

@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 已确认本体映射、共享指标目录、可用任务、已选择的版本和用户选择的查询。
-[OUTPUT]: 就地刷新引用并列出版本差异，提示批次可用性，按路径查询与翻页。保存分层任务，保留已选范围转为 API。
+[OUTPUT]: 就地刷新引用并列出版本差异，提示批次可用性，按路径查询与翻页。保留已执行时间分组的中文列名。保存分层任务，保留已选范围转为 API。
 [POS]: 三个模块使用同一查询结构。跨模块只传口径，不传结果行。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -8,7 +8,7 @@
 import {computed,ref,watch} from 'vue'
 import {can,canModule} from '../../store/identity.js'
 import {metricRequest} from '../../api/metrics.js'
-import {planChanges,queryDraft,queryBody,inspectMetrics,conceptVersions,modes,groupingText,batchNotice} from './metricPlan.js'
+import {planChanges,queryDraft,queryBody,groupLabels,inspectMetrics,conceptVersions,modes,groupingText,batchNotice} from './metricPlan.js'
 import MetricSelection from './MetricSelection.vue'
 import MetricRows from './MetricRows.vue'
 import HierarchySelect from './HierarchySelect.vue'
@@ -37,6 +37,7 @@ const selection=computed(()=>planHierarchy(hierarchies.value.find(h=>h.code===hi
 const grouping=computed(()=>metrics.value.error?metrics.value:hierarchyGrouping(metrics.value,selection.value,props.book.concepts))
 const choices=computed(()=>grouping.value.keys.filter(k=>!draft.value.filters.some(f=>f.key===k)))
 const data=ref(null),executed=ref(null),columns=ref([]),confirmed=ref(false),pageSize=ref(50)
+const headers=ref({})
 const previous=ref(old)
 const changes=computed(()=>planChanges(previous.value,props.book))
 const selectedKeys=computed(()=>[...new Set([
@@ -83,6 +84,8 @@ function run(page,position){
     }
     try{
       const result=await metricRequest('pdq',spec.job?'/batch':'/query',{...(spec.job||spec),...nav,pageSize:pageSize.value})
+      const concepts=spec.job?Object.fromEntries(props.book.concepts.map(m=>[m.code,m])):grouping.value.concepts
+      headers.value=groupLabels(q,concepts,spec.job?job.value.timeGrains:{})
       columns.value=[...hierarchyColumns(result.hierarchy),...(q.group||[]),...q.metrics]
       executed.value=spec
       data.value=result
@@ -184,6 +187,6 @@ function submit(){
    </template>
   </div>
   <p v-if="analysis&&data?.hierarchy" class="text-xs text-slate-500">{{useJob?'转为接口时引用完整任务，需先返回全部范围。':'转为接口将保留当前层级，并把已下钻的范围加入固定筛选。'}}</p>
-  <MetricRows v-if="analysis" :data="data" :columns="columns" @page="run" @navigate="run(1,$event)"/>
+  <MetricRows v-if="analysis" :data="data" :columns="columns" :headers="headers" @page="run" @navigate="run(1,$event)"/>
  </section>
 </template>

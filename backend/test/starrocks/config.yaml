@@ -1,0 +1,71 @@
+# [INPUT]: 本机联调容器及 bin/starrocks-local/.env 中的专用凭据。
+# [OUTPUT]: 在 8089 启用单个开发环境。PDS 校验密码，PDG 每分钟检查到期指标。
+# [POS]: 仅由联调工具复制到 bin。独立于根配置，不读取项目开发库。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+app: {domain: "http://127.0.0.1:8089"}
+api: /api
+logging: {directory: logs, level: info}
+services:
+  pdg: {storage: work}
+identity:
+  mode: platform
+  storage: users
+  ttl_minutes: 480
+  users:
+    - {id: admin, name: 联调管理员, roles: [superadmin], hash_env: PDA_IT_ADMIN_HASH}
+    - {id: alice, name: 景区经营分析, roles: [developer], hash_env: PDA_IT_ALICE_HASH}
+  catalogs:
+    dev:
+      models:
+        ticket: {name: 门票售票明细, level: F2, fields: [poi, buyer, cents]}
+        returned: {name: 景区退款明细, level: F2, fields: [scenic, cents]}
+        codes: {name: 售票点对照, level: F2, fields: [poi, scenic]}
+        region: {name: 景区行政归属, level: F2, fields: [scenic, city, province]}
+        target: {name: 分市目标, level: F2, fields: [city, amount]}
+        day_trade: {name: 每日成交, level: F2, fields: [sold_on, city, amount]}
+        month_plan: {name: 分月计划, level: F2, fields: [month_key, city, amount]}
+      tags:
+        paid: 支付金额
+        refund: 退款金额
+        buyers: 买家数
+        net: 净支付
+        per: 人均净支付
+        goal: 城市目标
+        trade: 实际成交额
+        budget: 月度计划
+        balance: 计划差额
+environments:
+  enabled: [dev]
+  runtime: dev
+  databases: {dev: pda_sr_dev}
+execution:
+  pdg: {mode: preview, scheduler: true, timezone: Asia/Shanghai}
+  pdq: {mode: local}
+metrics:
+  dev: {database: pda_sr_analytics}
+data:
+  business: mysql
+  timeout: 10s
+  mysql:
+    address: "127.0.0.1:13306"
+    username: pda_it
+    password: "${PDA_IT_MYSQL}"
+    database: pda_sr
+    max_open: 12
+    max_idle: 3
+    lifetime: 5m
+  starrocks:
+    address: "127.0.0.1:9030"
+    username: pda_metric
+    password: "${PDA_IT_SR}"
+    database: pda_sr_analytics
+    max_open: 6
+    max_idle: 2
+    lifetime: 5m
+  redis:
+    address: "127.0.0.1:16379"
+    password: "${PDA_IT_REDIS}"
+    databases: {dev: "1"}
+    pool_size: 4
+  # 指标不经队列。禁止向本机已有的 Kafka 发送联调流量。
+  kafka: {brokers: ["127.0.0.1:1"], client_id: pda-it}

@@ -1,10 +1,10 @@
 /**
  * [INPUT]: ontology.js 的有效映射、本环境已授权的指标依赖和本地单表标签口径。
- * [OUTPUT]: 比较调用口径，查找引用链，按依赖顺序列出计算口径和所用映射。校验共同分组和多值条件，统一任务粒度和批次提示。
+ * [OUTPUT]: 比较调用口径，查找引用链，按依赖顺序列出计算口径和所用映射。校验共同分组和多值条件，识别同名字段已确认的映射。统一时间列名、精确金额和批次提示。
  * [POS]: 指标编辑、即席查询和服务发布共用。最终校验在 Go 端执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import {relevantConcepts} from './ontology.js'
+import {relevantConcepts,timeLimit,periods} from './ontology.js'
 import {dimensions,predicates} from '../../mock/metric.js'
 
 const valid = name => /^[A-Za-z_]\w{0,127}$/.test(name)
@@ -37,10 +37,28 @@ export function planChanges(plan,book){
   return changes
 }
 
-export function groupingText(q){
+// 不转为 JS 数字。补足元的两位小数，保留来源提供的更高精度。
+export function metricCell(value,unit){
+  if(value==null)return 'NULL'
+  const text=String(value)
+  if(unit!=='元'||!/^[-]?\d+(?:\.\d*)?$/.test(text))return text
+  const [whole,part='']=text.split('.')
+  return whole+'.'+part.padEnd(2,'0')
+}
+
+const grainAt=(source,key)=>Object.hasOwn(source||{},key)?source[key]:''
+export function groupingText(q,timeGrains={}){
   return [q.hierarchy?.level,...(q.group||[]).map(k=>
-    k+({day:'（日）',month:'（月）',year:'（年）'}[q.periods?.[k]]||'')
+    k+({day:'（日）',month:'（月）',year:'（年）'}[grainAt(timeGrains,k)||grainAt(q.periods,k)]||'')
   )].filter(Boolean).join(' × ')||'总计'
+}
+
+export function groupLabels(q,concepts,timeGrains={}){
+  return Object.fromEntries((q.group||[]).map(k=>{
+    const source=Object.hasOwn(q.concepts||{},k)&&Object.hasOwn(concepts,k)?concepts[k].body:null
+    const period=grainAt(q.periods,k)||grainAt(timeGrains,k)||timeLimit(source)
+    return [k,(source?.name||k)+(period?'（'+periods[period]+'）':'')]
+  }))
 }
 
 export function batchNotice(state,hasBatch){
@@ -99,7 +117,11 @@ export function inspectMetrics(assets, selected, concepts=[]) {
     ...m,body:{...m.body,bindings:m.body.bindings.filter(b=>models.has(b.model))}
   }]))
   const supported=[...new Set([...raw,...mapped.map(m=>m.code)])].filter(k=>!seen.has(k))
-  const conflicts=(keys||[]).filter(k=>!supported.includes(k))
+  // 一个公共概念可能使用与两个模型都不同的编码。按实际物理字段判断是否已经对齐。
+  const covered=k=>mapped.some(item=>leaves.every(d=>item.body.bindings.some(
+    b=>b.model===d.model&&b.field===d.dimensions[k]
+  )))
+  const conflicts=(keys||[]).filter(k=>!supported.includes(k)&&!covered(k))
   const dependencies=[...seen].map(code=>index.get(code))
   return {keys:supported,concepts:byCode,conflicts,dependencies,versions:Object.fromEntries(dependencies.map(m=>[m.code,m.revision]))}
 }

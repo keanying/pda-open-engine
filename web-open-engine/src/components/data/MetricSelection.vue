@@ -1,15 +1,25 @@
 <!--
 [INPUT]: 已确认本体、指标依赖、上次冻结的版本、当前查询草稿和共同维度。
-[OUTPUT]: 选择指标、分组与筛选。提示可用层级，区分层级筛选与普通分组。按需展开公式和映射路径，保留不兼容条件。
+[OUTPUT]: 选择指标、分组与筛选。按共同粒度提示时间筛选和分组，区分层级筛选与普通分组。按需展开公式和映射路径，保留不兼容条件。
 [POS]: PDQ 查询、PDT 计算任务和 PDD 发布共用。只编辑当前弹窗草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,ref} from 'vue'
 import {labels} from '../../store/catalog.js'
+import {periods,timeLimit,periodOptions,samplePeriod} from './ontology.js'
 const props=defineProps({book:Object,draft:Object,keys:Array,concepts:{type:Object,default:()=>({})},conflicts:Array,
   dependencies:Array,selectedConcepts:Array,previous:Object,hasHierarchy:Boolean,selection:Object,filterKeys:Array})
 const concept=key=>Object.hasOwn(props.concepts,key)?props.concepts[key].body:null
+const limit=key=>timeLimit(concept(key))
+const options=key=>periodOptions(limit(key))
+const unsupported=key=>props.draft.periods[key]&&!options(key).some(([k])=>k===props.draft.periods[key])
+function filterHint(key){
+  const grain=limit(key)
+  if(!grain)return '每行一个值'
+  const selected=props.draft.group.includes(key)&&props.draft.periods[key]
+  return '按'+periods[selected||grain]+'筛选，每行一个值，如 '+samplePeriod(selected||grain)
+}
 const filterable=computed(()=>props.filterKeys||props.keys)
 const display=key=>concept(key)?concept(key).name+' · '+key:props.selection?.levels?.find(l=>l.code===key)?.name||key
 const previousVersion=k=>Object.hasOwn(props.previous||{},k)?props.previous[k]:null
@@ -49,13 +59,18 @@ function addFilter(){
     <span class="text-xs text-slate-500">{{draft.group.length?'按 '+draft.group.join(' × ')+' 分组':selection?'按所选层级汇总':'总计一行'}}</span>
    </div>
    <div class="flex flex-wrap gap-3 items-center">
-    <div v-for="k in keys" :key="k" class="flex gap-2 items-center">
+    <div v-for="k in keys" :key="k" class="flex flex-wrap gap-2 items-center">
      <label class="inline-flex gap-1.5 items-center break-all"><input v-model="draft.group" type="checkbox" :value="k">{{display(k)}}</label>
      <InfoTip v-if="concept(k)" :text="concept(k).meaning+' · '+concept(k).space+' · v'+concepts[k].revision"/>
      <select v-if="draft.group.includes(k)&&(!concept(k)||concept(k).kind==='time')" v-choice class="field !w-28" :aria-label="k+' 时间粒度'" :value="draft.periods[k]||''" @change="draft.periods[k]=$event.target.value">
-      <option value="">原值</option><option value="day">按日</option><option value="month">按月</option><option value="year">按年</option>
+      <option v-if="unsupported(k)" :value="draft.periods[k]" disabled>请调整粒度</option>
+      <option value="">{{limit(k)?'自动 · 按'+periods[limit(k)]:'原值'}}</option>
+      <option v-for="[value,title] in options(k)" :key="value" :value="value">按{{title}}</option>
      </select>
      <button v-else-if="draft.group.includes(k)&&draft.periods[k]" type="button" class="op-danger" @click="delete draft.periods[k]">移除不兼容的时间粒度</button>
+     <span v-if="draft.group.includes(k)&&limit(k)" class="text-xs" :class="unsupported(k)?'text-rose-600':'text-slate-500'">
+      {{unsupported(k)?'请调整时间粒度，':''}}最细按{{periods[limit(k)]}}统计
+     </span>
     </div>
     <span v-if="!keys.length&&!selection" class="text-xs text-amber-700">{{hasHierarchy?'可选择关系层级汇总，留空则计算总值。':'没有共同维度。仅可计算总值，或调整所选指标。'}}</span>
     <span v-if="conflicts?.length" class="text-xs text-amber-700">{{conflicts.join('、')}} 来自不同模型。请在 PDT 确认业务本体映射。</span>
@@ -64,14 +79,14 @@ function addFilter(){
    </template>
    <div class="flex flex-wrap items-center gap-2">
     <strong>固定筛选</strong>
-    <InfoTip text="按原始字段筛选后再聚合。每行输入一个可选值，不同维度需同时满足。"/>
+    <InfoTip text="已声明粒度的时间概念按共同周期筛选，其他字段按原值筛选。每行一个值，不同维度需同时满足。"/>
     <button type="button" class="minor ml-auto" :disabled="!filterable.some(k=>!draft.filters.some(f=>f.key===k))" @click="addFilter">添加筛选</button>
    </div>
    <div v-for="(f,i) in draft.filters" :key="i" class="flex flex-wrap gap-2 items-center">
     <div class="max-w-full min-w-32"><select v-model="f.key" v-choice class="field" aria-label="筛选维度">
      <option v-if="!filterable.includes(f.key)" :value="f.key">{{f.key}}（不兼容）</option>
      <option v-for="k in filterable" :key="k" :value="k">{{display(k)}}</option></select></div>
-    <textarea v-model="f.value" rows="2" class="field flex-1 min-w-36" aria-label="筛选值" placeholder="每行一个值"></textarea>
+    <textarea v-model="f.value" rows="2" class="field flex-1 min-w-36" aria-label="筛选值" :placeholder="filterHint(f.key)"></textarea>
     <button type="button" class="op" @click="draft.filters.splice(i,1)">移除</button>
    </div>
    <details v-if="dependencies?.length" class="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
@@ -98,7 +113,7 @@ function addFilter(){
       </strong>
       <p>{{m.body.meaning}}</p>
       <p v-for="b in m.body.bindings" :key="b.model">
-       <code>{{b.model}}.{{b.field}}</code>
+       <code>{{b.model}}.{{b.field}}</code><span v-if="b.grain"> · 按{{periods[b.grain]}}</span>
        <span v-if="b.via"> → {{b.via.model}}（{{b.via.from}} → {{b.via.to}}）</span>
        → {{m.body.space}}
       </p>

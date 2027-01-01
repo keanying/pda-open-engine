@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 冻结的本体版本、当前环境的任务或服务版本、最近计算状态和 PDS 角色。
-[OUTPUT]: 搜索分页、刷新、改版、停用、版本订阅、可钻层级和按路径预览已订阅的响应。标出目录批次、行范围差异与失败后保留的批次。
+[OUTPUT]: 搜索分页、刷新、改版、停用、版本订阅、可钻层级和按路径预览已订阅的响应。标出共同时间粒度、目录批次、行范围差异与失败后保留的批次。
 [POS]: PDT 维护计算任务，PDD 维护接口。服务端密钥只在生成后显示一次。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -87,7 +87,7 @@ function credential(action){
    <div v-if="selected===item.code" class="space-y-2 bg-slate-50 p-3 rounded-md text-sm break-words">
     <p v-if="item.job">计算任务 · {{item.job.code}} v{{item.job.revision}}</p>
     <template v-if="item.query">
-     <p>指标 · {{item.query.metrics.join('、')}}　分组 · {{groupingText(item.query)}}</p>
+     <p>指标 · {{item.query.metrics.join('、')}}　分组 · {{groupingText(item.query,item.timeGrains)}}</p>
      <p v-if="item.query.hierarchy">层级 · {{item.query.hierarchy.code}} v{{item.query.hierarchy.revision}}　{{exposed(item).map(l=>l.name).join(' → ')}}　默认 {{item.query.hierarchy.level}}</p>
      <p v-if="item.query.concepts" class="text-xs text-slate-500">本体版本 · {{Object.entries(item.query.concepts).map(([k,v])=>k+' v'+v).join('、')}}</p>
      <p v-if="item.query.versions" class="text-xs text-slate-500">冻结版本 · {{Object.entries(item.query.versions).map(([k,v])=>k+' v'+v).join('、')}}</p>

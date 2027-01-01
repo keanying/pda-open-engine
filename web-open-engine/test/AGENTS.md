@@ -2,6 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 使用 Node 内置测试框架。执行 `pnpm test` 运行单元用例。`pnpm test:metrics` 单独构建并运行浏览器场景。
+`pnpm test:starrocks` 和 `pnpm test:starrocks:browser` 只在独立联调实例运行。先读 ../../docs/StarRocks本机联调.md。
 
 - emptyStart.test.js 验证空库不回填数据。仅显式创建文件。授权目录无业务行，切换后清空。
 - fixtures.js 为测试显式装载字段、标签、服务和授权场景。生产入口不引用。
@@ -32,9 +33,13 @@
 releaseConfiguration.test.js 验证调度字段、变量对齐、敏感值、未知配置和同名基线来源。
 
 metric.test.js 对照 SQL 和可视化定义，覆盖多维预览、重算、过滤、分页与歧义关联。
-metricPlan.test.js 对比已用口径的版本，验证上下游依赖、有效映射、任务回填和批次提示。
+metricPlan.test.js 验证来源粒度、精确金额、分组、版本、依赖、筛选、授权范围、任务回填和批次提示。
 hierarchy.test.js 验证归属检查与排布、共同粒度、路径去重、批次选择和发布范围。核对多值筛选和字节边界。
 metricBrowser.js 启动隔离服务与浏览器，准备景区样本和授权会话。按测试授予或撤销订阅，退出后清理。
 metricScenarios.js 用真实页面核对连线、钻取、改版、翻页和订阅撤销。对照大额数字，验证换批、恢复与多分组搜索。
 metricGuide.js 读取手册中的 JSON 和 GET 参数。将四种读取方式的九行结果与独立 SQL 对照。返回换批验证的初始值。
+metricSeed.js 为 SQLite 和 StarRocks 登记相同的景区、退款、目标和概念映射。
+starrocksClient.js 使用专用开发者与受限账号。通过正式接口确认口径并订阅，分离应用调用和开发会话。
+starrocksScenarios.js 对账实时、预计算和两个定时任务。核对授权与异常隔离。复原退款、成交和编码三行。
+starrocksBrowser.js 点击本体和画布，核对定时 GET 同批次下钻与实时 POST 筛选。支持可见窗口和无头截图。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -1,10 +1,21 @@
 /**
  * [INPUT]: 可见物理模型、授权字段、已登记指标和当前概念草稿。
- * [OUTPUT]: 给出附理由的候选项，校验人工选择的同码或异码映射。
+ * [OUTPUT]: 给出附理由的候选项，校验人工映射，按本次使用的来源计算最细时间粒度。
  * [POS]: PDT 只提交人工勾选的映射。PDQ 和 PDD 只消费已确认版本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 export const kinds={entity:'实体',time:'时间',category:'分类'}
+export const periods={day:'日',month:'月',year:'年'}
+const grains=Object.keys(periods)
+export function timeLimit(concept){
+  if(concept?.kind!=='time')return ''
+  const sources=new Set(concept.bindings.map(b=>b.grain))
+  return grains.findLast(key=>sources.has(key))||''
+}
+export function periodOptions(limit){
+  return Object.entries(periods).filter(([k])=>grains.indexOf(k)>=grains.indexOf(limit))
+}
+export const samplePeriod=period=>({day:'2026-11-30',month:'2026-11',year:'2026'}[period]||'')
 const normalize=k=>String(k||'').toLowerCase().replaceAll('_','')
 export function candidates(modelFields,assets,draft){
   const selected=new Set(draft.bindings.flatMap(b=>[b.model,b.mode==='map'?b.via?.model:null]))
@@ -38,6 +49,10 @@ export function conceptBody(draft){
     if(!b.field||!b.model)throw Error('请选择来源模型和字段')
     if(!b.mode)throw Error('请逐项确认来源与标准编码的关系')
     const binding={model:b.model,field:b.field,space}
+    if(kind==='time'&&b.grain){
+      if(!grains.includes(b.grain))throw Error('时间来源仅支持日、月、年')
+      binding.grain=b.grain
+    }
     if(b.mode==='map'){
       if(!b.space||b.space===space)throw Error('请填写不同于标准的来源编码体系')
       if(!b.via?.model||!b.via.from||!b.via.to||b.via.from===b.via.to)throw Error('请选择对照表、来源码和标准码字段')
@@ -46,12 +61,13 @@ export function conceptBody(draft){
     }
     return binding
   })
+  if(bindings.some(b=>b.grain)&&bindings.some(b=>!b.grain))throw Error('请为所有时间来源声明粒度，或全部保留原值')
   return {name,code,space,meaning,kind,bindings}
 }
 
 export function conceptDraft(asset){
   const d=asset?.body||{code:'',name:'',kind:'entity',space:'',meaning:'',bindings:[]}
-  return {...d,bindings:d.bindings.map(b=>({...b,mode:b.via?'map':'direct',via:{...b.via}}))}
+  return {...d,bindings:d.bindings.map(b=>({...b,grain:b.grain||'',mode:b.via?'map':'direct',via:{...b.via}}))}
 }
 
 export function relevantConcepts(leaves,assets){

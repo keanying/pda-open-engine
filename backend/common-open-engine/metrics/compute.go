@@ -1,5 +1,5 @@
 /**
- * [INPUT]: statement.go 的分组查询、编码和层级校验结果、已校验计划、环境物理库和 PDS 行范围。
+ * [INPUT]: statement.go 的分组查询、来源日期、编码和层级校验结果、已校验计划、环境物理库和 PDS 行范围。
  * [OUTPUT]: 同一离线快照内按事实来源下推过滤与聚合，合并完整键，区分缺行与空值，用有理数计算衍生指标，输出时统一舍入。
  * [POS]: 所有在线查询及 PDG 刷新共用，禁止拼入用户 SQL 和参数值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -87,6 +87,9 @@ func (w sourceView) read(ctx context.Context, p compiled, d Definition, groups m
 		if rows.Scan(dest...) != nil {
 			return unavailable
 		}
+		if invalidKey.Valid && invalidKey.Int64 == 2 {
+			return fmt.Errorf("%s 的时间来源包含无效日期，请核对来源粒度和公历日期", d.Code)
+		}
 		if invalidKey.Valid && invalidKey.Int64 != 0 {
 			return fmt.Errorf("%s 的本体编码为空、对照缺失或归属不唯一，请复核映射与行范围", d.Code)
 		}
@@ -96,8 +99,8 @@ func (w sourceView) read(ctx context.Context, p compiled, d Definition, groups m
 				continue
 			}
 			s := cols[i].String
-			if period := p.Query.Periods[k]; period != "" {
-				if _, err := time.Parse(map[string]string{"month": "2006-01", "day": "2006-01-02", "year": "2006"}[period], s); err != nil {
+			if period := p.groupPeriod(k); period != "" {
+				if _, err := time.Parse(periodLayout(period), s); err != nil {
 					return fmt.Errorf("%s 不是有效的日期分组", k)
 				}
 			}

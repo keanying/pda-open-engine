@@ -1,19 +1,23 @@
 <!--
 [INPUT]: 授权后的查询分页、当前层级、上级路径和请求确定的列顺序。
-[OUTPUT]: 按行下钻，按祖先路径上卷。展示指标单位、批次状态与分页。
+[OUTPUT]: 按行下钻，按祖先路径上卷。展示分组名称、时间粒度、精确金额、指标单位、批次状态与分页。
 [POS]: PDT 展示最多 20 条预览。PDQ 按当前查询或固定批次翻页。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,ref,watch} from 'vue'
 import {labels} from '../../store/catalog.js'
-import {batchNotice} from './metricPlan.js'
+import {batchNotice,metricCell} from './metricPlan.js'
 import {goToLevel} from './hierarchyQuery.js'
-const props=defineProps({data:Object,columns:Array,preview:Boolean})
+const props=defineProps({data:Object,columns:Array,headers:Object,preview:Boolean})
 const emit=defineEmits(['page','navigate'])
 const view=computed(()=>props.data?.hierarchy)
 const levelName=k=>view.value?.levels.find(l=>l.code===k)?.name||k
-const column=k=>view.value?(view.value.levels.find(l=>l.code===k)?.name||labels.find(([,code])=>code===k)?.[0]||k):k
+function column(k){
+  if(Object.hasOwn(props.headers||{},k))return props.headers[k]
+  if(!view.value)return k
+  return view.value.levels.find(l=>l.code===k)?.name||labels.find(([,code])=>code===k)?.[0]||k
+}
 const unit=k=>props.data.units[k].replace(/^\((.*)\)$/,'$1')
 const batchWarning=computed(()=>batchNotice(props.data?.batchState,props.data?.batch))
 const tableArea=ref()
@@ -56,7 +60,7 @@ function visit(level,row){
       <button v-if="view?.down&&view.level===k" type="button" class="op font-medium" :aria-label="'下钻 '+row[k]+' 的'+levelName(view.down)" @click="visit(view.down,row)">
        {{row[k]}} <i aria-hidden="true" class="fa-solid fa-arrow-down text-xs"></i>
       </button>
-      <span v-else>{{row[k]??'NULL'}}</span>
+      <span v-else>{{metricCell(row[k],data.units?.[k])}}</span>
      </td>
     </tr></tbody>
    </table>

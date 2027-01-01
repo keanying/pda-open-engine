@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前环境可见的模型字段、已登记指标、概念版本及引用它们的关系层级、任务与接口。
-[OUTPUT]: 推荐候选字段，人工确认直连或经对照表映射，展示变更影响。
+[OUTPUT]: 推荐候选字段，人工确认映射与各来源的时间粒度，展示变更影响。
 [POS]: PDT 模型管理和共享指标共用。只读元数据，不展示业务行和密钥。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,7 +9,7 @@ import {computed,ref,watch} from 'vue'
 import {tables,specs} from '../../store/catalog.js'
 import {identity,can,canModel,canField} from '../../store/identity.js'
 import {metricRequest} from '../../api/metrics.js'
-import {candidates,conceptBody,conceptDraft,kinds} from './ontology.js'
+import {candidates,conceptBody,conceptDraft,kinds,periods} from './ontology.js'
 
 const props=defineProps({book:Object,act:Function,reload:Function})
 const edit=ref(null),draft=ref(null),confirmed=ref(false),disable=ref(''),skip=ref([])
@@ -38,7 +38,7 @@ function open(asset) {
   draft.value=conceptDraft(asset)
 }
 function add(model='',field=''){
-  draft.value.bindings.push({model,field,mode:'',space:'',via:{model:'',from:'',to:''}})
+  draft.value.bindings.push({model,field,mode:'',space:'',grain:'',via:{model:'',from:'',to:''}})
 }
 function save(asset){
   props.act(async()=>{
@@ -79,6 +79,7 @@ function save(asset){
     <div v-for="b in item.body.bindings" :key="b.model" class="flex flex-wrap gap-x-3 gap-y-1 py-2 items-center">
      <code class="text-xs break-all">{{b.model}}.{{b.field}}</code>
      <span class="text-slate-500 text-xs">{{b.space}}</span>
+     <span v-if="b.grain" class="pill">按{{periods[b.grain]}}</span>
      <span v-if="b.via" class="text-xs">→ {{b.via.model}}（{{b.via.from}} → {{b.via.to}}）</span>
      <span class="ml-auto text-brand-600 text-xs">→ {{item.body.name}} · {{item.body.space}}</span>
     </div>
@@ -111,17 +112,24 @@ function save(asset){
    <button type="button" class="minor ml-auto" :disabled="draft.bindings.length>=Math.min(32,models.length)" @click="add()">添加来源</button>
   </div>
   <div v-for="(b,i) in draft.bindings" :key="i" class="space-y-3 bg-slate-50 rounded-lg p-3">
-   <div class="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] items-end">
-    <label class="min-w-0">模型<select v-choice v-model="b.model" class="field" :aria-label="'来源模型 '+(i+1)" @change="b.field='';b.mode=''">
+   <div class="grid gap-3 items-end" :class="draft.kind==='time'?'sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_7rem_auto]':'sm:grid-cols-[1fr_1fr_1fr_auto]'">
+    <label class="min-w-0">模型<select v-choice v-model="b.model" class="field" :aria-label="'来源模型 '+(i+1)" @change="b.field='';b.mode='';b.grain=''">
      <option value="">选择模型</option>
      <option v-for="[name,k] in models" :key="k" :value="k" :disabled="draft.bindings.some((r,j)=>j!==i&&r.model===k)">{{name}} · {{k}}</option>
     </select></label>
-    <label class="min-w-0">字段<select v-choice v-model="b.field" class="field" :aria-label="'来源字段 '+(i+1)" @change="b.mode=''">
+    <label class="min-w-0">字段<select v-choice v-model="b.field" class="field" :aria-label="'来源字段 '+(i+1)" @change="b.mode='';b.grain=''">
      <option value="">选择字段</option><option v-for="k in modelFields[b.model]" :key="k">{{k}}</option>
     </select></label>
     <label class="min-w-0">编码关系<select v-choice v-model="b.mode" class="field" :aria-label="'编码关系 '+(i+1)">
      <option value="">请确认</option><option value="direct">同一编码</option><option value="map">通过对照表转换</option>
     </select></label>
+    <label v-if="draft.kind==='time'" class="min-w-0">来源粒度
+     <InfoTip text="选择该来源能提供的最细时间单位。多个来源按共同周期筛选与汇总。全部选原值时按原字段筛选。"/>
+     <select v-choice v-model="b.grain" class="field" :aria-label="'来源粒度 '+(i+1)">
+      <option value="">原值</option>
+      <option v-for="(label,key) in periods" :key="key" :value="key">按{{label}}</option>
+     </select>
+    </label>
     <button type="button" class="op py-1" @click="draft.bindings.splice(i,1)">移除</button>
    </div>
    <div v-if="b.mode==='map'" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
