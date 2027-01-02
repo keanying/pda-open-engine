@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 五段 Cron、时区、调度窗口和运行策略。
- * [OUTPUT]: ReadSchedules 解码调度。Parse 校验 IANA 时区与配置。Matches 计算命中时间。
+ * [OUTPUT]: ReadSchedules 解码调度。Parse 校验 IANA 时区与配置。Matches 判断触发分钟。History 按同一时区和窗口枚举补数时点。
  * [POS]: 开发校验、手动运行和周期调度共用同一套规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@ package domain
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -111,4 +112,55 @@ func (s Schedule) Parse() (Rule, error) {
 
 func (r Rule) Matches(t time.Time) bool {
 	return !t.Before(r.start) && (r.end.IsZero() || t.Before(r.end)) && r.Next(t.Add(-time.Minute)).Equal(t)
+}
+
+// History 只选择已经过去的完整分钟。输入和输出都用计划时区，含区间两端。
+func (r Rule) History(from, to string, now time.Time, limit int) ([]time.Time, error) {
+	const layout = "2006-01-02T15:04"
+	parse := func(raw string) (time.Time, error) {
+		at, err := time.ParseInLocation(layout, raw, r.Zone)
+		if err != nil || at.Year() < 1 || at.Format(layout) != raw {
+			return time.Time{}, errors.New("请按调度时区填写有效的补数时间")
+		}
+		// 时钟回拨时，同一墙上时间能对应两个时刻。禁止无偏移的区间端点产生歧义。
+		_, offset := at.Zone()
+		for _, dt := range []time.Duration{-24 * time.Hour, 24 * time.Hour} {
+			_, other := at.Add(dt).Zone()
+			if offset != other && at.Add(time.Duration(offset-other)*time.Second).Format(layout) == raw {
+				return time.Time{}, errors.New("补数起止时间落在时钟回拨的重复时段，请调整边界")
+			}
+		}
+		return at, nil
+	}
+	start, err := parse(from)
+	if err != nil {
+		return nil, err
+	}
+	if to == "" {
+		to = from
+	}
+	end, err := parse(to)
+	if err != nil {
+		return nil, err
+	}
+	if end.Before(start) || !end.Before(now.Truncate(time.Minute)) {
+		return nil, errors.New("结束时间不能早于开始时间，且只能补当前分钟之前的数据")
+	}
+	if start.Before(r.start) {
+		start = r.start
+	}
+	var times []time.Time
+	for next := r.Next(start.Add(-time.Minute)); !next.IsZero() && !next.After(end) && (r.end.IsZero() || next.Before(r.end)); next = r.Next(next) {
+		if next.Before(start) || next.Year() < 1 {
+			continue
+		}
+		if len(times) >= limit {
+			return nil, fmt.Errorf("单次最多补 %d 个调度时点，请缩小范围", limit)
+		}
+		times = append(times, next)
+	}
+	if len(times) == 0 {
+		return nil, errors.New("所选时段没有命中 Cron 和调度生效区间")
+	}
+	return times, nil
 }

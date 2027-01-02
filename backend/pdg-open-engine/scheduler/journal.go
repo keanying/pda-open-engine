@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作区业务库和不含脚本的实例快照。主入口和独立 PDG 共用 MySQL。
- * [OUTPUT]: 在环境库锁定本工作区。复核派发版本，按逻辑分钟去重并核对并发策略，保存进度、取消意图和终态。裁剪日志时保留基线和上线预检摘要。
+ * [OUTPUT]: 在环境库锁定本工作区。复核派发版本和重复提交。补数整批入队，按逻辑分钟去重并核对并发策略，保存排队标记、进度、取消意图和终态。裁剪日志时保留主流程、成员基线与独立的上线预检摘要。
  * [POS]: 运行记录不修改运维版本。节点保留停止或心跳中断原因。失联实例转为待核对，永不自动重放。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -75,6 +75,13 @@ func openJournal(dir string, zone *time.Location, business *storage.Database) (*
 }
 
 func (j *journal) claim(ctx context.Context, v *Instance, policy string) (bool, error) {
+	return j.reserve(ctx, []*Instance{v}, policy)
+}
+
+// 同一工作区、同一计划的一批请求在同一事务中领取。事务提交前不启动执行协程。
+func (j *journal) reserve(ctx context.Context, values []*Instance, policy string) (bool, error) {
+	v := values[0]
+	recovery := v.Trigger == "rerun" || v.Trigger == "backfill"
 	tx, err := j.db.BeginLocal(ctx, true)
 	if err != nil {
 		return false, err
@@ -88,7 +95,7 @@ func (j *journal) claim(ctx context.Context, v *Instance, policy string) (bool, 
 			err = tx.QueryRow(tx.SQL(
 				"SELECT COALESCE(revision_no,0),COALESCE(ops_revision_no,0) FROM pda.src_opr_pdg_workspace_f WHERE stage_code=? AND workspace_id=? FOR UPDATE", "",
 			), j.db.Stage(), v.Workspace).Scan(&revision, &ops)
-			if err == nil && v.Trigger == "schedule" && (revision != v.Revision || ops != v.OpsRevision) {
+			if err == nil && (v.Trigger == "schedule" || recovery) && (revision != v.Revision || ops != v.OpsRevision) {
 				return false, errPlanChanged
 			}
 		} else {
@@ -124,6 +131,15 @@ func (j *journal) claim(ctx context.Context, v *Instance, policy string) (bool, 
 			return false, nil
 		}
 	}
+	if recovery {
+		current, err := j.snapshots(tx, v.Workspace, "")
+		if err != nil {
+			return false, err
+		}
+		if err := checkRecovery(current, values); err != nil {
+			return false, errRepeated
+		}
+	}
 	var total, prior int
 	err = tx.QueryRow(tx.SQL(
 		"SELECT COUNT(*),COUNT(CASE WHEN plan_id=? THEN 1 END) FROM pda.src_opr_pdg_run_f WHERE workspace_id=? AND live_status=1",
@@ -135,28 +151,38 @@ func (j *journal) claim(ctx context.Context, v *Instance, policy string) (bool, 
 	if prior > 0 && v.Schedule == "" {
 		return false, errBusy
 	}
-	if total >= 16 && v.Trigger != "schedule" {
+	if total+len(values) > queueLimit && v.Trigger != "schedule" {
 		return false, errFull
 	}
-	if v.End == 0 && (total >= 16 || prior > 0 && policy != "queue" && policy != "parallel") {
+	if recovery && prior > 0 {
+		return false, errBusy
+	}
+	if v.End == 0 && (total >= queueLimit || prior > 0 && policy != "queue" && policy != "parallel") {
 		reason := "同一调度仍有运行实例，按并发策略跳过"
-		if total >= 16 {
+		if total >= queueLimit {
 			reason = "工作区运行队列已满，跳过本次调度"
 		}
 		v.finishWaiting("skipped", reason)
-	} else if prior > 0 && policy == "queue" {
+	} else if v.End == 0 && prior > 0 && policy == "queue" {
+		v.Queued = true
 		v.note("INFO", "排队等待上次运行结束")
 	}
-	body, err := json.Marshal(v)
-	if err != nil {
-		return false, err
-	}
-	_, err = tx.Exec(tx.SQL(
-		"INSERT INTO pda.src_opr_pdg_run_f(run_id,workspace_id,plan_id,live_status,heartbeat_time,run_body) VALUES(?,?,?,?,?,?)",
-		"INSERT INTO main.runs(id,space,plan,live,beat,body) VALUES (?,?,?,?,?,?)",
-	), v.ID, v.Workspace, v.Schedule, v.End == 0, now.UnixMilli(), body)
-	if err != nil {
-		return false, err
+	for i, v := range values {
+		if i > 0 {
+			v.Queued = true
+			v.note("INFO", "排队等待前一时点结束")
+		}
+		body, err := json.Marshal(v)
+		if err != nil {
+			return false, err
+		}
+		_, err = tx.Exec(tx.SQL(
+			"INSERT INTO pda.src_opr_pdg_run_f(run_id,workspace_id,plan_id,live_status,heartbeat_time,run_body) VALUES(?,?,?,?,?,?)",
+			"INSERT INTO main.runs(id,space,plan,live,beat,body) VALUES (?,?,?,?,?,?)",
+		), v.ID, v.Workspace, v.Schedule, v.End == 0, now.UnixMilli(), body)
+		if err != nil {
+			return false, err
+		}
 	}
 	if err = j.trim(tx, v.Workspace, now); err != nil {
 		return false, err
@@ -190,12 +216,12 @@ func (j *journal) trim(tx *storage.Tx, space string, now time.Time) error {
 		}
 		expired = append(expired, seq)
 		if lost {
-			v.End, v.Status = beat, "unknown"
+			v.finishAt("unknown", "服务心跳中断，请核查实例与云端状态", time.UnixMilli(beat))
 		}
-		if !v.Draft && !v.Partial && v.End != 0 {
+		if !v.Draft && !v.Partial && !v.Historical && v.End != 0 {
 			checks = append(checks, summarize(v, seq))
 		}
-		if !v.Draft && !v.Partial && v.Status != "skipped" && v.End != 0 {
+		if v.baselineEligible() {
 			removed = append(removed, v)
 		}
 	}
@@ -223,17 +249,24 @@ func (j *journal) trim(tx *storage.Tx, space string, now time.Time) error {
 		if v.End < midnight {
 			continue
 		}
-		if _, err = tx.Exec(tx.SQL(
-			`INSERT INTO pda.src_opr_pdg_outcome_f(workspace_id,engine_type,target_id,run_id,run_status,finished_time) VALUES(?,?,?,?,?,?) AS incoming
+		items := v.memberOutcomes()
+		items[v.Target] = Outcome{ID: v.ID, Target: v.Target, End: v.End, Status: v.Status}
+		for _, outcome := range items {
+			if outcome.End < midnight {
+				continue
+			}
+			if _, err = tx.Exec(tx.SQL(
+				`INSERT INTO pda.src_opr_pdg_outcome_f(workspace_id,engine_type,target_id,run_id,run_status,finished_time) VALUES(?,?,?,?,?,?) AS incoming
  ON DUPLICATE KEY UPDATE
  run_id=IF(incoming.finished_time>pda.src_opr_pdg_outcome_f.finished_time,incoming.run_id,pda.src_opr_pdg_outcome_f.run_id),
  run_status=IF(incoming.finished_time>pda.src_opr_pdg_outcome_f.finished_time,incoming.run_status,pda.src_opr_pdg_outcome_f.run_status),
  finished_time=GREATEST(pda.src_opr_pdg_outcome_f.finished_time,incoming.finished_time)`,
-			`INSERT INTO main.outcomes(space,mode,target,id,status,finished) VALUES (?,?,?,?,?,?)
+				`INSERT INTO main.outcomes(space,mode,target,id,status,finished) VALUES (?,?,?,?,?,?)
    ON CONFLICT(space,mode,target) DO UPDATE SET id=excluded.id,status=excluded.status,finished=excluded.finished
    WHERE excluded.finished>outcomes.finished`,
-		), space, v.Mode, v.Target, v.ID, v.Status, v.End); err != nil {
-			return err
+			), space, v.Mode, outcome.Target, outcome.ID, outcome.Status, outcome.End); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -360,7 +393,7 @@ func (v *Instance) finishWaiting(state, reason string) {
 }
 
 func (v *Instance) finishAt(state, reason string, at time.Time) {
-	v.Status, v.End = state, at.UnixMilli()
+	v.Status, v.End, v.Queued = state, at.UnixMilli(), false
 	for _, n := range v.Nodes {
 		if n.Status == "waiting" || n.Status == "running" {
 			n.Status, n.Error, n.End = state, reason, v.End

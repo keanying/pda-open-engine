@@ -1,6 +1,6 @@
 /**
  * [INPUT]: api/pdg 的工作区、leases 的云端版本和编辑锁、cache 的个人草稿、history 的增量记录和 submit 的提交结果。
- * [OUTPUT]: 独立同步新增文件与画布成员。刷新时保留不冲突的草稿并清理过期撤销记录。
+ * [OUTPUT]: 独立同步新增文件与画布成员。向运维页提供已提交的保障对象和调度对象。刷新时保留不冲突的草稿并清理过期撤销记录。
  * [POS]: 协调开发草稿、锁和服务端版本。开发同步不替换查询和运维版本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -38,6 +38,12 @@ let history = empty(),
   metaRequest,
   refreshing,
   loading
+// 目录使用草稿。运维页只能按最后一次提交的对象配置规则和定位实例。
+export const committed = computed(() => project.value && baseDocument)
+export function findCommitted(id) {
+  const data = committed.value
+  return data?.flows.find((f) => f.id === id) || data?.tasks.find((t) => t.id === id)
+}
 export const uid = newId
 export const findDoc = (id) =>
   doc.value?.flows.find((f) => f.id === id) || doc.value?.tasks.find((t) => t.id === id)

@@ -1,7 +1,7 @@
 <!--
 [INPUT]: viewGraph 按执行快照汇总的卡片状态。references 提供当前成员摘要。
-[OUTPUT]: 显示任务、分组和子工作流的结果。区分没有成员与所有成员均跳过，不为未派发的任务绘制进度。
-[POS]: FlowCanvas 的卡片状态行。只读取本次运行，选中后由画布底栏展示原因。
+[OUTPUT]: 显示任务、分组和子工作流的结果。区分没有成员与所有成员均跳过，仅等待、运行和成功时显示进度条。
+[POS]: FlowCanvas 与 InstanceGraph 的卡片状态行。只读取本次运行，选中后由画布底栏展示原因。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -27,6 +27,6 @@ defineProps({
     <i v-if="item.flowId && result.status === 'success'" class="fa-solid fa-circle-check" aria-hidden="true"></i>
     <span>{{ labels[result.status] }}</span>
     <span v-if="item.groupId || item.flowId">{{ result.finished }}/{{ result.total }}</span>
-    <progress :value="result.finished" :max="result.total" :aria-label="item.name + '运行进度'"></progress>
+    <progress v-if="['waiting', 'running', 'success'].includes(result.status)" :value="result.finished" :max="result.total" :aria-label="item.name + '运行进度'"></progress>
   </div>
 </template>

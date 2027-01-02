@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 本环境的并发名额、取消表、服务端工作区快照、依赖计划、进程上下文、持久化运行记录和可选 DLC 客户端。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
- * [OUTPUT]: 按节点和尝试次数区分云端回执。只调度已就绪的节点。收集并发进度、停止、超时和可安全重试的查询失败。
- * [POS]: PDG 手动与定时入口共享。只有协调循环写实例。工作协程不直接修改节点。
+ * [OUTPUT]: 按节点和尝试次数区分云端回执。区分排队和实际运行。只调度已就绪的节点。收集并发进度、停止、超时和可安全重试的查询失败。
+ * [POS]: PDG 手动、定时、重跑与补数共用已领取计划的执行过程。只有协调循环写实例。工作协程不直接修改节点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package scheduler
@@ -27,7 +27,7 @@ func (r *Runner) Launch(p domain.Project, req Request, s domain.Schedule, at tim
 			return "", err
 		}
 		// 周期任务的预检失败也要有可追溯的实例，避免从运维列表消失。
-		v := Instance{zone: r.Zone, Environment: r.stage, ID: domain.NewID(), Workspace: p.ID, Revision: p.Revision, OpsRevision: p.OpsRevision, Mode: r.Mode, Target: s.Target, Name: s.Name, Trigger: "schedule", Planned: at.Format(time.RFC3339), Schedule: s.ID, Start: time.Now().UnixMilli(), Order: []string{}, Nodes: map[string]*node{}}
+		v := Instance{zone: r.Zone, Environment: r.stage, ID: domain.NewID(), Workspace: p.ID, Revision: p.Revision, OpsRevision: p.OpsRevision, Mode: r.Mode, Target: s.Target, Name: s.Name, Trigger: "schedule", Planned: at.Format(time.RFC3339), Timezone: at.Location().String(), Schedule: s.ID, Start: time.Now().UnixMilli(), Order: []string{}, Nodes: map[string]*node{}}
 		v.finishWaiting("failed", err.Error())
 		claimed, saveErr := r.journal.claim(r.ctx, &v, s.Concurrency)
 		if !claimed {
@@ -46,12 +46,17 @@ func (r *Runner) Launch(p domain.Project, req Request, s domain.Schedule, at tim
 	if !claimed {
 		return "", nil
 	}
-	key := plan.ID
+	r.execute(plan)
+	return plan.ID, nil
+}
+
+func (r *Runner) execute(plan *plan) {
 	if plan.End != 0 {
-		return key, nil
+		return
 	}
+	key := plan.ID
 	ctx, cancel := context.WithCancel(r.ctx)
-	log.Info().Str("stage", r.stage).Str("run_id", key).Str("workspace", p.ID).Int("revision", p.Revision).
+	log.Info().Str("stage", r.stage).Str("run_id", key).Str("workspace", plan.Workspace).Int("revision", plan.Revision).
 		Str("mode", r.Mode).Int("nodes", len(plan.Order)).Msg("PDG 开始实例")
 	r.cancels.Store(key, cancel)
 	r.wg.Add(1)
@@ -61,7 +66,6 @@ func (r *Runner) Launch(p domain.Project, req Request, s domain.Schedule, at tim
 		defer cancel()
 		r.run(ctx, plan)
 	}()
-	return key, nil
 }
 
 type change struct {
@@ -189,6 +193,7 @@ func (r *Runner) run(parent context.Context, p *plan) {
 			cancel()
 		}
 		queued = !ready
+		v.Queued = queued
 	}
 	pulse()
 	canceled := ctx.Done()
@@ -261,7 +266,7 @@ func (r *Runner) run(parent context.Context, p *plan) {
 			canceled = nil
 		}
 	}
-	v.Status, v.End = "success", time.Now().UnixMilli()
+	v.Status, v.End, v.Queued = "success", time.Now().UnixMilli(), false
 	if ctx.Err() != nil {
 		for _, n := range v.Nodes {
 			if n.Status == "waiting" || n.Status == "running" {

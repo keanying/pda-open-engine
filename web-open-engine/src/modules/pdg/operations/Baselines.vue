@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 公共 FormDialog 提供弹窗。上线锁、当前环境的运维授权和 PDS 申请入口、运维基线、同模式完整提交实例、服务时区和时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
-[OUTPUT]: 展示当前环境和基线来源，查看并确认本环境告警，启停、编辑和删除配置。上线锁定期间只允许确认告警。
+[INPUT]: 公共 FormDialog 提供弹窗。上线锁、当前环境的运维授权和 PDS 申请入口、运维基线、含依赖节点的完整提交实例、服务时区和时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
+[OUTPUT]: 展示当前环境和基线来源，定位触发实例与任务日志，确认本环境告警，启停、编辑和删除配置。上线锁定期间只允许确认告警。
 [POS]: 数据基线与运维监控共用。告警确认按日期、触发条件与失败实例隔离。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,11 +9,12 @@ import { operator, site, stageName } from '../../../store/pdgEnvironment.js'
 import { can } from '../../../store/identity.js'
 import { go, ui } from '../../../store/workspace.js'
 import { computed, ref, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue'
-import { project, findDoc, describe, notify } from '../workspace/session'
-import { updateOps, refreshOps, baselineRuns, executionLabel, timezone, serverTime, mode } from './run'
+import { project, findCommitted, describe, notify } from '../workspace/session'
+import { updateOps, refreshOps, records, baselineRuns, executionLabel, timezone, serverTime, mode } from './run'
 import { releaseLocked, lockTip } from '../workspace/leases'
 import { toDev } from '../workspace/tabs'
 import { evaluateBaseline, events } from './baseline'
+import InstanceDialog from './InstanceDialog.vue'
 import BaselineDialog from './BaselineDialog.vue'
 import TaskIcon from '../tasks/TaskIcon.vue'
 import Modal from '../../../components/base/FormDialog.vue'
@@ -37,16 +38,20 @@ watch(
   () => (now.value = serverTime())
 )
 const list = computed(() => project.value.ops.baselines)
+const byId = computed(() => new Map(records.value.map((item) => [item.id, item])))
 const rows = computed(() =>
   list.value.map((b) => ({
     b,
-    target: findDoc(b.target),
+    target: findCommitted(b.target),
     ...(timezone.value
       ? evaluateBaseline(b, baselineRuns.value, now.value, timezone.value, mode.value)
       : { status: '待连接', tone: 'gray' })
   }))
 )
 const origin = (b) => !b.originStage ? '历史配置' : b.originStage === site.stage ? '本环境创建' : stageName[b.originStage] + '环境发布'
+const ruleSummary = (b) => b.events?.map((key) =>
+  key === 'warning' ? '提前 ' + b.lead + ' 分钟预警' : events[key]
+).join(' · ')
 const alarm = (r) => r.key && !r.acknowledged
 const count = computed(() => rows.value.filter(alarm).length)
 const filtered = computed(() =>
@@ -63,7 +68,9 @@ const filtered = computed(() =>
 const visible = computed(() => filtered.value.slice((page.value - 1) * size.value, page.value * size.value))
 watch([query, filter, size], () => (page.value = 1))
 watch(filtered, (v) => (page.value = Math.min(page.value, Math.max(1, Math.ceil(v.length / size.value)))))
+let openedVersion
 function open(kind, row) {
+  openedVersion = project.value.opsRevision
   active.value = row
   error.value = ''
   modal.value = kind
@@ -74,6 +81,8 @@ async function apply(action, row, key) {
   try {
     if (action === 'refresh') await refreshOps()
     else {
+      if (action === 'delete' && openedVersion !== project.value.opsRevision)
+        throw Error('运维配置已变化，请重新核对后删除')
       const baselines =
         action === 'delete'
           ? list.value.filter((b) => b.id !== row.id)
@@ -123,7 +132,7 @@ function saved(changed) {
   <section class="dg-stack flex-1 overflow-hidden !p-0" :class="{ panel: !embedded }">
     <div class="dg-bar px-4 py-3">
       <span class="hint"
-        >{{ executionLabel }} · {{ timezone || '正在获取时区' }} · 仅统计今天按已提交版本完整运行的实例。</span
+        >{{ executionLabel }} · {{ timezone || '正在获取时区' }} · 按今日完整实例和节点结果判断，排除历史补数。</span
       >
       <label class="dg-search ml-auto"
         ><i class="fa-solid fa-magnifying-glass"></i>
@@ -168,6 +177,8 @@ function saved(changed) {
             <td>{{ r.b.owner || '—' }}</td>
             <td>
               <span class="dg-chip" :class="r.tone">{{ r.status }}</span>
+              <button v-if="byId.has(r.runId)" class="dg-link ml-2" @click="open('detail', r)">查看实例</button>
+              <span v-else-if="r.runId" class="hint ml-1">已归档</span>
             </td>
             <td>
               <span v-if="r.key" :class="alarm(r) ? 'text-rose-600' : 'hint'">{{ r.alert }}</span>
@@ -181,11 +192,8 @@ function saved(changed) {
                 确认告警
               </button>
               <span v-else-if="r.acknowledged" class="dg-chip gray ml-2">已确认</span>
-              <div v-if="r.b.events?.length" class="hint">
-                {{
-                  r.b.events.map((e) => (e === 'warning' ? '提前 ' + r.b.lead + ' 分钟' : events[e])).join(' · ')
-                }}
-              </div>
+              <i v-if="r.b.events?.length" class="fa-solid fa-circle-info ml-2 hint" tabindex="0"
+                :aria-label="'告警规则 · ' + ruleSummary(r.b)" v-tip="ruleSummary(r.b)"></i>
             </td>
             <td>
               <div class="dg-actions">
@@ -203,11 +211,13 @@ function saved(changed) {
       </table>
       <EmptyState
         v-if="!filtered.length"
-        :text="list.length ? '没有匹配的基线' : '暂无基线，点击「新建基线」设置保障时间和告警'"
+        :text="list.length ? '没有匹配的基线' : operator ? '暂无基线，点击「新建基线」设置保障时间和告警' : '当前环境暂无基线'"
       />
     </div>
     <div class="px-4 pb-3"><Pager v-model:page="page" v-model:size="size" :total="filtered.length" /></div>
   </section>
+  <InstanceDialog v-if="modal === 'detail' && byId.has(active.runId)" :record="byId.get(active.runId)"
+    :focus-node="active.b.target" @close="modal = ''" />
   <BaselineDialog v-if="modal === 'edit'" :item="active" @close="saved" />
   <Modal
     v-if="modal === 'delete'"

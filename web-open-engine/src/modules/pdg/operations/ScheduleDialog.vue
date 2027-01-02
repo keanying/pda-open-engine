@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 公共 FormDialog 提供弹窗。当前工作区、上线锁、排除实时依赖的工作流和任务、原调度记录。v-choice 展开选项。DatePicker 选择运行时间与有效期。
+[INPUT]: 公共 FormDialog 提供弹窗。当前工作区、上线锁、排除实时依赖的工作流和任务、原调度记录和打开时的运维版本。v-choice 展开选项。DatePicker 选择运行时间与有效期。
 [OUTPUT]: 检查新旧调度对象的上线锁。新建采用当前环境时区，编辑沿用计划时区。保存服务端执行模式、调度周期、重试策略、有效时间和并发策略。
 [POS]: 开发和运维共用。先提交未保存的引用，再写入运维版本。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -18,6 +18,7 @@ const props = defineProps({ item: Object, initial: String })
 const emit = defineEmits(['close'])
 const busy = ref(false),
   error = ref('')
+const openedVersion = project.value.opsRevision
 const list = computed(() => targets(doc.value))
 const current = computed(() => list.value.find((t) => t.id === form.target))
 const form = reactive({
@@ -52,6 +53,10 @@ function retarget() {
   if (!props.item) form.name = current.value?.name || ''
 }
 async function save() {
+  if (openedVersion !== project.value.opsRevision) {
+    error.value = '运维配置已变化，请关闭后重新打开周期任务'
+    return
+  }
   const locked = [props.item?.target, form.target].find(releaseLocked)
   error.value = locked ? lockReason(locked) : scheduleError(form)
   if (!mode.value || !form.timezone) error.value = '尚未获取执行模式和时区，请稍后重试'
@@ -65,6 +70,7 @@ async function save() {
       await commit()
       if (state.dirty) throw Error('开发内容尚未提交，请提交后再保存调度')
     }
+    if (openedVersion !== project.value.opsRevision) throw Error('运维配置已变化，请重新核对调度')
     const data = project.value.ops
     const item = {
       ...form,

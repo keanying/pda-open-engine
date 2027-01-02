@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地 Docker 镜像、Go 联调程序与 Vue 构建产物。
- * [OUTPUT]: 启动隔离的开发库、预发库、Redis 和按角色分离的回环网关。返回测试地址与清理函数。
+ * [OUTPUT]: 启动隔离的开发库、预发库、Redis 和按角色分离的回环网关。返回测试地址、预发上游单次失败开关与清理函数。
  * [POS]: pdgScenarios.js 的测试环境。网关覆盖身份头和执行密钥。浏览器不持有密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -144,7 +144,8 @@ export async function pdgFixture(){
     }
     const urls={}
     for(const {id} of users)urls[id]=await gateway(defer,origin,env,id)
-    return {urls,origin,close}
+    const failNextSource=()=>writeFileSync(join(dir,'fail-pre-source'),'',{flag:'wx'})
+    return {urls,origin,failNextSource,close}
   }catch(e){
     await close()
     throw e

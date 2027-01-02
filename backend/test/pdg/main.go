@@ -1,6 +1,6 @@
 /**
  * [INPUT]: pdgFixture.js 启动的临时库、回环网关、Vue 产物与腾讯云 SDK 请求。
- * [OUTPUT]: 按库核对引擎、签名头及单次编码。用内存库执行限定的常量查询。回执标明本机来源。
+ * [OUTPUT]: 按库核对引擎、签名头及单次编码。用内存库核对常量和日期。只在预发样本的下次上游查询注入指定失败。回执标明本机来源。
  * [POS]: 仅浏览器联调程序使用。生产入口不导入此包。所有 HTTP 出站请求均停在进程内。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -47,7 +47,7 @@ type offlineDLC struct {
 }
 
 var invalid = errors.New("本机测试只接受约定的 DLC 请求")
-var query = regexp.MustCompile(`(?i)^SELECT [0-9]{1,4}(?: *[+*] *[0-9]{1,4})? AS (source_total|report_total|wait_probe|fail_probe|unknown_probe)$`)
+var query = regexp.MustCompile(`(?i)^SELECT [0-9]{1,4}(?: *[+*] *[0-9]{1,4})? AS (source_total|report_total|wait_probe|fail_probe|unknown_probe)(?:, '([0-9]{4}-[0-9]{2}-[0-9]{2})' AS biz_date)?$`)
 
 func (s *offlineDLC) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.Body == nil {
@@ -92,13 +92,26 @@ func (s *offlineDLC) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		defer db.Close()
 		var total int
-		if err := db.QueryRowContext(r.Context(), string(sql)).Scan(&total); err != nil {
+		var date string
+		cols := []any{&total}
+		if match[2] != "" {
+			cols = append(cols, &date)
+		}
+		if err := db.QueryRowContext(r.Context(), string(sql)).Scan(cols...); err != nil {
 			return nil, err
 		}
 		id := fmt.Sprintf("local-%s-%d-%d", stage, len(s.tasks)+1, total)
+		if date != "" {
+			id += "-" + date
+		}
 		item := &task{state: 2}
 		s.tasks[id] = item
 		switch strings.ToLower(match[1]) {
+		case "source_total":
+			// 标记只位于本次联调的临时目录。消费一次后，原版本即可重跑成功。
+			if stage == "pre" && os.Remove("fail-pre-source") == nil {
+				item.state = -1
+			}
 		case "wait_probe":
 			item.state = 1
 		case "fail_probe":

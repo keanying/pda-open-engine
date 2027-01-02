@@ -1,6 +1,6 @@
 /**
  * [INPUT]: testdb 显式准备工作流。临时目录、零售案例、两个共享存储的调度器和可控逻辑时间。
- * [OUTPUT]: 验证系统调度归属、重试回执、同名节点日志隔离、总日志裁剪、停止、周期去重、时区、队列、失联、基线保留、提交时的完整运行依据和云端隔离。
+ * [OUTPUT]: 验证系统调度归属、重试回执、同名节点日志隔离、总日志裁剪、停止、周期去重、时区、队列、失联、节点基线归档、跨时区补数、批次互斥、历史与当日隔离、写入风险确认、提交时的完整运行依据和云端隔离。
  * [POS]: 直接测试调度器和实例库。HTTP 行为由 api/runs_test.go 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -232,6 +232,9 @@ func TestQueueSkipParallelAndRecovery(t *testing.T) {
 	}
 	first := claim(r.journal, 1, "queue")
 	next := claim(other.journal, 2, "queue")
+	if first.Queued || !next.Queued {
+		t.Fatal("排队状态不符")
+	}
 	probe := func(j *journal, v *Instance, queue, stop, ready bool) {
 		t.Helper()
 		got, can, err := j.pulse(v, queue)
@@ -345,5 +348,192 @@ func TestLiveAndBaselineOutliveHistory(t *testing.T) {
 		if err != nil || len(out) != 0 {
 			t.Fatal("基线不应跨模式或跨天", out, err)
 		}
+	}
+}
+
+func TestBackfillTimeWindow(t *testing.T) {
+	schedule := domain.Schedule{Cron: "*/5 * * * *", Timezone: "Asia/Shanghai", Start: "2024-02-29T23:55", End: "2024-03-01T00:05"}
+	rule, err := schedule.Parse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2024, 3, 1, 0, 30, 35, 0, rule.Zone)
+	points, err := rule.History("2024-02-29T22:30", "2024-03-01T00:10", now, queueLimit)
+	if err != nil || len(points) != 2 || points[0].Format(time.RFC3339) != "2024-02-29T23:55:00+08:00" || points[1].Format(time.RFC3339) != "2024-03-01T00:00:00+08:00" {
+		t.Fatal(points, err)
+	}
+	for _, span := range []Window{
+		{From: "2024-02-29T23:56"}, {From: "2024-03-01T00:05"}, {From: "2024-02-30T07:00"},
+		{From: "2024-03-01T00:00", To: "2024-03-01T00:30"}, {From: "2024-03-01T00:00", To: "2024-02-29T23:55"},
+	} {
+		if _, err := rule.History(span.From, span.To, now, queueLimit); err == nil {
+			t.Error("接受了无效补数区间", span)
+		}
+	}
+	ny, err := (domain.Schedule{Cron: "* * * * *", Timezone: "America/New_York"}).Parse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := now.AddDate(1, 0, 0)
+	for _, at := range []string{"2024-03-10T02:30", "2024-11-03T01:15"} {
+		if _, err := ny.History(at, "", later, queueLimit); err == nil {
+			t.Fatal("不应接受丢失或重复的本地分钟", at)
+		}
+	}
+	if got, err := ny.History("2024-03-10T01:59", "2024-03-10T03:00", later, queueLimit); err != nil || len(got) != 2 || got[1].Sub(got[0]) != time.Minute {
+		t.Fatal("跳时前后应是相邻分钟", got, err)
+	}
+	if got, err := ny.History("2024-03-01T00:00", "2024-03-01T00:15", later, queueLimit); err != nil || len(got) != queueLimit {
+		t.Fatal(err, got)
+	}
+	if _, err := ny.History("2024-03-01T00:00", "2024-03-01T00:16", later, queueLimit); err == nil {
+		t.Fatal("超量不能截取部分时点提交")
+	}
+}
+
+func TestRecoveryClaimsAndReleaseIsolation(t *testing.T) {
+	dir := t.TempDir()
+	a, b := openTestRunner(t, dir), openTestRunner(t, dir)
+	p, err := a.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans, err := domain.ReadSchedules(p.Ops)
+	if err != nil || len(plans) == 0 {
+		t.Fatal(err)
+	}
+	s := plans[0]
+	in := Request{Target: s.Target, Mode: a.Mode, Revision: p.Revision, OpsRevision: &p.OpsRevision, ScheduleID: s.ID, Backfill: &Window{From: "2024-02-29T07:00", To: "2024-03-01T07:00"}}
+	preview, err := a.Recover(p, in, s, true)
+	if err != nil || len(preview.Planned) != 2 || len(preview.IDs) != 0 {
+		t.Fatal(preview, err)
+	}
+	if list, err := a.List(p.ID, ""); err != nil || len(list) != 0 {
+		t.Fatal("预检写入实例", err)
+	}
+	results := make(chan error, 2)
+	for _, r := range []*Runner{a, b} {
+		go func() { _, err := r.Recover(p, in, s, false); results <- err }()
+	}
+	one, two := <-results, <-results
+	if (one == nil) == (two == nil) {
+		t.Fatal("同一批只能领取一次", one, two)
+	}
+	a.Wait()
+	b.Wait()
+	items, err := a.List(p.ID, "")
+	if err != nil || len(items) != 2 {
+		t.Fatal(err, len(items))
+	}
+	for i, run := range items {
+		if run.Status != "success" || run.Queued || !run.Historical || run.Trigger != "backfill" || run.Planned != preview.Planned[1-i] {
+			t.Fatal(run.Status, run.Planned)
+		}
+	}
+	if len(a.MemberOutcomes(items, time.Now())) > 0 {
+		t.Fatal("补数不能改变当日基线")
+	}
+	check := func() {
+		checks, err := a.ReleaseRuns(context.Background(), nil, p.ID, p.Revision)
+		if err != nil || len(checks) > 0 {
+			t.Fatal("补数不能作为上线依据", err, checks)
+		}
+	}
+	check()
+	if _, err := a.Recover(p, in, s, false); err == nil {
+		t.Fatal("已执行的补数不能重复提交")
+	}
+	for i := 0; i < 61; i++ {
+		row := Instance{Workspace: p.ID, ID: domain.NewID(), Target: s.Target, Mode: a.Mode, Draft: true, Status: "success", End: time.Now().UnixMilli()}
+		if ok, err := a.journal.claim(context.Background(), &row, "parallel"); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	check()
+	if got, err := a.Earlier(p.ID, time.Now()); err != nil || len(got) > 0 {
+		t.Fatal("移出明细后补数进入基线", err, got)
+	}
+}
+
+func TestTaskBaselinesAcrossArchive(t *testing.T) {
+	r := openTestRunner(t, t.TempDir())
+	now := time.Now()
+	end := now.UnixMilli()
+	run := Instance{ID: "root", Mode: r.Mode, Target: "parent", Workspace: "retail-mini", Status: "failed", End: end,
+		Nodes: map[string]*node{
+			"good":  {Status: "success", End: end},
+			"bad":   {Status: "failed", End: end},
+			"next":  {Status: "skipped", Parents: []string{"bad"}, End: end},
+			"empty": {Status: "skipped", End: end},
+		},
+		Subflows: map[string][]string{"first": {"good", "empty"}, "second": {"bad", "next"}, "outer": {"first", "second"}},
+	}
+	want := map[string]string{"good": "success", "bad": "failed", "next": "blocked", "first": "success", "second": "failed", "outer": "failed"}
+	check := func(got []Outcome) {
+		if len(got) != len(want) {
+			t.Fatal(got)
+		}
+		for _, v := range got {
+			if v.Status != want[v.Target] || v.End != end || v.ID != "root" {
+				t.Fatal(v)
+			}
+		}
+	}
+	check(r.MemberOutcomes([]Instance{run}, now))
+	for _, key := range []string{"draft", "partial", "historical", "other", "running"} {
+		other := run
+		switch key {
+		case "draft":
+			other.Draft = true
+		case "partial":
+			other.Partial = true
+		case "historical":
+			other.Historical = true
+		case "other":
+			other.Mode = "dlc"
+		case "running":
+			other.End = 0
+		}
+		if got := r.MemberOutcomes([]Instance{other}, now); len(got) > 0 {
+			t.Fatal(key, got)
+		}
+	}
+	for i := 0; i <= 60; i++ {
+		row := run
+		if i > 0 {
+			row.ID = domain.NewID()
+			row.Draft = true
+		}
+		if ok, err := r.journal.claim(context.Background(), &row, "parallel"); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	got, err := r.Earlier(run.Workspace, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want["parent"] = "failed"
+	check(got)
+}
+
+func TestRecoveryWriteConfirmation(t *testing.T) {
+	r := openTestRunner(t, t.TempDir())
+	r.Mode, r.Cloud = "dlc", &execution.DLC{}
+	p, err := r.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Workspace = []byte(strings.Replace(emptyChain, "SELECT 2", "INSERT INTO report SELECT 2", 1))
+	s := domain.Schedule{ID: "period", Target: "main", Execution: "dlc", Cron: "0 7 * * *"}
+	in := Request{Target: s.Target, Mode: "dlc", Revision: p.Revision, OpsRevision: &p.OpsRevision, ScheduleID: s.ID, Backfill: &Window{From: "2024-03-01T07:00"}}
+	preview, err := r.Recover(p, in, s, true)
+	if err != nil || !preview.Writes || preview.Nodes != 2 {
+		t.Fatal(err, preview)
+	}
+	if _, err := r.Recover(p, in, s, false); err == nil || !strings.Contains(err.Error(), "确认") {
+		t.Fatal("没有确认不得重复写入", err)
+	}
+	if list, err := r.List(p.ID, ""); err != nil || len(list) != 0 {
+		t.Fatal("确认前不应派发", err)
 	}
 }

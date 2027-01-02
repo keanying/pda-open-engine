@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 已认证账号、会话使用的工作区标识、提交版本、周期配置或校验草稿。
- * [OUTPUT]: 按请求环境选取调度器和时区。手动运行从会话记录发起人。列表提供运行中节点日志，详情提供历史节点日志。按目标启动并按本地实例标识取消。拒绝跨环境运行、无权限和过期工作区。
+ * [INPUT]: 已认证账号、会话使用的工作区标识、提交版本、运维版本、周期配置、重跑来源、补数时段或校验草稿。
+ * [OUTPUT]: 按请求环境选取调度器和时区。手动请求从会话记录发起人。预检、重跑和补数共用环境授权与目标锁。列表提供成员基线结果和运行中节点日志，详情提供历史节点日志。按目标启动并按本地实例标识取消。拒绝跨环境运行、无权限和过期工作区。
  * [POS]: zerolog 用 run_id 关联请求与异步执行。与开发和运维使用同一路由前缀。运行历史不允许前端重新写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -25,6 +26,7 @@ import (
 func (s *Workspace) registerRuns(mux *http.ServeMux) {
 	const prefix = "/workspace/{id}/runs"
 	mux.HandleFunc("POST "+prefix, s.create)
+	mux.HandleFunc("POST "+prefix+"/preview", s.create)
 	mux.HandleFunc("GET "+prefix, s.serve)
 	mux.HandleFunc("GET "+prefix+"/{run}", s.serve)
 	mux.HandleFunc("POST "+prefix+"/{run}/cancel", s.serve)
@@ -89,6 +91,10 @@ func (s *Workspace) create(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "开发版本已更新，请重新加载后运行", 409)
 		return
 	}
+	if (in.Recovery() && in.OpsRevision == nil) || (in.OpsRevision != nil && *in.OpsRevision != p.OpsRevision) {
+		http.Error(w, "运维版本已更新，请刷新后确认调度配置", 409)
+		return
+	}
 	if s.stage(req) != s.Stages[0] && (in.HasDraft() || in.Selection != nil) {
 		http.Error(w, "受控环境仅允许运行完整的已上线版本", 403)
 		return
@@ -124,6 +130,22 @@ func (s *Workspace) create(w http.ResponseWriter, req *http.Request) {
 	}
 	user := actor(req)
 	in.Initiator = scheduler.Initiator{ID: user.ID, Name: user.Name}
+	preview := strings.HasSuffix(req.URL.Path, "/preview")
+	if preview || in.Recovery() {
+		result, err := runner.Recover(p, in, policy, preview)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			return
+		}
+		if !preview {
+			log.Ctx(req.Context()).Info().Strs("run_ids", result.IDs).Str("user", user.ID).
+				Str("stage", s.stage(req)).Str("rerun_of", in.RerunOf).Msg("PDG 运维实例受理")
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusAccepted)
+		}
+		common.WriteJSON(w, result)
+		return
+	}
 	key, err := runner.Launch(p, in, policy, time.Now().In(zone), false)
 	if err != nil {
 		http.Error(w, err.Error(), 422)
@@ -172,7 +194,7 @@ func (s *Workspace) serve(w http.ResponseWriter, req *http.Request) {
 			http.Error(w, "基线结果读取失败", 500)
 			return
 		}
-		common.WriteJSON(w, map[string]any{"mode": runner.Mode, "scheduler": runner.Scheduled, "timezone": runner.Zone.String(), "now": now.UnixMilli(), "runs": list, "earlier": earlier})
+		common.WriteJSON(w, map[string]any{"opsRevision": p.OpsRevision, "mode": runner.Mode, "scheduler": runner.Scheduled, "timezone": runner.Zone.String(), "now": now.UnixMilli(), "runs": list, "earlier": earlier, "members": runner.MemberOutcomes(list, now)})
 		return
 	}
 	if len(list) == 0 {

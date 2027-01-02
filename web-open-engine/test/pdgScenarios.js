@@ -1,6 +1,6 @@
 /**
  * [INPUT]: pdgFixture 的独立账号入口、双环境业务库、真实分钟时钟和本地 DLC 回执。
- * [OUTPUT]: 用浏览器创建任务、编排、检查选区操作、运行、保存周期、提交审批和发布。对账隔离、锁、失败、取消及跨环境执行记录。
+ * [OUTPUT]: 用浏览器创建任务、编排、检查选区操作、运行、保存周期、提交审批和发布。验证锁、取消、基线状态、告警、重跑、按计划补数和临时运维执行与撤销。
  * [POS]: pnpm test:pdg 显式运行。只连接当次创建的回环服务，不接收外部地址和凭据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -158,14 +158,16 @@ async function exerciseErrors(page,dev,w){
   return dev('workspace')
 }
 
-function verifyRun(run,w,stage,initiator,total=42){
+function verifyRun(run,w,stage,initiator,total=42,trigger=initiator?'manual':'schedule'){
+  // 这里的小样本固定使用上海时间，先取报表的本地日期，再回退一个日历日。
+  const day=new Date(Date.parse(run.planned.slice(0,10))-86400000).toISOString().slice(0,10)
   assert.equal(run.status,'success')
   assert.equal(run.mode,'dlc')
   assert.equal(run.environment,stage)
   assert.equal(run.revision,w.revision)
   assert.equal(run.opsRevision,w.opsRevision)
   assert.equal(run.target,w.workspace.flows[0].id)
-  assert.equal(run.trigger,initiator?'manual':'schedule')
+  assert.equal(run.trigger,trigger)
   assert.equal(run.initiator?.id,initiator)
   assert.equal(run.partial,false)
   assert.equal(run.draft,false)
@@ -177,7 +179,7 @@ function verifyRun(run,w,stage,initiator,total=42){
   assert.ok(a.end<=b.start)
   for(const [n,result] of [[a,21],[b,total]]){
     assert.equal(n.status,'success')
-    assert.match(n.taskId,new RegExp('^local-'+stage+'-[0-9]+-'+result+'$'))
+    assert.match(n.taskId,new RegExp('^local-'+stage+'-[0-9]+-'+result+(result===63?'-'+day:'')+'$'))
     assert.equal(n.batchId,'batch-'+n.taskId)
     assert.equal(n.requestId,'request-'+n.taskId)
   }
@@ -314,8 +316,9 @@ async function release(page,urls,w,target,timed,report){
   await dev(runsPath(w)+'/'+fired.id,null,404)
   await pre(runsPath(next)+'/'+timed.id,null,404)
   report('预发运维手动与定时运行均成功 '+fired.planned+'，实例记录按环境隔离')
-  await revise(urls,w,next)
-  report('仅改 SQL 的第二版通过。旧回执不可复用，审批后开发可发布本人单，预发保留原调度')
+  const updated=await revise(urls,w,next)
+  report('调整下游 SQL 与日期参数的第二版通过。旧回执不可复用，审批后开发可发布本人单，预发保留原调度')
+  return updated
 }
 
 async function revise(urls,w,pre){
@@ -328,7 +331,8 @@ async function revise(urls,w,pre){
   target.code='SELECT 1; SELECT 2;'
   await save(422)
   assert.deepEqual((await dev('workspace')).workspace,w.workspace)
-  target.code='SELECT 21 * 3 AS report_total;'
+  target.parameters=[{name:'bizday',type:'date',unit:'day',relative:true,value:'T-1',format:'yyyy-MM-dd'}]
+  target.code='SELECT 21 * 3 AS report_total, ${bizday} AS biz_date;'
   await save(200)
   const edited=await dev('workspace')
   assert.equal(edited.revision,w.revision+1)
@@ -349,9 +353,226 @@ async function revise(urls,w,pre){
   assert.deepEqual(next.ops.schedules,pre.ops.schedules)
   const run=await ops(runsPath(next),runRequest(next),202)
   verifyRun(await finish(ops,next,run.id),next,'pre','ops',63)
+  return next
 }
 
-async function verifyPDG({urls,origin},report=console.log){
+const rowByName=(page,name)=>page.locator('tbody tr').filter({hasText:name})
+const baseName='日报就绪', childName='汇总就绪'
+const range={from:'2024-02-29T23:59',to:'2024-03-01T00:00'}
+const minutes=['2024-02-29T23:59:00+08:00','2024-03-01T00:00:00+08:00']
+function recoveryRequest(w,extra={}){
+  return runRequest(w,{opsRevision:w.opsRevision,scheduleId:w.ops.schedules[0].id,...extra})
+}
+
+async function baselines(page,urls,w){
+  const ops=client(urls.ops,'pre'), save='workspace/'+w.id+'/ops'
+  const form=dialog(page)
+  await open(page,urls.ops,'baselines','pre')
+  await page.reload()
+  async function add(name,target){
+    await button(page,'新建基线').click()
+    await input(form,'基线名称').fill(name)
+    await input(form,'负责人').fill('数据值班')
+    await form.getByRole('combobox',{name:'保障对象'}).selectOption({value:target})
+    await action(page,button(form,'保存'),save,200,'PUT')
+    await rowByName(page,name).getByText(/已就绪|延迟就绪/).waitFor()
+  }
+  await add(baseName,w.workspace.flows[0].id)
+  await add(childName,w.workspace.tasks.find(t=>t.name===last).id)
+  const current=await ops('workspace')
+  assert.equal(current.ops.baselines.length,2)
+  assert.ok(current.ops.baselines.every(b=>b.originStage==='pre'&&b.events.includes('failed')))
+  assert.equal((await client(urls.developer,'dev')('workspace')).ops.baselines.length,0)
+  const base=rowByName(page,baseName)
+  await action(page,button(base,'暂停'),save,200,'PUT')
+  await base.getByText('已暂停',{exact:true}).waitFor()
+  await action(page,button(base,'启用'),save,200,'PUT')
+  const stale={revision:current.opsRevision,data:current.ops}
+  await client(urls.manager,'pre')(save,stale,409,'PUT')
+  await client(urls.developer,'pre')(save,stale,403,'PUT')
+  await client(urls.ops,'dev')(save,stale,403,'PUT')
+  await open(page,urls.developer,'baselines','pre')
+  await rowByName(page,baseName).waitFor()
+  assert.ok(await button(page,'新建基线').isDisabled())
+  await open(page,urls.ops,'operations','pre')
+  await button(page,'运行 DLC').waitFor()
+}
+
+async function failedSchedule(page,urls,w,failNextSource,report){
+  const ops=client(urls.ops,'pre'), save='workspace/'+w.id+'/ops'
+  failNextSource()
+  report('两条基线已就绪，等待下一次预发分钟调度的上游失败')
+  const failed=await eventually('上游失败',async()=>{
+    const {runs}=await ops(runsPath(w))
+    return runs.find(r=>r.trigger==='schedule'&&r.revision===w.revision&&r.status==='failed'&&r.end)
+  },80000)
+  await action(page,button(page,'暂停'),save,200,'PUT')
+  const [a,b]=failed.order.map(id=>failed.nodes[id])
+  assert.equal(a.status,'failed')
+  assert.equal(b.status,'skipped')
+  assert.ok(!b.taskId)
+  const {members}=await ops(runsPath(w))
+  assert.equal(members.find(m=>m.target===b.id&&m.id===failed.id)?.status,'blocked')
+  await button(page,'刷新运维数据').click()
+  await page.locator('tbody button').filter({hasText:'失败'}).first().click()
+  const form=dialog(page)
+  await form.getByText(new RegExp(failed.id)).waitFor()
+  await form.locator('.node-status').filter({hasText:'失败'}).waitFor()
+  assert.equal(await form.locator('.node-status progress').count(),0)
+  await button(form,'任务列表').click()
+  await rowByName(form,first).getByText('失败',{exact:true}).waitFor()
+  await rowByName(form,last).getByText('跳过',{exact:true}).waitFor()
+  await button(rowByName(form,first),'日志').click()
+  await form.getByText('DLC 任务 '+a.taskId,{exact:true}).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button',{name:/基线监控/}).click()
+  await page.getByRole('button',{name:'待确认告警 2'}).waitFor()
+  const child=rowByName(page,childName)
+  await child.getByText('上游阻塞',{exact:true}).first().waitFor()
+  await action(page,button(child,'确认告警'),save,200,'PUT')
+  await page.getByRole('button',{name:'待确认告警 1'}).waitFor()
+  await open(page,urls.manager,'baselines','pre')
+  await child.getByText('已确认',{exact:true}).waitFor()
+  await button(child,'设置').click()
+  await input(form,'负责人').fill('日报值班')
+  await action(page,button(form,'保存'),save,200,'PUT')
+  await child.getByText('已确认',{exact:true}).waitFor()
+  report('真实分钟派发的上游失败，下游未提交。基线区分失败与阻塞，跨账号确认保留')
+  return failed
+}
+
+async function rerun(page,urls,w,failed){
+  const ops=client(urls.ops,'pre'), reader=client(urls.developer,'pre'), path=runsPath(w)
+  const data=recoveryRequest(w,{rerunOf:failed.id})
+  for(const account of ['developer','business','ordinary','analyst','product']){
+    const denied=client(urls[account],'pre')
+    await denied(path+'/preview',data,403)
+    await denied(path,data,403)
+    await denied(path,recoveryRequest(w,{backfill:range}),403)
+  }
+  await reader(path+'/'+failed.id+'/cancel',{},403)
+  await ops(path,{...data,opsRevision:w.opsRevision-1},409)
+  await ops(path,{...data,backfill:range},422)
+  await ops(path,{...data,initiator:{id:'admin'}},400)
+  await open(page,urls.developer,'baselines','pre')
+  const base=rowByName(page,baseName), form=dialog(page)
+  await button(base,'查看实例').click()
+  assert.equal(await button(form,'重跑').count(),0)
+  await page.keyboard.press('Escape')
+  await open(page,urls.ops,'baselines','pre')
+  await button(rowByName(page,childName),'查看实例').click()
+  await form.locator('.log-selection').getByText(last,{exact:true}).waitFor()
+  const preview=await action(page,button(form,'重跑'),path+'/preview')
+  assert.deepEqual(preview.planned,[failed.planned])
+  assert.equal(preview.nodes,2)
+  assert.equal(preview.writes,false)
+  const result=await action(page,button(form,'确认重跑'),path,202)
+  assert.deepEqual(result.ids,[result.id])
+  const rerun=await finish(ops,w,result.id)
+  verifyRun(rerun,w,'pre','ops',63,'rerun')
+  assert.equal(rerun.planned,failed.planned)
+  assert.equal(rerun.rerunOf,failed.id)
+  assert.ok(!rerun.historical)
+  await ops(path,data,422)
+  await ops(path,{...data,rerunOf:rerun.id},422)
+  await button(page,'刷新基线').click()
+  await page.getByRole('button',{name:'待确认告警 0'}).waitFor()
+  for(const name of [baseName,childName])await rowByName(page,name).getByText(/已就绪|延迟就绪/).waitFor()
+  return rerun
+}
+
+async function fillMinute(form,label,value){
+  const field=form.getByRole('combobox',{name:label})
+  await field.fill(value.replace('T',' '))
+  await field.press('Tab')
+}
+
+async function backfill(page,urls,w,restored,report){
+  const ops=client(urls.ops,'pre'), root=client(urls.admin,'pre')
+  const path=runsPath(w), payload=recoveryRequest(w,{backfill:range})
+  const tooMany={from:range.from,to:'2024-03-01T00:15'}
+  await ops(path,{...payload,backfill:tooMany},422)
+  await ops(path,{...payload,backfill:{from:'2099-01-01T00:00'}},422)
+  const before=await root(path)
+  await open(page,urls.admin,'operations','pre')
+  await button(page,'补数').click()
+  const form=dialog(page)
+  await fillMinute(form,'开始时间',range.from)
+  await fillMinute(form,'结束时间',tooMany.to)
+  await action(page,button(form,'预览时点'),path+'/preview',422)
+  assert.ok(await button(form,'确认补数').isDisabled())
+  await fillMinute(form,'结束时间',range.to)
+  const preview=await action(page,button(form,'预览时点'),path+'/preview')
+  assert.equal(preview.timezone,'Asia/Shanghai')
+  assert.deepEqual(preview.planned,minutes)
+  // 修改已预览的时间后，旧结果不能再提交。
+  await fillMinute(form,'结束时间',range.from)
+  assert.ok(await button(form,'确认补数').isDisabled())
+  await fillMinute(form,'结束时间',range.to)
+  assert.deepEqual((await action(page,button(form,'预览时点'),path+'/preview')).planned,minutes)
+  assert.equal((await ops(path)).runs.length,before.runs.length)
+  const result=await action(page,button(form,'确认补数'),path,202)
+  assert.equal(result.ids.length,2)
+  await ops(path,payload,422)
+  let prior=0
+  for(const [i,id] of result.ids.entries()){
+    const run=await finish(ops,w,id)
+    verifyRun(run,w,'pre','admin',63,'backfill')
+    assert.equal(run.planned,minutes[i])
+    assert.equal(run.historical,true)
+    assert.ok(run.nodes[run.order[0]].start>=prior)
+    prior=run.end
+  }
+  await ops(path,payload,422)
+  const list=await ops(path)
+  assert.equal(list.runs.length,before.runs.length+2)
+  assert.equal(list.members.find(m=>m.target===restored.order[1]).id,restored.id)
+  assert.equal((await ops('workspace')).ops.schedules[0].enabled,false)
+  await button(page,'刷新实例').click()
+  await page.getByRole('searchbox',{name:'搜索运维记录'}).fill('补数')
+  await page.locator('tbody tr').filter({hasText:'2024-03-01'}).waitFor()
+  assert.equal(await page.locator('tbody tr').count(),2)
+  report('超限与未来时点被拒。预览不派发，补数按上海时间串行提交。两个 SQL 回执日期为 2024-02-28、2024-02-29，重复提交未增加实例')
+}
+
+async function temporaryDuty(urls,w){
+  const reader=client(urls.developer,'pre'), ops=client(urls.ops,'pre')
+  const path=runsPath(w)+'/preview'
+  const request=recoveryRequest(w,{backfill:{from:'2024-03-01T00:01'}})
+  const apply='session/requests'
+  const ticket=await reader(apply,{kind:'ops',asset:'pre',days:1,reason:'预发节假日值班'})
+  const base=apply+'/'+ticket.id
+  await client(urls.manager,'pre')(base+'/approve',{},403)
+  await ops(base+'/approve',{comment:'预发值班一天'})
+  assert.equal((await reader(path,request)).nodes,2)
+  await client(urls.other,'pre')(path,request,403)
+  const {id}=await reader(runsPath(w),request,202)
+  verifyRun(await finish(ops,w,id),w,'pre','developer',63,'backfill')
+  const later=recoveryRequest(w,{backfill:{from:'2024-03-01T00:02'}})
+  assert.equal((await reader(path,later)).nodes,2)
+  await ops(base+'/revoke',{comment:'值班结束'})
+  await reader(path,later,403)
+  await reader(runsPath(w),later,403)
+  assert.ok(!(await ops(runsPath(w))).runs.some(r=>r.planned?.startsWith(later.backfill.from)))
+}
+
+async function operations(page,urls,w,failNextSource,report){
+  await baselines(page,urls,w)
+  const failed=await failedSchedule(page,urls,w,failNextSource,report)
+  const ops=client(urls.ops,'pre'), current=await ops('workspace')
+  const restored=await rerun(page,urls,current,failed)
+  report('运维从阻塞任务日志重跑，全链恢复。原时点保留、重复重跑被拒、两条告警解除')
+  await backfill(page,urls,current,restored,report)
+  await temporaryDuty(urls,current)
+  report('临时运维由运维审批，开发在预发完成补数。撤销后已预检的请求也不能提交')
+  await open(page,urls.ops,'baselines','pre')
+  await button(rowByName(page,childName),'删除').click()
+  await action(page,button(dialog(page),'删除'),'workspace/'+w.id+'/ops',200,'PUT')
+  assert.equal((await ops('workspace')).ops.baselines.length,1)
+  assert.equal((await ops(runsPath(w)+'/'+restored.id)).status,'success')
+}
+
+async function verifyPDG({urls,origin,failNextSource},report=console.log){
   const browser=await chromium.launch({channel:process.env.PDA_TEST_BROWSER||'chrome',headless:true})
   const errors=[]
   const context=await browser.newContext({timezoneId:'America/New_York',viewport:{width:1580,height:980}})
@@ -382,7 +603,8 @@ async function verifyPDG({urls,origin},report=console.log){
     report('调试成功，等待真实分钟调度')
     const timed=await scheduled(dev,w,'dev')
     report('开发定时运行 '+timed.planned)
-    await release(page,urls,w,target,timed,report)
+    const updated=await release(page,urls,w,target,timed,report)
+    await operations(page,urls,updated,failNextSource,report)
     assert.deepEqual(errors,[])
   }catch(error){
     const screen=await page.locator('body').innerText({timeout:2000}).catch(()=>'')
@@ -393,7 +615,7 @@ async function verifyPDG({urls,origin},report=console.log){
   }
 }
 
-test('PDG 双环境 DLC 离线联调与跨角色审批发布',{timeout:300000},async t=>{
+test('PDG 双环境 DLC 离线联调、跨角色审批发布、基线告警与运维恢复',{timeout:420000},async t=>{
   const fixture=await pdgFixture()
   try{await verifyPDG(fixture,value=>t.diagnostic(value))}
   finally{await fixture.close()}

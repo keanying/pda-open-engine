@@ -1,6 +1,6 @@
 /**
  * [INPUT]: testdb 显式准备工作流。真实工作区路由、临时目录和本地预览模式。
- * [OUTPUT]: 核对手动发起人、防伪造、跨账号读取、历史任务日志、列表裁剪、选区、完整运行、空节点、草稿隔离、取消和执行模式边界。
+ * [OUTPUT]: 核对手动发起人、防伪造、跨账号读取、历史任务日志、列表裁剪、选区、完整运行、空节点、草稿隔离、取消、重跑来源、补数预检、角色与版本边界。
  * [POS]: 通过 HTTP 验证 API 与调度器的交接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -285,4 +285,102 @@ func TestSelfCheckStoreDaily(t *testing.T) {
 	if skip.Status != "skipped" || !skip.Partial || len(skip.Order) != 0 || len(skip.Nodes) != 0 || len(skip.Ignored) != 1 || skip.End == 0 {
 		t.Fatalf("空选中任务不应扩展为全量运行 %+v", skip)
 	}
+}
+
+func TestRecoveryHTTP(t *testing.T) {
+	service, h := sharedService(t, t.TempDir(), "dev", "pre")
+	dev := signed(h, "dev", "lin", "developer")
+	manager := signed(h, "dev", "wang", "admin")
+	ops := signed(h, "dev", "ops", "ops")
+	p, err := service.runner.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview := runsPath + "/preview"
+	in := scheduler.Request{Target: "flow_day", Mode: "preview", ScheduleID: "sch_day", Revision: p.Revision, OpsRevision: &p.OpsRevision}
+	call(t, dev, "POST", preview, in, 422, nil)
+	var res struct{ ID string }
+	call(t, dev, "POST", runsPath, in, 202, &res)
+	call(t, dev, "POST", runsPath+"/"+res.ID+"/cancel", map[string]string{}, 200, nil)
+	service.runner.Wait()
+	var stopped scheduler.Instance
+	call(t, dev, "GET", runsPath+"/"+res.ID, nil, 200, &stopped)
+	if stopped.Status != "stopped" {
+		t.Fatal(stopped.Status)
+	}
+
+	in.RerunOf = stopped.ID
+	for _, path := range []string{preview, runsPath} {
+		call(t, ops, "POST", path, in, 403, nil)
+		stale := p.OpsRevision + 1
+		change := in
+		change.OpsRevision = &stale
+		call(t, dev, "POST", path, change, 409, nil)
+		change.OpsRevision = nil
+		call(t, dev, "POST", path, change, 409, nil)
+		change = in
+		change.Selection = []string{}
+		call(t, dev, "POST", path, change, 422, nil)
+		change = in
+		change.Draft = p.Workspace
+		call(t, dev, "POST", path, change, 422, nil)
+		change = in
+		change.ScheduleID = ""
+		call(t, dev, "POST", path, change, 422, nil)
+		change = in
+		change.RerunOf = "missing"
+		call(t, dev, "POST", path, change, 422, nil)
+	}
+	var plan scheduler.Recovery
+	call(t, manager, "POST", preview, in, 200, &plan)
+	if len(plan.Planned) != 1 || plan.Planned[0] != stopped.Planned || plan.Nodes != len(stopped.Nodes) || plan.ID != "" {
+		t.Fatal(plan)
+	}
+	var page struct {
+		Runs        []scheduler.Instance
+		Members     []scheduler.Outcome
+		OpsRevision int
+	}
+	call(t, dev, "GET", runsPath, nil, 200, &page)
+	if len(page.Runs) != 1 || page.OpsRevision != p.OpsRevision {
+		t.Fatal("预检不应产生运行记录或修改运维配置")
+	}
+	call(t, manager, "POST", runsPath, in, 202, &plan)
+	service.runner.Wait()
+	var rerun scheduler.Instance
+	call(t, dev, "GET", runsPath+"/"+plan.ID, nil, 200, &rerun)
+	if rerun.Status != "success" || rerun.Trigger != "rerun" || rerun.RerunOf != stopped.ID || rerun.Planned != stopped.Planned ||
+		rerun.Initiator == nil || rerun.Initiator.ID != "wang" || len(rerun.Order) != 5 {
+		t.Fatal("重跑快照与原时间或发起身份不符", rerun)
+	}
+	call(t, manager, "POST", runsPath, in, 422, nil)
+	in.RerunOf = plan.ID
+	call(t, dev, "POST", preview, in, 422, nil)
+	in.RerunOf = ""
+	in.Backfill = &scheduler.Window{From: "2024-02-29T07:00"}
+	call(t, manager, "POST", preview, in, 200, &plan)
+	if plan.Timezone != "Asia/Shanghai" || len(plan.Planned) != 1 || plan.Planned[0] != "2024-02-29T07:00:00+08:00" {
+		t.Fatal(plan)
+	}
+	call(t, dev, "POST", runsPath, in, 202, &plan)
+	service.runner.Wait()
+	var history scheduler.Instance
+	call(t, dev, "GET", runsPath+"/"+plan.ID, nil, 200, &history)
+	if !history.Historical || history.Trigger != "backfill" || history.Status != "success" || history.Queued {
+		t.Fatal(history)
+	}
+	logs, _ := json.Marshal(history.Log)
+	if !strings.Contains(string(logs), "bizdate=20240228") {
+		t.Fatal("历史重算取错业务日期", string(logs))
+	}
+	call(t, dev, "GET", runsPath, nil, 200, &page)
+	if len(page.Runs) != 3 || len(page.Members) == 0 {
+		t.Fatal(len(page.Runs), len(page.Members))
+	}
+	for _, member := range page.Members {
+		if member.ID == history.ID {
+			t.Fatal("历史补数替换了今日状态")
+		}
+	}
+	call(t, dev, "POST", preview, in, 422, nil)
 }

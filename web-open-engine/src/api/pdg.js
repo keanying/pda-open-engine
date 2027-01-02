@@ -1,6 +1,6 @@
 /**
  * [INPUT]: api/http.js 同源请求与 store/pdgEnvironment.js 的当前环境。
- * [OUTPUT]: 封装工作区、环境对比和发布请求。本人申请限定来源环境。审批和部署显式指定目标环境。
+ * [OUTPUT]: 封装工作区、运行预检、执行、环境对比和发布请求。本人申请限定来源环境。审批和部署显式指定目标环境。
  * [POS]: PDG 接口层只组装请求。工作区负责状态和交互。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -58,6 +58,7 @@ export function uploadJar(id, file) {
 
 const runs = (id) => base(id) + '/runs'
 export const loadRuns = (id) => send(runs(id))
+export const previewRun = (id, data) => send(runs(id) + '/preview', 'POST', data)
 export const startRun = (id, data) => send(runs(id), 'POST', data)
 export const getRun = (id, key) => send(runs(id) + '/' + encodeURIComponent(key))
 export const cancelRun = (id, key) => send(runs(id) + '/' + encodeURIComponent(key) + '/cancel', 'POST', {})

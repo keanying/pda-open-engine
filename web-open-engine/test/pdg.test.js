@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 零售样例、任务图标 SVG 和 PDG 的纯函数。
- * [OUTPUT]: 验证自动排布、模块顺序、目录操作、工作流选区与整体验证限制、运行中卡片与进度、任务图标、日期参数解析、实例图、运行人、任务日志隔离、调度与基线。覆盖文件头、多选、查询及草稿历史。
+ * [OUTPUT]: 验证自动排布、模块顺序、目录操作、工作流选区与整体验证限制、运行中卡片与进度、任务图标、日期参数解析、实例图、运行人、任务日志隔离、重跑、补数、调度与基线。覆盖文件头、多选、查询及草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -51,7 +51,7 @@ import { lookup, dependencies } from '../src/modules/pdg/tasks/lineage.js'
 import { remember, replay } from '../src/modules/pdg/workspace/history.js'
 import { cron, validCron, targets, scheduleError } from '../src/modules/pdg/operations/schedule.js'
 import { instanceGraph, flowOwners, taskLines } from '../src/modules/pdg/operations/instance.js'
-import { instanceRecord, runBy, counts, runPercent, baselineRecords } from '../src/modules/pdg/operations/plan.js'
+import { instanceRecord, runBy, counts, runPercent, baselineRecords, triggerLabel, runLabel, canRerun } from '../src/modules/pdg/operations/plan.js'
 import {
   normalizeTask,
   validateJar,
@@ -724,4 +724,34 @@ test('旧实例的重名与嵌套前缀不串日志，无法归属时保留总�
   assert.deepEqual(taskLines(row,details[4]),[log[2]])
   assert.deepEqual(taskLines(row),log)
   assert.deepEqual(taskLines({...row,snapshot:{kind:'workflow'}},details[4]),[])
+})
+
+test('排队与运行状态分开，重跑只接受同模式完整失败和停止的实例', () => {
+  assert.deepEqual(['manual', 'schedule', 'rerun', 'backfill'].map(triggerLabel), ['手动', '定时', '重跑', '补数'])
+  const snapshot = { id: 'old', status: 'failed', mode: 'dlc', end: 1 }
+  assert.equal(runLabel({ status: 'running', queued: true }), '排队中')
+  assert.equal(runLabel({ status: 'running' }), '运行中')
+  assert.equal(runLabel({ ...snapshot, queued: true }), '失败')
+  assert.ok(canRerun(snapshot, 'dlc', []))
+  assert.ok(canRerun({ ...snapshot, status: 'stopped' }, 'dlc', []))
+  for (const change of [
+    { status: 'unknown' }, { status: 'success' }, { status: 'skipped' }, { status: 'running' },
+    { end: 0 }, { partial: true }, { draft: true }, { mode: 'preview' }
+  ]) assert.equal(canRerun({ ...snapshot, ...change }, 'dlc', []), false)
+  assert.equal(canRerun(snapshot, 'dlc', [{ snapshot: { rerunOf: 'old' } }]), false)
+})
+
+test('子任务基线关联实际触发实例，补数和历史重跑不能解除当天阻塞', () => {
+  const now = Date.parse('2026-12-29T12:00:00+08:00')
+  const base = { enabled: true, target: 'child', time: '13:00', events: ['failed'] }
+  const child = { id: 'flow-1', target: 'child', status: 'blocked', end: now - 1200 }
+  const fill = { ...child, id: 'fill', mode: 'dlc', historical: true, status: 'success', end: now }
+  const rows = baselineRecords([fill, { ...fill, id: 'retry', trigger: 'rerun' }], [child], 'dlc')
+  const blocked = evaluateBaseline(base, rows, now, 'Asia/Shanghai', 'dlc')
+  assert.equal(blocked.runId, 'flow-1')
+  assert.equal(blocked.alert, '上游阻塞')
+  assert.ok(evaluateBaseline({ ...base, ack: blocked.key }, rows, now, 'Asia/Shanghai', 'dlc').acknowledged)
+  const recovered = baselineRecords([{ ...fill, id: 'flow-2', historical: false }], [child], 'dlc')
+  assert.equal(evaluateBaseline(base, recovered, now, 'Asia/Shanghai', 'dlc').status, '已就绪')
+  assert.equal(evaluateBaseline(base, rows, now + 86400000, 'Asia/Shanghai', 'dlc').runId, undefined)
 })

@@ -1,13 +1,14 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。run 的当前服务端实例、节点进度和阶段日志。TaskLog 展示逐行记录。
-[OUTPUT]: 单列跳过的空节点数。进度条点击后打开实时日志。支持停止、清除和定位运行对象。
+[OUTPUT]: 单列跳过的空节点数。进度条点击后打开实时日志。区分排队和执行，按环境授权显示停止入口。支持清除和定位运行对象。
 [POS]: 数据开发常驻编辑区底部。运维仅在存在实例时展示。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { computed, ref } from 'vue'
+import { operator } from '../../../store/pdgEnvironment.js'
 import { run, clock, clearRun, stop } from './run'
-import { counts, labels, runPercent } from './plan'
+import { counts, labels, runPercent, runLabel } from './plan'
 import Modal from '../../../components/base/FormDialog.vue'
 import TaskLog from '../../../components/data/TaskLog.vue'
 
@@ -38,7 +39,7 @@ const summary = computed(() => {
       v-tip="run ? summary + ' · 点击查看运行日志' : ''"
     >
       <span class="run-status">{{
-        run ? (run.mode === 'dlc' ? 'DLC · ' : '校验') + labels[run.status] : '未运行'
+        run ? (run.mode === 'dlc' ? 'DLC · ' : '校验') + runLabel(run) : '未运行'
       }}</span>
       <b v-if="run" class="run-title truncate">{{ run.name }}</b>
       <template v-if="!run || stats.total">
@@ -55,7 +56,7 @@ const summary = computed(() => {
       </template>
     </button>
     <button v-if="run && active !== run.target" class="dg-link" @click="$emit('open', run.target)">定位</button>
-    <button v-if="run?.status === 'running' && !persistent" class="dg-link !text-rose-600" @click="stop()">
+    <button v-if="operator && run?.status === 'running' && !persistent" class="dg-link !text-rose-600" @click="stop()">
       停止
     </button>
     <button
@@ -79,14 +80,14 @@ const summary = computed(() => {
   >
     <div class="dg-bar">
       <span class="dg-chip" :class="{ bad: run.status === 'failed', good: run.status === 'success' }"
-        >{{ run.mode === 'dlc' ? 'DLC · ' : '校验' }}{{ labels[run.status] }}</span
+        >{{ run.mode === 'dlc' ? 'DLC · ' : '校验' }}{{ runLabel(run) }}</span
       >
       <span>{{ summary }}</span
       ><b v-if="stats.total" class="ml-auto">{{ percent }}%</b>
     </div>
     <TaskLog class="run-log" :name="run.name" :lines="run.log" embedded />
     <template #footer
-      ><button v-if="run.status === 'running'" type="button" class="minor !text-rose-600" @click="stop()">
+      ><button v-if="operator && run.status === 'running'" type="button" class="minor !text-rose-600" @click="stop()">
         停止运行
       </button></template
     >

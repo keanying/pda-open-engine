@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 上线锁、公共 FormDialog 提供弹窗。当前环境和创建来源、服务时区、开发对象与运维快照。v-choice 筛选保障对象，DatePicker 选择保障时间。
+[INPUT]: 上线锁、公共 FormDialog 提供弹窗。当前环境和创建来源、服务时区、已提交的保障对象与打开时的运维版本。v-choice 筛选保障对象，DatePicker 选择保障时间。
 [OUTPUT]: 保存基线名称、保障对象、每日截止时间、负责人和页面告警规则。
 [POS]: 只写运维版本。草稿中的新对象需先在数据开发提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,13 +8,14 @@
 import { reactive, ref } from 'vue'
 import { site, stageName } from '../../../store/pdgEnvironment.js'
 import { releaseLocked, lockReason } from '../workspace/leases'
-import { doc, project, uid, describe, notify } from '../workspace/session'
+import { committed as doc, project, uid, describe, notify } from '../workspace/session'
 import { updateOps, timezone } from './run'
 import { events, checkBaseline } from './baseline'
 import Modal from '../../../components/base/FormDialog.vue'
 
 const props = defineProps({ item: Object })
 const emit = defineEmits(['close'])
+const openedVersion = project.value.opsRevision
 const busy = ref(false)
 const error = ref('')
 const form = reactive({
@@ -31,6 +32,10 @@ const form = reactive({
 })
 async function save() {
   if (busy.value) return
+  if (openedVersion !== project.value.opsRevision) {
+    error.value = '运维配置已变化，请关闭后重新打开基线'
+    return
+  }
   const ops = project.value.ops
   const locked = [props.item?.target, form.target].find(releaseLocked)
   error.value = locked ? lockReason(locked) : checkBaseline(form, ops.baselines)
@@ -41,7 +46,9 @@ async function save() {
     events: [...form.events],
     lead: form.events.includes('warning') ? form.lead : 0
   }
-  delete item.ack
+  const same = ['target', 'time', 'lead', 'enabled'].every((key) => props.item?.[key] === item[key])
+  if (!same || item.events.length !== props.item.events?.length || item.events.some((event) => !props.item.events.includes(event)))
+    delete item.ack
   const baselines = props.item ? ops.baselines.map((b) => (b.id === item.id ? item : b)) : [item, ...ops.baselines]
   busy.value = true
   try {

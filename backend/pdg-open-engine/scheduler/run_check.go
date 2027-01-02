@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 实例快照、入队序号、工作区版本和上线单提交时间。MySQL 复用打包事务，离线模式读取 runs.db。
  * [OUTPUT]: ReleaseRuns 查最新完整运行。ReleaseRunsAt 为旧单还原提交时的核验结果。
- * [POS]: 裁剪时以摘要接替实例。活动实例和更新的失败终态优先于旧成功。
+ * [POS]: 裁剪时以摘要接替实例。补数和跨日重跑不作上线依据。活动实例和更新的失败终态优先于旧成功。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package scheduler
@@ -87,7 +87,7 @@ func (r *Runner) ReleaseRunsAt(ctx context.Context, tx *storage.Tx, space string
 	}
 	result := make(map[string]FullRun)
 	for _, v := range list {
-		if v.Workspace != space || v.Mode != r.Mode || v.Revision != revision || v.Partial || v.Draft {
+		if v.Workspace != space || v.Mode != r.Mode || v.Revision != revision || v.Partial || v.Draft || v.Historical {
 			continue
 		}
 		if submittedAt > 0 {

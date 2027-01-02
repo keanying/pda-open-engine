@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 每日保障时间、告警规则、当前执行模式的完整实例与服务端时区和时钟。
- * [OUTPUT]: 按创建环境校验基线名称。计算基线状态、告警内容和本次告警标识。
+ * [OUTPUT]: 按创建环境校验基线名称。计算基线状态、告警内容和触发实例。区分失败、上游阻塞与待核对。
  * [POS]: 基线列表与运维监控共用。局部运行不代表整个工作流已就绪。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -49,11 +49,13 @@ export function evaluateBaseline(row, instances, now, zone, mode = 'preview') {
       r.finished <= now &&
       local(r.finished) >= start
   )
+  const source = last && { runId: last.id, finished: last.finished }
   if (last?.status === '成功')
     return local(last.finished) <= deadline
-      ? { status: '已就绪', tone: 'good' }
-      : { status: '延迟就绪', tone: 'warn' }
-  const failed = last?.status === '失败' || last?.status === '待核对'
+      ? { ...source, status: '已就绪', tone: 'good' }
+      : { ...source, status: '延迟就绪', tone: 'warn' }
+  const failure = { 失败: '运行失败', 待核对: '待核对', 上游阻塞: '上游阻塞' }[last?.status]
+  const failed = !!failure
   const late = current >= deadline
   const near = !late && current >= deadline - row.lead * 60000
   const triggers = []
@@ -63,9 +65,10 @@ export function evaluateBaseline(row, instances, now, zone, mode = 'preview') {
   if (near && enabled.includes('warning')) triggers.push('warning')
   const key = triggers.length ? [mode, zone, deadline, ...triggers, failed ? last.id : ''].join('/') : ''
   return {
-    status: failed ? '运行失败' : late ? '已超时' : near ? '即将到期' : '等待就绪',
+    ...source,
+    status: failed ? failure : late ? '已超时' : near ? '即将到期' : '等待就绪',
     tone: failed || late ? 'bad' : near ? 'warn' : 'gray',
-    alert: triggers.map((t) => events[t]).join('、'),
+    alert: triggers.map((t) => t === 'failed' ? failure : events[t]).join('、'),
     key,
     acknowledged: !!key && row.ack === key
   }

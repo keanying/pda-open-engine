@@ -1,6 +1,6 @@
 /**
  * [INPUT]: session 的工作区与开发版本。api/pdg 请求运行与运维接口。plan 适配服务端实例与基线摘要。
- * [OUTPUT]: 提交、跟踪、停止和恢复实例。进入实例列表时立即刷新。手动刷新复用轮询，按工作流范围与当前版本恢复最近一次运行。
+ * [OUTPUT]: 提交、跟踪、停止和恢复实例。多个实例并行时优先显示已出队的实例。进入实例列表时立即刷新。手动刷新复用轮询，按工作流范围与版本恢复最近一次运行。运维版本变化时同步计划和告警确认。
  * [POS]: ProjectFrame 挂载期间订阅状态。离开页面停止轮询，服务端继续执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -58,18 +58,20 @@ async function refreshRuns(id, flowId) {
   const res = await loadRuns(id)
   if (turn !== sequence || project.value?.id !== id) return
   history.value = res.runs
-  earlier.value = res.earlier || []
+  earlier.value = [...(res.members || []), ...(res.earlier || [])]
   mode.value = res.mode
   scheduler.value = res.scheduler
   timezone.value = res.timezone
   clockOffset = res.now - Date.now()
   clock.value = serverTime()
-  const live = res.runs.find((v) => v.status === 'running')
+  const active = res.runs.filter((v) => v.status === 'running')
+  const live = active.find((v) => !v.queued) || active[0]
   // 普通轮询保留用户关注的实例。手动刷新按返回顺序查找本画布最近一次可用结果。
   const latest = flowId && activeFile.id === flowId
     ? res.runs.find((v) => v.mode === res.mode && includesFlow(v, flowId) && visibleOnCanvas(v))
     : res.runs.find((v) => v.id === run.value?.id)
   run.value = live || latest
+  if (res.opsRevision > project.value.opsRevision) await readOps(id)
 }
 
 export function refreshFlowRuns(flowId) {
@@ -103,11 +105,15 @@ export function useRuns() {
         clearTimeout(timer)
         const step = ++generation
         try {
-          if (!forceList && !flowId && !lastError && run.value?.status === 'running' && Date.now() - full < 12000) {
+          if (!forceList && !flowId && !lastError && run.value?.status === 'running' && Date.now() - full < 12000 &&
+              !history.value.some((v) => v.id !== run.value.id && v.status === 'running')) {
             const key = run.value.id
             const turn = ++sequence
             const v = await getRun(id, key)
-            if (turn === sequence && run.value?.id === key) updateOne(v)
+            if (turn === sequence && run.value?.id === key) {
+              updateOne(v)
+              if (v.status !== 'running') await refreshRuns(id)
+            }
           } else {
             await refreshRuns(id, flowId)
             full = Date.now()
@@ -147,16 +153,21 @@ export async function stop(id = run.value?.id) {
     notify(describe(e), true)
   }
 }
-export async function refreshOps() {
+async function readOps(id) {
   const fresh = await loadProject()
-  if (fresh.id !== project.value.id) throw Error('工作区已更换，请刷新页面')
-  if (fresh.opsRevision >= project.value.opsRevision)
+  if (fresh.id !== id || id !== project.value?.id) throw Error('工作区已更换，请刷新页面')
+  if (fresh.opsRevision > project.value.opsRevision)
     project.value = { ...project.value, ops: fresh.ops, opsRevision: fresh.opsRevision }
-  await refreshRuns(fresh.id)
+}
+export async function refreshOps() {
+  const id = project.value.id
+  await readOps(id)
+  await refreshRuns(id)
 }
 export async function updateOps(data, p = project.value) {
   const res = await savePart(p.id, 'ops', p.opsRevision, data)
-  if (project.value?.id === p.id) project.value = { ...project.value, ops: data, opsRevision: res.opsRevision }
+  if (project.value?.id === p.id && res.opsRevision > project.value.opsRevision)
+    project.value = { ...project.value, ops: data, opsRevision: res.opsRevision }
 }
 
 export async function start(target, selection, scheduleId) {
@@ -174,6 +185,7 @@ export async function start(target, selection, scheduleId) {
       target: target.id,
       revision: p.revision,
       scheduleId,
+      opsRevision: scheduleId ? p.opsRevision : undefined,
       selection: selection ? [...selection] : undefined
     }
     if (state.dirty) data.draft = doc.value

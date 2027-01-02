@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 公共 FormDialog 提供弹窗。上线锁、当前环境的运维授权和 PDS 申请入口、工作区运维记录、开发文档、服务端实例与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
-[OUTPUT]: 上线锁定期间禁改调度。显示本环境调度开关，切入列表时刷新实例。显示运行人并支持按姓名和账号搜索。按实例打开只读依赖图、任务列表和独立日志。基线监控复用 Baselines。
+[INPUT]: 公共 FormDialog 提供弹窗。上线锁、当前环境的运维授权和 PDS 申请入口、工作区运维记录、已提交的工作区、服务端实例与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
+[OUTPUT]: 上线锁定期间禁改调度。显示本环境调度开关，切入列表时刷新实例。显示运行人并支持按姓名和账号搜索。按实例打开只读依赖图、任务列表和独立日志。展示上次调度结果。排队期间可停止。补数和重跑共用预检。
 [POS]: 只修改运维版本，不替换用户未提交的开发草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,14 +9,15 @@ import { operator, site, stageName } from '../../../store/pdgEnvironment.js'
 import { can } from '../../../store/identity.js'
 import { go, ui } from '../../../store/workspace.js'
 import { computed, ref, shallowRef, watch } from 'vue'
-import { project, findDoc, notify, describe } from '../workspace/session'
+import { project, findCommitted as findDoc, notify, describe } from '../workspace/session'
 import Baselines from './Baselines.vue'
 import {
   run, start, stop, records, mode, timezone, executionLabel, scheduler, updateOps, refreshOps, refreshInstanceList
 } from './run'
 import InstanceDialog from './InstanceDialog.vue'
 import { statusTone as tone } from './instance.js'
-import { runBy } from './plan'
+import RecoveryDialog from './RecoveryDialog.vue'
+import { runBy, triggerLabel, canRerun } from './plan'
 import { releaseLocked, lockTip } from '../workspace/leases'
 import { toDev } from '../workspace/tabs'
 import { cycles } from './schedule'
@@ -38,6 +39,14 @@ const rows = computed(() => (part.value === 'instances' ? records.value : projec
 watch(records, (next) => {
   if (modal.value === 'detail') active.value = next.find((r) => r.id === active.value.id) || active.value
 })
+const latest = computed(() => {
+  const entries = new Map()
+  for (const item of records.value) {
+    const key = item.snapshot?.schedule
+    if (key && item.mode === mode.value && item.trigger === 'schedule' && !entries.has(key)) entries.set(key, item)
+  }
+  return entries
+})
 const needsReview = (r) => !!mode.value && (r.execution || 'preview') !== mode.value
 const schedules = computed(() => part.value === 'schedules')
 const instances = computed(() => part.value === 'instances')
@@ -47,7 +56,9 @@ const filtered = computed(() =>
   rows.value.filter(
     (r) =>
       (!filter.value || status(r) === filter.value) &&
-      [r.name, r.time, findDoc(r.target)?.name, instances.value ? runBy(r, true) : '']
+      [r.name, r.time, findDoc(r.target)?.name, ...(instances.value
+        ? [r.id, r.snapshot?.rerunOf, r.planned, triggerLabel(r.trigger), runBy(r, true)]
+        : [r.cron, r.timezone])]
         .join(' ').toLowerCase().includes(query.value.trim().toLowerCase())
   )
 )
@@ -62,7 +73,15 @@ watch(part, () => {
 })
 watch([query, filter, size], () => (page.value = 1))
 watch(filtered, (r) => (page.value = Math.min(page.value, Math.max(1, Math.ceil(r.length / size.value)))))
+function submitted() {
+  modal.value = ''
+  part.value = 'instances'
+  query.value = filter.value = ''
+  page.value = 1
+}
+let openedVersion
 function open(name, item) {
+  openedVersion = project.value.opsRevision
   modal.value = name
   active.value = item
   error.value = ''
@@ -81,6 +100,8 @@ async function refresh() {
 async function change(items) {
   busy.value = true
   try {
+    if (modal.value === 'delete' && openedVersion !== project.value.opsRevision)
+      throw Error('运维配置已变化，请重新核对后删除')
     await updateOps({ ...project.value.ops, [part.value]: items })
     notify('运维配置已保存')
     modal.value = ''
@@ -97,7 +118,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
   <header class="dg-bar">
     <h2>数据运维</h2>
     <span class="dg-chip" :class="scheduler ? 'good' : 'warn'"
-      >{{ stageName[site.stage] }}环境 · {{ executionLabel }} · {{ scheduler ? '定时已开启' : '定时已关闭' }}</span
+      >{{ stageName[site.stage] }}环境 · {{ executionLabel }} · {{ scheduler ? '调度器已开启' : '调度器已关闭' }}</span
     >
     <button v-if="!operator && site.stage!==site.editor && can('requestOps')" class="minor"
       @click="ui.accessIntent={kind:'ops',asset:site.stage};go('apply')">申请运维权限</button>
@@ -129,7 +150,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
         <label class="dg-search ml-auto"
           ><i class="fa-solid fa-magnifying-glass"></i
           ><input type="search" v-model="query" aria-label="搜索运维记录"
-            :placeholder="instances ? '搜索名称、运行人或账号' : '搜索名称或调度对象'"
+            :placeholder="instances ? '名称、运行人、实例或触发方式' : '搜索名称或调度对象'"
         /></label>
         <select v-choice class="dg-input" v-model="filter" aria-label="运维状态">
           <option value="">全部状态</option>
@@ -149,6 +170,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
               <th>{{ schedules ? '周期与时间' : '开始时间 · ' + timezone }}</th>
               <th v-if="instances">成功 / 总数</th>
               <th v-if="schedules">重试 / 超时</th>
+              <th v-if="schedules">最近定时实例</th>
               <th>状态</th>
               <th class="text-right">操作</th>
             </tr>
@@ -162,7 +184,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
                   <i v-if="releaseLocked(r.target)" class="fa-solid fa-lock ml-1 text-amber-700" v-tip="lockTip(r.target)" aria-label="上线锁定中"></i>
                 </b>
                 <div class="dg-desc" v-if="instances">
-                  {{ r.trigger === 'schedule' ? '定时' : '手动' }} ·
+                  {{ triggerLabel(r.trigger) }} ·
                   {{ r.mode === 'dlc' ? 'DLC' : r.mode ? '本地校验' : '旧版模拟' }}{{ r.draft ? ' · 草稿' : ''
                   }}{{ r.partial ? ' · 局部' : '' }}
                 </div>
@@ -178,11 +200,21 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
               </td>
               <td v-if="schedules">
                 <span>{{ cycles[r.cycle] || r.cycle }}</span
-                ><br /><code class="hint">{{ r.time }}</code>
+                ><br /><code class="hint">{{ r.time || r.cron + ' · ' + (r.timezone || 'Asia/Shanghai') }}</code>
               </td>
-              <td v-else>{{ date(r.started) }}</td>
+              <td v-else>
+                {{ date(r.started) }}
+                <div v-if="r.snapshot?.rerunOf || r.snapshot?.historical" class="dg-desc">逻辑时间 {{ r.planned }}</div>
+              </td>
               <td v-if="instances">{{ r.counts?.success }} / {{ r.counts?.total }}</td>
               <td v-if="schedules">{{ r.retries }} 次 / {{ r.timeout }} 分钟</td>
+              <td v-if="schedules">
+                <button v-if="latest.has(r.id)" class="dg-link text-left" @click="open('detail', latest.get(r.id))">
+                  <span class="dg-chip" :class="tone(latest.get(r.id).status)">{{ latest.get(r.id).status }}</span>
+                  <span class="dg-desc block">{{ date(latest.get(r.id).started) }}</span>
+                </button>
+                <span v-else class="hint">暂无记录</span>
+              </td>
               <td>
                 <span class="dg-chip" :class="tone(status(r))">{{ status(r) }}</span>
               </td>
@@ -191,13 +223,15 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
                   <template v-if="instances">
                     <button class="dg-link" @click="open('detail', r)">详情</button>
                     <button
-                      v-if="r.status === '运行中'"
+                      v-if="r.snapshot?.status === 'running'"
                       :disabled="!operator"
                       class="dg-link !text-rose-600"
                       @click="stop(r.id)"
                     >
                       停止
                     </button>
+                    <button v-if="operator && canRerun(r.snapshot, mode, records)" class="dg-link"
+                      :disabled="busy || releaseLocked(r.target) || !findDoc(r.target)" @click="open('rerun', r)">重跑</button>
                     <button class="dg-link" :disabled="!findDoc(r.target)" @click="toDev(r.target)">
                       查看任务
                     </button>
@@ -212,6 +246,8 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
                     >
                       {{ mode === 'dlc' ? '运行 DLC' : '立即校验' }}
                     </button>
+                    <button class="dg-link" v-if="operator" @click="open('backfill', r)"
+                      :disabled="busy || !mode || needsReview(r) || releaseLocked(r.target) || !findDoc(r.target)">补数</button>
                     <button class="dg-link" :disabled="!operator || busy || releaseLocked(r.target) || needsReview(r)" @click="toggle(r)">
                       {{ r.enabled ? '暂停' : '启用' }}
                     </button>
@@ -234,7 +270,10 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
     </template>
   </section>
   <ScheduleDialog v-if="modal === 'schedule'" :item="active" @close="modal = ''" />
-  <InstanceDialog v-else-if="modal === 'detail'" :key="active.id" :record="active" @close="modal = ''" />
+  <InstanceDialog v-else-if="modal === 'detail'" :key="active.id" :record="active" @close="modal = ''" @submitted="submitted" />
+  <RecoveryDialog v-else-if="modal === 'backfill' || modal === 'rerun'"
+    :record="modal === 'rerun' ? active : undefined" :schedule="modal === 'backfill' ? active : undefined"
+    @close="modal = ''" @submitted="submitted" />
   <Modal v-else-if="modal === 'delete'" title="删除配置" danger :busy="busy" :error="error" ok="删除"
     @close="modal = ''" @submit="change(rows.filter((r) => r.id !== active.id))">
     <p>确认删除「{{ active.name }}」的配置？已保存的运行实例将保留。</p>

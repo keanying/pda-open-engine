@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 工作区的已提交版本或本地校验草稿、目标、选中节点、计划、逻辑触发时间、手动发起人及新建任务配置。
- * [OUTPUT]: 实例标注所属环境、开发版本和运维版本。选区请求始终标记为局部运行。按选区展开子工作流和任务。记录空节点的跳过原因，仅对实际试跑任务检查新增开关或已提交属性。按有效依赖派发。保留运行人、任务类型、子流程名和逐节点日志。不落盘脚本和参数值。
+ * [INPUT]: 工作区和运维版本、重跑来源、写入确认、补数时间范围、本地校验草稿、目标、选中节点、计划、逻辑触发时间、手动发起人及新建任务配置。
+ * [OUTPUT]: 实例标注所属环境、逻辑时区、排队状态、重跑来源和历史标记。选区请求始终标记为局部运行。按选区展开子工作流和任务。记录空节点的跳过原因，仅对实际试跑任务检查新增开关或已提交属性。按有效依赖派发。保留运行人、任务类型、子流程名和逐节点日志。不落盘脚本和参数值。
  * [POS]: 根据同一份依赖快照生成手动和周期执行计划。云端下发前检查全部节点的兼容性。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -25,13 +25,17 @@ type Initiator struct {
 }
 
 type Request struct {
-	Initiator  Initiator       `json:"-"`
-	Target     string          `json:"target"`
-	Mode       string          `json:"mode"`
-	Revision   int             `json:"revision"`
-	Selection  []string        `json:"selection"`
-	ScheduleID string          `json:"scheduleId"`
-	Draft      json.RawMessage `json:"draft"`
+	ConfirmWrites bool            `json:"confirmWrites,omitempty"`
+	Initiator     Initiator       `json:"-"`
+	Target        string          `json:"target"`
+	Mode          string          `json:"mode"`
+	Revision      int             `json:"revision"`
+	OpsRevision   *int            `json:"opsRevision,omitempty"`
+	RerunOf       string          `json:"rerunOf,omitempty"`
+	Backfill      *Window         `json:"backfill,omitempty"`
+	Selection     []string        `json:"selection"`
+	ScheduleID    string          `json:"scheduleId"`
+	Draft         json.RawMessage `json:"draft"`
 }
 
 func (in Request) HasDraft() bool { return len(in.Draft) > 0 && string(in.Draft) != "null" }
@@ -72,6 +76,10 @@ type Instance struct {
 	End         int64               `json:"end,omitempty"`
 	Planned     string              `json:"planned"`
 	Schedule    string              `json:"schedule,omitempty"`
+	Timezone    string              `json:"timezone,omitempty"`
+	RerunOf     string              `json:"rerunOf,omitempty"`
+	Historical  bool                `json:"historical,omitempty"`
+	Queued      bool                `json:"queued,omitempty"`
 	Trigger     string              `json:"trigger"`
 	Initiator   *Initiator          `json:"initiator,omitempty"`
 	Partial     bool                `json:"partial"`
@@ -225,7 +233,7 @@ func (r *Runner) Build(p domain.Project, req Request, policy domain.Schedule, at
 	v := Instance{
 		zone: r.Zone, Environment: r.stage, ID: domain.NewID(), Workspace: p.ID, Target: target.ID, Name: target.Name,
 		Revision: p.Revision, OpsRevision: p.OpsRevision, Mode: r.Mode, Status: "running", Start: time.Now().UnixMilli(),
-		Planned: at.Format(time.RFC3339), Schedule: policy.ID, Trigger: "manual", Draft: draft, Partial: selected != nil,
+		Planned: at.Format(time.RFC3339), Timezone: at.Location().String(), Schedule: policy.ID, Trigger: "manual", Draft: draft, Partial: selected != nil,
 		Nodes: map[string]*node{}, Order: []string{}, Ignored: map[string]string{}, Subflows: map[string][]string{},
 	}
 	v.Kind = "workflow"

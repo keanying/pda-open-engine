@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 运维列表的单条运行记录、按实例标识读取的完整快照、运行时区和当前时间。
-[OUTPUT]: 运行人、只读任务图、状态列表和日志。切换任务保留实例，并按窗口高度为日志预留空间，结束后补读独立的历史日志。
+[INPUT]: 运维列表的单条运行记录、按实例标识读取的完整快照、基线选中的任务、运行时区和当前时间。
+[OUTPUT]: 运行人、来源实例、依赖图、各节点状态和日志。复用重跑预检。排队与执行共用轮询。切换任务保留实例，并按窗口高度为日志预留空间，结束后补读独立的历史日志。
 [POS]: 运行中的主实例复用轮询。其他实例延迟补读。旧模拟记录仅显示实际保留的明细。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,17 +10,25 @@ import Modal from '../../../components/base/FormDialog.vue'
 import TaskLog from '../../../components/data/TaskLog.vue'
 import TaskIcon from '../tasks/TaskIcon.vue'
 import { getRun } from '../../../api/pdg'
-import { project, describe } from '../workspace/session'
-import { instanceRecord, labels, runBy } from './plan'
+import { operator } from '../../../store/pdgEnvironment'
+import { releaseLocked } from '../workspace/leases'
+import RecoveryDialog from './RecoveryDialog.vue'
+import { project, describe, findCommitted } from '../workspace/session'
+import { instanceRecord, labels, runBy, canRerun, triggerLabel } from './plan'
 import { statusTone, taskLines, flowOwners } from './instance'
-import { clock, timezone } from './run'
+import { clock, timezone, mode, records } from './run'
 import InstanceGraph from './InstanceGraph.vue'
 
-const props = defineProps({ record: { type: Object, required: true } })
-defineEmits(['close'])
+const props = defineProps({ record: { type: Object, required: true }, focusNode: String })
+const emit = defineEmits(['close', 'submitted'])
+const recovering = ref(false)
+function submitted() {
+  emit('close')
+  emit('submitted')
+}
 const workspace = project.value.id
 const current = shallowRef(props.record)
-const running = computed(() => current.value.status === '运行中')
+const running = computed(() => current.value.snapshot?.status === 'running')
 const error = ref('')
 const loading = ref(false)
 let timer, generation = 0
@@ -49,7 +57,7 @@ async function refresh() {
 watch(() => props.record, (record, previous) => {
   if (!record.snapshot) return
   if (previous && (!running.value || previous.snapshot === record.snapshot)) return
-  if (record.status === '运行中') {
+  if (record.snapshot.status === 'running') {
     generation++
     loading.value = false
     error.value = ''
@@ -66,7 +74,7 @@ const graph = ref()
 const view = ref(props.record.snapshot ? 'graph' : 'list')
 const single = props.record.snapshot?.kind === 'task' ||
   (!props.record.snapshot?.kind && props.record.details?.length === 1 && props.record.details[0].id === props.record.target)
-const selected = ref(single ? props.record.target : '')
+const selected = ref(single ? props.record.target : props.record.snapshot?.nodes[props.focusNode] ? props.focusNode : '')
 const query = ref(''), filter = ref('')
 const owners = computed(() => flowOwners(current.value.snapshot))
 const nodes = computed(() => (current.value.details || []).map((n, index) =>
@@ -102,7 +110,7 @@ function elapsed(start, end) {
       <TaskIcon v-else-if="current.snapshot?.nodes[current.target]?.type" :task="current.snapshot.nodes[current.target]" />
       <b class="truncate" :title="current.name">{{ current.name }}</b>
       <span class="dg-chip" :class="statusTone(current.status)">{{ current.status }}</span>
-      <span class="hint">{{ current.trigger === 'schedule' ? '定时' : '手动' }} ·
+      <span class="hint">{{ triggerLabel(current.trigger) }} ·
         {{ current.mode === 'dlc' ? 'DLC' : current.mode ? '本地校验' : '旧版模拟' }}
         {{ current.draft ? ' · 草稿' : current.revision ? ' · v' + current.revision : '' }}{{ current.partial ? ' · 局部' : '' }}</span>
       <span class="hint truncate max-w-[16rem]" :title="runBy(current, true)">运行人 · {{ runBy(current) }}</span>
@@ -112,6 +120,7 @@ function elapsed(start, end) {
         :disabled="loading" @click="refresh"><i class="fa-solid fa-rotate"></i></button>
     </div>
     <p v-if="error" role="alert" class="text-rose-600">读取实例详情失败，{{ error }} <button class="dg-link" type="button" @click="refresh">重试</button></p>
+    <p v-if="current.snapshot?.rerunOf" class="hint">重跑来源 <code>{{ current.snapshot.rerunOf }}</code></p>
     <details v-if="ignored.length" class="hint">
       <summary>跳过 {{ ignored.length }} 个空节点</summary>
       <p v-for="(reason, i) in ignored" :key="i">{{ reason }}</p>
@@ -170,8 +179,11 @@ function elapsed(start, end) {
     </div>
     <template #footer>
       <span class="hint mr-auto truncate">实例 {{ current.id }}<span v-if="current.planned"> · 逻辑时间 {{ current.planned }}</span></span>
+      <button v-if="operator && canRerun(current.snapshot, mode, records)" type="button" class="minor"
+        :disabled="releaseLocked(current.target) || !findCommitted(current.target)" @click="recovering = true">重跑</button>
     </template>
   </Modal>
+  <RecoveryDialog v-if="recovering" :record="current" @close="recovering = false" @submitted="submitted" />
 </template>
 <style scoped>
 .identity b { max-width: min(50vw, 32rem); font-size: 1.08em; }
