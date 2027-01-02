@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 开发、工作流或查询的参数行。timeParams 校验时间格式及偏移。
+ * [INPUT]: 任务和工作流的参数行。timeParams 校验时间格式及偏移。
  * [OUTPUT]: 统一参数类型、逐行错误、首个错误和环境变量文本。
  * [POS]: 编辑与提交共用校验规则，表达式原样交给调度配置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

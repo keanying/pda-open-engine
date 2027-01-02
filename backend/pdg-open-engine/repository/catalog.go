@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。domain 工作区、环境顺序、旧 projects.json 和初始数据源目录。
- * [OUTPUT]: 按已验证的环境路由工作区。读写工作区分区、对象索引、开发版本和审计记录。离线库同时初始化全局任务配置。
+ * [OUTPUT]: 按已验证的环境路由工作区。读写工作区分区、对象索引、开发版本和审计记录。基线刷新只读取摘要与运维配置。离线库同时初始化全局任务配置。
  * [POS]: 平台事务按需访问环境实例。已初始化的库沿用原数据。新库仅在显式启用时导入旧文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -279,27 +279,43 @@ func (s *Catalog) Read() ([]domain.Project, error) { return ReadCatalog(s.DB, s.
 
 // 锁轮询和对比缓存只读当前工作区摘要。选择顺序与 ActiveWorkspace 一致。
 func (s *Catalog) ActiveSummary(tx *storage.Tx, stage string) (domain.Summary, error) {
-	var info domain.Summary
-	var raw []byte
-	d, err := tx.In(stage)
+	p, err := s.activeHead(tx, stage, false)
+	return p.Summary, err
+}
+
+// 基线时钟与每次完整运行都要检查保障规则，无需加载工作流代码和查询文件。
+func (s *Catalog) ActiveOperations(stage string) (domain.Project, error) {
+	return s.activeHead(s.DB, stage, true)
+}
+
+func (s *Catalog) activeHead(db Reader, stage string, withOps bool) (domain.Project, error) {
+	var p domain.Project
+	d, err := db.ReadIn(stage)
 	if err != nil {
-		return info, err
+		return p, err
 	}
 	preferredID := ""
 	if s.Initial.HasMetadata {
 		preferredID = s.Initial.ID
 	}
-	err = d.QueryRow(d.SQL(
-		"SELECT summary_body FROM pda.src_opr_pdg_workspace_f WHERE stage_code=? ORDER BY (workspace_id=?) DESC,workspace_no LIMIT 1",
-		"SELECT summary FROM main.catalog WHERE stage=? ORDER BY (id=?) DESC,rowid LIMIT 1",
-	), stage, preferredID).Scan(&raw)
+	var raw []byte
+	fields := d.SQL("summary_body", "summary")
+	values := []any{&raw}
+	if withOps {
+		fields += d.SQL(",operation_body", ",ops")
+		values = append(values, &p.Ops)
+	}
+	err = d.QueryRow("SELECT "+fields+d.SQL(
+		" FROM pda.src_opr_pdg_workspace_f WHERE stage_code=? ORDER BY (workspace_id=?) DESC,workspace_no LIMIT 1",
+		" FROM main.catalog WHERE stage=? ORDER BY (id=?) DESC,rowid LIMIT 1",
+	), stage, preferredID).Scan(values...)
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.WorkspaceRows(nil)[0].Summary, nil
+		return domain.ActiveWorkspace(nil), nil
 	}
 	if err == nil {
-		err = json.Unmarshal(raw, &info)
+		err = json.Unmarshal(raw, &p.Summary)
 	}
-	return info, err
+	return p, err
 }
 
 func Head(db Reader, stage string) (domain.Project, error) {

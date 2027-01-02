@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机联调服务、已有开发者测试账号和独立 StarRocks 样本。
- * [OUTPUT]: 从页面保存草稿、试运行、发布、订阅和发送正式请求。核对精度、权限、线上文档和调用追踪号。
+ * [OUTPUT]: 从页面保存草稿、试运行、发布、订阅和发送正式请求。核对精度、权限、线上文档和原标签进入调用监控后的追踪号。
  * [POS]: 只在回环地址运行。密钥只进入遮蔽输入框。退出时清理本次生成的接口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@ import {randomBytes} from 'node:crypto'
 import {mkdirSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {chromium} from 'playwright-core'
-import {baseURL,work,session,definitions} from './starrocksClient.js'
+import {baseURL,devURL,work,session,definitions} from './starrocksClient.js'
 
 const browser=await chromium.launch({channel:process.env.PDA_TEST_BROWSER||'chrome',headless:true})
 const ctx=await browser.newContext({viewport:{width:1440,height:900},locale:'zh-CN'})
@@ -41,7 +41,7 @@ async function close(){
  await dialog.waitFor({state:'hidden'})
 }
 async function create(name,suffix){
- await page.goto(baseURL+'/#/endpoints')
+ await page.goto(devURL('endpoints'))
  await click('新建 API',page)
  await input('API 名称').fill(name)
  await input('路径').fill('/api'+prefix+suffix)
@@ -137,6 +137,8 @@ ORDER BY turnover DESC`)
  assert.equal(fields.range.properties.start.type,'string')
  assert.equal(op.responses[200].content['application/json'].example.version,1)
  await page.getByRole('link',{name:'调用监控',exact:true}).click()
+ await page.waitForURL(devURL('monitoring'))
+ assert.equal(ctx.pages().length,1,'PDD 模块内切换应保留当前标签')
  await page.getByText(JSON.parse(raw).traceId,{exact:true}).waitFor()
  console.log('已核对线上文档的请求参数、鉴权、版本和正式调用追踪号。')
 }

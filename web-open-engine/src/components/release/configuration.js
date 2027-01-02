@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已冻结的变更项或环境对比明细、两侧配置与稳定序列化。
- * [OUTPUT]: configuration 按变量名与路径生成配置差异，隐藏敏感值。baselineSource 标明创建环境。
+ * [OUTPUT]: configuration 按变量名与路径生成配置差异，隐藏敏感值。基线展示负责人账号。baselineSource 标明创建环境。
  * [POS]: 按对象类型注册展示规则。未知字段逐层展开，代码另由 ReleaseDiff 展示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@ import { stableValue } from './difference.js'
 const word = (dict, key) => Object.hasOwn(dict, key) ? dict[key] : key
 const minutes = (n) => n + ' 分钟'
 const labels = {
-  id: '标识', name: '名称', target: '关联对象', owner: '负责人', description: '说明', desc: '说明',
+  id: '标识', name: '名称', target: '关联对象', owner: '负责人', ownerId: '负责人账号', description: '说明', desc: '说明',
   folderId: '所属目录', parentId: '上级目录', type: '任务类型', engine: '执行引擎', mode: '运行模式',
   table: '表名', layer: '数仓分层', enabled: '启用状态', dependsOn: '上游依赖', args: '启动参数',
   mainClass: '入口类', uri: '程序包地址', originStage: '创建环境', dir: '画布方向', edge: '连线方式',
@@ -46,7 +46,7 @@ const schemas = {
     ['调度', ['enabled', 'execution', 'cycle', 'cron', 'timezone', 'clock', 'minute', 'weekday', 'monthday', 'start', 'end', 'time']],
     ['运行策略', ['concurrency', 'timeout', 'retries', 'retryMinutes', 'sla']]
   ],
-  baseline: [['数据基线', ['originStage', 'enabled', 'time', 'owner', 'events', 'lead']]],
+  baseline: [['数据基线', ['originStage', 'enabled', 'time', 'owner', 'ownerId', 'events', 'lead']]],
   task: [['任务设置', ['type', 'engine', 'mode', 'table', 'layer', 'dependsOn']], ['程序包', ['jar']]],
   flow: [['工作流依赖', ['dependsOn', 'edges']], ['工作流节点', ['nodes']], ['分组与画布', ['groups', 'view']]]
 }

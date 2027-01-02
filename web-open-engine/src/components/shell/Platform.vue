@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 同源统一会话、授权联系人与登录模式。浏览器凭据由 HTTP Cookie 承载。
+[INPUT]: 地址指定的环境、同源统一会话、授权联系人与登录模式。浏览器凭据由 HTTP Cookie 承载。
 [OUTPUT]: 登录页仅展示图标与平台名称。主入口和独立模块共用登录、到期检查和会话复核。等待补权的查询页可原地接收增量。
 [POS]: 恢复环境、授权和个人记录后再加载 App。收权或授权版本变更时重载。过期时卸载旧账号页面。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -8,7 +8,8 @@
 import { ref, onMounted, onBeforeUnmount, defineAsyncComponent, provide } from 'vue'
 import { identity, rolesOf, leaveWorkspace, extendsQueryAccess } from '../../store/identity'
 import { openRecords, flushRecords, warnUnsaved } from '../../store/records.js'
-import { restoreEnvironment } from '../../store/environment.js'
+import { linkedStage, restoreEnvironment } from '../../store/environment.js'
+import { pageName } from '../../router/routes.js'
 import { serviceRequest, serviceJSON } from '../../api/http'
 
 const App = defineAsyncComponent(() => import('../../App.vue'))
@@ -21,13 +22,13 @@ const users = ref([]),
   password = ref('')
 let expired = false
 
-async function restoreLogin() {
+async function restoreLogin(headers) {
   // 独立运行某个模块时，只探测同源会话入口。密码只提交给已响应的服务。
-  const query = /^#\/(query|history|export)$/.test(location.hash)
+  const query = ['query','history','export'].includes(pageName(location.hash))
   const modules = query ? ['pdq', 'pdg'] : ['pdg', 'pdq']
   for (const module of [...modules, 'pdd', 'pdt', 'pdk']) {
     try {
-      const response = await serviceRequest(module, '/session')
+      const response = await serviceRequest(module, '/session', { headers })
       identity.service = module
       return response
     } catch (e) {
@@ -42,9 +43,11 @@ async function authenticate(login = false) {
   busy.value = true
   issue.value = ''
   try {
+    const stage = linkedStage()
+    const headers = stage ? { 'X-PDA-Environment': stage } : {}
     const response = login
-      ? await serviceJSON(identity.service, '/session', { id: account.value.trim(), password: password.value })
-      : await restoreLogin()
+      ? await serviceJSON(identity.service, '/session', { id: account.value.trim(), password: password.value }, headers)
+      : await restoreLogin(headers)
     mode.value = response.mode
     users.value = response.users || []
     if (!account.value) account.value = users.value[0]?.id || ''

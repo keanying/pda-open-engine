@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 平台 editorSetup、CodeMirror 语言包、任务类型和字段目录。
- * [OUTPUT]: 挂载开发脚本与数据查询的代码视图，提供换行、查找、撤销和语言切换。
- * [POS]: 开发和查询共用实例工厂。编辑行为与工作区数据分离。
+ * [INPUT]: 平台 editorSetup、CodeMirror 语言包、任务类型与 SQL 引擎。
+ * [OUTPUT]: 挂载开发脚本或只读建表语句，提供换行、查找和撤销。
+ * [POS]: CodeEditor 使用此工厂创建实例。编辑行为与工作区数据分离。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { editorSetup, editorStatus } from '../../../components/editor/editorSetup.js'
@@ -29,16 +29,16 @@ const highlight = syntaxHighlighting(
 )
 // 平台 SQL 文件以 # 注释开头。切换业务引擎时同样识别文件头。
 const platformSQL = SQLDialect.define({ ...StandardSQL.spec, hashComments: true })
-function sqlLanguage(task, schema) {
+function sqlLanguage(task) {
   const dialect = ['starrocks', 'mysql'].includes(task.engine) ? MySQL : platformSQL
-  return sql({ dialect, upperCaseKeywords: true, schema })
+  return sql({ dialect, upperCaseKeywords: true })
 }
 async function scriptLanguage(type) {
   if (type === 'python') return (await import('@codemirror/lang-python')).python()
   const { shell } = await import('@codemirror/legacy-modes/mode/shell')
   return StreamLanguage.define(shell)
 }
-export function codeView(parent, { task, schema, readonly, format, change, status, languageError }) {
+export function codeView(parent, { task, readonly, format, change, status, languageError }) {
   const wrapping = new Compartment(),
     language = new Compartment()
   const script = task.type === 'python' || task.type === 'shell'
@@ -57,7 +57,7 @@ export function codeView(parent, { task, schema, readonly, format, change, statu
         tabSize: task.type === 'python' ? 4 : 2
       }),
       highlight,
-      language.of(script ? [] : sqlLanguage(task, schema)),
+      language.of(script ? [] : sqlLanguage(task)),
       wrapping.of([]),
       EditorView.updateListener.of((u) => {
         if (!silent && u.docChanged) change(u.state.doc.toString())
@@ -91,9 +91,6 @@ export function codeView(parent, { task, schema, readonly, format, change, statu
       view.destroy()
     },
     replace,
-    schema: (value) => {
-      if (!script) setLanguage(sqlLanguage(task, value))
-    },
     search: () => openSearchPanel(view),
     undo: () => {
       undo(view)
@@ -107,11 +104,6 @@ export function codeView(parent, { task, schema, readonly, format, change, statu
       wrap = !wrap
       view.dispatch({ effects: wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) })
       return wrap
-    },
-    insert: (text) => {
-      view.dispatch(view.state.replaceSelection(text))
-      view.focus()
-    },
-    selection: () => view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)
+    }
   }
 }

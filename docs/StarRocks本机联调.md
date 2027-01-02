@@ -1,6 +1,6 @@
 <!--
 [INPUT]: backend/test/starrocks、本机 8089 主入口及 web-open-engine/test 下的实库脚本。
-[OUTPUT]: 复现单节点启动、模型采集、标签定义、任务详情、AI 辅助、即席分析转 API、分组对账、定时恢复、权限申请、审计与可见浏览器的表格和原文核对。
+[OUTPUT]: 复现开发环境单节点启动、模型采集、标签定义、任务详情、AI 辅助、即席分析转 API、分组对账、定时恢复、权限申请、审计与可见浏览器的表格和原文核对。
 [POS]: 开发联调手册。配合指标执行与发布及指标场景回归使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -46,7 +46,7 @@ FE 与 BE 放在同一容器。Docker Desktop 本次分配约 4 GiB。
 普通 API 和指标链路使用 `metrics.dev` 与 StarRocks 连接池。
 PDG 的通用执行器使用 preview。调度器每分钟检查到期的指标任务。
 PDQ 选择 `starrocks`。SQL、模型和组合指标共用环境绑定与数仓并发额度。
-PDG「数据查询」与 PDQ 共用只读入口。需要[单独启动 PDQ](PDQ即席分析与API联调.md#单独启动-pdq)时，另留出本机 8083 端口。
+平台只读查询由 PDQ 提供。本机样本的[即席查询](http://127.0.0.1:8089/?env=dev#/query)使用开发环境。需要[单独启动 PDQ](PDQ即席分析与API联调.md#单独启动-pdq)时，另留出本机 8083 端口。
 此链路无需 DLC 和 Kafka。全站探针中的 Kafka 未配置为可用服务。
 平台使用 `pda_metric` 读表。它仅能对结果表执行 INSERT 和 DELETE。
 

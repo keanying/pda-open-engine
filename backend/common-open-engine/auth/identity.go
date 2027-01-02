@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 共享 MySQL 会话库或离线库、identity 账号与授权目录配置、公共变量读取器、平台登录表单或受信网关注入的用户。日志使用 zerolog。
- * [OUTPUT]: 启动前校验预置账号。校验请求环境。PDD 指标入口与版本路径只使用环境凭据。鉴权前核对跨实例提交并固定环境目录。用环境连接核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。StageMembers 仅返回指定环境和角色的账号标识和姓名。
+ * [OUTPUT]: 启动前校验预置账号。校验请求环境。PDD 指标入口与版本路径只使用环境凭据。鉴权前核对跨实例提交并固定环境目录。用环境连接核验授权与申请。登录后提供授权联系人姓名。挂载账号、个人业务记录和申请接口。按环境提供审批人与基线负责人的账号标识和姓名。
  * [POS]: 独立服务与主入口共用会话。向 PDQ 绑定本环境审计与导出入口。审计只使用已验证账号。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -109,6 +109,23 @@ func StageMembers(r *http.Request, stage, role string) []Member {
 		}
 	}
 	return members
+}
+
+// BaselineOwners 只返回本环境可接收站内消息并查看运维实例的账号。
+// 未挂载账号目录时返回 nil，保留单独导入旧运维快照的能力。
+func BaselineOwners(r *http.Request, stage string) []Member {
+	directories, _ := r.Context().Value(directoryKey{}).(map[string][]Account)
+	users, ok := directories[stage]
+	if !ok {
+		return nil
+	}
+	result := make([]Member, 0, len(users))
+	for _, u := range users {
+		if u.HasModule("PDG") && u.HasModule("PDA") {
+			result = append(result, Member{ID: u.ID, Name: u.Name})
+		}
+	}
+	return result
 }
 
 func Current(r *http.Request) Principal {
@@ -550,11 +567,17 @@ func (root *Identity) Wrap(api string, next http.Handler) http.Handler {
 			http.Error(w, "无权限访问该模块，请联系平台管理员", 403)
 			return
 		}
-		if module == "pdg" && (rest == "releases" || strings.HasPrefix(rest, "releases/")) {
-			// 单据可能从本环境发往下一环境，也可能等待本环境审批。
-			directories := make(map[string][]Account, 2)
-			at := slices.Index(s.config.Stages, s.stage)
-			for _, stage := range s.config.Stages[at:min(at+2, len(s.config.Stages))] {
+		release := rest == "releases" || strings.HasPrefix(rest, "releases/")
+		baselines := rest == "baseline-owners" || r.Method == http.MethodPut && strings.HasPrefix(rest, "workspace/") && strings.HasSuffix(rest, "/ops")
+		if module == "pdg" && (release || baselines) {
+			// 选择负责人只读当前环境。上线单还需核对相邻环境。
+			stages := []string{s.stage}
+			if release {
+				at := slices.Index(s.config.Stages, s.stage)
+				stages = s.config.Stages[at:min(at+2, len(s.config.Stages))]
+			}
+			directories := make(map[string][]Account, len(stages))
+			for _, stage := range stages {
 				users, err := s.environments[stage].directory(r.Context())
 				if err != nil {
 					accountError(w, r, err)

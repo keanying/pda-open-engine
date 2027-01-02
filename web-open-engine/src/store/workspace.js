@@ -1,14 +1,15 @@
 /**
- * [INPUT]: 当前环境的 API 目录集合、登录会话与路由。旧本地目录只回退至所属账号和环境。
+ * [INPUT]: 当前环境的 API 目录集合、登录会话和 navigation 的单次跨模块交接。旧本地目录只回退至所属账号和环境。
  * [OUTPUT]: 提供 ui 工作状态、待打开的模型编码与一次性指标问数意图、PDQ 选中的返回字段和按 API ID 定位的草稿、跨页定位的订阅、账号与申请编号、路由跳转、API 目录分组（apiDirs / dirTree）和 startFlow（其他页面发起新建 / 编辑 API 时写入 ui.apiIntent 并跳到 API 目录打开弹窗）。
  * [POS]: 在搜索、查询和申请之间保留用户输入。申请仅传递尚未提交的目标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import {reactive,watch} from 'vue'
+import {navigate,restoreNavigation} from '../router/navigation.js'
 import {scoped} from './identity.js'
 import {readRecords,writeRecords} from './records.js'
 import {mock} from '../mock/mock'
-export function go(page){location.hash='/'+page}
+export function go(page){navigate(page,ui)}
 export const ui=reactive({
  path:'',filters:[],columns:[],metrics:[],dimensions:[],measures:[],
  get statement(){return this.sql},
@@ -19,6 +20,7 @@ export const ui=reactive({
  search(){go('catalog')},
  save(data){this.records=mock.save(data)}
 })
+restoreNavigation(ui)
 
 // API 目录树：目录以路径表示，map 记录「接口名称 → 目录路径」，按路径与接口分别保存
 const treeKey=scoped('pda.apitree')

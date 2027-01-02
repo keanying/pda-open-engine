@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 工作区上线锁、当前环境和编辑锁、session 的开发目录和选中页签。TaskIcon 区分工作流与代码任务。
 [OUTPUT]: 在最外层创建目录或文件。文件名打开编辑页。与页签共用闭合锁，隐藏本窗口持有的锁。任务改名、移动和删除须持锁。工作流仅受上线锁限制。
-[POS]: 数据开发的左侧导航。拖入画布时只传任务或工作流标识。
+[POS]: 数据开发的左侧导航。标题栏提供新建入口。拖入画布时只传任务或工作流标识。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -101,12 +101,9 @@ function edit(kind) {
     <div class="tree-body dg-stack flex-1">
       <div class="dg-bar">
         <h2>开发目录</h2>
-        <a v-if="developer" href="#/projectQuery" class="op-icon ml-auto" aria-label="数据查询" v-tip="'数据查询'"
-          ><i class="fa-solid fa-terminal"></i
-        ></a>
         <button
           v-if="developer"
-          class="op-icon"
+          class="op-icon ml-auto"
           v-tip="'新建'"
           aria-label="新建目录内容"
           @click="more($event, null)"

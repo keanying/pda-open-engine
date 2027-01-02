@@ -15,5 +15,6 @@
 environment/ 独立维护环境库授权、审计、工作区、个人业务记录和运行记录的版本序列。
 0011_applicant_order.sql 按账号、来源环境、时间降序和单号升序建立本人上线单索引。
 0012_data_audit.sql 兼容单库的申请与查询审计。分库部署只写入环境库同名表。
+0013_baseline_notices.sql 兼容单库的基线收件箱。分库部署写入环境库。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

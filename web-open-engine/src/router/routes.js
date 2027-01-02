@@ -1,11 +1,24 @@
 /**
  * [INPUT]: 平台导航分组、PDG 开发入口与 PDS 上线单、功能授权、本人申请与新建任务配置。
- * [OUTPUT]: 开放 PDT 标签计算入口。routes 和 menus 定义可达页面和标签导航分组。顶栏和抽屉共用模块顺序，PDS 固定在末尾。aliases 把已删除的旧页面（PDQ 旧查询页、PDD 六步创建流程页）跳到现有页面。
+ * [OUTPUT]: routes 和 menus 定义页面与模块顺序。旧数据查询地址转到 PDQ。pageName 分离路由参数，pageUrl 生成环境链接和运维定位。
  * [POS]: 导航、搜索和页面加载共用路由标识。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 // 旧页面标识：PDQ 只保留即席查询、查询历史、导出记录，其他查询页都跳到即席查询；PDD 创建流程页并入 API 目录弹窗
-export const aliases={projects:'development',analysis:'query',sql:'query',modelQuery:'query',visual:'query',aggregate:'query',results:'query',plans:'query',reuse:'query',api:'endpoints',source:'endpoints',request:'endpoints',response:'endpoints',nested:'endpoints',debug:'endpoints',release:'endpoints'}
+export const aliases={projects:'development',projectQuery:'query',analysis:'query',sql:'query',modelQuery:'query',visual:'query',aggregate:'query',results:'query',plans:'query',reuse:'query',api:'endpoints',source:'endpoints',request:'endpoints',response:'endpoints',nested:'endpoints',debug:'endpoints',release:'endpoints'}
+export function pageName(hash = '') {
+  const page = hash.startsWith('#/') ? hash.slice(2).split('?')[0] : ''
+  return Object.hasOwn(aliases, page) ? aliases[page] : page || 'home'
+}
+export function pageUrl(page, env, params = {}) {
+  const query = new URLSearchParams()
+  if (page === 'operations') {
+    for (const key of ['run', 'baseline', 'target']) {
+      if (params[key]) query.set(key, params[key])
+    }
+  }
+  return '?env=' + encodeURIComponent(env) + '#/' + encodeURIComponent(page) + (query.size ? '?' + query : '')
+}
 export const routes = [
   {
     "page": "home",
@@ -13,7 +26,6 @@ export const routes = [
     "group": "PDA"
   },
   {"page":"development","title":"数据开发","group":"PDG"},
-  {"page":"projectQuery","title":"数据查询","group":"PDG"},
   {"page":"baselines","title":"数据基线","group":"PDG"},
   {"page":"operations","title":"数据运维","group":"PDG"},
   {

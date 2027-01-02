@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本环境的并发名额、取消表、服务端工作区快照、依赖计划、进程上下文、持久化运行记录和可选 DLC 客户端。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
- * [OUTPUT]: 按节点和尝试次数区分云端回执。区分排队和实际运行。只调度已就绪的节点。收集并发进度、停止、超时和可安全重试的查询失败。
+ * [OUTPUT]: 按节点和尝试次数区分云端回执。区分排队和实际运行。只调度已就绪的节点。实例终态落库后刷新基线消息。收集进度、停止和重试回执。
  * [POS]: PDG 手动、定时、重跑与补数共用已领取计划的执行过程。只有协调循环写实例。工作协程不直接修改节点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -33,6 +33,7 @@ func (r *Runner) Launch(p domain.Project, req Request, s domain.Schedule, at tim
 		if !claimed {
 			return "", saveErr
 		}
+		r.RefreshNotices()
 		return v.ID, saveErr
 	}
 	claimed, err := r.journal.claim(r.ctx, &plan.Instance, s.Concurrency)
@@ -303,5 +304,7 @@ func (r *Runner) run(parent context.Context, p *plan) {
 	v.note(level, strings.Join([]string{"实例结束", status[v.Status]}, " · "))
 	if err := r.journal.write(v); err != nil {
 		abort(err)
+	} else if v.baselineEligible() {
+		r.RefreshNotices()
 	}
 }

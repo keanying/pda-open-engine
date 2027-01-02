@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 专用联调账号、可选本机模型与 PDS 授权的真实 StarRocks 表。starrocksClient 提供独立 SQL 对账。
- * [OUTPUT]: 核对 PDT 目录、PDQ 文件标题和模型选择内的分享标识。验证采集、标签试算、保存、批次和双向血缘。问口径后按城市查询。--ai 检验示例填入、SQL 草稿、撤销、混合查询四轮追问、城市买家去重与版本冲突。确认后展开结果窗口并对账。
+ * [OUTPUT]: 核对 PDT 目录、PDQ 文件标题和模型选择内的分享标识。验证采集、标签试算、保存、批次和双向血缘。核对从 PDT 新开 PDQ 预填问题后按城市查询。--ai 检验示例填入、SQL 草稿、撤销、混合查询四轮追问、城市买家去重与版本冲突。确认后展开结果窗口并对账。
  * [POS]: 只写联调模型、首版标签和测试查询文件。不覆盖已有定义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,17 +8,17 @@ import assert from 'node:assert/strict'
 import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {chromium} from 'playwright-core'
-import {session,baseURL,work,definitions,sql} from './starrocksClient.js'
+import {session,baseURL,devURL,openModule,work,definitions,sql} from './starrocksClient.js'
 import {model,daily,sample,checkModel,checkTag,getModel,job,apiId} from './pdtFixture.js'
 
 const browser=await chromium.launch({channel:process.env.PDA_TEST_BROWSER||'chrome',headless:true})
 const ctx=await browser.newContext({locale:'zh-CN',viewport:{width:1366,height:768}})
+const errors=[]
+ctx.on('page',tab=>tab.on('pageerror',e=>errors.push(e.message)))
+ctx.setDefaultTimeout(9500)
 const page=await ctx.newPage()
 const folder=join(work,'screens','pdt')
 mkdirSync(folder,{recursive:true})
-const errors=[]
-page.on('pageerror',e=>errors.push(e.message))
-page.setDefaultTimeout(9500)
 let api
 const dialog=page.locator('dialog[open]').last()
 const button=(name,root=page)=>root.getByRole('button',{name,exact:true})
@@ -27,20 +27,20 @@ const click=(name,root=dialog)=>button(name,root).click()
 const row=code=>page.getByRole('row').filter({has:page.getByRole('cell',{name:code,exact:true})})
 const other=item=>!!item.owner&&item.owner!=='alice'
 const ready=()=>dialog.locator('fieldset:not([disabled])').waitFor()
-const shown=text=>dialog.getByText(text,{exact:true}).first().waitFor()
+const shown=(text,root=dialog)=>root.getByText(text,{exact:true}).first().waitFor()
 
-async function capture(name,width,height){
-  if(width)await page.setViewportSize({width,height})
-  await page.evaluate(()=>document.fonts.ready)
-  const overflow=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(
+async function capture(name,width,height,target=page){
+  if(width)await target.setViewportSize({width,height})
+  await target.evaluate(()=>document.fonts.ready)
+  const overflow=await target.evaluate(()=>[document.documentElement,...document.querySelectorAll(
     'dialog[open],.definition,.lineage .graph,.lineage .semi-modal-b,.model-inspect,.def-actions,.ai-draft,.semi-modal-h,.semi-modal-f,.query-tools,.metric-picker .choices label'
   )].filter(el=>el.clientWidth&&el.scrollWidth>el.clientWidth+3).map(el=>[el.className,el.clientWidth,el.scrollWidth]))
   assert.deepEqual(overflow,[],name)
-  await page.screenshot({path:join(folder,name+'.png'),animations:'disabled'})
+  await target.screenshot({path:join(folder,name+'.png'),animations:'disabled'})
 }
 
 async function directory(route,title){
-  await page.goto(baseURL+'/#/'+route)
+  await page.goto(devURL(route))
   await page.locator('#main h1').filter({hasText:title}).waitFor()
   await page.locator('#main .ledger').waitFor()
   assert.equal(await page.getByRole('button',{name:/^(个人目录|共享目录|共享指标|共享计算任务)$/}).count(),0,title)
@@ -160,7 +160,7 @@ async function catalogs(){
   await checkRow('查询物理模型',models.find(other),'同步模型')
   await capture('04a-物理模型',1040,740)
 
-  await page.goto(baseURL+'/#/query')
+  await page.goto(devURL('query'))
   const actions=page.getByRole('group',{name:'即席目录'})
   for(const name of ['新建查询','新建文件夹'])await button(name,actions).waitFor()
   await button('模型查询').waitFor()
@@ -216,7 +216,7 @@ async function follow(){
   await shown('0.07')
   await capture('07-批次查询')
   if(!services.some(s=>s.code===apiId&&s.subscribed))return
-  await page.goto(baseURL+'/#/endpoints')
+  await page.goto(devURL('endpoints'))
   await click('指标 API',page)
   await ready()
   await label('搜索接口').fill(apiId)
@@ -231,11 +231,13 @@ async function follow(){
 
 const panel=page.locator('#ai-panel')
 const chat=panel.getByRole('log')
-async function askQuery(question,action){
+async function askQuery(question,action,target=page){
+  const panel=target.locator('#ai-panel')
+  const chat=panel.getByRole('log')
   const input=label('描述查询需求',panel)
   await input.fill(question)
   const [reply]=await Promise.all([
-    page.waitForResponse(r=>r.url()===baseURL+'/api/pdq/metrics/assist'&&r.request().method()==='POST',{timeout:70000}),
+    target.waitForResponse(r=>r.url()===baseURL+'/api/pdq/metrics/assist'&&r.request().method()==='POST',{timeout:70000}),
     click('发送',panel)
   ])
   assert.equal(reply.status(),200)
@@ -291,35 +293,38 @@ async function verifyLineage(ai){
   const observe=req=>{
     if(req.method()==='POST'&&req.url().startsWith(baseURL+'/api/pdq/metrics/'))calls.push(req.url().split('/').at(-1))
   }
-  page.on('request',observe)
+  ctx.on('request',observe)
   try{
-    await click('问 AI 小数')
+    const target=await openModule(page,'query',()=>click('问 AI 小数'))
+    const panel=target.locator('#ai-panel')
+    const chat=panel.getByRole('log')
+    const details=target.locator('dialog[open]').last()
     const input=label('描述查询需求',panel)
     await input.waitFor()
     assert.equal(await input.inputValue(),'查看人均净支付')
     assert.deepEqual(calls,[],'从 PDT 只预填，不发送')
-    const selected=await askQuery(await input.inputValue(),'运行查询')
+    const selected=await askQuery(await input.inputValue(),'运行查询',target)
     assert.equal(selected.sent.selected.code,'per')
     assert.deepEqual(selected.answer.query.metrics,['per'])
     assert.deepEqual(selected.answer.query.versions,selected.sent.selected.versions)
     assert.deepEqual(calls,['assist'],'原样发送只生成方案，等待点击运行')
-    const first=await askQuery('它是怎么算的？','查看血缘')
+    const first=await askQuery('它是怎么算的？','查看血缘',target)
     assert.deepEqual(first.answer.lineage.upstream.map(n=>n.code),['net','buyers'])
     assert.equal(await chat.getByText(/来源 · .*ticket\.cents.*returned\.cents/).count(),1)
     assert.deepEqual(calls,['assist','assist'],'问口径不查数据')
     await click('查看血缘',chat)
-    await shown('人均净支付 = 净支付 ÷ 买家数')
-    await click('关闭')
-    const next=await askQuery('按城市看','运行查询')
+    await shown('人均净支付 = 净支付 ÷ 买家数',details)
+    await click('关闭',details)
+    const next=await askQuery('按城市看','运行查询',target)
     assert.deepEqual(next.sent.previous.query.versions,first.answer.lineage.versions)
     assert.deepEqual(next.answer.query.metrics,['per'])
     assert.equal(next.answer.query.hierarchy.level,'city')
     await button('查看人均净支付的口径与血缘',chat).last().click()
-    await shown('人均净支付 = 净支付 ÷ 买家数')
-    await click('关闭')
+    await shown('人均净支付 = 净支付 ÷ 买家数',details)
+    await click('关闭',details)
     assert.deepEqual(calls,['assist','assist','lineage','assist','lineage'])
     await click('运行查询',chat)
-    const rows=page.locator('#query-result .metric-rows tbody tr')
+    const rows=target.locator('#query-result .metric-rows tbody tr')
     await rows.first().waitFor()
     const actual=await rows.evaluateAll(trs=>trs.map(tr=>Array.from(tr.cells,td=>td.textContent.trim())).sort())
     // 先按城市分别聚合，再关联退款，避免一笔退款抵扣多次。
@@ -331,10 +336,11 @@ async function verifyLineage(ai){
                  GROUP BY g.province,g.city) r ON t.province=r.province AND t.city=r.city;`)
     assert.deepEqual(actual,expected.split('\n').map(line=>line.split('\t')).sort())
     assert.equal(calls.filter(path=>path==='query').length,1)
-    await page.mouse.move(0,0)
-    await capture('18-问口径后按城市查询',1620,960)
+    await target.mouse.move(0,0)
+    await capture('18-问口径后按城市查询',1620,960,target)
+    await target.close()
     console.log('PDQ 追问沿用人均净支付版本。确认后与按城市独立去重、扣退款的 SQL 对账通过')
-  }finally{page.off('request',observe)}
+  }finally{ctx.off('request',observe)}
 }
 
 async function mixedQuery(){
@@ -429,7 +435,7 @@ async function assistQuery(){
   const name='PDT 联调 · AI 城市核对'
   const first='SELECT 1 AS pdt_before;'
   const original='SELECT city FROM day_trade'
-  await page.goto(baseURL+'/#/query')
+  await page.goto(devURL('query'))
   await button('模型查询').waitFor()
   const files=page.getByRole('navigation',{name:'查询文件夹'})
   const saved=files.getByText(name,{exact:true})
@@ -523,7 +529,8 @@ try{
   await verifyLineage(process.argv.includes('--ai'))
   assert.deepEqual(errors,[])
 }catch(error){
-  console.error('页面异常',errors,await page.getByRole('alert').allTextContents())
-  await page.screenshot({path:join(folder,'failure.png')})
+  const failed=ctx.pages().at(-1)
+  console.error('页面异常',errors,await failed.getByRole('alert').allTextContents())
+  await failed.screenshot({path:join(folder,'failure.png')})
   throw error
 }finally{await api?.close();await browser.close()}

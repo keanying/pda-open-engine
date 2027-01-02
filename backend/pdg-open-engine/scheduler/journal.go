@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 工作区业务库和不含脚本的实例快照。主入口和独立 PDG 共用 MySQL。
+ * [INPUT]: 工作区业务库和不含脚本的实例快照。离线库同时保存负责人的基线消息。主入口和独立 PDG 共用 MySQL。
  * [OUTPUT]: 在环境库锁定本工作区。复核派发版本和重复提交。补数整批入队，按逻辑分钟去重并核对并发策略，保存排队标记、进度、取消意图和终态。裁剪日志时保留主流程、成员基线与独立的上线预检摘要。
  * [POS]: 运行记录不修改运维版本。节点保留停止或心跳中断原因。失联实例转为待核对，永不自动重放。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -65,6 +65,12 @@ func openJournal(dir string, zone *time.Location, business *storage.Database) (*
    space TEXT NOT NULL, mode TEXT NOT NULL, target TEXT NOT NULL,
    seq INTEGER NOT NULL, revision INTEGER NOT NULL, body BLOB NOT NULL,
    PRIMARY KEY(space,mode,target));
+ CREATE TABLE IF NOT EXISTS notices (
+   notice_id TEXT PRIMARY KEY, stage_code TEXT NOT NULL, workspace_id TEXT NOT NULL,
+   account_id TEXT NOT NULL, business_day TEXT NOT NULL, changed_time INTEGER NOT NULL,
+   read_time INTEGER NOT NULL DEFAULT 0, notice_body BLOB NOT NULL);
+ CREATE INDEX IF NOT EXISTS notice_day ON notices(stage_code,workspace_id,business_day);
+ CREATE INDEX IF NOT EXISTS notice_inbox ON notices(stage_code,workspace_id,account_id,changed_time);
  CREATE TABLE IF NOT EXISTS ticks (
   space TEXT NOT NULL, plan TEXT NOT NULL, minute INTEGER NOT NULL, PRIMARY KEY(space,plan));`)
 	if err != nil {
@@ -278,7 +284,11 @@ func (j *journal) midnight(now time.Time) int64 {
 }
 
 func (j *journal) earlier(space, mode string, now time.Time) ([]Outcome, error) {
-	rows, err := j.db.Query(j.db.SQL(
+	return j.readEarlier(j.db, space, mode, now)
+}
+
+func (j *journal) readEarlier(db repository.Reader, space, mode string, now time.Time) ([]Outcome, error) {
+	rows, err := db.Query(db.SQL(
 		"SELECT run_id,target_id,run_status,finished_time FROM pda.src_opr_pdg_outcome_f WHERE workspace_id=? AND engine_type=? AND finished_time>=? ORDER BY finished_time DESC,target_id",
 		"SELECT id,target,status,finished FROM main.outcomes WHERE space=? AND mode=? AND finished>=? ORDER BY finished DESC,target",
 	), space, mode, j.midnight(now))

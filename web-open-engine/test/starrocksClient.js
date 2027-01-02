@@ -1,6 +1,6 @@
 /**
  * [INPUT]: bin/starrocks-local 中的本地账号、固定回环服务和 metricSeed 的景区定义。
- * [OUTPUT]: 分开登录管理员、开发者与限定景区的账号，登记口径和版本。client 固定回环地址与开发环境。等待 PDG 整分钟批次，读取 PDQ 状态和分页，执行独立对账 SQL。首次创建专用密钥。普通与指标 API 的应用调用都不带会话。
+ * [OUTPUT]: 分开登录管理员、开发者与限定景区的账号，登记口径和版本。client 固定回环地址与开发环境。devURL 和 openModule 核对跨模块新标签地址、窗口隔离与原页保留。等待 PDG 整分钟批次，读取 PDQ 状态和分页，执行独立对账 SQL。首次创建专用密钥。普通与指标 API 的应用调用都不带会话。
  * [POS]: StarRocks 真实场景与可见浏览器共用。校验既有口径。只为专用测试账号分配初始授权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,6 +21,16 @@ export function sql(text){
   return execFileSync('docker',cmd,{input:text+'\n',encoding:'utf8',windowsHide:true,timeout:30000}).trim()
 }
 export const baseURL='http://127.0.0.1:8089'
+export const devURL=route=>baseURL+'/?env=dev#/'+route
+export async function openModule(source,route,click){
+  const context=source.context(),url=source.url(),count=context.pages().length
+  const [tab]=await Promise.all([context.waitForEvent('page'),click()])
+  await tab.waitForURL(devURL(route))
+  assert.ok(await tab.evaluate(()=>window.opener===null),'跨模块新标签不能持有原窗口引用')
+  assert.equal(source.url(),url,'跨模块时原页地址应保持不变')
+  assert.equal(context.pages().length,count+1,'跨模块应只新增一个标签页')
+  return tab
+}
 const env={'X-PDA-Environment':'dev'}
 const levels=[
   {code:'scenic',revision:1,via:{model:'region',from:'scenic',to:'city'}},

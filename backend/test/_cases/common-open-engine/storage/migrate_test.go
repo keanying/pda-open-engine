@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 内嵌业务库 DDL、模拟文件系统和 testdb 提供的空库。
- * [OUTPUT]: 验证脚本注释、库名、公共库与环境库版本顺序、单库与环境库审计表一致性、审批与调度索引列序、并发升级与故障保护。
+ * [OUTPUT]: 验证脚本注释、库名、公共库与环境库版本顺序、单库与环境库审计表及基线消息表一致性、审批与调度索引列序、并发升级与故障保护。
  * [POS]: 默认离线。显式启用时运行 MySQL 升级测试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,17 +23,22 @@ func TestScriptContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(versions) < 13 {
+	if len(versions) < 14 {
 		t.Fatal("缺少基础业务库版本")
 	}
 	env, err := readSequence(scripts, "ddl/environment")
-	if err != nil || len(env) != 10 {
+	if err != nil || len(env) != 11 {
 		t.Fatal("请核对环境库版本与测试范围", err)
 	}
 	_, single, _ := strings.Cut(versions[12].sql, "CREATE TABLE ")
 	_, partitioned, _ := strings.Cut(env[9].sql, "CREATE TABLE ")
 	if single == "" || single != partitioned {
 		t.Fatal("单库和环境库的 PDS 审计表定义不一致")
+	}
+	_, single, _ = strings.Cut(versions[13].sql, "CREATE TABLE ")
+	_, partitioned, _ = strings.Cut(env[10].sql, "CREATE TABLE ")
+	if single == "" || single != partitioned {
+		t.Fatal("单库和环境库的 PDG 基线消息表定义不一致")
 	}
 	versions = append(versions, env...)
 	create := regexp.MustCompile(`(?m)^CREATE TABLE (?:IF NOT EXISTS )?pda\.src_opr_[a-z][a-z0-9_]*_f \($`)
@@ -121,6 +126,8 @@ func TestMySQLMigrations(t *testing.T) {
 	if err = pool.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=? AND table_name='src_opr_pdg_audit_f' AND index_name='idx_actor_audit'", name).Scan(&count); err != nil || count != 2 {
 		t.Fatal("账号审计索引未创建", err)
 	}
+	assertIndex(t, db, "pdg_notice", "idx_inbox", "stage_code:A,workspace_id:A,account_id:A,changed_time:A")
+	assertIndex(t, db, "pdg_notice", "idx_day", "stage_code:A,workspace_id:A,business_day:A")
 	assertIndex(t, db, "pdg_release", "idx_applicant_history", "applicant_id:A,source_code:A,created_time:D,ticket_id:A")
 	if err = pool.QueryRowContext(ctx, db.SQL("SELECT COUNT(*) FROM pda.src_opr_pds_task_policy_f", "")).Scan(&count); err != nil || count != 0 {
 		t.Fatal("新建任务配置表初始化错误", err)

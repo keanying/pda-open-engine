@@ -1,6 +1,6 @@
 /**
- * [INPUT]: storage.Tx 提供业务库事务。release 的审批规则与 repository 单据事务。打包、审批、本人发布与全局发布资格，相邻环境、开发版本、元数据事务和打包清单。日志使用 zerolog。
- * [OUTPUT]: 本人申请按登录账号与来源环境读取。提交时冻结主流程范围和来源时区，收回旧租约。详情只读补验旧单。审批在写事务复核，按目标执行器复核并发布冻结的代码、参数、调度与基线。
+ * [INPUT]: storage.Tx 提供业务库事务。release 的审批规则与 repository 单据事务。打包、审批、本人发布与全局发布资格，相邻环境、目标负责人、开发版本、元数据事务和打包清单。日志使用 zerolog。
+ * [OUTPUT]: 本人申请按登录账号与来源环境读取。提交时冻结主流程范围和来源时区，收回旧租约。详情只读补验旧单。审批在写事务复核，按目标执行器和账号复核调度与基线。发布成功后刷新目标基线消息。
  * [POS]: 只在目标环境发布已通过的快照。发布成功、驳回或撤回后解除上线锁。目标版本变化或本地程序包缺失时阻止上线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -146,7 +147,7 @@ func (s *Workspace) getTicket(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			detail.Recheck, detail.Blocked, err = s.reviewProof(r.Context(), tx, t, b, dst)
 			if err == nil && detail.Blocked == "" {
-				if _, _, issue := s.releaseOperations(t.Target, dst, b); issue != nil {
+				if _, _, issue := s.releaseOperations(t.Target, dst, b, baselineOwners(r, t.Target)); issue != nil {
 					detail.Blocked = issue.Error()
 				}
 			}
@@ -160,7 +161,20 @@ func (s *Workspace) getTicket(w http.ResponseWriter, r *http.Request) {
 }
 
 // 对合并后的目标检查调度和基线。连同执行模式一起核对，不能在目标环境静默跳过调度。
-func (s *Workspace) releaseOperations(stage string, dst domain.Project, b release.Bundle) (json.RawMessage, bool, error) {
+func (s *Workspace) releaseOperations(stage string, dst domain.Project, b release.Bundle, owners map[string]string) (json.RawMessage, bool, error) {
+	// 仅复核本次迁入的负责人。目标已有的独立基线不影响其他任务上线。
+	for _, item := range b.Manifest.Items {
+		if item.Kind != "baseline" || item.Status == "same" {
+			continue
+		}
+		var rule domain.Baseline
+		if err := json.Unmarshal(item.After, &rule); err != nil {
+			return nil, false, errors.New("上线包中的基线无效")
+		}
+		if _, ok := owners[rule.OwnerID]; rule.OwnerID != "" && len(rule.Events) > 0 && !ok {
+			return nil, false, fmt.Errorf("基线「%s」负责人在目标环境缺少工作台或数据开发权限", rule.Name)
+		}
+	}
 	next, changed, err := b.ApplyOperations(dst.Ops)
 	if err == nil {
 		err = domain.ValidateOperations(next, b.Workspace)
@@ -214,7 +228,7 @@ func (s *Workspace) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	b, err := release.Pack(src, dst, in)
 	if err == nil {
-		_, _, err = s.releaseOperations(in.Target, dst, b)
+		_, _, err = s.releaseOperations(in.Target, dst, b, baselineOwners(r, in.Target))
 	}
 	if err == nil {
 		err = s.checkJars(b.Manifest, false)
@@ -271,9 +285,9 @@ func (s *Workspace) submit(w http.ResponseWriter, r *http.Request) {
 	}
 	t.Note("submit", in.Source, in.Reason, releaseActor(u))
 
-	finishTicket(w, r, tx, t, repository.InsertTicket(tx, t, b))
+	s.finishTicket(w, r, tx, t, repository.InsertTicket(tx, t, b))
 }
-func finishTicket(w http.ResponseWriter, r *http.Request, tx *storage.Tx, t release.Ticket, err error) {
+func (s *Workspace) finishTicket(w http.ResponseWriter, r *http.Request, tx *storage.Tx, t release.Ticket, err error) {
 	last := t.Events[len(t.Events)-1]
 	if err == nil {
 		err = repository.Audit(tx, last.User, last.Stage, t.ID, last.Action, t.Status)
@@ -288,6 +302,11 @@ func finishTicket(w http.ResponseWriter, r *http.Request, tx *storage.Tx, t rele
 	}
 	log.Ctx(r.Context()).Info().Str("ticket_id", t.ID).Str("action", last.Action).Str("stage", last.Stage).
 		Str("account", last.User).Str("status", t.Status).Msg("PDG 上线单变更")
+	if last.Action == "deploy" && s.runner != nil {
+		if runner, err := s.runner.ForStage(t.Target); err == nil {
+			runner.RefreshNotices()
+		}
+	}
 	common.WriteJSON(w, people(r, t.Target).view(t))
 }
 
@@ -357,7 +376,7 @@ func (s *Workspace) review(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 422)
 			return
 		}
-		nextOps, changedOps, err := s.releaseOperations(t.Target, dst, b)
+		nextOps, changedOps, err := s.releaseOperations(t.Target, dst, b, baselineOwners(r, t.Target))
 		if err != nil {
 			http.Error(w, err.Error()+"。请提交人撤回后重新预检并提交。", 409)
 			return
@@ -393,12 +412,12 @@ func (s *Workspace) review(w http.ResponseWriter, r *http.Request) {
 			dst.TaskCount, dst.FlowCount = counts[0], counts[1]
 			dst.UpdatedAt = time.Now().Format(time.RFC3339)
 			if err := repository.SaveProject(tx, t.Target, dst, u.ID, true); err != nil {
-				finishTicket(w, r, tx, t, err)
+				s.finishTicket(w, r, tx, t, err)
 				return
 			}
 		}
 	}
 	t.Note(action, stage, in.Comment, releaseActor(u))
 
-	finishTicket(w, r, tx, t, repository.UpdateTicket(tx, t))
+	s.finishTicket(w, r, tx, t, repository.UpdateTicket(tx, t))
 }

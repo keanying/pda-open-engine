@@ -1,6 +1,6 @@
 /**
  * [INPUT]: session 的工作区与开发版本。api/pdg 请求运行与运维接口。plan 适配服务端实例与基线摘要。
- * [OUTPUT]: 提交、跟踪、停止和恢复实例。多个实例并行时优先显示已出队的实例。进入实例列表时立即刷新。手动刷新复用轮询，按工作流范围与版本恢复最近一次运行。运维版本变化时同步计划和告警确认。
+ * [OUTPUT]: 提交、跟踪、停止和恢复实例。多个实例并行时优先显示已出队的实例。进入实例列表时立即刷新。手动刷新复用轮询，按工作流范围与版本恢复最近一次运行。开发页调度前和运维版本变化时同步计划和告警确认。
  * [POS]: ProjectFrame 挂载期间订阅状态。离开页面停止轮询，服务端继续执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -153,7 +153,7 @@ export async function stop(id = run.value?.id) {
     notify(describe(e), true)
   }
 }
-async function readOps(id) {
+export async function readOps(id) {
   const fresh = await loadProject()
   if (fresh.id !== id || id !== project.value?.id) throw Error('工作区已更换，请刷新页面')
   if (fresh.opsRevision > project.value.opsRevision)

@@ -1,15 +1,16 @@
 <!--
-[INPUT]: PDD 可见接口、统一环境选择与个人记录、会话和授权菜单、路由、模块图标、消息与编辑器保存。
+[INPUT]: PDD 可见接口、统一环境选择与个人记录、会话和授权菜单、模块路由及跨标签页导航、审批与基线消息、编辑器保存。
 [OUTPUT]: 浅色圆角悬浮、用圆角按钮收展的侧栏和独立导航，侧栏标题随模块切换，PDD 创建步骤高亮「API 目录」，顶栏用浅色图标条切换已启用模块（悬停显示模块名），抽屉在图标旁显示模块名和代码，在全局搜索旁提供全站环境入口和记录同步失败提示、系统健康悬浮卡片和记录入口。
 [POS]: 受限页由 EmptyState 撑满主内容区，居中显示插画与管理员提示。浏览器标题由 index.html 固定。顶栏按模型、标签名称或编码搜索。窗口宽度跨过 1024px 时收起导航抽屉和模块菜单。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {computed,defineAsyncComponent,ref,onMounted,onUnmounted,watch} from 'vue'
-import {routes,aliases,menus} from './router/routes'
+import {routes,menus} from './router/routes'
+import {routeFor,moduleLink} from './router/navigation.js'
 import {ui,go} from './store/workspace'
 import {flushEditors} from './store/editorSave'
-import { pending, unread, refreshInbox } from './store/inbox'
+import { pending, unread, refreshInbox, refreshAlerts } from './store/inbox'
 import {mock} from './mock/mock'
 import {identity,leaveWorkspace,can,canPage,canModule,securityMenu,mayListMyReleases,mayRelease} from './store/identity'
 import {serviceRequest} from './api/http'
@@ -37,10 +38,10 @@ const pages=import.meta.glob('./pages/*/*.vue')
 const views=Object.fromEntries(routes.map(({page,group})=>[page,defineAsyncComponent(pages[`./pages/${group.toLowerCase()}/${page}.vue`])]))
 // 旧页面标识按 aliases 跳到新页面（如 PDQ 的旧查询页 → 即席查询），并改写地址栏
 function resolve(){
- const page=location.hash.slice(2)
- const to=page==='releases' && !mayRelease() && mayListMyReleases() ? 'review' : aliases[page]
- if(to) history.replaceState(null,'','#/'+to)
- return routes.find(r=>r.page===(to||page))||routes[0]
+ let target=routeFor(location.hash)
+ if(target.page==='releases' && !mayRelease() && mayListMyReleases())target=routeFor('#/review')
+ if(location.hash.split('?')[0]!=='#/'+target.page)history.replaceState(null,'','#/'+target.page)
+ return target
 }
 const route=ref(resolve()),group=computed(()=>route.value.group)
 const drawer=ref(false), picker=ref(false), search=ref(), actions=ref(), sidebar=ref()
@@ -65,11 +66,11 @@ const nav=computed(()=>{
 })
 const contacts=identity.accessContacts.filter(name=>name!=='平台管理员' && name!=='管理员').join('、')
 const administrator=contacts?'平台管理员（'+contacts+'）':'平台管理员'
-const active=computed(()=>route.value.page==='projectQuery'?'development':route.value.page)
+const active=computed(()=>route.value.page)
 const moduleName=computed(()=>menus.PDA.find(m=>m.badge===group.value)?.label||'数据平台引擎')
 const hints=['搜索模型、标签名称或编码']
 function openRecords(){
- if(!canModule('PDA') || !allowed.value)location.hash='/review'
+ if(!canModule('PDA') || !allowed.value)go('review')
  else actions.value?.records()
 }
 function globalSearch(keyword){
@@ -97,14 +98,19 @@ function closeNav(){drawer.value=false;picker.value=false}
 function updateInbox(){
  if(canModule('PDA'))refreshInbox()
 }
+let noticeTimer
 onMounted(()=>{
  updateInbox()
+ if (canModule('PDA') && canModule('PDG')) {
+  noticeTimer = setInterval(() => { if (!document.hidden) refreshAlerts() }, 15000)
+ }
  window.addEventListener('focus',updateInbox)
  window.addEventListener('hashchange',change)
  window.addEventListener('keydown',hotkey)
  desktop.addEventListener('change',closeNav)
 })
 onUnmounted(()=>{
+ clearInterval(noticeTimer)
  window.removeEventListener('focus',updateInbox)
  window.removeEventListener('hashchange',change)
  window.removeEventListener('keydown',hotkey)
@@ -112,7 +118,7 @@ onUnmounted(()=>{
 })
 </script>
 <template>
-<div class="flex min-h-screen" :style="{'--side':mini?'calc(76px * var(--z))':'calc(184px * var(--z))'}">
+<div class="flex min-h-screen" :style="{'--side':mini?'calc(76px * var(--z))':'calc(184px * var(--z))'}" @click.capture="moduleLink">
  <button v-if="drawer" aria-label="关闭菜单" class="fixed inset-0 z-30 bg-slate-900/30 lg:hidden" @click="drawer=false"></button>
  <button v-if="picker" aria-label="关闭模块切换" tabindex="-1" class="fixed inset-0 z-40 cursor-default" @click="picker=false"></button>
  <div class="shrink-0 fixed top-0 left-0 z-40 h-[100dvh] py-3 pl-3 lg:sticky lg:self-start transition-[width] duration-200"

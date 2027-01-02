@@ -1,7 +1,7 @@
 <!--
-[INPUT]: 只读状态同时约束表单和参数回调。任务、工作流或查询参数。parameters 校验每行。timeParams 提供时间格式和预览。v-choice 列出格式。DatePicker 编辑固定时间。
-[OUTPUT]: 逐行编辑固定值和相对时间。查询页接收参数副本。其他更改写入开发草稿。
-[POS]: 开发和查询的右栏。收展状态交由 Dock 保存。
+[INPUT]: Studio 传入任务或工作流及只读状态。parameters 校验每行。timeParams 提供时间格式和预览。v-choice 列出格式。DatePicker 编辑固定时间。
+[OUTPUT]: 逐行编辑固定值和相对时间。同步更新开发草稿的参数和环境变量。只读时阻止写入。
+[POS]: 数据开发的参数侧栏。收展状态交由 Dock 保存。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -11,28 +11,19 @@ import { modify } from '../workspace/session'
 import { listOf, isFlow } from '../development/design'
 import { parameterIssues, envOf, types, fieldType } from './parameters'
 import { formats, units, isTemporal, defaultUnit, resolveParameter } from './timeParams'
-const props = defineProps({ target: { type: Object, required: true }, query: Boolean, readonly: Boolean })
-const emit = defineEmits(['replace'])
-const key = props.query ? 'pda.pdg.queryParamsPinned' : 'pda.pdg.paramsPinned'
+const props = defineProps({ target: { type: Object, required: true }, readonly: Boolean })
 const table = ref()
-const title = computed(() => (props.query ? '查询参数' : isFlow(props.target) ? '工作流参数' : '任务参数'))
+const title = computed(() => (isFlow(props.target) ? '工作流参数' : '任务参数'))
 const rows = computed(() => props.target.parameters || [])
 const issues = computed(() => parameterIssues(rows.value))
 const error = computed(() => issues.value.find(Boolean))
 const hint = computed(
   () =>
     error.value ||
-    'T 代表运行时刻。T-1 往前、T+1 往后，按所选单位计算。也可使用 $[yyyyMMdd-1] 表示前一天。' +
-      (props.query ? '参数随查询保存。' : '参数随开发内容提交。')
+    'T 代表运行时刻。T-1 往前、T+1 往后，按所选单位计算。也可使用 $[yyyyMMdd-1] 表示前一天。参数随开发内容提交。'
 )
 function edit(fn, merge) {
   if (props.readonly) return
-  if (props.query) {
-    const data = structuredClone(rows.value)
-    fn(data)
-    emit('replace', data)
-    return
-  }
   modify(
     listOf(props.target),
     props.target.id,
@@ -72,7 +63,7 @@ async function add() {
 }
 </script>
 <template>
-  <Dock class="param-rail" right :preference="key" :title="title" icon="fa-sliders">
+  <Dock class="param-rail" right preference="pda.pdg.paramsPinned" :title="title" icon="fa-sliders">
     <template #badge>
       <i v-if="error" class="fa-solid fa-circle-exclamation param-alert" v-tip="error" :aria-label="error"></i>
       <b v-else class="dg-chip !px-1">{{ rows.length }}</b>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台身份、环境、元数据事务、domain 校验规则和 zerolog。
- * [OUTPUT]: 运维写入固定基线创建环境，检查执行模式、调度和基线涉及的上线锁。提交工作区前复核新任务配置、锁、版本和受影响的周期计划。
+ * [OUTPUT]: 运维写入绑定基线负责人和创建环境，提交后刷新站内消息。检查执行模式、调度和基线涉及的上线锁。提交工作区前复核新任务配置、锁、版本和受影响的周期计划。
  * [POS]: 旧项目路径只用于兼容性测试。线上仅提供单工作区入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -184,7 +184,7 @@ func (s *Workspace) projects(w http.ResponseWriter, r *http.Request) {
 			p.FlowCount = counts[1]
 			p.Workspace = in.Data
 		case "ops":
-			in.Data, err = domain.BindBaselineOrigins(p.Ops, in.Data, stage)
+			in.Data, err = domain.BindBaselines(p.Ops, in.Data, stage, baselineOwners(r, stage))
 			if err != nil {
 				http.Error(w, err.Error(), 422)
 				return
@@ -242,6 +242,11 @@ func (s *Workspace) projects(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "DELETE" {
 		common.WriteJSON(w, map[string]bool{"deleted": true})
 		return
+	}
+	if s.runner != nil && part == "ops" {
+		if runner, err := s.runner.ForStage(stage); err == nil {
+			runner.RefreshNotices()
+		}
 	}
 	common.WriteJSON(w, p.Summary)
 }

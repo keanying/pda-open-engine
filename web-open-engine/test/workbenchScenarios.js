@@ -1,6 +1,6 @@
 /**
  * [INPUT]: metricBrowser 的隔离应用与真实登录会话。仅写临时库，使用授权模型元数据。
- * [OUTPUT]: 对比宽屏和窄屏的历史空态、详情和文档宽度。验证标签入口、本体目录和普通 API 草稿。注释中的参数名不影响发布。核对无会话调用、订阅与文档、指标目录返回和窄屏交互。
+ * [OUTPUT]: 对比宽屏和窄屏的历史空态、详情和文档宽度。验证标签入口、本体目录和普通 API 草稿。注释中的参数名不影响发布。核对无会话调用、订阅、原标签打开文档、指标目录返回和窄屏交互。
  * [POS]: 补充指标对账用例。从页面操作进入，核对下载文件和显示的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,7 +20,7 @@ async function setup(t){
  const click=(name,root)=>action(name,root).click()
  const input=(name,root=modal)=>root.getByLabel(name,{exact:true})
  const enter=async(route,name)=>{
-  await page.goto(url+'/#/'+route)
+  await page.goto(url+'/?env=dev#/'+route)
   if(name)await click(name,page)
  }
  const close=async()=>{
@@ -157,7 +157,8 @@ test('普通接口与标签 · 按需看代码、切换结果、密钥遮蔽、�
  assert.deepEqual(Object.keys(result.data[0]),['orders'])
  await bounds(drawer)
  await click('接口文档',drawer)
- await page.waitForURL('**/#/documentation')
+ await page.waitForURL(url+'/?env=dev#/documentation')
+ assert.equal(page.context().pages().length,1,'接口文档应在 PDD 原标签打开')
  await click('请求参数',page)
  await page.locator('#doc').getByText('apiId',{exact:true}).waitFor()
  await click('调用示例',page)

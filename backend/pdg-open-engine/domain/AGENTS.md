@@ -9,6 +9,6 @@ validation.go 校验目录、节点、任务、参数、调度、基线与查询
 schedule.go 解析五段 Cron、IANA 时区和生效窗口。按计划时区匹配触发分钟和补数区间。拒绝歧义边界和超量请求。
 lease.go 区分编辑租约和无令牌的上线锁。识别当前占锁人，禁止通过 JSON 传递内部会话与标签页标识。
 task_policy.go 校验新建类型和 SQL 引擎。新增 Flink 固定实时。提交与试跑均锁定原任务属性。
-baseline.go 拒绝歧义键，以当前环境标记新基线。已有基线沿用原创建环境。
+baseline.go 拒绝歧义键，以当前环境标记新基线。已有基线沿用原创建环境。按环境账号目录绑定负责人。启用或变更旧告警时补绑账号。向调度器提供保障规则。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

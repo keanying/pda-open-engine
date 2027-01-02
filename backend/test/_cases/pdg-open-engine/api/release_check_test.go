@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离的开发、预发工作区，完整运行、选区和草稿实例。
- * [OUTPUT]: 检查空流程、主流程覆盖、来源时区、目标原有计划、无调度旧单补验、旧单锁定与冻结发布。区分审批和发布候选人。
+ * [OUTPUT]: 检查空流程、主流程覆盖、来源时区、目标原有计划、目标基线负责人、无调度旧单补验、旧单锁定与冻结发布。区分审批和发布候选人。
  * [POS]: 沿用真实 HTTP 路由与本地运行服务，不使用外部数据源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -40,13 +40,20 @@ func TestReleaseChecksExistingTargetSchedule(t *testing.T) {
 	}
 	// 计划只存在于目标环境。原有空节点填入脚本后，预发 DLC 不再能执行它。
 	b := release.Bundle{Workspace: bytes.Replace(dst.Workspace, []byte("# 待补"), []byte("print(1)"), 1)}
-	if _, _, err = s.releaseOperations("pre", dst, b); err == nil || !strings.Contains(err.Error(), "预发计划") || !strings.Contains(err.Error(), "DLC") {
+	if _, _, err = s.releaseOperations("pre", dst, b, nil); err == nil || !strings.Contains(err.Error(), "预发计划") || !strings.Contains(err.Error(), "DLC") {
 		t.Fatalf("目标原有调度未复核：%v", err)
 	}
 	b.Workspace = bytes.Replace(dst.Workspace, []byte("SELECT 1"), []byte("SELECT 2"), 1)
-	next, changed, err := s.releaseOperations("pre", dst, b)
+	next, changed, err := s.releaseOperations("pre", dst, b, nil)
 	if err != nil || changed || !domain.SameJSON(next, dst.Ops) {
 		t.Fatalf("只更新 SQL 不应改写目标调度：%v %s", err, next)
+	}
+	b.Manifest.Items = []release.Item{{ID: "b", Kind: "baseline", Status: "added", After: json.RawMessage(`{"id":"b","name":"日报","time":"08:00","events":["late"],"target":"main","ownerId":"ops","enabled":true}`)}}
+	if _, _, err = s.releaseOperations("pre", dst, b, map[string]string{"dev": "开发"}); err == nil || !strings.Contains(err.Error(), "负责人") {
+		t.Fatal("预发缺少负责人应阻止发布", err)
+	}
+	if _, changed, err = s.releaseOperations("pre", dst, b, map[string]string{"ops": "运维"}); err != nil || !changed {
+		t.Fatal("预发有可用负责人应正常合并", err)
 	}
 }
 

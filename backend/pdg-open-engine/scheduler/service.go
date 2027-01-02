@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 指标调度回调、配置、元数据目录、执行上下文和可选的 DLC。
- * [OUTPUT]: Start 为每个启用环境创建调度器，隔离并发、取消、时区、历史和执行器。
+ * [OUTPUT]: Start 为每个启用环境创建调度器，隔离并发、取消、时区、历史和执行器。基线时钟独立于任务派发开关。
  * [POS]: HTTP 层只调用 Runner。共享业务库由宿主关闭。离线运行结束后释放 runs.db。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -32,6 +32,9 @@ type Runner struct {
 	Mode         string
 	Scheduled    bool
 	Zone         *time.Location
+	noticeMu     sync.Mutex
+	clocks       sync.WaitGroup
+	stopClocks   context.CancelFunc
 	cancels      sync.Map
 	slots        chan struct{}
 	previewDelay time.Duration
@@ -68,8 +71,11 @@ func StartWithMetrics(ctx context.Context, c execution.Config, s *repository.Cat
 			r.journal = &journal{j.db, r.Zone}
 		}
 	}
+	clockContext, stop := context.WithCancel(ctx)
+	root.stopClocks = stop
 	for _, stage := range s.Stages {
 		r := all[stage]
+		root.clocks.Go(func() { r.observeNotices(clockContext) })
 		if r.Scheduled {
 			r.wg.Add(1)
 			go r.scheduleLoop()
@@ -140,7 +146,14 @@ func (r *Runner) ForStage(stage string) (*Runner, error) {
 	return child, nil
 }
 
-func (r *Runner) Close() error { r.Wait(); return r.journal.db.Close() }
+func (r *Runner) Close() error {
+	if r.stopClocks != nil {
+		r.stopClocks()
+		r.clocks.Wait()
+	}
+	r.Wait()
+	return r.journal.db.Close()
+}
 
 func (r *Runner) Cancel(space, key string) error {
 	if err := r.journal.cancel(space, key); err != nil {

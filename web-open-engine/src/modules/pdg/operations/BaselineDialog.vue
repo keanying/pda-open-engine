@@ -1,11 +1,12 @@
 <!--
-[INPUT]: 上线锁、公共 FormDialog 提供弹窗。当前环境和创建来源、服务时区、已提交的保障对象与打开时的运维版本。v-choice 筛选保障对象，DatePicker 选择保障时间。
-[OUTPUT]: 保存基线名称、保障对象、每日截止时间、负责人和页面告警规则。
+[INPUT]: 上线锁、公共 FormDialog 提供弹窗。当前环境的工作台与数据开发账号、创建来源、服务时区、已提交的保障对象与打开时的运维版本。v-choice 筛选保障对象，DatePicker 选择保障时间。
+[OUTPUT]: 保存基线名称、保障对象、每日截止时间、负责人账号和站内告警规则。
 [POS]: 只写运维版本。草稿中的新对象需先在数据开发提交。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
-import { reactive, ref } from 'vue'
+import { reactive, ref, onMounted } from 'vue'
+import { loadBaselineOwners } from '../../../api/pdg.js'
 import { site, stageName } from '../../../store/pdgEnvironment.js'
 import { releaseLocked, lockReason } from '../workspace/leases'
 import { committed as doc, project, uid, describe, notify } from '../workspace/session'
@@ -18,10 +19,22 @@ const emit = defineEmits(['close'])
 const openedVersion = project.value.opsRevision
 const busy = ref(false)
 const error = ref('')
+const owners = ref([])
+const loadingOwners = ref(true)
+onMounted(async () => {
+  try {
+    owners.value = await loadBaselineOwners()
+  } catch (e) {
+    error.value = describe(e)
+  } finally {
+    loadingOwners.value = false
+  }
+})
 const form = reactive({
   id: uid(),
   originStage: props.item ? props.item.originStage : site.stage,
   name: '',
+  ownerId: '',
   owner: '',
   target: '',
   enabled: true,
@@ -40,13 +53,20 @@ async function save() {
   const locked = [props.item?.target, form.target].find(releaseLocked)
   error.value = locked ? lockReason(locked) : checkBaseline(form, ops.baselines)
   if (error.value) return
+  const owner = owners.value.find(user => user.id === form.ownerId)
+  if (!owner && form.events.length) {
+    error.value = '请为基线告警选择负责人账号'
+    return
+  }
   const item = {
     ...form,
+    ownerId: owner?.id || '',
+    owner: owner?.name || '',
     name: form.name.trim(),
     events: [...form.events],
     lead: form.events.includes('warning') ? form.lead : 0
   }
-  const same = ['target', 'time', 'lead', 'enabled'].every((key) => props.item?.[key] === item[key])
+  const same = ['target', 'time', 'lead', 'enabled', 'ownerId'].every((key) => props.item?.[key] === item[key])
   if (!same || item.events.length !== props.item.events?.length || item.events.some((event) => !props.item.events.includes(event)))
     delete item.ack
   const baselines = props.item ? ops.baselines.map((b) => (b.id === item.id ? item : b)) : [item, ...ops.baselines]
@@ -63,13 +83,24 @@ async function save() {
 }
 </script>
 <template>
-  <Modal :title="item ? '编辑基线' : '新建基线'" :busy="busy" :error="error" @submit="save" @close="emit('close')">
+  <Modal :title="item ? '编辑基线' : '新建基线'" :busy="busy || loadingOwners" :error="error" @submit="save" @close="emit('close')">
     <p class="hint">当前环境 · {{ stageName[site.stage] }}　仅监控本环境实例，随保障对象发布到下一环境。</p>
     <div class="dg-grid">
       <label
         >基线名称<input v-model.trim="form.name" maxlength="100" required autofocus placeholder="填写基线名称"
       /></label>
-      <label>负责人<input v-model.trim="form.owner" maxlength="60" placeholder="填写值班人或团队" /></label>
+      <div class="grid gap-1">
+        <label for="dg-owner">负责人</label>
+        <select v-choice data-searchable="按姓名或账号筛选" id="dg-owner" aria-label="负责人"
+          v-model="form.ownerId" :disabled="loadingOwners">
+          <option v-if="loadingOwners && item?.ownerId" :value="item.ownerId">{{ item.owner }} · {{ item.ownerId }}</option>
+          <option value="">{{ loadingOwners ? '正在加载账号' : '选择负责人' }}</option>
+          <option v-for="user in owners" :key="user.id" :value="user.id">{{ user.name }} · {{ user.id }}</option>
+        </select>
+        <small v-if="item?.owner && !loadingOwners && !owners.some(user => user.id === item.ownerId)" class="text-amber-700">
+          原负责人「{{ item.owner }}」未绑定可用账号，请重新选择。
+        </small>
+      </div>
     </div>
     <div class="grid gap-2">
       <label for="dg-target">保障对象</label>
@@ -121,7 +152,7 @@ async function save() {
         {{
           timezone || '服务时区'
         }}
-        判断。告警展示在数据基线和基线监控中，不向负责人发送外部消息。取消所有勾选可仅跟踪状态。
+        判断。告警和恢复会通知负责人的消息中心。取消所有勾选可仅跟踪状态。
       </p>
     </fieldset>
   </Modal>

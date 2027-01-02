@@ -1,13 +1,13 @@
 /**
  * [INPUT]: api/pdg 的工作区、leases 的云端版本和编辑锁、cache 的个人草稿、history 的增量记录和 submit 的提交结果。
  * [OUTPUT]: 独立同步新增文件与画布成员。向运维页提供已提交的保障对象和调度对象。刷新时保留不冲突的草稿并清理过期撤销记录。
- * [POS]: 协调开发草稿、锁和服务端版本。开发同步不替换查询和运维版本。
+ * [POS]: 协调开发草稿、锁和服务端版本。开发同步保留独立的运维版本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { computed, reactive, ref, shallowRef, onMounted, onBeforeUnmount, toRaw } from 'vue'
+import { computed, reactive, ref, shallowRef, onMounted, onBeforeUnmount } from 'vue'
 import { workspaceError } from '../../../store/health'
 import { site, applySite, developer } from '../../../store/pdgEnvironment.js'
-import { loadProject, savePart, getMetadata, loadEnvironments } from '../../../api/pdg'
+import { loadProject, getMetadata, loadEnvironments } from '../../../api/pdg'
 import { requireFlowAccess, requireLocks, connectLocks, disconnectLocks, release, remoteVersion, pollLocks } from './leases'
 import { submitAddition, submitDraft } from './submit.js'
 import { edits, rebase } from './rebase'
@@ -339,13 +339,6 @@ export async function commit() {
   } finally {
     state.submitting = false
   }
-}
-export async function saveSection(part, data) {
-  const p = project.value
-  const key = part === 'queries' ? 'queryRevision' : 'opsRevision'
-  const result = await savePart(p.id, part, p[key], data)
-  if (project.value?.id === p.id)
-    project.value = { ...project.value, [part]: toRaw(data), [key]: result[key], updatedAt: result.updatedAt }
 }
 export function download(name, data, type = 'application/json') {
   const a = document.createElement('a')

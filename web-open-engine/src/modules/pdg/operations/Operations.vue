@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 公共 FormDialog 提供弹窗。上线锁、当前环境的运维授权和 PDS 申请入口、工作区运维记录、已提交的工作区、服务端实例与调度表单。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
-[OUTPUT]: 上线锁定期间禁改调度。显示本环境调度开关，切入列表时刷新实例。显示运行人并支持按姓名和账号搜索。按实例打开只读依赖图、任务列表和独立日志。展示上次调度结果。排队期间可停止。补数和重跑共用预检。
+[INPUT]: 公共 FormDialog 提供弹窗。上线锁、当前环境的运维授权和 PDS 申请入口、工作区运维记录、服务端实例、调度表单和消息中的实例、基线与节点标识。TaskIcon 区分调度对象。v-choice 选择运维与实例状态。
+[OUTPUT]: 上线锁定期间禁改调度。显示本环境调度开关，切入列表时刷新实例。显示运行人并支持按姓名和账号搜索。从消息定位真实实例与对应节点。归档后定位基线。按实例打开只读依赖图、任务列表和日志。展示上次调度结果。排队期间可停止。补数和重跑共用预检。提交后清除旧实例定位。
 [POS]: 只修改运维版本，不替换用户未提交的开发草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -26,7 +26,12 @@ import ScheduleDialog from './ScheduleDialog.vue'
 import TaskIcon from '../tasks/TaskIcon.vue'
 import Modal from '../../../components/base/FormDialog.vue'
 const sections = { schedules: '周期任务', instances: '运行实例', baselines: '基线监控' }
-const part = ref('schedules'),
+const params = new URLSearchParams(location.hash.split('?')[1])
+const fromNotice = ref(params.get('baseline') || '')
+const runId = params.get('run')
+const target = params.get('target') || ''
+const linkHint = ref('')
+const part = ref(runId ? 'instances' : fromNotice.value ? 'baselines' : 'schedules'),
   query = ref(''),
   filter = ref(''),
   page = ref(1),
@@ -74,6 +79,7 @@ watch(part, () => {
 watch([query, filter, size], () => (page.value = 1))
 watch(filtered, (r) => (page.value = Math.min(page.value, Math.max(1, Math.ceil(r.length / size.value)))))
 function submitted() {
+  clearNotice()
   modal.value = ''
   part.value = 'instances'
   query.value = filter.value = ''
@@ -85,6 +91,33 @@ function open(name, item) {
   modal.value = name
   active.value = item
   error.value = ''
+}
+function clearNotice() {
+  if (!fromNotice.value && !linkHint.value) return
+  fromNotice.value = linkHint.value = ''
+  history.replaceState(history.state, '', '#/operations')
+}
+watch(part, (next, previous) => {
+  if (previous === 'baselines' || next === 'schedules') clearNotice()
+})
+if (runId) {
+  // 首次列表返回后只定位一次。后续轮询不能重新打开已关闭的弹窗。
+  let located = false
+  watch(mode, (ready) => {
+    if (!ready || located || part.value !== 'instances') return
+    located = true
+    const record = records.value.find(row => row.id === runId && row.snapshot?.project === project.value.id)
+    if (record) {
+      open('detail', record)
+    } else {
+      linkHint.value = '原实例已归档或不可见，无法打开该次日志。'
+      if (fromNotice.value) part.value = 'baselines'
+    }
+  }, { immediate: true })
+}
+function closeDetail() {
+  modal.value = ''
+  clearNotice()
 }
 async function refresh() {
   busy.value = true
@@ -130,6 +163,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
       <i class="fa-solid fa-plus"></i>配置周期任务
     </button>
   </header>
+  <p v-if="linkHint" role="status" class="text-amber-700">{{ linkHint }}</p>
   <RunBar @open="toDev" />
   <section class="panel dg-stack flex-1 !p-0 overflow-hidden">
     <nav class="dg-tabs px-4">
@@ -137,7 +171,7 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
         {{ label }} <small>{{ key === 'instances' ? records.length : project.ops[key].length }}</small>
       </button>
     </nav>
-    <Baselines v-if="part === 'baselines'" embedded />
+    <Baselines v-if="part === 'baselines'" embedded :baseline="fromNotice" :target="target" @clear-focus="clearNotice" />
     <template v-else>
       <div class="dg-bar px-4 py-3">
         <span class="hint">{{
@@ -270,7 +304,8 @@ const toggle = (item) => change(rows.value.map((r) => (r.id === item.id ? { ...r
     </template>
   </section>
   <ScheduleDialog v-if="modal === 'schedule'" :item="active" @close="modal = ''" />
-  <InstanceDialog v-else-if="modal === 'detail'" :key="active.id" :record="active" @close="modal = ''" @submitted="submitted" />
+  <InstanceDialog v-else-if="modal === 'detail'" :key="active.id" :record="active"
+    :focus-node="active.id === runId ? target : ''" @close="closeDetail" @submitted="submitted" />
   <RecoveryDialog v-else-if="modal === 'backfill' || modal === 'rerun'"
     :record="modal === 'rerun' ? active : undefined" :schedule="modal === 'backfill' ? active : undefined"
     @close="modal = ''" @submitted="submitted" />

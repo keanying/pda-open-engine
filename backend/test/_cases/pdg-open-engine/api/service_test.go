@@ -1,6 +1,6 @@
 /**
  * [INPUT]: testdb 显式准备工作流。内嵌项目、临时目录和 HTTP 测试请求。
- * [OUTPUT]: 验证空库忽略旧文件、显式导入后重启保留已入库内容、目录深度、旧存储兼容、读写冲突、基线告警与程序包往返。
+ * [OUTPUT]: 验证空库忽略旧文件、显式导入后重启保留已入库内容、目录深度、旧存储兼容、读写冲突、基线告警、旧基线补绑和程序包往返。
  * [POS]: 只操作临时数据，使用隔离的 SQLite 元数据，不接外部作业引擎。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -271,6 +271,9 @@ func TestWorkspaceBaseline(t *testing.T) {
 	}
 	save(0, 200)
 	save(0, 409)
+	b["enabled"] = "true"
+	save(1, 422)
+	b["enabled"] = true
 	b["lead"] = 0
 	save(1, 422)
 	b["lead"] = 5
@@ -288,6 +291,25 @@ func TestWorkspaceBaseline(t *testing.T) {
 	delete(b, "events")
 	delete(b, "target")
 	save(1, 200)
+}
+
+func TestLegacyBaselineOwner(t *testing.T) {
+	old := json.RawMessage(`{"baselines":[{"id":"b","name":"日报","time":"08:00","enabled":true,"target":"main","events":["late"],"owner":"开发"}]}`)
+	owners := map[string]string{"dev": "开发"}
+	paused := bytes.Replace(old, []byte("true"), []byte("false"), 1)
+	if _, err := domain.BindBaselines(old, paused, "dev", owners); err != nil {
+		t.Fatal(err)
+	}
+	for _, next := range [][]byte{old, bytes.Replace(paused, []byte("late"), []byte("failed"), 1)} {
+		if _, err := domain.BindBaselines(paused, next, "dev", owners); err == nil {
+			t.Fatal("旧基线启用或变更告警时应补绑账号")
+		}
+	}
+	bound := bytes.Replace(old, []byte(`"owner":"开发"`), []byte(`"ownerId":"dev","owner":"别名","ack":"old"`), 1)
+	got, err := domain.BindBaselines(paused, bound, "dev", owners)
+	if err != nil || !bytes.Contains(got, []byte(`"owner":"开发"`)) || bytes.Contains(got, []byte("ack")) {
+		t.Fatal(string(got), err)
+	}
 }
 
 func TestEmptyWorkspace(t *testing.T) {

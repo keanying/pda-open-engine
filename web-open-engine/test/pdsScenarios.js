@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 本机独立 StarRocks 联调实例、受限的分析师账号和八角色测试中的管理员、运维账号。
+ * [INPUT]: 本机独立 StarRocks 联调实例的开发环境链接、受限的分析师账号和八角色测试中的管理员、运维账号。
  * [OUTPUT]: 验证 SQL 补列、模型申请、驳回、撤回、重跑、CSV 与 Excel 导出、回收和审计。核对审批资格、旧快照和行过滤。
  * [POS]: 复用 starrocksClient。只在 --setup 建立专用分析师。清理只触及本轮查询文件和单据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -9,7 +9,7 @@ import {randomBytes} from 'node:crypto'
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {chromium} from 'playwright-core'
-import {baseURL, client, sql, work} from './starrocksClient.js'
+import {devURL, client, sql, work} from './starrocksClient.js'
 
 const analyst = 'pds_it_analyst', manager = 'pdq_it_admin'
 const accounts = 'pdg/session/accounts', requests = 'pdg/session/requests'
@@ -128,7 +128,7 @@ async function verifyAudit({review,admin,api,ops,denied,grant,result,exp,again})
   assert.deepEqual(downloads.filter(r=>r.result==='denied').map(r=>r.actor).sort(),[analyst,analyst,manager,'pdq_it_ops'].sort())
   assert.ok(downloads.every(row=>row.kind==='export' && row.fields===2 && row.rows===2 && row.object==='CSV'))
   assert.doesNotMatch(JSON.stringify([orders,timeline]),/SELECT |buyer|10000|核对售票点|权限联调/i)
-  await review.goto(baseURL+'/#/audit')
+  await review.goto(devURL('audit'))
   await btn(review,'查询与审批').click()
   const key = field(review,'账号或编号')
   await key.fill(result.id)
@@ -168,7 +168,7 @@ async function verifyModelFlow({page,editor,modal,review,admin,api,execute,optio
   const cities = 'SELECT city FROM day_trade GROUP BY city ORDER BY city'
   await changeSQL(cities)
   const rejected = await request('首次申请')
-  await review.goto(baseURL+'/#/review')
+  await review.goto(devURL('review'))
   const decision = await handle(review,rejected,'reject','驳回','补充对账周期')
   assert.equal(decision.state,'rejected')
   assert.equal((await options()).models.day_trade,undefined)
@@ -200,11 +200,11 @@ async function verifyModelFlow({page,editor,modal,review,admin,api,execute,optio
   const xml = await handle(page,sheet,'download','下载')
   assert.ok(xml.includes('<Workbook') && xml.includes('>city<') && actual.every(city=>xml.includes('>'+city+'<')))
   assert.equal(xml.match(/<Row>/g).length,4)
-  await review.goto(baseURL+'/#/revoke')
+  await review.goto(devURL('revoke'))
   await handle(review,sheet,'revoke','回收','文件已核对')
   await api('GET',permissions(sheet.id)+'/download',undefined,{status:403})
   await api('GET','pdq/queries/'+result.id+'/rows')
-  await page.goto(baseURL+'/#/query')
+  await page.goto(devURL('query'))
   await btn(page,'模型查询').waitFor()
   await changeSQL('SELECT amount FROM day_trade')
   await execute()
@@ -234,7 +234,7 @@ async function check(browser) {
   const file = page.getByRole('navigation',{name:'查询文件夹'}).getByText(run,{exact:true})
   const modal = page.getByRole('dialog', {name:'申请数据权限', exact:true})
   const execute = () => reply(page,'/pdq/queries',()=>editor.press('Control+Enter'),202)
-  await page.goto(baseURL+'/#/query')
+  await page.goto(devURL('query'))
   await btn(page,'模型查询').waitFor()
   assert.equal(await file.count(),0)
   await btn(page.getByRole('group',{name:'即席目录'}),'新建查询').click()
@@ -268,7 +268,7 @@ async function check(browser) {
     await page.getByText('该模型已有申请审批中，通过后请重新运行。',{exact:true}).waitFor()
     assert.ok(!await modal.isVisible())
     console.log('1. 分析师缺列时原地申请，禁止重复提交、自批和运维代批')
-    await review.goto(baseURL+'/#/review')
+    await review.goto(devURL('review'))
     await btn(review,'数据与导出审批').waitFor()
     const approved = await handle(review,grant,'approve','通过','仅追加买家字段')
     assert.equal(approved.state,'approved')
@@ -311,7 +311,7 @@ async function check(browser) {
     const csv = await handle(page,exp,'download','下载')
     assert.equal(csv,'\ufeff"poi","cents"\r\n"001","10000"\r\n"002","5000"')
     console.log('3. 导出单独审批，通过前不能下载，通过后仅本人可取两列 CSV')
-    await review.goto(baseURL+'/#/revoke')
+    await review.goto(devURL('revoke'))
     await handle(review,grant,'revoke','回收','核对结束')
     await api('GET',url+'/rows',undefined,{status:404})
     await api('POST',url+'/exports',payload,{status:409})
@@ -320,7 +320,7 @@ async function check(browser) {
     assert.equal(records.find(r=>r.id===exp.id).state,'invalid')
     assert.equal(records.find(r=>r.id===grant.id).state,'revoked')
     assert.deepEqual((await options()).models.ticket.fields,scope.fields.ticket)
-    await page.goto(baseURL+'/#/query')
+    await page.goto(devURL('query'))
     await btn(page,'模型查询').waitFor()
     assert.equal(await editor.innerText(),original)
     const again = await execute()
@@ -340,7 +340,7 @@ async function check(browser) {
       if (r.state==='pending') await api('POST',permissions(r.id)+'/withdraw',{})
       if (r.state==='approved') await admin('POST',permissions(r.id)+'/revoke',{comment:'本轮联调结束'})
     }
-    if (page.url()!==baseURL+'/#/query' || !await file.isVisible()) await page.goto(baseURL+'/#/query')
+    if (page.url()!==devURL('query') || !await file.isVisible()) await page.goto(devURL('query'))
     if (await modal.isVisible()) await btn(modal,'取消').click()
     await file.click({button:'right'})
     const [removed] = await Promise.all([

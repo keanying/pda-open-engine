@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 8089 的开发者会话、StarRocks 联调样本、独立应用调用凭据。
- * [OUTPUT]: 核对精简的即席目录。点击 PDQ 的 SQL、模型、筛选和组合指标。核对发布范围、跨省限制、正式调用和多种窗口宽度。
+ * [OUTPUT]: 核对 PDQ 即席目录、SQL、模型、筛选与组合指标。验证 PDD 新标签接收查询、原页保留结果、发布范围、跨省限制、正式调用和多种窗口宽度。
  * [POS]: PDD 密钥仅写入遮蔽输入框。回收本次临时普通 API，保留可复验的固定指标示例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,16 +9,16 @@ import {randomBytes} from 'node:crypto'
 import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {chromium} from 'playwright-core'
-import {session,baseURL,work,prepare} from './starrocksClient.js'
+import {session,baseURL,devURL,openModule,work,prepare} from './starrocksClient.js'
 
 const browser=await chromium.launch({channel:process.env.PDA_TEST_BROWSER||'chrome',headless:true})
 const ctx=await browser.newContext({locale:'zh-CN',viewport:{width:1440,height:900}})
+const errors=[]
+ctx.on('page',tab=>tab.on('pageerror',e=>errors.push(e.message)))
+ctx.setDefaultTimeout(7000)
 const page=await ctx.newPage()
 const folder=join(work,'screens','analysis')
 mkdirSync(folder,{recursive:true})
-const errors=[]
-page.on('pageerror',e=>errors.push(e.message))
-page.setDefaultTimeout(7000)
 let api
 const prefix='/v1/pdq/ui'+randomBytes(5).toString('hex')+'/'
 const dialog=page.locator('dialog[open]').last()
@@ -29,17 +29,18 @@ const label=(name,root=page)=>root.getByLabel(name,{exact:true})
 const check=(name,root=page)=>root.getByRole('checkbox',{name,exact:true})
 const grid=page.locator('#query-result')
 const editor=page.locator('#editor .cm-content')
-async function capture(name){
- await page.evaluate(()=>document.fonts.ready)
- const overflow=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(
+async function capture(name,target=page){
+ await target.evaluate(()=>document.fonts.ready)
+ const overflow=await target.evaluate(()=>[document.documentElement,...document.querySelectorAll(
   '#editor,.query-tools,.model-builder,.filter-row,#result,dialog[open],.plan-actions,.semi-modal-h,.semi-modal-f'
  )].filter(n=>n.clientWidth>0&&n.scrollWidth>n.clientWidth+3).map(n=>[n.id||n.className,n.clientWidth,n.scrollWidth]))
  assert.deepEqual(overflow,[],name)
- await page.screenshot({path:join(folder,name+'.png'),animations:'disabled'})
+ await target.screenshot({path:join(folder,name+'.png'),animations:'disabled'})
  console.log('布局与截图',name)
 }
 async function enter(){
- await page.goto(baseURL+'/#/query')
+ if(page.url()===devURL('query'))await page.reload()
+ else await page.goto(devURL('query'))
  await button('模型查询').waitFor()
  assert.equal(await page.locator('#main').getByText('StarRocks',{exact:true}).count(),0)
 }
@@ -60,8 +61,10 @@ async function run(){
 async function publish(suffix,query,statement){
  const path=prefix+suffix
  const name='即席分析测试 · '+suffix
- await click('转为 API')
- await page.getByRole('dialog',{name:'新建 API',exact:true}).waitFor()
+ const target=await openModule(page,'endpoints',()=>click('转为 API'))
+ const dialog=target.locator('dialog[open]').last()
+ const modal=name=>click(name,dialog)
+ await target.getByRole('dialog',{name:'新建 API',exact:true}).waitFor()
  if(statement){
   assert.equal((await label('API 查询 SQL',dialog).inputValue()).trim(),statement)
  }else{
@@ -76,7 +79,7 @@ async function publish(suffix,query,statement){
  await dialog.getByRole('checkbox',{name:new RegExp(query.columns[0])}).waitFor()
  if(!statement)assert.equal(await dialog.getByRole('checkbox',{name:/buyer/}).isChecked(),false)
  await modal('保存草稿')
- const detail=page.getByRole('dialog',{name:name+' 详情'})
+ const detail=target.getByRole('dialog',{name:name+' 详情'})
  await click('调试',detail)
  await modal('试运行')
  await dialog.locator('.outcome').filter({hasText:'0 · 成功'}).waitFor()
@@ -87,7 +90,7 @@ async function publish(suffix,query,statement){
  await button('取消订阅',detail).waitFor()
  await click('调试',detail)
  await label('API Key',dialog).fill(await api.key())
- const reply=page.waitForResponse(r=>r.url().split('?')[0]===baseURL+'/api'+path)
+ const reply=target.waitForResponse(r=>r.url().split('?')[0]===baseURL+'/api'+path)
  await modal('发送请求')
  const response=await reply
  assert.equal(response.status(),200)
@@ -99,10 +102,12 @@ async function publish(suffix,query,statement){
  assert.deepEqual(body.data.map(row=>query.columns.map(k=>String(row[k]))),query.rows)
  assert.deepEqual(Object.keys(body.data[0]).sort(),[...query.columns].sort())
  await dialog.locator('.outcome').filter({hasText:'0 · 成功'}).waitFor()
- await capture('接口-'+suffix)
+ await capture('接口-'+suffix,target)
  console.log(suffix,response.request().method(),body.traceId,body.total,'行与 PDQ 相同')
  await click('关闭',dialog.locator('.semi-modal-h'))
  await click('关闭',detail)
+ await target.close()
+ assert.equal(await grid.locator('tbody tr').count(),query.rows.length,'转为 API 后原标签保留查询结果')
 }
 async function model(filtered){
  await enter()
@@ -244,8 +249,9 @@ try{
  assert.deepEqual(errors,[])
  console.log('PDQ 页面转 API 回归通过')
 }catch(error){
- console.error('页面异常',errors,await page.getByRole('alert').allTextContents())
- await page.screenshot({path:join(folder,'failure.png')})
+ const failed=ctx.pages().at(-1)
+ console.error('页面异常',errors,await failed.getByRole('alert').allTextContents())
+ await failed.screenshot({path:join(folder,'failure.png')})
  throw error
 }finally{
  try{

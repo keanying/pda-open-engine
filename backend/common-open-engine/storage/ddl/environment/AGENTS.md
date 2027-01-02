@@ -13,4 +13,5 @@
 
 0008_metrics.sql 按环境存指标、任务、发布版本、订阅、密钥摘要、批次和审计。
 0009_data_audit.sql 分环境存查询、授权申请、处理和下载摘要。按账号和关联编号定位流水。
+0010_baseline_notices.sql 保存负责人每日基线消息。用告警版本校验已读回执。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

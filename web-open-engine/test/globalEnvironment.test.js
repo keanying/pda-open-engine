@@ -1,14 +1,14 @@
 /**
  * [INPUT]: 真实会话恢复和集合保存模块，模拟同源路由、用户和浏览器会话存储。
- * [OUTPUT]: 验证首次加载不恢复旧版缓存。验证非 PDG 登录、同账号跨环境、本窗口草稿、冲突与异步回执。
+ * [OUTPUT]: 验证链接和登录环境、禁用环境拒绝、同账号跨环境、本窗口草稿、冲突与异步回执。
  * [POS]: 全站环境契约回归。PDG 特有的跨库操作另见 pdgEnvironment.test.js。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { serviceRequest } from '../src/api/http.js'
+import { serviceJSON, serviceRequest } from '../src/api/http.js'
 import { identity, scoped, environmentKey, accountKey } from '../src/store/identity.js'
-import { restoreEnvironment, site, switchStage } from '../src/store/environment.js'
+import { linkedStage, restoreEnvironment, site, switchStage } from '../src/store/environment.js'
 
 const header = 'X-PDA-Environment'
 const session = (environment = 'dev', id = 'alice') => ({
@@ -22,7 +22,8 @@ function setup(t, handle) {
   const original = { ...identity }
   const prefs = new Map()
   globalThis.window = new EventTarget()
-  globalThis.location = { reload() { throw new Error('意外刷新') } }
+  globalThis.location = new URL('https://local.test/pda/')
+  globalThis.history = { replaceState(_state, _title, url) { location.href = new URL(url, location) } }
   globalThis.sessionStorage = {
     getItem: key => prefs.get(key), setItem: (key, value) => prefs.set(key, value), removeItem: key => prefs.delete(key)
   }
@@ -36,6 +37,7 @@ function setup(t, handle) {
     globalThis.fetch = old
     delete globalThis.window
     delete globalThis.location
+    delete globalThis.history
     delete globalThis.sessionStorage
   })
   return prefs
@@ -51,6 +53,7 @@ test('PDQ 独立登录后恢复预发授权，五个服务共用环境。账号�
   })
   prefs.set('pda.user.platform:alice:pda.pdg.environment', 'pre')
   const current = await restoreEnvironment(session())
+  assert.equal(location.search + location.hash, '?env=pre#/home')
   assert.equal(current.user.revision, 7)
   assert.deepEqual(identity.accessContacts, ['pre-admin'])
   assert.equal(site.stage, 'pre')
@@ -62,6 +65,7 @@ test('PDQ 独立登录后恢复预发授权，五个服务共用环境。账号�
   assert.ok(requests.every(([, env, id]) => env === 'pre' && id === 'alice'))
   assert.notEqual(environmentKey('data'), 'data')
   prefs.set(preference, 'pre')
+  location.search = ''
   await restoreEnvironment({ ...session(), stages: ['dev', 'prod'] })
   assert.equal(identity.environment, 'dev')
   assert.equal(environmentKey('data'), 'data')
@@ -88,9 +92,51 @@ test('响应环境不匹配、目标账号变化或环境停用时，不刷新�
   await assert.rejects(switchStage('prod'), /账号或环境已变更/)
   assert.deepEqual([calls, leaves, prefs.size, site.stage], [2, 0, 0, 'dev'])
   prefs.set(accountKey('pda.pdg.environment'), 'prod')
+  location.search = ''
   await assert.rejects(restoreEnvironment(session()), /账号或环境已变更/)
   assert.equal(identity.user, null)
   assert.equal(identity.environment, '')
+})
+
+test('复制链接、刷新和登录以地址为准，切换环境丢弃原运维定位', async t => {
+  const seen = []
+  const prefs = setup(t, (url, opts) => {
+    const stage = opts.headers[header]
+    seen.push([opts.method || 'GET', stage])
+    return Response.json(session(stage), { headers: { [header]: stage } })
+  })
+  const hash = '#/operations?run=day%2F1&baseline=warning&target=task'
+  const key = 'pda.user.platform:alice:pda.pdg.environment'
+  for (const stage of ['dev', 'pre', 'prod']) {
+    identity.user = null
+    identity.environment = ''
+    prefs.set(key, stage === 'prod' ? 'pre' : 'prod')
+    location.href = 'https://local.test/pda/?env=' + stage + hash
+    const login = await serviceJSON('pdg', '/session', { id: 'alice' }, { [header]: linkedStage() })
+    await restoreEnvironment(login)
+    assert.equal(location.href, 'https://local.test/pda/?env=' + stage + hash)
+    assert.equal(identity.environment, stage)
+    await restoreEnvironment(await serviceRequest('pdq', '/session'))
+    assert.equal(site.stage, stage)
+    assert.deepEqual(seen.slice(-2), [['POST', stage], ['GET', stage]])
+  }
+  let destination
+  location.replace = url => { destination = url }
+  await switchStage('dev')
+  assert.equal(destination, '?env=dev#/operations')
+  assert.equal(prefs.get(key), 'dev')
+  assert.equal(identity.environment, 'prod')
+})
+
+test('明确指定的环境无效、重复或未启用时拒绝进入，不切回偏好环境', async t => {
+  setup(t, () => assert.fail('不应发送业务请求'))
+  for (const search of ['?env=', '?env=qa', '?env=dev&env=prod', '?env=pre']) {
+    location.search = search
+    await assert.rejects(restoreEnvironment({ ...session(), stages: ['dev', 'prod'] }), /链接中的环境/)
+    assert.equal(identity.user, null)
+    assert.equal(identity.environment, '')
+    assert.equal(location.search, search)
+  }
 })
 
 const row = v => [{ id: 1, values: [v] }]
@@ -178,13 +224,12 @@ test('冲突时原环境保留本窗口草稿，切换环境不重放。回执�
   assert.match(first.recordIssue.value, /冲突/)
   const pending = scoped('pda.records.pending.v1')
   assert.ok(prefs.has(pending))
-  const preferred = accountKey('pda.pdg.environment')
-  prefs.set(preferred, 'prod')
+  location.search = '?env=prod'
   const second = await import('../src/store/records.js?next')
   await second.openRecords(await restoreEnvironment(session()))
   assert.deepEqual(second.readRecords('queryTasks'), row('生产内容'))
   assert.ok(prefs.has(pending))
-  prefs.delete(preferred)
+  location.search = '?env=dev'
   const recovered = await import('../src/store/records.js?recovered')
   await recovered.openRecords(await restoreEnvironment(session()))
   await recovered.flushRecords()

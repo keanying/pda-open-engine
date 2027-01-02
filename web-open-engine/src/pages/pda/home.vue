@@ -1,7 +1,7 @@
 <!--
-[INPUT]: assetIndex 按收藏加载已授权的模型和标签。登录账号、PDS 本人申请、已读事件、有效资产和 PDD 草稿 ID。
-[OUTPUT]: 展示问候、真实工作记录与申请提醒。完整工作台在页头下方直接展示最近工作与待办。
-[POS]: PDA 工作台按账号展示业务内容。模块切换由 App 的顶栏与导航抽屉提供。
+[INPUT]: assetIndex 按收藏加载已授权的模型和标签。登录账号、PDS 本人申请、PDG 基线告警和恢复事件、有效资产和 PDD 草稿 ID。
+[OUTPUT]: 展示问候、真实工作记录、申请提醒与调度时区的基线消息。完整工作台在页头下方直接展示最近工作与待办。
+[POS]: PDA 工作台按账号展示业务内容。继续查询只交接文件编号。模块切换由 App 的顶栏与导航抽屉提供。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -12,10 +12,10 @@ const tasks=list('tasks',resources.tasks.seed)
 import { ui, startFlow } from "../../store/workspace.js"
 import {computed,onMounted} from 'vue'
 import { canModule, mayApply } from '../../store/identity.js'
-import { pending, requests, failure, notices, unread, markRead, refreshInbox as load, eventTime } from '../../store/inbox.js'
+import { pending, requests, failure, notices, unread, markRead, refreshInbox as load, eventTime, alertUrl } from '../../store/inbox.js'
 import { useAssets } from '../../modules/pda/assetIndex.js'
 import { favorites as saved, matchesTab } from '../../modules/pda/ownership.js'
-import { tasks as queries, rememberTask } from '../../store/queries.js'
+import { tasks as queries } from '../../store/queries.js'
 import { kinds, dateTime, states, assetName } from '../../modules/pds/requests.js'
 import { go } from '../../store/workspace.js'
 const full = canModule('PDA')
@@ -55,7 +55,7 @@ const recent = computed(() => {
 function resume(item) {
  if (item.kind==='API 草稿') return startFlow('edit',{name:item.name,apiId:item.apiId})
  ui.asset=ui.sql=''
- rememberTask(item.id)
+ ui.queryTask=item.id
  go('query')
 }
 const rejected=computed(()=>requests.value.filter(r=>r.state==='rejected'))
@@ -170,17 +170,22 @@ function hint(record){
         </div>
         <div id="messages" class="bg-white rounded-card shadow-sm shadow-slate-900/[0.04]">
           <div class="flex items-center justify-between px-5 pt-5 pb-3">
-            <h2 class="font-semibold text-slate-900">消息中心</h2>
+            <h2 class="font-semibold text-slate-900"><a href="#/messages" class="hover:text-brand-500">消息中心</a></h2>
             <span class="text-xs text-slate-500">{{unread}} 条未读</span>
           </div>
           <ul class="px-2 pb-3">
             <li v-for="(r,i) in notices.slice(0,4)" :key="r.id" :id="'msg-'+(i+1)">
-              <button class="flex w-full flex-col text-left gap-1 p-3 rounded-xl hover:bg-slate-50" @click.stop="inspect(r)">
+              <a v-if="r.kind==='baseline'" class="flex w-full flex-col text-left gap-1 p-3 rounded-xl hover:bg-slate-50"
+                :href="alertUrl(r)" target="_blank" rel="noopener" @click.stop="markRead([r])">
+                <span class="text-sm text-slate-800 truncate">基线 · {{ r.name }}</span>
+                <span class="text-11 text-slate-500">{{ r.recoveryRun ? '已恢复' : r.alert }} · {{ dateTime(eventTime(r), r.timezone) }}</span>
+              </a>
+              <button v-else class="flex w-full flex-col text-left gap-1 p-3 rounded-xl hover:bg-slate-50" @click.stop="inspect(r)">
                 <span class="text-sm text-slate-800">{{kinds[r.kind]}} · {{assetName(r)}}</span>
                 <span class="text-11 text-slate-500">{{states[r.state]}} · {{dateTime(eventTime(r))}}</span>
               </button>
             </li>
-            <li v-if="!notices.length" class="text-slate-500 p-3 text-sm">暂无申请消息</li>
+            <li v-if="!notices.length" class="text-slate-500 p-3 text-sm">暂无消息</li>
           </ul>
         </div>
       </section>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地 Docker 镜像、Go 联调程序与 Vue 构建产物。
- * [OUTPUT]: 启动隔离的开发库、预发库、Redis 和按角色分离的回环网关。返回测试地址、预发上游单次失败开关与清理函数。
+ * [OUTPUT]: 启动隔离的开发库、预发库、仅本机校验的生产样本库、Redis 和按角色分离的回环网关。返回测试地址、预发上游单次失败开关与清理函数。
  * [POS]: pdgScenarios.js 的测试环境。网关覆盖身份头和执行密钥。浏览器不持有密钥。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -54,7 +54,7 @@ async function containers(defer,env){
     await wait(1000)
   }
   sql(["CREATE USER 'tester'@'%' IDENTIFIED BY '"+env.PDG_IT_MYSQL+"';",
-    ...['pdg_it','pdg_it_dev','pdg_it_pre'].map(db=>"CREATE DATABASE "+db+";GRANT ALL ON "+db+".* TO 'tester'@'%';")].join('\n'))
+    ...['pdg_it','pdg_it_dev','pdg_it_pre','pdg_it_prod'].map(db=>"CREATE DATABASE "+db+";GRANT ALL ON "+db+".* TO 'tester'@'%';")].join('\n'))
   return {mysql:mysql.address,redis:redis.address}
 }
 
@@ -65,14 +65,14 @@ function configuration(url,stores){
   const address='127.0.0.1:1'
   return {
     app:{domain:url},api:'/api',logging:{directory:'logs',level:'info'},
-    environments:{enabled:['dev','pre'],runtime:'dev',databases:{dev:'pdg_it_dev',pre:'pdg_it_pre'}},
+    environments:{enabled:['dev','pre','prod'],runtime:'dev',databases:{dev:'pdg_it_dev',pre:'pdg_it_pre',prod:'pdg_it_prod'}},
     identity:{mode:'gateway',gateway_key_env:'PDG_IT_SSO',storage:'users',users},
     services:{pdg:{storage:'work'}},
     execution:{pdg:{timezone:'Asia/Shanghai',scheduler:true},pdq:{mode:'local'},
-      stages:{dev:dlc('dev','ap-guangzhou'),pre:dlc('pre','ap-shanghai')}},
+      stages:{dev:dlc('dev','ap-guangzhou'),pre:dlc('pre','ap-shanghai'),prod:{pdg:{mode:'preview'}}}},
     data:{business:'mysql',timeout:'5s',
       mysql:{address:stores.mysql,username:'tester',password_env:'PDG_IT_MYSQL',database:'pdg_it',max_open:20,max_idle:5,lifetime:'5m'},
-      redis:{address:stores.redis,password_env:'PDG_IT_REDIS',databases:{dev:'1',pre:'2'},pool_size:4},
+      redis:{address:stores.redis,password_env:'PDG_IT_REDIS',databases:{dev:'1',pre:'2',prod:'3'},pool_size:4},
       starrocks:{address,username:'offline',database:'empty',max_open:1,lifetime:'1m'},
       kafka:{brokers:[address],client_id:'pdg-test'}}
   }

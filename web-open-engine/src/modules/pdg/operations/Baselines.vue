@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 公共 FormDialog 提供弹窗。上线锁、当前环境的运维授权和 PDS 申请入口、运维基线、含依赖节点的完整提交实例、服务时区和时钟。TaskIcon 区分保障对象。v-choice 选择基线状态。
-[OUTPUT]: 展示当前环境和基线来源，定位触发实例与任务日志，确认本环境告警，启停、编辑和删除配置。上线锁定期间只允许确认告警。
+[OUTPUT]: 展示负责人账号和基线来源，从消息定位指定基线、触发实例与任务日志，确认本环境告警，旧告警启用前补绑负责人，启停、编辑和删除配置。上线锁定期间只允许确认告警。
 [POS]: 数据基线与运维监控共用。告警确认按日期、触发条件与失败实例隔离。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -18,7 +18,15 @@ import InstanceDialog from './InstanceDialog.vue'
 import BaselineDialog from './BaselineDialog.vue'
 import TaskIcon from '../tasks/TaskIcon.vue'
 import Modal from '../../../components/base/FormDialog.vue'
-defineProps({ embedded: Boolean })
+const props = defineProps({ embedded: Boolean, baseline: String, target: String })
+const emit = defineEmits(['clear-focus'])
+const focused = ref(!!props.baseline)
+function showAll() {
+  focused.value = false
+  query.value = filter.value = ''
+  emit('clear-focus')
+}
+const matches = (b) => b.id === props.baseline && (!props.target || b.target === props.target)
 const now = ref(serverTime())
 let timer
 onMounted(() => {
@@ -56,10 +64,11 @@ const alarm = (r) => r.key && !r.acknowledged
 const count = computed(() => rows.value.filter(alarm).length)
 const filtered = computed(() =>
   rows.value.filter((r) => {
+    if (focused.value && !matches(r.b)) return false
     if (filter.value === 'alerts' && !alarm(r)) return false
     if (filter.value === 'enabled' && !r.b.enabled) return false
     if (filter.value === 'paused' && r.b.enabled) return false
-    return [r.b.name, r.b.owner, origin(r.b), r.target?.name, r.target?.table, r.status]
+    return [r.b.name, r.b.owner, r.b.ownerId, origin(r.b), r.target?.name, r.target?.table, r.status]
       .join(' ')
       .toLowerCase()
       .includes(query.value.trim().toLowerCase())
@@ -77,6 +86,10 @@ function open(kind, row) {
 }
 async function apply(action, row, key) {
   if (busy.value) return
+  if (action === 'toggle' && !row.enabled && row.events?.length && !row.ownerId) {
+    open('edit', { ...row, enabled: true, ack: '' })
+    return
+  }
   busy.value = true
   try {
     if (action === 'refresh') await refreshOps()
@@ -131,7 +144,11 @@ function saved(changed) {
   </header>
   <section class="dg-stack flex-1 overflow-hidden !p-0" :class="{ panel: !embedded }">
     <div class="dg-bar px-4 py-3">
-      <span class="hint"
+      <template v-if="focused">
+        <span class="hint">{{ list.some(matches) ? '来自基线消息 · 今日状态' : '原基线已删除或保障对象已变更' }}</span>
+        <button class="dg-link" @click="showAll">查看全部基线</button>
+      </template>
+      <span v-else class="hint"
         >{{ executionLabel }} · {{ timezone || '正在获取时区' }} · 按今日完整实例和节点结果判断，排除历史补数。</span
       >
       <label class="dg-search ml-auto"
@@ -174,7 +191,10 @@ function saved(changed) {
               ><span v-else>待设置</span>
             </td>
             <td>{{ r.b.time }}</td>
-            <td>{{ r.b.owner || '—' }}</td>
+            <td>
+              <span :title="r.b.ownerId">{{ r.b.owner || r.b.ownerId || '—' }}</span>
+              <div v-if="r.b.events?.length && !r.b.ownerId" class="text-amber-700 text-xs">未绑定账号</div>
+            </td>
             <td>
               <span class="dg-chip" :class="r.tone">{{ r.status }}</span>
               <button v-if="byId.has(r.runId)" class="dg-link ml-2" @click="open('detail', r)">查看实例</button>

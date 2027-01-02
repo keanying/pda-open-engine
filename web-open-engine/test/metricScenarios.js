@@ -1,5 +1,5 @@
 /**
- * [INPUT]: metricBrowser 的隔离应用、真实身份、浏览器和景区经营样本。
+ * [INPUT]: metricBrowser 的隔离应用、开发环境链接、真实身份、浏览器和景区经营样本。
  * [OUTPUT]: 验证画布、预览、钻取、版本冲突恢复、订阅与调用。把手册与 SQL 对账，跨三页检查批次。核对独立结果页签、响应 JSON 与表格的精确金额、按编码钻取、预览换批与订阅撤销。
  * [POS]: 显式执行 pnpm test:metrics。与纯函数用例分开，不向生产实例发送请求。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -20,7 +20,7 @@ async function setup(t){
   const click=name=>button(modal,name).click()
   const text=(name)=>modal.getByText(name,{exact:true}).first().waitFor()
   const open=async(route,name)=>{
-    await page.goto(url+'/#/'+route)
+    await page.goto(url+'/?env=dev#/'+route)
     await button(page,name).first().click()
     await modal.locator('fieldset:not([disabled])').waitFor()
   }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: testdb 显式准备工作流。临时目录、零售案例、两个共享存储的调度器和可控逻辑时间。
- * [OUTPUT]: 验证系统调度归属、重试回执、同名节点日志隔离、总日志裁剪、停止、周期去重、时区、队列、失联、节点基线归档、跨时区补数、批次互斥、历史与当日隔离、写入风险确认、提交时的完整运行依据和云端隔离。
+ * [OUTPUT]: 验证系统调度归属、重试回执、同名节点日志隔离、总日志裁剪、停止、周期去重、时区、队列、失联、节点基线归档、调度时区、跨日告警、恢复版本与个人已读隔离、跨时区补数、批次互斥、历史与当日隔离、写入风险确认、提交时的完整运行依据和云端隔离。
  * [POS]: 直接测试调度器和实例库。HTTP 行为由 api/runs_test.go 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -535,5 +535,130 @@ func TestRecoveryWriteConfirmation(t *testing.T) {
 	}
 	if list, err := r.List(p.ID, ""); err != nil || len(list) != 0 {
 		t.Fatal("确认前不应派发", err)
+	}
+}
+
+func TestBaselineInbox(t *testing.T) {
+	dir := t.TempDir()
+	r := openTestRunner(t, dir)
+	p, err := r.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Ops = []byte(`{"baselines":[
+		{"id":"first","enabled":true,"name":"早报","time":"08:00","target":"main","events":["warning","late","failed"],"lead":15,"ownerId":"dev"},
+		{"id":"sub","enabled":true,"name":"出表","time":"08:00","target":"sum","events":["failed"],"ownerId":"ops"},
+		{"id":"paused","enabled":false,"time":"08:00","target":"main","events":["late"],"ownerId":"dev"},
+		{"id":"name","enabled":true,"time":"08:00","target":"main","events":["late"],"owner":"dev"},
+		{"id":"none","enabled":true,"time":"08:00","target":"main","events":[],"ownerId":"dev"}
+	]}`)
+	start := time.Date(2027, 1, 2, 8, 0, 0, 0, r.Zone)
+	check := func(d time.Duration) {
+		t.Helper()
+		// 从 UTC 调用，按服务所在时区判断。
+		if err := r.syncNotices(p, start.Add(d).UTC()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(owner string, n int) []Notice {
+		t.Helper()
+		res, err := r.Notices(p.ID, owner)
+		if err != nil || len(res) != n {
+			t.Fatalf("负责人 %s 收到 %d 条，期望 %d 条，错误 %v", owner, len(res), n, err)
+		}
+		return res
+	}
+	mark := func(v Notice) {
+		t.Helper()
+		if err := r.MarkNotices(p.ID, "dev", []NoticeVersion{v.NoticeVersion}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(-15*time.Minute - time.Second)
+	list("dev", 0)
+	check(-15 * time.Minute)
+	early := list("dev", 1)[0]
+	if early.Alert != "临近保障时间" || early.Day != "2027-01-02" || early.Timezone != r.Zone.String() {
+		t.Fatal(early)
+	}
+	mark(early)
+	check(-time.Millisecond)
+	if list("dev", 1)[0].ReadAt == 0 {
+		t.Fatal("重复轮询使已读预警重新提醒")
+	}
+	check(0)
+	mark(early)
+	late := list("dev", 1)[0]
+	if late.ID != early.ID || late.Alert != "超时未就绪" || late.ReadAt != 0 || late.RunID != "" {
+		t.Fatal(late)
+	}
+	list("ops", 0)
+	put := func(v Instance, d time.Duration) {
+		t.Helper()
+		v.Workspace, v.Target, v.End = p.ID, "main", start.Add(d).UnixMilli()
+		if v.Mode == "" {
+			v.Mode = r.Mode
+		}
+		if ok, err := r.journal.claim(r.ctx, &v, "parallel"); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		check(d)
+	}
+	at := start.Add(time.Minute).UnixMilli()
+	put(Instance{ID: "failure", Status: "failed", Nodes: map[string]*node{
+		"load": {ID: "load", Status: "failed", End: at},
+		"sum":  {ID: "sum", Status: "skipped", Parents: []string{"load"}, End: at},
+	}}, time.Minute)
+	failure := list("dev", 1)[0]
+	if failure.Alert != "运行失败、超时未就绪" || failure.ID != early.ID || failure.RunID != "failure" {
+		t.Fatal(failure)
+	}
+	blocked := list("ops", 1)[0]
+	if blocked.Alert != "上游阻塞" || blocked.RunID != "failure" {
+		t.Fatal(blocked)
+	}
+	mark(failure)
+	// 历史补数、草稿、局部、其他执行模式和跳过均不得恢复当天告警。
+	for i, v := range []Instance{{Historical: true}, {Draft: true}, {Partial: true}, {Mode: "dlc"}, {Status: "skipped"}} {
+		v.ID = domain.NewID()
+		if v.Status == "" {
+			v.Status = "success"
+		}
+		put(v, time.Duration(i+2)*time.Minute)
+	}
+	if got := list("dev", 1)[0]; got.ReadAt == 0 || got.RecoveredAt != 0 || got.ChangedAt != failure.ChangedAt {
+		t.Fatal(got)
+	}
+	put(Instance{ID: "restored", Status: "success", Nodes: map[string]*node{
+		"sum": {ID: "sum", Status: "success", End: start.Add(7 * time.Minute).UnixMilli()},
+	}}, 7*time.Minute)
+	recovered := list("dev", 1)[0]
+	if recovered.RecoveryRun != "restored" || recovered.RunID != failure.RunID || recovered.ReadAt != 0 || recovered.RecoveredAt == 0 || recovered.Timezone != r.Zone.String() {
+		t.Fatal(recovered)
+	}
+	if list("ops", 1)[0].RecoveryRun != "restored" {
+		t.Fatal("子任务未恢复")
+	}
+	mark(recovered)
+	put(Instance{ID: "success2", Status: "success"}, 8*time.Minute)
+	if got := list("dev", 1)[0]; got.ReadAt == 0 || got.RecoveryRun != "restored" {
+		t.Fatal("正常调度重复发送恢复", got)
+	}
+	// 第二个进程读到相同的状态。相同工作区的其他环境看不到收件箱。
+	other := openTestRunner(t, dir)
+	if got, err := other.Notices(p.ID, "dev"); err != nil || len(got) != 1 || got[0].ReadAt == 0 {
+		t.Fatal(got, err)
+	}
+	wrong := &Runner{journal: r.journal, stage: "other", ctx: r.ctx}
+	if got, err := wrong.Notices(p.ID, "dev"); err != nil || len(got) != 0 {
+		t.Fatal(got, err)
+	}
+	put(Instance{ID: "failure2", Status: "failed"}, 9*time.Minute)
+	if got := list("dev", 1)[0]; got.RunID != "failure2" || got.ReadAt != 0 || got.RecoveryRun != "" {
+		t.Fatal(got)
+	}
+	check(24 * time.Hour)
+	if got := list("dev", 2)[0]; got.ID == early.ID || got.RunID != "" || got.Alert != "超时未就绪" {
+		t.Fatal(got)
 	}
 }

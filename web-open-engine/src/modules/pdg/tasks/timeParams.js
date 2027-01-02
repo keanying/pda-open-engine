@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 日期、时间或日期时间参数及本次调度的本地时间。calendar.js 校验固定值。
  * [OUTPUT]: 提供可选格式、偏移单位、参数校验和取值。兼容已有业务日表达式。
- * [POS]: 参数预览、模拟运行和数据查询共用换日规则。保存时保留相对值。
+ * [POS]: 参数预览和校验共用换日规则。保存时保留相对值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { normalizeTemporal, nowParts } from '../../../components/base/calendar.js'

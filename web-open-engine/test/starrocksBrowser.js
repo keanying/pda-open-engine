@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 本机 StarRocks 样例、8089 主入口、联调开发者和 Chromium 浏览器。
+ * [INPUT]: 本机 StarRocks 样例、8089 开发环境链接、联调开发者和 Chromium 浏览器。
  * [OUTPUT]: 从本体来源粒度到关系画布，逐级查询。按任务编码打开行详情。用同一批次核对定时 GET 的省市金额，复核实时 POST。核对目录返回、表格、JSON 和条件保留。
  * [POS]: 独立于离线测试。--show 使用可见窗口逐步操作，结束后保留已登录的开发者页面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -9,7 +9,7 @@ import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {setTimeout as pause} from 'node:timers/promises'
 import {chromium} from 'playwright-core'
-import {baseURL,session,work,job} from './starrocksClient.js'
+import {devURL,session,work,job} from './starrocksClient.js'
 
 const show=process.argv.includes('--show')
 const output=join(work,show?'visible':'screens')
@@ -37,7 +37,7 @@ async function visit(route){
     await modal.locator('.semi-modal-h').getByRole('button',{name:'关闭'}).click()
     await page.locator('dialog[open]').waitFor({state:'hidden'})
   }
-  await page.goto(baseURL+'/#/'+route)
+  await page.goto(devURL(route))
 }
 async function open(route,entry){
   await visit(route)

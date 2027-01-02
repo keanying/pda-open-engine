@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 标签查看、创建 API 与来源模型授权相互独立。CodeSample 按需渲染计算规则。标签名称；已授权标签、保存的计算规则和当前环境按标签编码关联的 API 引用。
+[INPUT]: 标签查看、创建 API 与来源模型授权相互独立。CodeSample 按需渲染计算规则。工作区向 PDS 交接来源模型名。
 [OUTPUT]: 标签详情抽屉：「编辑定义」就地弹出 TagEditor；来源模型异常时顶部提示暂停计算原因；口径、计算规则、引用字段与下游 API；按状态提供提交审核 / 发布 / 停用 / 重新启用，以及用标签分析、创建 API、编辑定义。
 [POS]: 标签目录、标签定义、模型详情和数据资产点击标签时打开；标签状态变更（原生命周期）在这里完成。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -60,7 +60,7 @@ function edit(){editing.value=true}
   </section>
  </div>
  <template #footer>
-  <a v-if="!model.length && mayApply()" href="#/apply" class="minor" @click="ui.asset=v[3]">申请模型权限</a>
+  <button v-if="!model.length && mayApply()" class="minor" @click.stop="ui.asset=v[3];go('apply')">申请模型权限</button>
   <template v-if="model.length">
   <button v-for="[label,to] in flow[v[6]]||[]" :key="label" :class="to==='已停用'?'minor !text-coral-500':'primary'" @click="change(to)">{{label}}</button>
   <button v-if="v[6]==='已发布' && canModule('PDQ')" class="minor" @click="analyse">用标签分析</button>

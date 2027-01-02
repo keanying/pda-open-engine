@@ -1,7 +1,7 @@
 <!--
 [INPUT]: 可切换的只读状态、当前任务代码、共享按键、代码视图、格式化线程和平台文件头。
 [OUTPUT]: 提供代码横向滚动、批量选择说明与只读预览。只把格式化结果应用到未再修改的文档。
-[POS]: 按需加载编辑器。切换任务时销毁实例和进行中的格式化线程。
+[POS]: TaskEditor 编辑任务脚本。TaskMeta 只读展示建表语句。切换任务时销毁实例和进行中的格式化线程。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -12,7 +12,7 @@ import { sqlHeader, withSQLBody } from '../../../store/sqlFile'
 import { taskLabel } from './tasks'
 import { notify } from '../workspace/session'
 
-const props = defineProps({ task: { type: Object, required: true }, readonly: Boolean, schema: Object })
+const props = defineProps({ task: { type: Object, required: true }, readonly: Boolean })
 const emit = defineEmits(['change'])
 const host = ref(),
   status = ref(''),
@@ -59,7 +59,6 @@ function mount() {
   wrapped.value = false
   editor = codeView(host.value, {
     task: props.task,
-    schema: props.schema,
     readonly: props.readonly,
     format,
     change: (value) => emit('change', value),
@@ -80,16 +79,11 @@ watch(
     if (editor && editor.text() !== text) editor.replace(text || '', true)
   }
 )
-watch(
-  () => props.schema,
-  (value) => editor?.schema(value)
-)
 onMounted(mount)
 onBeforeUnmount(() => {
   reset()
   editor?.destroy()
 })
-defineExpose({ insert: (text) => editor?.insert(text), selection: () => editor?.selection(), format })
 </script>
 <template>
   <section class="dg-stack dg-code flex-1">

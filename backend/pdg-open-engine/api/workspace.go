@@ -1,6 +1,6 @@
 /**
  * [INPUT]: repository.Catalog、scheduler.Runner、Oceanus 客户端和公共连接池和指标刷新回调。
- * [OUTPUT]: Workspace 绑定路由、执行器和按源环境选库的 Redis 差异摘要缓存。按当前环境摘要验证元数据归属。按序关闭实例库和元数据库。
+ * [OUTPUT]: Workspace 绑定基线消息、路由、执行器和按源环境选库的 Redis 差异摘要缓存。按当前环境摘要验证元数据归属。按序关闭实例库和元数据库。
  * [POS]: 模块挂载点。主服务注册按环境隔离的单工作区和 PDS 全局任务配置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -85,6 +85,7 @@ func (s *Workspace) Register(mux *http.ServeMux, clients *data.Clients) {
 		execution.RouteStages(mux, s.Stages[0], handlers)
 		mux = routes
 		s.registerRuns(mux)
+		s.registerNotices(mux)
 		s.collaborationRoutes(mux)
 		s.governanceRoutes(mux)
 		if clients != nil && s.DB.IsMySQL() {

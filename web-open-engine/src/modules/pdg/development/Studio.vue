@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 平台角色、对象锁、开发工作区、节点自检、当前页签、画布选区与本环境执行模式。
-[OUTPUT]: 运行前自检当前依赖，提交前自检整个工作区。刷新接受云端更新，保留其他文件草稿。按钮和快捷键共用选区限制。DLC、受控环境和跨对象依赖要求完整计划。记住子工作流的来路。页签与目录共用编辑锁与上线锁。只读文件禁止修改。提交按草稿核验编辑锁并提示被锁文件。支持批量关闭页签、改名、移动和目录定位。
+[INPUT]: 平台角色、对象锁、开发工作区、调度前的运维快照、节点自检、当前页签、画布选区与本环境执行模式。
+[OUTPUT]: 配置调度前读取最新基线与计划。运行前自检当前依赖，提交前自检整个工作区。刷新接受云端更新，保留其他文件草稿。按钮和快捷键共用选区限制。DLC、受控环境和跨对象依赖要求完整计划。记住子工作流的来路。页签与目录共用编辑锁与上线锁。只读文件禁止修改。提交按草稿核验编辑锁并提示被锁文件。支持批量关闭页签、改名、移动和目录定位。
 [POS]: 数据开发视图。工作流共享编辑。只为进入和提交的任务申请锁。右键主动释放后须重新进入。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -36,7 +36,7 @@ import DropdownItem from '../../../components/base/dropdown/DropdownItem.vue'
 import DropdownDivider from '../../../components/base/dropdown/DropdownDivider.vue'
 import TaskIcon from '../tasks/TaskIcon.vue'
 import { useTabs } from '../workspace/tabs'
-import { run, start, stop, busyRun, executionLabel, mode, refreshFlowRuns } from '../operations/run'
+import { run, start, stop, busyRun, executionLabel, mode, refreshFlowRuns, readOps } from '../operations/run'
 import { invalidParameters } from '../tasks/parameters'
 import { streaming } from '../operations/schedule'
 import DevTree from './DevTree.vue'
@@ -51,6 +51,19 @@ import ScheduleDialog from '../operations/ScheduleDialog.vue'
 const { target, active, tabs, strip, location, open: showFile, close, closeRange } = useTabs()
 // 同一工作流能被多个总流程引用。按最近一次进入的画布返回。
 const parents = ref(new Map())
+const loadingSchedule = ref(false)
+async function openSchedule() {
+  const selected = active.value
+  loadingSchedule.value = true
+  try {
+    await readOps(project.value.id)
+    if (selected === active.value && !unavailable.value && !hasStream.value) schedule.value = true
+  } catch (e) {
+    notify(describe(e), true)
+  } finally {
+    loadingSchedule.value = false
+  }
+}
 const parentFlow = computed(() => {
   const id = parents.value.get(active.value)
   return id && doc.value.flows.find((f) => f.id === id && f.nodes.some((n) => n?.flowId === active.value))
@@ -339,9 +352,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard, true))
           </button>
           <button
             class="minor"
-            :disabled="unavailable || hasStream"
+            :disabled="unavailable || hasStream || loadingSchedule"
             v-tip="target && hasStream ? '实时作业不使用周期调度' : '设置周期调度'"
-            @click="schedule = true"
+            @click="openSchedule"
           >
             <i class="fa-regular fa-clock"></i>调度
           </button>

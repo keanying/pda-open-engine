@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机联调实例、共享八类角色与独立的浏览器会话。
- * [OUTPUT]: 校验 PDS 菜单、超级管理员全量目录、管理员的受限范围与服务端拒绝。验证 PDA 搜索重置筛选与重连后选中模型。核对 PDT、AI、PDQ 与 PDG 的行列权限。拒绝把无权标签改查其他模型。核对手写 SQL 缺权时的原页申请、窄屏选期限和取消。仅在申请弹窗截图。
+ * [OUTPUT]: 校验 PDS 菜单、超级管理员全量目录、管理员的受限范围与服务端拒绝。核对 PDA 同页搜索、PDQ 新标签重连、PDG 开发目录和旧链接转入 PDQ 的行列权限。拒绝把无权标签改查其他模型。核对手写 SQL 缺权时的原页申请、窄屏选期限和取消。仅在申请弹窗截图。
  * [POS]: 仅 --setup 为本机专用实例建号。开发者只撤回本次申请，删除本次临时查询。保留原授权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@ import {randomBytes} from 'node:crypto'
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {chromium} from 'playwright-core'
-import {session,client,work,baseURL} from './starrocksClient.js'
+import {session,client,work,baseURL,devURL,openModule} from './starrocksClient.js'
 import rules from '../../shared/permissions.json' with {type:'json'}
 
 const setup=process.argv.includes('--setup')
@@ -53,12 +53,15 @@ async function fixture(role,profile){
 }
 
 async function assetQuery(page){
- await page.goto(baseURL+'/#/home')
+ const context=page.context()
+ await page.goto(baseURL)
+ await page.waitForURL(devURL('home'))
  const input=page.getByRole('searchbox',{name:'全局搜索',exact:true})
  const submit=page.getByRole('search').filter({has:input}).getByRole('button',{name:'搜索',exact:true})
  const search=async()=>{await input.fill('ticket');await submit.click()}
  await search()
- await page.waitForURL('**/#/catalog')
+ await page.waitForURL(devURL('catalog'))
+ assert.equal(context.pages().length,1,'工作台搜索资产应留在原标签')
  const results=page.locator('#results')
  await results.getByRole('heading',{name:'资产列表',exact:true}).waitFor()
  const ticket=results.getByRole('row').filter({has:page.getByText('ticket',{exact:true})})
@@ -75,19 +78,20 @@ async function assetQuery(page){
  await page.getByText('关键词：ticket',{exact:true}).waitFor()
  // 仅当前浏览器首个选项请求失败。没有 SQL 文件时也必须能重试。
  const options='**/api/pdq/queries/options*'
- await page.route(options,route=>route.fulfill({status:503,json:{error:'第一次连接失败'}}),{times:1})
+ await context.route(options,route=>route.fulfill({status:503,json:{error:'第一次连接失败'}}),{times:1})
  const submitted=[]
  const track=request=>{
   if(request.method()==='POST'&&request.url().endsWith('/api/pdq/queries'))submitted.push(request.url())
  }
- page.on('request',track)
- await ticket.getByRole('button',{name:'模型查询',exact:true}).click()
- await page.waitForURL('**/#/query')
- await page.getByRole('button',{name:/重新连接/}).click()
- await page.getByRole('button',{name:'模型查询',exact:true,pressed:true}).waitFor()
- assert.equal(await page.getByRole('combobox',{name:'数据模型',exact:true}).inputValue(),'ticket')
- page.off('request',track)
+ context.on('request',track)
+ const query=await openModule(page,'query',()=>ticket.getByRole('button',{name:'模型查询',exact:true}).click())
+ await query.getByRole('button',{name:/重新连接/}).click()
+ await query.getByRole('button',{name:'模型查询',exact:true,pressed:true}).waitFor()
+ assert.equal(await query.getByRole('combobox',{name:'数据模型',exact:true}).inputValue(),'ticket')
+ assert.ok(await ticket.isVisible(),'原页保留资产搜索结果')
+ context.off('request',track)
  assert.deepEqual(submitted,[],'重连只恢复选择，不能执行查询')
+ return query
 }
 
 async function requestFromSQL(page,request,user,models){
@@ -177,7 +181,7 @@ async function requestFromSQL(page,request,user,models){
   const submitted=await reply.json()
   await modal.waitFor({state:'hidden'})
   await page.getByText(/申请已提交/).first().waitFor()
-  assert.equal(page.url(),baseURL+'/#/query')
+  assert.equal(page.url(),devURL('query'))
   assert.equal(await editor.innerText(),original)
   const row=(await mine()).find(r=>r.id===submitted.id)
   assert.equal(row.owner,user.id)
@@ -211,22 +215,27 @@ async function requestFromSQL(page,request,user,models){
  }
 }
 
-async function sharedQuery(page,expectedRows){
- await page.goto(baseURL+'/#/projectQuery')
- await page.locator('.dg-bar .dg-chip').filter({hasText:'StarRocks'}).waitFor()
- const click=(name,root=page)=>root.getByRole('button',{name,exact:true}).click()
- await click('数据表')
- const entries=page.locator('.query-nav .catalog-entry')
- assert.equal(await entries.count(),1)
- await entries.getByRole('button',{name:/门票售票明细/}).click()
- assert.deepEqual(await entries.locator('.q-column span').allTextContents(),['poi','cents'])
- await click('预览查询',entries)
- await click('保存',page.getByRole('dialog'))
- await page.locator('.dg-bar button.primary').filter({hasText:'运行查询'}).click()
- await page.locator('.dg-table-wrap .field-copy').first().waitFor()
- const values=await page.locator('.dg-table-wrap tbody tr').evaluateAll(rows=>rows.map(row=>[...row.querySelectorAll('.field-copy span')].map(v=>v.textContent)))
- assert.deepEqual(values,expectedRows)
- console.log('PDG 数据查询复用 PDQ 执行端，目录和两行结果一致')
+async function runModel(page){
+ await page.locator('.query-tools .primary').click()
+ const results=page.locator('#query-result tbody tr')
+ await results.first().waitFor()
+ return results.evaluateAll(rows=>rows.map(row=>[...row.querySelectorAll('.field-copy span')].map(v=>v.textContent)))
+}
+async function legacyQuery(page,expectedRows){
+ const modules=page.getByRole('navigation',{name:'模块切换'})
+ const tab=await openModule(page,'development',()=>modules.getByRole('link',{name:/^PDG /}).click())
+ await tab.getByRole('button',{name:'新建目录内容',exact:true}).waitFor()
+ assert.equal(await tab.getByRole('link',{name:'数据查询',exact:true}).count(),0)
+ assert.equal(await tab.locator('a[href="#/projectQuery"]').count(),0)
+ const count=tab.context().pages().length
+ await tab.goto(baseURL+'/#/projectQuery')
+ await tab.waitForURL(devURL('query'))
+ await tab.getByRole('button',{name:'模型查询',exact:true}).click()
+ assert.equal(tab.context().pages().length,count,'直接打开旧链接应在原标签转入 PDQ')
+ assert.equal(await tab.getByRole('combobox',{name:'数据模型',exact:true}).inputValue(),'ticket')
+ assert.deepEqual(await runModel(tab),expectedRows)
+ await tab.close()
+ console.log('PDG 开发目录移除数据查询，旧链接在 PDQ 复验授权两列两行')
 }
 async function check(role,browser){
  const profile=rules.roles[role]
@@ -298,29 +307,27 @@ async function check(role,browser){
    await request('POST','pdd/endpoints/inspect',{},{status:403})
    await request('POST','pdd/metrics/publish',{},{status:403})
   }
-  const page=await ctx.newPage()
-  page.setDefaultTimeout(8000)
   const errors=[]
-  page.on('pageerror',err=>errors.push(err.message))
-  if(dev)await assetQuery(page)
-  else await page.goto(baseURL+'/#/query')
+  ctx.setDefaultTimeout(8000)
+  ctx.on('page',tab=>tab.on('pageerror',err=>errors.push(err.message)))
+  let page=await ctx.newPage()
+  if(dev)page=await assetQuery(page)
+  else await page.goto(devURL('query'))
   if(!hasQuery){
    await page.getByText(/没有权限/).first().waitFor()
    assert.equal(await page.locator('#editor').count(),0)
-   await page.goto(baseURL+'/#/home')
+   await page.goto(devURL('home'))
    await page.locator('main').waitFor()
   }else if(role!=='superadmin'){
    if(!dev)await page.getByRole('button',{name:'模型查询',exact:true}).click()
    assert.equal(await page.getByRole('button',{name:'转为 API',exact:true}).count(),edit?1:0)
    assert.equal(await page.getByRole('checkbox',{name:'buyer'}).count(),0)
-   await page.locator('.query-tools .primary').click()
-   await page.locator('#query-result tbody tr').first().waitFor()
-   const values=await page.locator('#query-result tbody tr').evaluateAll(rows=>rows.map(row=>[...row.querySelectorAll('.field-copy span')].map(v=>v.textContent)))
+   const values=await runModel(page)
    assert.deepEqual(values,[['001','10000'],['002','5000']])
    assert.equal(await page.getByRole('button',{name:'申请导出',exact:true}).count(),0)
    if(dev){
     await requestFromSQL(page,request,user,opts.models)
-    await sharedQuery(page,values)
+    await legacyQuery(page,values)
    }
   }else{
    await page.getByRole('button',{name:'转为 API',exact:true}).waitFor()

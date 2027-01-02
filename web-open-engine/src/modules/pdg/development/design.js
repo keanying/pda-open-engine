@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工作流、画布选区、执行模式与环境限制、references.js 的嵌套成员、tasks.js 的任务类型与图标、graph.js 分组几何与 sqlFile 文件头更新。
- * [OUTPUT]: 生成手动运行范围和按钮文案。区分工作流和任务的图标。分别生成改名或移动后的条目。按层级筛选目录。计算分组、布局及任务和工作流引用。
+ * [OUTPUT]: 生成手动运行范围和按钮文案。区分工作流和任务的图标。分别生成改名或移动后的条目。按五层限制筛选开发目录。计算分组、布局及任务和工作流引用。
  * [POS]: 不依赖界面。调用者只向这些函数传入可修改的草稿副本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -63,15 +63,15 @@ export function entryIcon(entry) {
   return isFlow(entry) ? WORKFLOW_ICON : { id: taskIcon(entry), label: taskLabel(entry) }
 }
 
-// 开发目录的存储根只表示最外层，不占用可创建的五层。查询目录仍显示原有根节点。
+// 开发目录的存储根只表示最外层，不占用可创建的五层。
 export function folderOptions(folders) {
   const out = []
   function walk(parentId, path, depth) {
     for (const f of folders) {
       if ((f.parentId || '') !== parentId) continue
-      const label = depth ? [...path, f.name].join(' / ') : f.id === 'root' ? '最外层' : '根目录'
-      out.push({ ...f, label, depth })
-      walk(f.id, depth === 0 && f.id === 'root' ? [] : [...path, depth ? f.name : label], depth + 1)
+      const names = depth ? [...path, f.name] : []
+      out.push({ ...f, label: depth ? names.join(' / ') : '最外层', depth })
+      walk(f.id, names, depth + 1)
     }
   }
   walk('', [], 0)
@@ -92,8 +92,7 @@ export function folderTargets(folders, movingId) {
       height = Math.max(height, f.depth - origin.depth + 1)
     }
   }
-  const limit = options[0]?.id === 'root' ? MAX_FOLDER_DEPTH : Infinity
-  return options.filter((f) => !blocked.has(f.id) && f.depth + height <= limit)
+  return options.filter((f) => !blocked.has(f.id) && f.depth + height <= MAX_FOLDER_DEPTH)
 }
 
 // 改名只同步文件头。移动只写父目录，任务引用仍使用原标识。
@@ -148,7 +147,7 @@ export function catalogRows(doc, expanded, term = '') {
       if (dir && !match && rows.length === at + 1) rows.pop()
     }
   }
-  walk(folders.has('root') ? 'root' : '', 0, !needle)
+  walk('root', 0, !needle)
   return rows
 }
 export function nest(flow, newGroup) {

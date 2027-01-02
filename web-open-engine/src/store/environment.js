@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 当前环境的模型和标签目录。已验证的会话、服务端启用顺序和当前标签页的账号偏好。
- * [OUTPUT]: 业务页面挂载前恢复所属环境。切换先确认目标会话，再保存原环境草稿和释放租约。
+ * [INPUT]: 链接指定的环境、已验证的会话、服务端启用顺序和当前标签页的账号偏好。
+ * [OUTPUT]: 优先按链接恢复授权。拒绝停用环境。切换前确认会话、保存原环境草稿和释放租约。新环境只保留页名。
  * [POS]: 统一顶栏和 PDG 共用。刷新前不改变请求作用域，避免旧窗口把草稿写入新库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,11 +8,18 @@ import { installCatalog } from './catalog.js'
 import { reactive } from 'vue'
 import { identity, accountKey, leaveWorkspace } from './identity.js'
 import { serviceRequest } from '../api/http.js'
+import { pageName, pageUrl } from '../router/routes.js'
 
 export const site = reactive({ stages: [], stage: '', editor: '', runtime: '', mode: '' })
 export const stageName = { dev: '开发', pre: '预发', prod: '生产' }
 // 升级前的 PDG 标签页偏好仍有效。偏好本身只按账号隔离。
 const preference = () => accountKey('pda.pdg.environment')
+export function linkedStage() {
+  const values = new URLSearchParams(location.search).getAll('env')
+  if (!values.length) return ''
+  if (values.length !== 1 || !Object.hasOwn(stageName, values[0])) throw new Error('链接中的环境无效，请检查地址')
+  return values[0]
+}
 function preferred(stages, fallback) {
   try {
     const saved = sessionStorage.getItem(preference())
@@ -46,12 +53,16 @@ export async function restoreEnvironment(session) {
   identity.user = session.user
   identity.mode = session.mode
   try {
-    const stage = preferred(session.stages, session.editor)
+    const stage = linkedStage() || preferred(session.stages, session.editor)
+    if (!session.stages.includes(stage)) throw new Error('链接中的环境未启用，请检查地址')
     const current = stage === session.environment ? session : await confirmStage(stage)
     select(current, stage)
     identity.user = current.user
     installCatalog(current.catalog)
     identity.accessContacts = current.accessContacts || []
+    const search = new URLSearchParams(location.search)
+    search.set('env', stage)
+    history.replaceState(history.state, '', '?' + search + (location.hash || '#/home'))
     return current
   } catch (error) {
     identity.environment = ''
@@ -76,5 +87,5 @@ export async function switchStage(stage) {
   await confirmStage(stage)
   await leaveWorkspace()
   sessionStorage.setItem(preference(), stage)
-  location.reload()
+  location.replace(pageUrl(pageName(location.hash), stage))
 }

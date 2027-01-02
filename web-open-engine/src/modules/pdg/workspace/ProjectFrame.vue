@@ -1,6 +1,6 @@
 <!--
 [INPUT]: useProject 加载当前环境的工作区。EnvironmentBar 发起打包。工作区由插槽提供。加载公共表单与工作区样式。
-[OUTPUT]: 给开发、查询、基线与运维提供加载与重试。挂载时恢复运行状态。
+[OUTPUT]: 给开发、基线与运维提供加载与重试。挂载时恢复运行状态。
 [POS]: 使用主应用布局和 v-fill，草稿恢复完成后才挂载编辑组件。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->

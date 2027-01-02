@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 零售样例、任务图标 SVG 和 PDG 的纯函数。
- * [OUTPUT]: 验证自动排布、模块顺序、目录操作、工作流选区与整体验证限制、运行中卡片与进度、任务图标、日期参数解析、实例图、运行人、任务日志隔离、重跑、补数、调度与基线。覆盖文件头、多选、查询及草稿历史。
+ * [OUTPUT]: 验证自动排布、模块顺序、目录操作、工作流选区与整体验证限制、运行中卡片与进度、任务图标、日期参数解析、实例图、运行人、任务日志隔离、重跑、补数、调度与基线。覆盖文件头、多选、旧查询地址跳转及草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -99,8 +99,6 @@ test('目录从一级开始，移动包含子目录的文件夹不能超过五�
     catalogRows({ folders, tasks: [], flows: [] }, new Set(ids(folders))).find((r) => r.item.id === 'd5').level,
     4
   )
-  const queryFolders = [{ id: 'qroot', name: '查询目录' }]
-  assert.equal(catalogRows({ folders: queryFolders, tasks: [], flows: [] }, new Set())[0].item.id, 'qroot')
 })
 
 test('改名只同步代码文件名，移动只替换目录并保留工作流引用', () => {
@@ -149,21 +147,21 @@ test('改名只同步代码文件名，移动只替换目录并保留工作流�
   assert.throws(() => changeEntry(files, { ...spec, item: { id: 'removed' } }, '标题'), /已移除/)
 })
 
-test('移动文件夹排除自身、子树和当前上级，查询目录保留原有深度', () => {
+test('移动开发文件夹排除自身、子树、当前上级和超深目标', () => {
   const folders = [
-    { id: 'qroot', name: '查询目录' },
-    { id: 'a', name: '分析', parentId: 'qroot' },
+    { id: 'root', name: '开发目录' },
+    { id: 'a', name: '分析', parentId: 'root' },
     { id: 'b', name: '子目录', parentId: 'a' }
   ]
   for (let i = 1; i <= 5; i++)
-    folders.push({ id: 'q' + i, name: '查询' + i, parentId: i === 1 ? 'qroot' : 'q' + (i - 1) })
+    folders.push({ id: 'd' + i, name: '目录' + i, parentId: i === 1 ? 'root' : 'd' + (i - 1) })
   const spec = { kind: 'move', list: 'folders', item: folders[1] }
   assert.deepEqual(
     moveTargets(folders, spec.list, spec.item).map((f) => f.id),
-    ['q1', 'q2', 'q3', 'q4', 'q5']
+    ['d1', 'd2', 'd3']
   )
-  assert.deepEqual(changeEntry({ folders }, spec, 'q5'), { ...spec.item, parentId: 'q5' })
-  for (const id of ['a', 'b', 'qroot', '不存在'])
+  assert.deepEqual(changeEntry({ folders }, spec, 'd3'), { ...spec.item, parentId: 'd3' })
+  for (const id of ['a', 'b', 'root', 'd4', 'd5', '不存在'])
     assert.throws(() => changeEntry({ folders }, spec, id), /有效的目标目录/)
 })
 
@@ -583,14 +581,15 @@ test('顶部模块菜单和导航抽屉始终以 PDS 结尾', () => {
   assert.equal(modules.filter((m) => m.page).at(-1).badge, 'PDS')
 })
 
-test('PDG 直达数据开发，查询保留独立地址，旧项目入口重定向', () => {
+test('PDG 直达数据开发，旧数据查询地址转到 PDQ', () => {
   assert.equal(menus.PDA.find((m) => m.badge === 'PDG').page, 'development')
   assert.deepEqual(
     menus.PDG.map((m) => m.label),
     ['数据开发', '数据基线', '数据运维']
   )
   assert.equal(aliases.projects, 'development')
-  assert.ok(pages.some((r) => r.page === 'projectQuery'))
+  assert.equal(aliases.projectQuery, 'query')
+  assert.ok(!pages.some((r) => r.page === 'projectQuery'))
   assert.ok(!pages.some((r) => r.page === 'projects'))
 })
 

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 查询文件与环境执行状态。平台复核原页补权。PDA 带入模型，PDT 预填问数，AI 小数提供草稿或指标方案。
+[INPUT]: 查询文件与环境执行状态。平台复核原页补权。PDA 带入模型或最近查询编号，PDT 预填问数，AI 小数提供草稿或指标方案。
 [OUTPUT]: 按光标执行 SQL。缺权时显示申请或待审状态。获批后手动重跑，保留编辑器。结果支持分页与钻取。
 [POS]: PDQ 即席查询入口。PDS 受理申请。转 API 传成功语句或模型选列。导出只传快照编号和列信息。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -30,6 +30,7 @@ import {models,tags,tagSpec,specSql,modelSQL} from '../../mock/catalog'
 import {can,canCreateApi,canExport} from '../../store/identity'
 import {ui,go,startFlow} from '../../store/workspace'
 const tree=ref(),editor=ref(),grid=ref(),workbench=ref()
+if(ui.queryTask){rememberTask(ui.queryTask);ui.queryTask=null}
 const current=ref(activeTaskId())
 const task=computed(()=>tasks().find(t=>t.id===current.value))
 const sql=ref(task.value?.values[2]||'')

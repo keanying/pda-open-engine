@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台身份、浏览器存储与模拟 HTTP 请求。
- * [OUTPUT]: 核对环境偏好、切换前保存和 PDS 操作环境隔离。
+ * [OUTPUT]: 核对链接环境、账号偏好、切换前保存和 PDS 操作环境隔离。
  * [POS]: 串联 PDG 状态层和接口层，不挂载组件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -24,7 +24,9 @@ test('切换环境先保存草稿，账号隔离环境偏好，写入请求使�
   globalThis.sessionStorage = { getItem: (key) => prefs.get(key), setItem: (key, value) => prefs.set(key, value) }
   globalThis.window = new EventTarget()
   globalThis.location = {
-    reload() {
+    hash: '#/development',
+    replace(url) {
+      assert.equal(url, '?env=prod#/development')
       reloads++
     }
   }

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 同源 runtime-config.json、当前账号、全站环境和浏览器 HTTP 接口。
- * [OUTPUT]: 统一附带账号与环境。拒绝环境不一致的响应。授权变更只对当前环境生效。支持文件与原文响应。应用调用隔离登录态。
+ * [OUTPUT]: serviceJSON 支持登录时指定环境头。登录后统一附带账号与环境。拒绝环境不一致的响应。支持文件与原文响应。应用调用隔离登录态。
  * [POS]: 服务状态、SQL 编辑和 PDG 项目共用。只缓存成功读取的路由配置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -62,9 +62,9 @@ export async function serviceRequest(module,path,options,format='json'){
  if(format==='blob')return (await request(url,options)).blob()
  return readJSON(url,options)
 }
-export async function serviceJSON(module,path,body){
+export async function serviceJSON(module,path,body,headers){
  const options=body===undefined?{}:{
-  method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+  method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)
  }
  return serviceRequest(module,path,options)
 }

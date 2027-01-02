@@ -1,6 +1,6 @@
 /**
- * [INPUT]: pdgFixture 的独立账号入口、双环境业务库、真实分钟时钟和本地 DLC 回执。
- * [OUTPUT]: 用浏览器创建任务、编排、检查选区操作、运行、保存周期、提交审批和发布。验证锁、取消、基线状态、告警、重跑、按计划补数和临时运维执行与撤销。
+ * [INPUT]: pdgFixture 的独立账号入口、三环境样本库、真实分钟时钟和本地 DLC 回执。
+ * [OUTPUT]: 用浏览器创建任务、编排、检查选区操作、运行、保存周期、提交审批和发布。验证锁、取消、基线状态、跨时区负责人通知、已读与确认隔离、跨标签实例定位、重跑后地址清理与通知恢复、按计划补数和临时运维执行与撤销。
  * [POS]: pnpm test:pdg 显式运行。只连接当次创建的回环服务，不接收外部地址和凭据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -56,12 +56,9 @@ async function action(page,button,path,status=200,method='POST'){
 }
 
 async function open(page,url,route,stage='dev'){
-  await page.goto(url+'/#/'+route)
-  if(stage==='pre'){
-    const stageBox=page.getByRole('combobox',{name:'切换环境'})
-    if(await stageBox.inputValue()!=='pre')await stageBox.selectOption({label:'预发环境'})
-    await page.locator('select').filter({has:page.locator('option:checked[value="pre"]')}).first().waitFor({state:'attached'})
-  }
+  await page.goto(url+'/?env='+stage+'#/'+route)
+  await page.locator('select').filter({has:page.locator('option:checked[value="'+stage+'"]')}).first().waitFor({state:'attached'})
+  assert.equal(new URL(page.url()).search,'?env='+stage)
 }
 
 async function sql(page,id,name,code,replace=false){
@@ -364,6 +361,110 @@ function recoveryRequest(w,extra={}){
   return runRequest(w,{opsRevision:w.opsRevision,scheduleId:w.ops.schedules[0].id,...extra})
 }
 
+async function inboxPage(page,url,stage,name){
+  await open(page,url,'messages',stage)
+  await page.getByRole('button',{name:/基线告警 1/}).click()
+  return page.getByRole('listitem').filter({hasText:name})
+}
+
+async function follow(page,link,stage,notice,run){
+  const from=page.url()
+  const [dest]=await Promise.all([page.waitForEvent('popup'),link.click()])
+  dest.setDefaultTimeout(10000)
+  await dest.waitForURL(u=>u.hash.startsWith('#/operations?'))
+  const url=new URL(dest.url()), params=new URLSearchParams(url.hash.split('?')[1])
+  assert.equal(url.origin,new URL(from).origin)
+  assert.equal(url.search,'?env='+stage)
+  assert.equal(params.get('run'),run || null)
+  assert.equal(params.get('baseline'),notice.baseline)
+  assert.equal(params.get('target'),notice.target)
+  assert.equal(page.url(),from)
+  assert.ok(await dest.evaluate(()=>window.opener===null))
+  return dest
+}
+
+async function checkTimeout(context,urls,w){
+  const dev=client(urls.developer,'dev'), other=client(urls.other,'dev')
+  const path='workspace/'+w.id+'/ops'
+  const item={name:'零点未就绪',id:'late_demo',target:w.workspace.flows[0].id,
+    time:'00:00',enabled:true,events:['failed','late'],ownerId:'other',owner:'同名伪造'}
+  const save=async b=>dev(path,{revision:w.opsRevision,data:{...w.ops,baselines:[b]}},422,'PUT')
+  await save({...item,ownerId:'ordinary'})
+  await save({...item,ownerId:''})
+  await save({...item,ownerId:'unknown'})
+  await save({...item,OwnerId:'admin'})
+  await save({...item,enabled:'true'})
+  await dev(path,{revision:w.opsRevision,data:{...w.ops,baselines:[item]}},200,'PUT')
+  const latest=await dev('workspace')
+  assert.equal(latest.ops.baselines[0].owner,'另一开发')
+  const [n]=await other('baseline-notices')
+  assert.equal(n.alert,'超时未就绪')
+  assert.ok(!n.runId && !n.readAt)
+  assert.deepEqual(await dev('baseline-notices'),[])
+  assert.deepEqual(await client(urls.other,'pre')('baseline-notices'),[])
+  await dev('baseline-notices/read',[{id:n.id,changedAt:n.changedAt}])
+  assert.equal((await other('baseline-notices'))[0].readAt,0)
+  const viewer=await context.newPage()
+  viewer.setDefaultTimeout(10000)
+  const entry=await inboxPage(viewer,urls.other,'dev',item.name)
+  const target=await follow(viewer,entry.getByRole('link',{name:/查看基线/}),'dev',n)
+  await rowByName(target,item.name).getByText('已超时',{exact:true}).waitFor()
+  await target.getByRole('button',{name:'待确认告警 1'}).waitFor()
+  await eventually('负责人阅读告警',async()=>(await other('baseline-notices'))[0].readAt)
+  await viewer.reload()
+  await viewer.getByRole('button',{name:'未读 0',exact:true}).waitFor()
+  for(const stage of ['prod','pre','dev']){
+    await target.getByRole('combobox',{name:'切换环境'}).selectOption(stage)
+    await target.waitForURL(url=>url.search==='?env='+stage&&url.hash==='#/operations')
+    await target.reload()
+    await target.getByRole('heading',{name:'数据运维'}).waitFor()
+    assert.equal(await target.getByRole('combobox',{name:'切换环境'}).inputValue(),stage)
+    assert.equal(new URL(viewer.url()).search,'?env=dev')
+  }
+  await target.close()
+  await viewer.close()
+  await dev(path,{revision:latest.opsRevision,data:w.ops},200,'PUT')
+}
+
+async function validateNotices(page,urls,failed){
+  const ops=client(urls.ops,'pre'), dev=client(urls.developer,'pre')
+  const [n]=await ops('baseline-notices'), [base]=await dev('baseline-notices')
+  assert.equal(n.name,childName)
+  assert.match(n.alert,/上游阻塞/)
+  assert.equal(base.name,baseName)
+  assert.match(base.alert,/运行失败/)
+  for(const entry of [base,n]){
+    assert.equal(entry.runId,failed.id)
+    assert.equal(entry.readAt,0)
+    assert.ok(!entry.recoveryRun)
+    assert.doesNotMatch(JSON.stringify(entry),/SELECT |source_total|taskId/i)
+  }
+  for(const role of ['manager','admin','other'])assert.deepEqual(await client(urls[role],'pre')('baseline-notices'),[])
+  for(const role of ['ordinary','business','product','analyst']){
+    const denied=client(urls[role],'pre')
+    await denied('baseline-notices',null,403)
+    await denied('baseline-notices/read',[{id:n.id,changedAt:n.changedAt}],403)
+    await denied('baseline-owners',null,403)
+  }
+  await dev('baseline-owners',null,403)
+  await ops('baseline-notices/read',[{id:n.id,changedAt:n.changedAt,account:'developer'}],400)
+  await ops('baseline-notices/read',[],422)
+  assert.deepEqual(await client(urls.ops,'prod')('baseline-notices'),[])
+  const reader=await inboxPage(page,urls.developer,'pre',baseName)
+  assert.equal(base.timezone,'Asia/Shanghai')
+  const stamp=new Date(base.changedAt).toLocaleString('zh-CN',{hour12:false,timeZone:base.timezone})
+  await reader.getByText(stamp,{exact:false}).waitFor()
+  const monitor=await follow(page,reader.getByRole('link',{name:/查看实例/}),'pre',base,failed.id)
+  await dialog(monitor).getByText(new RegExp(failed.id)).waitFor()
+  assert.equal(await button(dialog(monitor),'重跑').count(),0)
+  await monitor.close()
+  const inbox=await inboxPage(page,urls.ops,'pre',childName)
+  const target=await follow(page,inbox.getByRole('link',{name:/查看实例/}),'pre',n,failed.id)
+  await dialog(target).getByText(new RegExp(failed.id)).waitFor()
+  await eventually('已读阻塞告警',async()=>(await ops('baseline-notices'))[0].readAt)
+  return {target,n}
+}
+
 async function baselines(page,urls,w){
   const ops=client(urls.ops,'pre'), save='workspace/'+w.id+'/ops'
   const form=dialog(page)
@@ -372,7 +473,7 @@ async function baselines(page,urls,w){
   async function add(name,target){
     await button(page,'新建基线').click()
     await input(form,'基线名称').fill(name)
-    await input(form,'负责人').fill('数据值班')
+    await form.getByRole('combobox',{name:'负责人'}).selectOption(name===baseName?'developer':'ops')
     await form.getByRole('combobox',{name:'保障对象'}).selectOption({value:target})
     await action(page,button(form,'保存'),save,200,'PUT')
     await rowByName(page,name).getByText(/已就绪|延迟就绪/).waitFor()
@@ -434,7 +535,8 @@ async function failedSchedule(page,urls,w,failNextSource,report){
   await open(page,urls.manager,'baselines','pre')
   await child.getByText('已确认',{exact:true}).waitFor()
   await button(child,'设置').click()
-  await input(form,'负责人').fill('日报值班')
+  await form.locator('#dg-owner:enabled option[value="ops"]').waitFor({state:'attached'})
+  assert.equal(await form.getByRole('combobox',{name:'负责人'}).inputValue(),'ops')
   await action(page,button(form,'保存'),save,200,'PUT')
   await child.getByText('已确认',{exact:true}).waitFor()
   report('真实分钟派发的上游失败，下游未提交。基线区分失败与阻塞，跨账号确认保留')
@@ -454,19 +556,14 @@ async function rerun(page,urls,w,failed){
   await ops(path,{...data,opsRevision:w.opsRevision-1},409)
   await ops(path,{...data,backfill:range},422)
   await ops(path,{...data,initiator:{id:'admin'}},400)
-  await open(page,urls.developer,'baselines','pre')
-  const base=rowByName(page,baseName), form=dialog(page)
-  await button(base,'查看实例').click()
-  assert.equal(await button(form,'重跑').count(),0)
-  await page.keyboard.press('Escape')
-  await open(page,urls.ops,'baselines','pre')
-  await button(rowByName(page,childName),'查看实例').click()
+  const {target,n}=await validateNotices(page,urls,failed)
+  const form=dialog(target)
   await form.locator('.log-selection').getByText(last,{exact:true}).waitFor()
-  const preview=await action(page,button(form,'重跑'),path+'/preview')
+  const preview=await action(target,button(form,'重跑'),path+'/preview')
   assert.deepEqual(preview.planned,[failed.planned])
   assert.equal(preview.nodes,2)
   assert.equal(preview.writes,false)
-  const result=await action(page,button(form,'确认重跑'),path,202)
+  const result=await action(target,button(form,'确认重跑'),path,202)
   assert.deepEqual(result.ids,[result.id])
   const rerun=await finish(ops,w,result.id)
   verifyRun(rerun,w,'pre','ops',63,'rerun')
@@ -475,6 +572,27 @@ async function rerun(page,urls,w,failed){
   assert.ok(!rerun.historical)
   await ops(path,data,422)
   await ops(path,{...data,rerunOf:rerun.id},422)
+  await target.waitForURL(u=>u.search==='?env=pre'&&u.hash==='#/operations')
+  await target.close()
+  const recovered=await eventually('恢复消息',async()=>{
+    const list=await ops('baseline-notices')
+    assert.equal(list.length,1)
+    return list[0].recoveryRun&&list[0]
+  })
+  assert.equal(recovered.id,n.id)
+  assert.equal(recovered.recoveryRun,rerun.id)
+  assert.equal(recovered.runId,failed.id)
+  assert.equal((await reader('baseline-notices'))[0].recoveryRun,rerun.id)
+  await ops('baseline-notices/read',[{id:n.id,changedAt:n.changedAt}])
+  assert.equal((await ops('baseline-notices'))[0].readAt,0)
+  await button(page,'刷新').click()
+  const link=page.getByRole('link',{name:/查看恢复实例/})
+  const updated=new Date(recovered.changedAt).toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'})
+  await link.getByText(updated,{exact:false}).waitFor()
+  const restored=await follow(page,link,'pre',recovered,rerun.id)
+  await dialog(restored).getByText(new RegExp(rerun.id)).waitFor()
+  await restored.close()
+  await open(page,urls.ops,'baselines','pre')
   await button(page,'刷新基线').click()
   await page.getByRole('button',{name:'待确认告警 0'}).waitFor()
   for(const name of [baseName,childName])await rowByName(page,name).getByText(/已就绪|延迟就绪/).waitFor()
@@ -561,7 +679,7 @@ async function operations(page,urls,w,failNextSource,report){
   const failed=await failedSchedule(page,urls,w,failNextSource,report)
   const ops=client(urls.ops,'pre'), current=await ops('workspace')
   const restored=await rerun(page,urls,current,failed)
-  report('运维从阻塞任务日志重跑，全链恢复。原时点保留、重复重跑被拒、两条告警解除')
+  report('开发只读打开失败实例，运维从本人消息进入阻塞节点重跑，全链恢复。原时点保留、重复重跑被拒、两条告警解除')
   await backfill(page,urls,current,restored,report)
   await temporaryDuty(urls,current)
   report('临时运维由运维审批，开发在预发完成补数。撤销后已预检的请求也不能提交')
@@ -593,6 +711,9 @@ async function verifyPDG({urls,origin,failNextSource},report=console.log){
     await open(page,urls.developer,'development')
     let w=await build(page,dev)
     report('开发创建、连线、选区限制和草稿检查通过')
+    await checkTimeout(context,urls,w)
+    w=await dev('workspace')
+    report('零点未就绪通知仅负责人可读，无实例跳基线，开发、预发、生产地址刷新保留且原标签不变')
     const target=await pre('workspace')
     await dev('releases/preview',selection(w,target),422)
     w=await exerciseErrors(page,dev,w)
@@ -615,7 +736,7 @@ async function verifyPDG({urls,origin,failNextSource},report=console.log){
   }
 }
 
-test('PDG 双环境 DLC 离线联调、跨角色审批发布、基线告警与运维恢复',{timeout:420000},async t=>{
+test('PDG 三环境地址、DLC 离线联调、跨角色审批发布、基线告警与运维恢复',{timeout:420000},async t=>{
   const fixture=await pdgFixture()
   try{await verifyPDG(fixture,value=>t.diagnostic(value))}
   finally{await fixture.close()}

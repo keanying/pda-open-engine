@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 调度规则、时间参数、环境变量、基线、未知字段和冻结对比快照。
- * [OUTPUT]: 验证字段级变化、敏感值遮盖、按名称对齐、告警来源及扩展类型。
+ * [OUTPUT]: 验证字段级变化、敏感值遮盖、按名称对齐、告警来源、负责人账号及扩展类型。
  * [POS]: 覆盖 PDG 与 PDS 共用的配置展示逻辑，不依赖浏览器。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -76,11 +76,12 @@ test('可扩展配置保留未知字段、类型变化和空列表，目标独�
 })
 
 test('不同来源允许同名基线，目标独立保存自己的规则', () => {
-  const b = { id: 'dev1', originStage: 'dev', enabled: true, target: 'flow', time: '06:30', name: '日结', events: ['late', 'failed'] }
+  const b = { id: 'dev1', ownerId: 'ops', originStage: 'dev', enabled: true, target: 'flow', time: '06:30', name: '日结', events: ['late', 'failed'] }
   assert.equal(checkBaseline({ ...b, id: 'pre1', originStage: 'pre' }, [b]), '')
   assert.match(checkBaseline({ ...b, id: 'dev2' }, [b]), /重复/)
   const rows = rowsOf({ kind: 'baseline', after: b })
   assert.equal(byLabel(rows, '创建环境').after.text, '开发')
+  assert.equal(byLabel(rows, '负责人账号').after.text, 'ops')
   assert.equal(byLabel(rows, '告警条件').after.text, '超时未就绪、运行失败')
 })
 

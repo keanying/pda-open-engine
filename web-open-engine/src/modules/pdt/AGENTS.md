@@ -10,6 +10,6 @@ ModelDetail.vue 展示真实的来源差异、负责人和可见下游。按模�
 ModelView.vue 展示数据阅览、字段变更、标签和字段血缘。已有记录追加标签计算列。无记录时展示空态。modelServices 提供当前模型的下游服务。悬停列头时按视口定位字段说明和关联标签。支持从字段新建标签。
 SourceExplorer.vue 无数据时展示空态。缺少字段类型时不生成 DDL。分列展示数据源、模型和内容。窄窗口改用选择框。切换数据源或模型后默认打开数据阅览。其余页签依次为 DDL、下游依赖、标签。suspended 在查看详情时保留选中项和页签。
 TagEditor.vue 编辑标签与恢复草稿。支持多选分组和复合键。可视化模式切换 SQL 与数据，SQL 模式仅保留一个编辑器。
-TagDetail.vue 按编码从 PDD 获取下游接口。创建 API 要求开发权限。在授权范围内展示口径、来源与引用。按需展开计算 SQL。提供来源申请、编辑、审核、发布和停启操作。
+TagDetail.vue 按编码从 PDD 获取下游接口。创建 API 要求开发权限。在授权范围内展示口径、来源与引用。按需展开计算 SQL。在 PDS 新标签页申请来源模型。提供编辑、审核、发布和停启操作。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
