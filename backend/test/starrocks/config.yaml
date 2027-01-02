@@ -57,6 +57,7 @@ agent:
     base_url: "${PDA_AGENT_BASE_URL:-}"
     model: "${PDA_AGENT_MODEL:-}"
     api_key: "${PDA_AGENT_API_KEY:-}"
+    tool_calling: "${PDA_AGENT_TOOL_CALLING:-local}"
 metrics:
   dev: {database: pda_sr_analytics}
   pre: {database: pda_sr_analytics_pre, username: pda_metric_pre, password: "${PDA_IT_SR_PRE}"}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 支付样本、PDS 授权范围、独立 MySQL 测试库和模型结构。
- * [OUTPUT]: 核对元数据脱敏、来源变更、标签版本和目录快照。复核 PDT 单表追问的授权字段与 PDQ 临时聚合的层级、对齐和隔离。
+ * [OUTPUT]: 核对元数据、标签版本和目录快照。复核 PDT 追问授权与 PDQ 临时聚合。为问数混查提供物理列目录。
  * [POS]: 不向模型发送测试数据。真实表和批次另由 StarRocks 联调用例验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -235,9 +235,8 @@ func checkDynamicPDTLabels(t *testing.T, db *storage.Database) {
 	}
 }
 
-func TestMixedScenicQuery(t *testing.T) {
-	h := newHierarchyFixture(t)
-	w, c, u, _ := geoScene(t)
+func attachTicketColumns(t *testing.T, w warehouse) {
+	t.Helper()
 	// 只模拟物理列目录。指标和概念读取真实登记版本，聚合复用景区样本。
 	if _, err := w.db.Exec(`ATTACH DATABASE ':memory:' AS information_schema;
 CREATE TABLE information_schema.tables(TABLE_SCHEMA,TABLE_NAME,TABLE_TYPE);
@@ -246,6 +245,12 @@ INSERT INTO information_schema.tables VALUES('main','ticket','BASE TABLE');
 INSERT INTO information_schema.columns VALUES('main','ticket','poi','varchar(8)','NO',''),('main','ticket','cents','int','NO','');`); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestMixedScenicQuery(t *testing.T) {
+	h := newHierarchyFixture(t)
+	w, c, u, _ := geoScene(t)
+	attachTicketColumns(t, w)
 	e := *h.runtime["dev"]
 	e.catalog, e.warehouse = c, w
 	e.catalog.StarRocks, e.warehouse.local = true, false

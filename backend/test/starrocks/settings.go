@@ -120,7 +120,7 @@ func settings() (credentials, error) {
 			continue
 		}
 		switch strings.TrimSpace(key) {
-		case "PDA_AGENT_BASE_URL", "PDA_AGENT_MODEL", "PDA_AGENT_API_KEY":
+		case "PDA_AGENT_BASE_URL", "PDA_AGENT_MODEL", "PDA_AGENT_API_KEY", "PDA_AGENT_TOOL_CALLING":
 			env += line + "\n"
 		}
 	}

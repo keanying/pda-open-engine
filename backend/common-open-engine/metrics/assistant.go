@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前环境的引擎与 PDS 可见列。PDQ 区分用户附带的语句和本机 AI 上轮草稿。PDT 传入指标定义。
- * [OUTPUT]: PDQ 从上轮草稿重新编译出追问来源。取前几名时核对原输出列。PDT 只接受单表单项聚合。
+ * [OUTPUT]: PDQ 先检索再规划，追问重新编译来源。PDT 限定原表字段，只接受单项聚合。
  * [POS]: 业务层决定字段范围并编译草稿。模型无权执行 SQL，生成过程不查询数据行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -55,6 +55,9 @@ func assistant(metric bool) action {
 		if in.Chat {
 			return r.planConversation(engine, in)
 		}
+		if metric && engine.Status().ToolCalling {
+			return r.metricWithTools(engine, in)
+		}
 		return r.suggestSQL(engine, in, metric)
 	}
 }
@@ -64,7 +67,11 @@ func (r request) suggestSQL(engine *agent.Engine, in assistance, metric bool) (a
 	if err != nil {
 		return nil, err
 	}
-	task, err = task.WithHistory(in.History)
+	return r.suggestTask(engine, in, task)
+}
+
+func (r request) suggestTask(engine *agent.Engine, in assistance, task agent.Task) (any, error) {
+	task, err := task.WithHistory(in.History)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +89,7 @@ func (r request) suggestSQL(engine *agent.Engine, in assistance, metric bool) (a
 			return nil, agent.ErrDraft
 		}
 	}
-	if !metric && in.Chat && answer.Draft != "" {
+	if in.Chat && answer.Draft != "" {
 		// 从最终可执行的语句提取说明，避免把模型自述当成查询依据。
 		plan, err := endpoint.CompileStatement(answer.Draft, r.endpointScope())
 		if err != nil {

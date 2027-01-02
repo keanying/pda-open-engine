@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 服务端指定的模型，业务包提供的任务说明、授权元数据和校验器。
- * [OUTPUT]: Open 为每个环境编译 Eino 链。From 取当前服务。Suggest 只返回完整、校验通过的草稿或追问。
- * [POS]: 模型不能访问数据库或写入业务状态。每次请求独立构造上下文，失败只返回固定错误。
+ * [OUTPUT]: Open 编译各环境 Eino 草稿链。Explore 独立绑定只读工具。From 取当前环境引擎。
+ * [POS]: 草稿与目录检索共用并发额度。工具只在当次检索可见。模型不能直接执行 SQL 或 API。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package agent
@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cloudwego/eino-ext/components/model/openai"
+	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/schema"
 )
@@ -44,15 +45,18 @@ type Answer struct {
 }
 
 type Status struct {
-	Enabled bool   `json:"enabled"`
-	Model   string `json:"model,omitempty"`
-	Local   bool   `json:"local"`
+	Enabled     bool   `json:"enabled"`
+	Model       string `json:"model,omitempty"`
+	Local       bool   `json:"local"`
+	ToolCalling bool   `json:"toolCalling,omitempty"`
 }
 
 type Engine struct {
-	status Status
-	flow   compose.Runnable[Task, *schema.Message]
-	slots  chan struct{}
+	status   Status
+	flow     compose.Runnable[Task, *schema.Message]
+	chat     model.BaseChatModel
+	protocol string
+	slots    chan struct{}
 }
 
 type Registry map[string]*Engine
@@ -80,7 +84,10 @@ func Open(ctx context.Context, settings Settings) (Registry, error) {
 		if err != nil {
 			return nil, errors.New("AI 小数编排初始化失败")
 		}
-		engines[stage] = &Engine{Status{true, cfg.Model, cfg.local}, flow, make(chan struct{}, 2)}
+		engines[stage] = &Engine{
+			status: Status{Enabled: true, Model: cfg.Model, Local: cfg.local, ToolCalling: cfg.ToolCalling == "native" || cfg.ToolCalling == "local"},
+			flow:   flow, chat: model, protocol: cfg.ToolCalling, slots: make(chan struct{}, 2),
+		}
 	}
 	return engines, nil
 }

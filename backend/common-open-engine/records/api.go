@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 统一身份入口传入已验证的环境、账号和模块列表。客户端只提供集合名、内容和上次读取的版本。
- * [OUTPUT]: 读取当前账号的业务记录。查询文件保留对话摘要、层级下限和追问条件。拒绝越权、重复标识和过期写入。
+ * [OUTPUT]: 查询文件保留对话、检索标记、层级下限和追问条件。拒绝工具结果、越权、重复标识和过期写入。
  * [POS]: 只持久化业务页面的个人记录。授权、审批、真实查询结果和密钥由各自入口负责。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -82,7 +82,7 @@ func validChat(raw json.RawMessage) bool {
 			Headers                                map[string]string
 			Query                                  *chatQuery
 			Measures                               []struct{ Model, Field, Aggregate string }
-			Written                                bool
+			Written, Catalog                       bool
 		}
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))

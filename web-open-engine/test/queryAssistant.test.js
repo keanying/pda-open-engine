@@ -1,6 +1,6 @@
 /**
  * [INPUT]: fixtures 显式提供测试目录。AI小数本地规则、SQL 着色器的语句边界和订单样例查询。
- * [OUTPUT]: 验证文件对话、本机追问草稿边界、修改、纠错、结果口径、多语句定位和示例来源。
+ * [OUTPUT]: 验证文件对话、目录检索隔离、本机追问草稿边界、纠错、结果口径、多语句定位和示例来源。
  * [POS]: 使用内存存储。只在测试中执行生成的 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -32,6 +32,17 @@ test('PDQ 对话只保留当前文件的问答、计算步骤、SQL 和可复核
  assert.deepEqual(saved.turns.at(-1).query.group,[])
  assert.deepEqual(restoreChat(saved,'local').turns,[])
  assert.deepEqual(followUp(chat.turns,chat.turns.length).history,[])
+})
+
+test('目录只保留提问和检索标记。查目录不改写 SQL，也不把命中项交给下次请求',()=>{
+ const catalog={question:'有哪些已发布的接口',catalog:true}
+ const plan={question:'统计金额',draft:'SELECT 1',written:true}
+ const evidence={tools:[{tool:'search_apis',items:[{code:'sensitive',name:'测试接口'}]}]}
+ const saved=conversation([{...plan,...evidence},{...catalog,...evidence}],0)
+ assert.deepEqual(saved.turns,[plan,catalog])
+ const {turns}=restoreChat(saved,'assistant')
+ assert.deepEqual(followUp(turns,0,plan.draft),{history:[plan.question,catalog.question],previous:undefined})
+ assert.ok(!JSON.stringify(saved).includes('sensitive'))
 })
 
 test('PDQ 历史按完整问答截取。新对话后不会把旧问题带入追问',()=>{

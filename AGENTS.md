@@ -14,7 +14,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
   - test/ 集中放置 Go 用例和测试辅助包。用例按 `_cases/模块/包/` 分目录，新增文件须登记 `overlay.json`。保留 `go test ./...` 入口。
   - test/starrocks/ 显式启动单节点联调。使用独立的回环端口、数据库、账号和样本。启动说明见 docs/StarRocks本机联调.md。
   - common-open-engine/ 分为 agent、auth、config、data、execution、logging、metrics、records、server 和 storage。storage 在监听前按库迁移。records 分环境保存账号的业务记录。日志使用 zerolog。控制台输出可读文本，文件按日追加 JSON 行。
-  - common-open-engine/agent/ 编排各环境的模型请求。业务包提供授权范围和草稿校验器。PDT、PDQ 共用 AI 小数。PDQ 对话在授权目录中选择标签、模型或两者。模型没有执行工具。采用、运行和发布各自确认。见 docs/AI小数与公共Agent.md。
+  - common-open-engine/agent/ 用 Eino 编排环境模型与只读工具。PDQ 检索授权模型、字段、指标、血缘与已发布 API，再规划查询。PDT 限定所选表的授权列。业务层持有 PDS 权限和编译器。模型不能运行 SQL、订阅或发布。见 docs/AI小数与公共Agent.md。
   - pda-open-engine-app/ 组合五个服务，编译时嵌入 Vue 构建产物。
   - pdd-open-engine/ 数据服务。普通 API 从授权模型、共享指标或只读 SQL 取数。草稿修订与发布版本分开。普通与指标 API 共用环境密钥，按发布版本订阅。见 docs/普通API执行与联调.md。开发会话可预览已订阅的响应。按返回路径钻取，固定批次沿用响应批次号。PDS 单独记录预览。
   - pdt-open-engine/ 标签中心。按 PDS 范围采集 StarRocks 物理表。按业务域、数据域归档，登记共享指标、业务本体和计算任务。PDG 按环境刷新，PDQ 与 PDD 复用同一批次。
@@ -35,7 +35,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
   `test:starrocks:pdt:ai` 跟踪同一 AI 标签。核对追问、试算、定时批次、跨月组合和已订阅调用。
   `test:starrocks` 对账实际调度和订阅调用。`test:starrocks:browser` 操作 8089 本机联调页面。
   `test:starrocks:endpoints` 验证普通 API 的独立调用。`test:starrocks:endpoints:browser` 在页面验证三种来源。
-  `test:starrocks:pdq`、`test:starrocks:pdq:browser` 和 `test:starrocks:roles` 对账 SQL、模型、组合指标转 API 和八种角色。见 docs/PDQ即席分析与API联调.md。
+  `test:starrocks:pdq`、`test:starrocks:pdq:browser` 和 `test:starrocks:roles` 对账 SQL、模型、组合指标转 API 和八种角色。见 docs/PDQ即席分析与API联调.md。 角色脚本加 `--ai` 复核五类检索和文件历史。
   `test:starrocks:pds` 验证 PDQ 缺权原页申请、管理员审批、重查、按列导出、回收与审计。复用八类角色的管理员和运维。
   `test:starrocks:stages` 复核 8089 三环境分库与两次发布。仅显式 --publish 才执行本机 PDG 预演和首次打包。
   路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
@@ -78,7 +78,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
 ## 配置与构建
 
 - metrics 按环境绑定 StarRocks 库或只读离线文件。独立分析账号成对声明 username 和 password 引用。离线来源按文件身份排重。默认不注入数据。指标执行与发布见 docs/指标执行与发布.md。
-- config.yaml 声明地址、API 前缀、前端代理、连接、日志和身份来源。agent 按环境读取模型地址、名称和密钥引用。空配置停用。默认平台密码登录。
+- config.yaml 声明地址、API 前缀、前端代理、连接、日志和身份来源。agent 按环境读取模型地址、名称、密钥引用和 tool_calling 工具协议。空配置停用。默认平台密码登录。
 - 首次在终端执行 `go run ./backend/pda-open-engine-app -init-admin`。只向指定变量文件追加 admin 的 bcrypt 哈希。未设置密码时拒绝启动。
 - identity.catalogs 按环境声明授权元数据。缺省为空，不提供数据行。前端不为服务端空集合补记录。
 - .env.example 是后端变量模板。config/ 优先读进程变量，再读 YAML 同目录的 .env。-env 指定的文件取代默认文件。MySQL 模式要求 MYSQL_PASSWORD，兼容 PDA_MYSQL_PASSWORD。

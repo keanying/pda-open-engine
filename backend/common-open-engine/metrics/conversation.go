@@ -1,14 +1,13 @@
 /**
  * [INPUT]: 用户的本轮问题、最近提问和当前环境中通过权限复核的资源编码。
  * [OUTPUT]: 复核历史后合并追加指标与分组。本机模型可沿用上一条有效草稿。指标方案返回固定口径、计算步骤、SQL 和版本。
- * [POS]: 只读规划。模型无查询工具。确认后由 PDQ 沿用 query 复核版本、模型、字段和行范围。
+ * [POS]: conversation_plan 与目录工具共用授权快照。确认后由 PDQ 沿用 query 复核版本、模型、字段和行范围。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package metrics
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"regexp"
@@ -567,122 +566,6 @@ func (c conversationCatalog) rollup(q *Query, measures []modelMeasure) string {
 	}
 	q.Group = slices.DeleteFunc(q.Group, func(k string) bool { return selected.index(k) >= 0 })
 	return ""
-}
-
-func (r request) planConversation(engine *agent.Engine, in assistance) (any, error) {
-	if err := agent.ValidateHistory([]string{in.Question}); err != nil {
-		return nil, err
-	}
-	c, err := r.conversationCatalog()
-	if err != nil {
-		return nil, err
-	}
-	if len(c.Models) == 0 && len(c.Metrics) == 0 {
-		return nil, denied
-	}
-	if in.Model != "" && c.Models[in.Model] == "" {
-		return nil, denied
-	}
-	if err := c.reviewHistory(&in, r.catalog); err != nil {
-		return nil, err
-	}
-	if !c.grounded(in.Question, r.catalog) {
-		return agent.Answer{Ask: "当前授权范围无法确认所需来源。请指定可用标签或模型，或先申请数据权限。"}, nil
-	}
-	// 由 PDT 点选的单项直接核对原编码和整条版本链。修改问句后按普通对话选源。
-	if target := in.Selected; target != nil {
-		if in.Model != "" || in.Current != "" || target.Kind != "metric" || len(target.Versions) == 0 || len(target.Versions) > maxMetrics {
-			return nil, invalid
-		}
-		name, ok := c.Metrics[target.Code]
-		if !ok {
-			return nil, denied
-		}
-		if in.Question != "查看"+name {
-			return nil, conflict
-		}
-		q := Query{Metrics: []string{target.Code}, Group: []string{}, Versions: target.Versions}
-		return r.propose(c, q, nil)
-	}
-	if in.Current == "" && asksLineage(in.Question) {
-		return r.explain(c, in)
-	}
-	if c.continueSQL(in, engine.Status().Local) {
-		// 以已经生效的草稿为准，避免被旧提问中的排序或行数限制覆盖。
-		in.History = nil
-		return r.suggestSQL(engine, in, false)
-	}
-	in.PriorSQL = ""
-	if in.Model != "" || in.Current != "" {
-		return r.suggestSQL(engine, in, false)
-	}
-	if len(c.Metrics) == 0 {
-		// 排序和筛选常省略表名。只复用已通过 reviewHistory 的追问来源。
-		if !c.mentionsModel(c.context(in)) {
-			return agent.Answer{Ask: "当前范围没有可用标签。请指定已授权的模型名称或字段。"}, nil
-		}
-		return r.suggestSQL(engine, in, false)
-	}
-	// 只点名一个明确的指标时，不需要推理服务猜测额外的分组或来源。
-	if text := strings.TrimSpace(in.Question); strings.HasPrefix(text, "查看") {
-		key := strings.TrimSpace(strings.TrimPrefix(text, "查看"))
-		if code := catalogCode(key, c.Metrics); code != "" && catalogCode(key, c.Models) == "" {
-			return r.propose(c, Query{Metrics: []string{code}, Group: []string{}}, nil)
-		}
-	}
-	var choice agent.Choice
-	task, err := agent.AnalysisTask(c.Resources, in.Question, &choice).WithHistory(in.History)
-	if err != nil {
-		return nil, err
-	}
-	prev := c.followUp(in)
-	if prev != nil {
-		if prev.Query.Versions == nil || len(prev.Measures) > 1 {
-			return nil, invalid
-		}
-		if _, err := r.resolveMixed(prev.Query, prev.Measures); err != nil {
-			return nil, err
-		}
-		task = task.WithSelection(prev.choice())
-	}
-	clarify := agent.Answer{Ask: "想查哪个标签或模型？请补充名称、分组或筛选条件。"}
-	reply, err := engine.Suggest(r.Context(), task)
-	if errors.Is(err, agent.ErrDraft) {
-		return clarify, nil
-	}
-	if err != nil || reply.Ask != "" {
-		return reply, err
-	}
-	q, models, err := c.buildChoice(in, choice, prev)
-	if err != nil {
-		return clarify, nil
-	}
-	if len(q.Metrics) == 0 {
-		if len(models) != 1 {
-			return agent.Answer{Ask: "想查看哪个模型的明细？请指定模型和字段。"}, nil
-		}
-		in.Model = models[0]
-		return r.suggestSQL(engine, in, false)
-	}
-	// 标签名中的“记录数”“平均”等属于已定义口径，不能再追加一次临时统计。
-	text := in.Question
-	if prev == nil {
-		text = c.context(in)
-	}
-	for _, key := range q.Metrics {
-		text = strings.ReplaceAll(text, c.Metrics[key], " ")
-	}
-	var measures []modelMeasure
-	var ask string
-	if prev != nil && len(prev.Measures) > 0 && !aggregateWords.MatchString(text) && !countWords.MatchString(text) {
-		measures = prev.Measures
-	} else {
-		measures, ask = c.measure(text, models, q.Group)
-	}
-	if ask != "" {
-		return agent.Answer{Ask: ask}, nil
-	}
-	return r.propose(c, q, measures)
 }
 
 // 直接选中的指标和推理服务返回的方案共用分组、授权与版本复核。

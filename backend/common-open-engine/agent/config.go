@@ -1,6 +1,6 @@
 /**
  * [INPUT]: config.Environment 解析 agent 下各环境的变量引用。
- * [OUTPUT]: Settings.Bind 校验模型、地址和可选密钥。空配置关闭对应环境。
+ * [OUTPUT]: Settings.Bind 校验模型、地址、密钥引用与工具协议。空配置关闭对应环境。
  * [POS]: 服务启动时绑定。每个环境独立选择模型，密钥不进入前端配置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,17 +19,18 @@ import (
 )
 
 type Config struct {
-	BaseURL string `yaml:"base_url"`
-	Model   string `yaml:"model"`
-	APIKey  string `yaml:"api_key" json:"-"`
-	local   bool
+	BaseURL     string `yaml:"base_url"`
+	Model       string `yaml:"model"`
+	APIKey      string `yaml:"api_key" json:"-"`
+	ToolCalling string `yaml:"tool_calling"`
+	local       bool
 }
 
 type Settings map[string]Config
 
 func (s Settings) Bind(env config.Environment, enabled []string) error {
 	for stage, cfg := range s {
-		if err := env.Expand(&cfg.BaseURL, &cfg.Model); err != nil {
+		if err := env.Expand(&cfg.BaseURL, &cfg.Model, &cfg.ToolCalling); err != nil {
 			return fmt.Errorf("agent.%s: %w", stage, err)
 		}
 		key, err := env.Password(cfg.APIKey, "", true)
@@ -64,6 +65,15 @@ func (c *Config) validate() error {
 	c.local = net.ParseIP(u.Hostname()).IsLoopback() || u.Hostname() == "localhost"
 	if u.Scheme != "https" && !(c.local && u.Scheme == "http") {
 		return errors.New("base_url 除本机回环地址外必须使用 HTTPS")
+	}
+	switch c.ToolCalling {
+	case "", "off", "native":
+	case "local":
+		if !c.local {
+			return errors.New("tool_calling 的 local 协议仅限回环地址")
+		}
+	default:
+		return errors.New("tool_calling 只支持 native、local 或 off")
 	}
 	return nil
 }

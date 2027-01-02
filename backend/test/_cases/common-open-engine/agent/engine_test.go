@@ -105,7 +105,7 @@ func TestEinoScopedDraft(t *testing.T) {
 	var engine *Engine
 	engines.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		engine = From(r.Context(), "dev")
-		if From(r.Context(), "pre").Status().Enabled || engine.Status() != (Status{true, "local-test", true}) {
+		if From(r.Context(), "pre").Status().Enabled || engine.Status() != (Status{Enabled: true, Model: "local-test", Local: true}) {
 			t.Error("环境串用")
 		}
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))

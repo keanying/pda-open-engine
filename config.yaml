@@ -52,6 +52,7 @@ agent:
     base_url: "${PDA_AGENT_BASE_URL:-}"
     model: "${PDA_AGENT_MODEL:-}"
     api_key: "${PDA_AGENT_API_KEY:-}"
+    tool_calling: "${PDA_AGENT_TOOL_CALLING:-native}"
 
 # 全站环境按上线顺序启用。首项负责开发，也可只开 [pre, prod]。
 # data.mysql 指向公共库。各环境可以使用不同的 MySQL 实例。

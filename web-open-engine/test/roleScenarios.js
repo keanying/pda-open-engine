@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 本机联调实例、八类角色与独立的浏览器会话。--ai 复核 PDT 单表生成、PDQ 问数、行列权限和转 API 上限。
+ * [INPUT]: 本机联调实例、八类角色与独立的浏览器会话。--ai 复核目录检索、PDT 单表生成、PDQ 问数、行列权限和转 API 上限。
  * [OUTPUT]: 校验 PDS 菜单、超级管理员全量目录、管理员的受限范围与服务端拒绝。核对 PDA 同页搜索、PDQ 新标签重连、PDG 开发目录和旧链接转入 PDQ 的行列权限。拒绝把无权标签改查其他模型。核对手写 SQL 缺权时的原页申请、窄屏选期限和取消。仅在申请弹窗截图。
  * [POS]: 仅 --setup 为本机专用实例建号。开发者只撤回本次申请，删除本次临时查询。保留原授权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,6 +11,7 @@ import {join} from 'node:path'
 import {chromium} from 'playwright-core'
 import {session,client,work,baseURL,devURL,openModule} from './starrocksClient.js'
 import {roleChat} from './aiQuery.js'
+import {checkTools} from './agentTools.js'
 import rules from '../../shared/permissions.json' with {type:'json'}
 
 const setup=process.argv.includes('--setup')
@@ -268,7 +269,12 @@ async function check(role,browser){
    assert.ok(ai.local&&ai.model==='pda-coder','只在本机联调模型上生成标签')
    const path='pdt/metrics/assist'
    const input={model:'ticket',question:'按售票点 poi 汇总金额 cents'}
-   const {draft}=await request('POST',path,input)
+   const {draft,tools}=await request('POST',path,input)
+   if(ai.toolCalling){
+    assert.deepEqual(tools.map(f=>f.tool),['list_fields'])
+    assert.deepEqual(tools[0].items.map(t=>t.code),['ticket'])
+    if(edit)assert.deepEqual(tools[0].items[0].fields,['poi','cents'])
+   }
    assert.match(draft.replace(/\s+/g,' '),/^SELECT poi,\s*SUM\(cents\) AS tag_value FROM ticket GROUP BY poi$/i)
    if(edit){
     await request('POST',path,{...input,model:'day_trade'},{status:403})
@@ -346,7 +352,10 @@ async function check(role,browser){
    assert.deepEqual(Object.keys(opts.models).sort(),modelBook.models.map(m=>m.code).sort())
    assert.ok(opts.models.ticket.fields.includes('buyer'))
   }
-  if(process.argv.includes('--ai'))await roleChat(page,request,role,ai,edit)
+  if(process.argv.includes('--ai')){
+   await roleChat(page,request,role,ai,edit)
+   if(!hasQuery||ai.toolCalling)await checkTools(page,request,role,ai,opts.models,full===expected[role]?pdd:null)
+  }
   assert.deepEqual(errors,[])
   console.log(profile.name,'通过',role==='ordinary'?'工作台与本人申请':role==='superadmin'?'全部模型、字段与指标可见':edit?'受限两列两行，可转接口':'受限两列两行，禁止创建接口')
  }finally{

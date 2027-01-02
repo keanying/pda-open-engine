@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 同一会话从五个模块入口访问当前环境的个人业务记录。
- * [OUTPUT]: 核对分层混查对话的保存、环境与账号隔离、批量回滚、空集合、过期版本和非法对话拒绝。
+ * [OUTPUT]: 核对分层混查对话、检索标记、环境与账号隔离、批量回滚、空集合和过期版本。拒绝工具明细。
  * [POS]: 使用与前端相同的 HTTP 契约。分别运行 SQLite 和同实例或独立实例用例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -44,6 +44,7 @@ func verifyRecords(t *testing.T, s *Identity) {
 	const initial = `{"environment":"pre","changes":[
         {"name":"queryTasks","revision":0,"rows":[{"id":88,"values":["预发专用","临时查询","SELECT 1",""],"chat":{"mode":"assistant","start":0,"turns":[
           {"question":"查看计划差额","steps":["各自求和后相减"],"query":{"metrics":["balance"],"group":[],"versions":{"balance":1}},"draft":"SELECT 1","written":true},
+          {"question":"有哪些可用接口","catalog":true},
           {"question":"按城市看退款金额和售票记录数","query":{"metrics":["refund"],"group":[],"versions":{"refund":1},"hierarchy":{"code":"geo","revision":1,"level":"city","finest":"scenic"},"where":{"city":["贵阳"]}},
            "measures":[{"model":"ticket","field":"*","aggregate":"COUNT"}],"columns":["refund","measure_1"],"groups":["province","city"],"headers":{"refund":"退款金额"}}
         ]}}]},
@@ -77,7 +78,7 @@ func verifyRecords(t *testing.T, s *Identity) {
 	if strings.Contains(read("pdg", "pre", analyst), "endpoints") {
 		t.Fatal("无数据服务权限时不返回集合")
 	}
-	for _, extra := range []string{`"rows":[[1]]`, `"apiKey":"不可传输"`, `"query":{"rows":[]}`} {
+	for _, extra := range []string{`"rows":[[1]]`, `"apiKey":"不可传输"`, `"query":{"rows":[]}`, `"tools":[{"tool":"list_fields","items":[] }]`} {
 		put("pre", developer, strings.Replace(initial, `"written":true`, extra, 1), 422)
 	}
 	put("pre", developer, strings.Replace(initial, `"queryTasks"`, `"history"`, 1), 422)

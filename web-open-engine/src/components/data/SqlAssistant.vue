@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前文件对话、已授权目录和服务端校验的查询方案。PDQ 定位语句。PDT 传入单表 SQL。
-[OUTPUT]: PDQ 按文件保存对话。PDT 暴露草稿待确认状态。本机追问沿用未改动的 AI 语句。手写 SQL 由用户勾选。
+[OUTPUT]: PDQ 按文件保存对话。检索只显示本轮命中项。PDT 暴露待确认草稿和字段依据。手写 SQL 由用户勾选。
 [POS]: PDT 和 PDQ 共享的 AI 小数面板。拆分草稿确认与执行，结果和发布归所属页面。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -9,6 +9,7 @@ import {ref,computed,onMounted,onBeforeUnmount,watch,nextTick} from 'vue'
 import {metricRequest} from '../../api/metrics.js'
 import {statementAt} from '../editor/sqlLanguage.js'
 import MetricLineage from './MetricLineage.vue'
+import ToolFindings from './ToolFindings.vue'
 import {checkIntent,followMetric,summary} from './metricLineage.js'
 import {conversation,restoreChat,followUp} from './queryChat.js'
 import CodeBlock from '../editor/CodeBlock.vue'
@@ -153,7 +154,7 @@ async function generate(){
       if(props.body.trim()===turn.draft)turn.written=true
       else if(!props.running&&(!current.value||props.body.trim()===historyDraft()))await writeQuery(turn,ac)
       else if(!turn.query)proposal.value={start,sql,draft:result.draft}
-    }else if(result.draft)proposal.value={start,sql,draft:result.draft}
+    }else if(result.draft)proposal.value={start,sql,draft:result.draft,tools:result.tools}
     else if(tag)notice.value=result.ask||'请补充需求后重试。'
     if(!ac.signal.aborted)remember()
   }catch(e){
@@ -269,7 +270,8 @@ function undo(){
    <button v-if="startAt" class="op text-xs mb-3" type="button" @click="earlier=!earlier">{{earlier?'收起历史对话':'查看之前的 '+startAt+' 条对话'}}</button>
    <div v-if="status?.enabled&&!activeTurns.length&&!earlier" class="greeting">
     <b>想查什么数据？</b>
-    <p>我会按问题选择指标和模型。可以追问口径和来源，确认后再运行。</p>
+    <p v-if="status.toolCalling">可以查授权范围内的模型、字段、标签、血缘和 API。需要统计时，先生成方案，确认后再运行。</p>
+    <p v-else>我会按问题选择指标和模型。可以追问口径和来源，确认后再运行。</p>
     <slot name="suggestions" :scope="selected" :fill="fill"/>
    </div>
    <template v-for="(turn,i) in turns" :key="i">
@@ -281,6 +283,10 @@ function undo(){
      <div class="min-w-0">
       <p v-if="turn.error" role="alert" class="text-rose-600">{{turn.error}}</p>
       <p v-else-if="turn.ask">{{turn.ask}}</p>
+      <template v-else-if="turn.catalog">
+       <ToolFindings v-if="turn.tools?.length" :tools="turn.tools" catalog @trace="trace=$event"/>
+       <button v-else type="button" class="op" :disabled="pending" @click="fill(turn.question)">按当前权限重新提问</button>
+      </template>
       <template v-else-if="turn.explanation">
        <p v-for="(line,j) in turn.explanation" :key="j" :class="{'font-semibold':!j}">{{line}}</p>
       </template>
@@ -326,6 +332,7 @@ function undo(){
       </template>
       <p v-else-if="pending&&last(i)" role="status"><i class="fa-solid fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>正在核对授权范围与查询条件…</p>
       <p v-else>已停止生成</p>
+      <ToolFindings v-if="!turn.catalog&&turn.tools?.length" :tools="turn.tools"/>
       <p v-if="writing&&last(i)" role="status" class="mt-2 text-xs text-brand-600">正在写入 SQL…</p>
       <button v-if="edit?.index===i&&!pending" type="button" class="op mt-1" :class="{'ml-2':turn.query&&last(i)}" @click="undo">撤销本次修改</button>
      </div>
@@ -338,7 +345,7 @@ function undo(){
   <footer v-if="status?.enabled" class="composer">
    <div v-if="settings" class="scope">
     <span class="truncate text-xs">{{status.local?'本机':'远程'}} · {{status.model}}</span>
-    <InfoTip text="对话随查询文件保存。发送当前问题和最近两次提问，以及有权查看的指标、维度、模型和列名。勾选后附带光标所在的语句。请勿输入密钥和敏感信息。"/>
+    <InfoTip :text="status.toolCalling?'发送问题、最近两次提问与授权目录摘要，含命中的字段、血缘或接口。勾选后附带当前语句。检索清单不随文件保存。请勿输入敏感信息。':'对话随查询文件保存。发送当前问题和最近两次提问，以及有权查看的指标、维度、模型和列名。勾选后附带光标所在的语句。请勿输入密钥和敏感信息。'"/>
     <select v-model="selected" aria-label="AI 模型范围" v-choice class="field" :disabled="pending" @change="scopeChanged">
      <option value="">自动选择指标或模型</option>
      <option v-for="(item,code) in models" :key="code" :value="code">{{item.name}} · {{code}}</option>
@@ -381,6 +388,7 @@ function undo(){
     </template>
    </div>
    <div v-if="proposal" class="grid gap-2 min-w-0">
+    <ToolFindings v-if="proposal.tools?.length" :tools="proposal.tools"/>
     <CodeBlock :text="proposal.draft"/>
     <div class="flex flex-wrap justify-end gap-2">
      <button type="button" class="op" @click="proposal=undefined;error=''">修改需求</button>
