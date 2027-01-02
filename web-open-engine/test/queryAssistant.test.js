@@ -1,6 +1,6 @@
 /**
  * [INPUT]: fixtures 显式提供测试目录。AI小数本地规则、SQL 着色器的语句边界和订单样例查询。
- * [OUTPUT]: 验证文件对话、追问边界、修改、纠错、结果口径、多语句定位和示例来源。
+ * [OUTPUT]: 验证文件对话、本机追问草稿边界、修改、纠错、结果口径、多语句定位和示例来源。
  * [POS]: 使用内存存储。只在测试中执行生成的 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -43,6 +43,23 @@ test('PDQ 历史按完整问答截取。新对话后不会把旧问题带入追�
  assert.ok(many.turns.length<20)
  assert.equal(many.turns.at(-1).draft.length,4000)
  assert.deepEqual(followUp(many.turns,many.start).history,[])
+})
+
+test('本机纯模型追问只带上轮未改动的 AI 草稿，手改、撤销和新对话切断复用',()=>{
+ const draft='SELECT poi, SUM(cents) AS total FROM ticket GROUP BY poi'
+ const turn={question:'按售票点统计金额',draft,written:true}
+ const turns=restoreChat(conversation([turn],0),'assistant').turns
+ assert.equal(followUp(turns,0,draft+'\n').priorSQL,draft)
+ for(const body of ['',draft+' LIMIT 10','SELECT 1; '+draft]){
+   assert.equal(followUp(turns,0,body).priorSQL,undefined)
+ }
+ for(const extra of [{written:false},{query:{metrics:['refund']}},{context:{query:{}}}]){
+   assert.equal(followUp([{...turn,...extra}],0,draft).priorSQL,undefined)
+ }
+ assert.equal(followUp(turns,1,draft).priorSQL,undefined)
+ assert.equal(followUp([...turns,{question:'看天气',ask:'请补充'}],0,draft).priorSQL,undefined)
+ const long='长'.repeat(4001)
+ assert.equal(followUp([{...turn,draft:long}],0,long).priorSQL,undefined)
 })
 
 test('对话示例只按当前语句选表，忽略注释、常量和前一条语句',()=>{

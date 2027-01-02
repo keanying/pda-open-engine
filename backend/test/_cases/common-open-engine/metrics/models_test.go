@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 支付样本、PDS 授权范围、独立 MySQL 测试库和模型结构。
- * [OUTPUT]: 核对元数据脱敏、来源变更、标签版本、并发目录快照和 AI 只读草稿。验证临时聚合的授权、层级起点、对齐和隔离。
+ * [OUTPUT]: 核对元数据脱敏、来源变更、标签版本、并发目录快照和本机追问的重新编译。验证临时聚合的授权、层级起点、对齐和隔离。
  * [POS]: 不向模型发送测试数据。真实表和批次另由 StarRocks 联调用例验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -74,6 +74,26 @@ func TestPDTProjectionAndDependencies(t *testing.T) {
 	}
 }
 
+func TestAssistantPriorModels(t *testing.T) {
+	_, catalog, u, _ := scene(t)
+	u.Data = &auth.DataAccess{Models: []string{"payment", "refund"}}
+	req := request{environment: &environment{catalog: catalog, warehouse: warehouse{name: "analytics"}}, user: u}
+	const prior = "SELECT store, SUM(cents) AS total FROM payment GROUP BY store"
+	task, err := req.sqlTask(assistance{Chat: true, PriorSQL: prior, Question: "只看前两名"}, false)
+	if err != nil || !strings.Contains(task.Metadata, "payment") || strings.Contains(task.Metadata, "refund") {
+		t.Fatal("追问不应包含无关模型", task.Metadata, err)
+	}
+	if task.Validate(prior+" ORDER BY total DESC LIMIT 2") != nil || task.Validate("SELECT cents FROM refund") == nil {
+		t.Fatal("改排序不能换到另一个同名金额列")
+	}
+	if task.Validate("SELECT store FROM payment GROUP BY store ORDER BY store DESC LIMIT 2") == nil {
+		t.Fatal("取前两名时丢失汇总列")
+	}
+	if other, err := req.sqlTask(assistance{Model: "refund"}, false); err != nil || other.Validate("SELECT cents FROM refund") != nil {
+		t.Fatal("用户显式切换模型后应能查询退款", err)
+	}
+}
+
 func TestAssistantUsesCurrentScope(t *testing.T) {
 	_, catalog, u, _ := scene(t)
 	u.Data = &auth.DataAccess{Models: []string{"payment"}, Fields: map[string][]string{"payment": {"store", "cents"}}, Rows: map[string]auth.RowScope{"payment": {Field: "channel", Values: []string{"web"}}}}
@@ -85,6 +105,14 @@ func TestAssistantUsesCurrentScope(t *testing.T) {
 	}
 	if _, err := req.sqlTask(assistance{}, true); err == nil {
 		t.Fatal("标签需要指定唯一模型")
+	}
+	for _, draft := range []string{"SELECT store FROM payment; SELECT 1", "SELECT buyer FROM payment", "SELECT store FROM refund", "SELECT store FROM payment WHERE"} {
+		if _, err := req.sqlTask(assistance{Chat: true, PriorSQL: draft}, false); err == nil {
+			t.Fatalf("复用草稿前必须重新检查字段、模型和语法 %q", draft)
+		}
+	}
+	if task, err := req.sqlTask(assistance{Chat: true, PriorSQL: "SELECT store FROM payment"}, false); err != nil || task.Current != "SELECT store FROM payment" {
+		t.Fatal("未复用合法草稿", err)
 	}
 	for _, metric := range []bool{false, true} {
 		task, err := req.sqlTask(assistance{Model: "payment", Question: "按门店统计", Current: "/* 不发往模型 */ SELECT store FROM payment;"}, metric)

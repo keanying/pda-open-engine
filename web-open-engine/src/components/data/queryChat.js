@@ -1,6 +1,6 @@
 /**
- * [INPUT]: PDQ 的当前文件、问数答复及口径摘要。仅取已完成的回复。
- * [OUTPUT]: 按文件恢复对话。新对话保留旧记录，追问仅带当前对话最近两问和上一份方案。
+ * [INPUT]: PDQ 文件、已完成的问数与口径摘要。本机追问可传正文核对上轮草稿。
+ * [OUTPUT]: 按文件恢复对话。取最近两问和上一份方案。纯模型追问仅返回已写入且未改动的 AI 草稿。
  * [POS]: SqlAssistant 与离线 QueryAssistant 共用。查询行、血缘图、附带的原文和撤销缓存不写入记录。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -34,11 +34,13 @@ export function restoreChat(chat,mode){
   return JSON.parse(JSON.stringify(chat))
 }
 
-export function followUp(turns,start){
+export function followUp(turns,start,body=''){
   const recent=turns.slice(start).filter(t=>t.ask||t.draft||t.query||t.lineage||t.explanation).slice(-2)
   const prior=recent.at(-1)
-  return {
-    history:recent.map(t=>t.question),
-    previous:prior?.query?{query:prior.query,measures:prior.measures}:prior?.context
+  const previous=prior?.query?{query:prior.query,measures:prior.measures}:prior?.context
+  const result={history:recent.map(t=>t.question),previous}
+  if(!previous&&prior?.written&&prior.draft&&prior.draft===body.trim()&&[...prior.draft].length<=4000){
+    result.priorSQL=prior.draft
   }
+  return result
 }

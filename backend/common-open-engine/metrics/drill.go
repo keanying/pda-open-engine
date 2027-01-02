@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已校验的层级计划、目标层级和祖先路径，或指定版本的分片批次。
- * [OUTPUT]: 分层计算前一次核验物理模型。预览与实时查询按目标键重算。定时和手动刷新在一次读取内分别保存每一层。读取时核对批次、限定路径再分页。
+ * [OUTPUT]: 实时查询与转 API 的 SQL 共用已核验的层级和路径。定时和手动刷新在一次读取内分别保存每一层。读取时核对批次、限定路径再分页。
  * [POS]: PDQ、PDD 和 PDG 复用同一计算入口。不从子级结果累加去重数或均值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,15 +13,20 @@ import (
 	"time"
 )
 
+// 仅使用 view 已校验的层级和祖先路径，确保转出的范围等于当前结果范围。
+func (p compiled) forView(view *viewInfo) compiled {
+	if view == nil {
+		return p
+	}
+	return p.atLevel(p.levelIndex(view.Level), view.Path)
+}
+
 func (e *environment) explore(ctx context.Context, p compiled, n Navigation) (result, error) {
 	view, err := p.view(n)
 	if err != nil {
 		return result{}, err
 	}
-	if view != nil {
-		p = p.atLevel(p.levelIndex(view.Level), view.Path)
-	}
-	data, err := e.run(ctx, p)
+	data, err := e.run(ctx, p.forView(view))
 	data.View = view
 	return data, err
 }

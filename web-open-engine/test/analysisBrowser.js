@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 8089 的开发者会话、StarRocks 联调样本、独立应用调用凭据。
- * [OUTPUT]: 核对 PDQ 即席目录、SQL、模型、筛选与组合指标。验证 PDD 新标签接收查询、原页保留结果、发布范围、跨省限制、正式调用和多种窗口宽度。
+ * [OUTPUT]: 核对 PDQ 查询转 API。--ai 复用相同的 PDD 页面流程验证混合问数。正式调用按列核对数值原文和空值。
  * [POS]: PDD 密钥仅写入遮蔽输入框。回收本次临时普通 API，保留可复验的固定指标示例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {chromium} from 'playwright-core'
 import {session,baseURL,devURL,openModule,work,prepare} from './starrocksClient.js'
+import {mixedAPI} from './aiQuery.js'
 
 const browser=await chromium.launch({channel:process.env.PDA_TEST_BROWSER||'chrome',headless:true})
 const ctx=await browser.newContext({locale:'zh-CN',viewport:{width:1440,height:900}})
@@ -86,6 +87,10 @@ async function publish(suffix,query,statement){
  await click('关闭',dialog.locator('.semi-modal-h'))
  await click('发布',detail)
  await modal('确认发布')
+ await button('订阅',detail).waitFor()
+ const item=(await api.endpoints()).items.find(e=>e.published?.path===path)
+ assert.ok(item?.online&&!item.subscribed)
+ assert.equal((await api.call(item.published.method,path,{apiId:item.apiId})).code,4031)
  await click('订阅',detail)
  await button('取消订阅',detail).waitFor()
  await click('调试',detail)
@@ -96,10 +101,10 @@ async function publish(suffix,query,statement){
  assert.equal(response.status(),200)
  const headers=await response.request().allHeaders()
  assert.ok(!headers.cookie&&headers.xpftkey&&headers['x-pda-environment']==='dev')
- const body=await response.json()
- assert.equal(body.code,0)
- assert.equal(body.total,query.total)
- assert.deepEqual(body.data.map(row=>query.columns.map(k=>String(row[k]))),query.rows)
+ const body=JSON.parse(await response.text(),(k,v,context)=>typeof v==='number'?context.source:v)
+ assert.equal(body.code,'0')
+ assert.equal(body.total,String(query.total))
+ assert.deepEqual(body.data.map(row=>query.columns.map(k=>row[k])),query.rows)
  assert.deepEqual(Object.keys(body.data[0]).sort(),[...query.columns].sort())
  await dialog.locator('.outcome').filter({hasText:'0 · 成功'}).waitFor()
  await capture('接口-'+suffix,target)
@@ -108,6 +113,7 @@ async function publish(suffix,query,statement){
  await click('关闭',detail)
  await target.close()
  assert.equal(await grid.locator('tbody tr').count(),query.rows.length,'转为 API 后原标签保留查询结果')
+ return item
 }
 async function model(filtered){
  await enter()
@@ -242,10 +248,15 @@ try{
  api=await session(ctx)
  assert.equal((await api.get('pdq/queries/options')).engine,'StarRocks')
  await prepare(api)
- await model(false)
- await model(true)
- await sql()
- await metrics()
+ if(process.argv.includes('--ai')){
+  await enter()
+  await mixedAPI(page,api,publish,capture)
+ }else{
+  await model(false)
+  await model(true)
+  await sql()
+  await metrics()
+ }
  assert.deepEqual(errors,[])
  console.log('PDQ 页面转 API 回归通过')
 }catch(error){

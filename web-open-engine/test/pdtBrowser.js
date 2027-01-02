@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 专用联调账号、可选本机模型与 PDS 授权的真实 StarRocks 表。starrocksClient 提供独立 SQL 对账。
- * [OUTPUT]: 核对 PDT 资产分享、口径、血缘与预填问数。--ai 检验 PDQ 文件对话重开、写入与中止、撤销、混合查询四轮追问、买家去重与版本冲突。
+ * [OUTPUT]: 核对 PDT 资产分享、口径、血缘与预填问数。--ai 借助 aiQuery 核对服务端对话重开、写入与中止、撤销、四轮追问、去重与版本冲突。
  * [POS]: 只写联调模型、首版标签和测试查询文件。不覆盖已有定义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,7 @@ import {join} from 'node:path'
 import {chromium} from 'playwright-core'
 import {session,baseURL,devURL,openModule,work,definitions,sql} from './starrocksClient.js'
 import {model,daily,sample,checkModel,checkTag,getModel,job,apiId} from './pdtFixture.js'
+import {askQuery as askInFile,savedChat} from './aiQuery.js'
 
 const browser=await chromium.launch({channel:process.env.PDA_TEST_BROWSER||'chrome',headless:true})
 const ctx=await browser.newContext({locale:'zh-CN',viewport:{width:1366,height:768}})
@@ -231,28 +232,7 @@ async function follow(){
 
 const panel=page.locator('#ai-panel')
 const chat=panel.getByRole('log')
-async function askQuery(question,action,target=page){
-  const panel=target.locator('#ai-panel')
-  const chat=panel.getByRole('log')
-  const input=label('描述查询需求',panel)
-  await input.fill(question)
-  const [reply]=await Promise.all([
-    target.waitForResponse(r=>r.url()===baseURL+'/api/pdq/metrics/assist'&&r.request().method()==='POST',{timeout:70000}),
-    click('发送',panel)
-  ])
-  assert.equal(reply.status(),200)
-  await chat.getByText(question,{exact:true}).waitFor()
-  await button(action,chat).last().waitFor()
-  const answer=await reply.json()
-  if(answer.query){
-    assert.match(answer.draft||'',/^(WITH|SELECT)\s/i,answer.sqlNotice)
-    assert.doesNotMatch(answer.draft,/pda_sr_analytics/)
-    assert.ok(answer.steps?.length,'展示已核验的指标计算步骤')
-  }
-  const [box,field]=await Promise.all([chat.boundingBox(),input.boundingBox()])
-  assert.ok(box&&field&&box.y+box.height<=field.y+1,'输入区应在对话记录下方')
-  return {sent:reply.request().postDataJSON(),answer}
-}
+const askQuery=(question,action,target=page)=>askInFile(question,action,target)
 
 async function verifyLineage(ai){
   await directory('tags','标签目录')
@@ -436,6 +416,7 @@ async function mixedQuery(){
     assert.deepEqual(await run(),[[province,cityName,refund,buyers,sales]])
     await page.mouse.move(0,0)
     await capture('13-AI城市买家去重')
+    await savedChat(api,await page.locator('#editor').getByRole('heading').innerText(),history)
   }finally{page.off('request',observe)}
 }
 

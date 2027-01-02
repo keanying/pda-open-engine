@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 复用 geography 中的景区、城市和版本。用结构化模型回复模拟选源。
- * [OUTPUT]: 覆盖追问、撤权、筛选、版本与粒度。核验计算过程、同源聚合、只读 SQL 的行列权限和空值语义。
+ * [OUTPUT]: 覆盖纯模型追问、本机草稿边界、撤权、筛选与版本。核对计算步骤和行列权限。按下钻路径执行转出的 SQL，验证去重和空值。
  * [POS]: 单测在编译前核对对话提案。真实模型及 StarRocks 结果由 PDQ 浏览器测试核验。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -75,6 +75,51 @@ func TestMetricDraftSQL(t *testing.T) {
 	scope.Models["ticket"] = meta
 	if _, err := p.draftSQL(scope); !errors.Is(err, endpoint.ErrScope) {
 		t.Fatal("撤权后仍能写入草稿", err)
+	}
+}
+
+func TestDraftUsesVerifiedDrill(t *testing.T) {
+	w, c, u, plan := geoScene(t)
+	plan.Query.Metrics = []string{"refund", "buyers"}
+	plan.Query.Hierarchy.Level = "city"
+	plan.measures = []modelMeasure{{"ticket", "*", "COUNT"}}
+	p, err := compile(c, u, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 原方案包含所有城市。只有下钻路径携带贵阳，转接口时不能丢掉。
+	view, err := p.view(Navigation{Level: "scenic", Path: map[string]string{"province": "贵州", "city": "贵阳"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := draftScope("main", c)
+	draft, err := p.forView(view).draftSQL(scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stmt, err := endpoint.CompileStatement(draft, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := w.db.Query(stmt.PreviewSQL(100), stmt.Args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got [][6]any
+	for rows.Next() {
+		var record [6]any
+		if err := rows.Scan(&record[0], &record[1], &record[2], &record[3], &record[4], &record[5]); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, record)
+	}
+	want := [][6]any{
+		{"贵州", "贵阳", "A", int64(2000), int64(2), int64(2)},
+		{"贵州", "贵阳", "B", nil, int64(1), int64(1)},
+	}
+	if rows.Err() != nil || !slices.Equal(got, want) {
+		t.Fatalf("下钻后转出范围错误 %#v %v", got, rows.Err())
 	}
 }
 
@@ -256,6 +301,64 @@ func TestConversationHistoryRechecksScope(t *testing.T) {
 	tooLong := assistance{History: []string{"退款金额", "景区", "城市"}}
 	if err := c.reviewHistory(&tooLong, all); !errors.Is(err, agent.ErrInput) {
 		t.Fatal("不能先移除未授权提问，再接受超出长度的对话")
+	}
+}
+
+func TestConversationModelOnlyFollowUp(t *testing.T) {
+	all, _ := geography()
+	c := chatCatalog()
+	c.Metrics = nil
+	all.Models["ticket"] = auth.CatalogModel{Name: "售票明细"}
+	for _, tc := range []struct {
+		question string
+		history  []string
+		want     bool
+	}{
+		{"按金额从高到低排序", []string{"按售票点统计售票明细的金额合计"}, true},
+		{"只保留第一名", []string{"按售票点汇总 ticket", "按金额降序"}, true},
+		{"查看天气", []string{"按售票点汇总 ticket"}, false},
+		{"只看前一名", []string{"查看 ticket", "分析 returned"}, false},
+		{"按金额排序", nil, false},
+	} {
+		in := assistance{Question: tc.question, History: tc.history}
+		if err := c.reviewHistory(&in, all); err != nil {
+			t.Fatal(err)
+		}
+		if got := c.mentionsModel(c.context(in)); got != tc.want {
+			t.Errorf("问句 %q，历史 %v，识别结果 %v", tc.question, tc.history, got)
+		}
+	}
+}
+
+func TestConversationLocalDraft(t *testing.T) {
+	c := chatCatalog()
+	in := assistance{Chat: true, History: []string{"按金额降序", "只看第一名"}, PriorSQL: "SELECT poi FROM ticket LIMIT 1"}
+	for _, text := range []string{"改成从低到高排序", "取消行数限制", "只看前 2 名", "只看金额超过 6000 的售票点"} {
+		in.Question = text
+		if !c.continueSQL(in, true) || c.continueSQL(in, false) {
+			t.Errorf("仅本机追问可沿用纯模型草稿 %q", text)
+		}
+	}
+	for _, text := range []string{"加上退款金额", "改成按城市看分市目标", "查看天气"} {
+		in.Question = text
+		if c.continueSQL(in, true) {
+			t.Errorf("切换指标或来源仍沿用草稿 %q", text)
+		}
+	}
+	in.Question = "按金额升序"
+	in.Current = "SELECT cents FROM ticket"
+	if c.continueSQL(in, true) {
+		t.Fatal("显式附带的语句必须优先")
+	}
+	in.Current = ""
+	in.History = nil
+	if c.continueSQL(in, true) {
+		t.Fatal("新对话不能复用旧草稿")
+	}
+	all, _ := geography()
+	in.History = []string{"查看 returned", "只看前两名"}
+	if err := c.reviewHistory(&in, all); err != nil || in.PriorSQL != "" || len(in.History) != 1 {
+		t.Fatal("撤权截断历史时必须丢弃旧草稿", err)
 	}
 }
 

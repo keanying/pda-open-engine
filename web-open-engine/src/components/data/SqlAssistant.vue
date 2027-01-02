@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前文件对话、已授权目录和服务端校验的查询方案。PDQ 定位语句。PDT 传入单表 SQL。
-[OUTPUT]: PDQ 显示计算过程。空正文和未修改的 AI 草稿逐段写入 SQL。保留手写内容，按文件保存对话。确认后再执行。口径说明不修改正文。
+[OUTPUT]: PDQ 显示计算步骤并按文件保存对话。本机追问可复用未修改的 AI 草稿。保护手写语句。确认后再执行。口径说明不修改正文。
 [POS]: PDT 和 PDQ 共享的 AI 小数面板。拆分草稿确认与执行，结果和发布归所属页面。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -126,8 +126,10 @@ async function generate(){
     if(source&&!message.model&&!message.current&&text==='查看'+source.name){
       message.selected={kind:'metric',code:source.code,versions:source.versions}
     }
-    const {history,previous}=followUp(turns.value,startAt.value)
+    const body=status.value.local&&!message.current?props.body:''
+    const {history,previous,priorSQL}=followUp(turns.value,startAt.value,body)
     message.history=history
+    if(priorSQL&&!message.selected)message.priorSQL=priorSQL
     if(!message.model&&!message.current)message.previous=previous
     turns.value.push({question:text})
     incoming=turn=turns.value.at(-1)

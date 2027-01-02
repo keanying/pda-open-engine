@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 业务模块筛选后的模型名、字段名、当前语句与 SQL 校验器。
- * [OUTPUT]: SQLTask 生成只读查询任务。标签定义要求单表、单聚合列和一致的分组。
+ * [OUTPUT]: SQLTask 生成只读查询任务。PDQ 追问沿用分组口径。标签定义要求单表、单聚合列和一致的分组。
  * [POS]: 提示中排除物理库、行规则和数据行。各模块保留最终编译权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,6 +26,7 @@ func SQLTask(models []SQLModel, question, current string, metric bool, check fun
 	if metric {
 		instruction += metricPrompt
 	} else {
+		instruction += "\n追问只改用户指定的部分，保留原来的表、分组、聚合、筛选和排序。没有指定条数就不要加 LIMIT。按汇总值排序用聚合列别名。按汇总值筛选用 HAVING 聚合函数，例如 HAVING SUM(price) > 100。"
 		instruction += "\n示例：表orders (id, price)，列出订单编号和金额，输出 SELECT id, price FROM orders。"
 	}
 	return Task{Instruction: instruction, Metadata: catalog.String(), Question: question, Current: current, Validate: check}

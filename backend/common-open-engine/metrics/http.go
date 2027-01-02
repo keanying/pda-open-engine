@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDQ 可附加本次模型聚合。PDS 鉴权后的模块路由、结构化定义、查询或发布请求。
- * [OUTPUT]: PDT 和 PDQ 共用只读血缘。挂载物理表采集、预览和授权 AI 草稿。PDT 展示待复核公式，校验草稿依赖，按授权登记新标签、字段版本、本体与任务，检查归属及分层预览，PDQ 查询，按需保留表格数值原文。PDD 发布、订阅、轮换密钥、响应预览与调用。
+ * [OUTPUT]: PDT 采集、分层预览和登记。PDQ 校验问数方案，按已执行的层级生成普通 API 来源。两者共用血缘和精确金额。PDD 发布、订阅、轮换密钥、预览与调用。
  * [POS]: 三个模块只挂载各自操作。固定环境和身份来自中间件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -347,11 +347,12 @@ func query(r request) (any, error) {
 	}
 	var in struct {
 		Navigation
-		Query    Query          `json:"query"`
-		Measures []modelMeasure `json:"measures,omitempty"`
-		Columns  []string       `json:"columns,omitempty"`
-		Page     int            `json:"page"`
-		Size     int            `json:"pageSize"`
+		Query      Query          `json:"query"`
+		Measures   []modelMeasure `json:"measures,omitempty"`
+		Columns    []string       `json:"columns,omitempty"`
+		PrepareAPI bool           `json:"prepareAPI,omitempty"`
+		Page       int            `json:"page"`
+		Size       int            `json:"pageSize"`
 	}
 	if err := r.decode(&in); err != nil {
 		return nil, err
@@ -362,7 +363,10 @@ func query(r request) (any, error) {
 	if len(in.Query.Metrics) > 0 {
 		r.audit.Subject = in.Query.Metrics[0]
 	}
-	if len(in.Measures) > 0 && (!r.catalog.StarRocks || in.Query.Versions == nil) {
+	if in.PrepareAPI && (!r.user.HasModule("PDD") || !canEdit(r.user)) {
+		return nil, denied
+	}
+	if (len(in.Measures) > 0 || in.PrepareAPI) && (!r.catalog.StarRocks || in.Query.Versions == nil) {
 		return nil, invalid
 	}
 	p, err := r.resolveMixed(in.Query, in.Measures)
@@ -370,12 +374,19 @@ func query(r request) (any, error) {
 		return nil, err
 	}
 	// 登记同名标签会改变临时列编码。禁止用旧标题解释新顺序。
-	if (len(in.Measures) > 0 || in.Columns != nil) && !slices.Equal(in.Columns, p.Query.Metrics) {
+	if (len(in.Measures) > 0 || in.PrepareAPI || in.Columns != nil) && !slices.Equal(in.Columns, p.Query.Metrics) {
 		return nil, conflict
 	}
 	data, err := r.explore(r.Context(), p, in.Navigation)
 	if err != nil {
 		return nil, err
 	}
-	return r.tableResponse(data, in.Page, in.Size, nil), nil
+	out := r.tableResponse(data, in.Page, in.Size, nil)
+	// 仅转出已运行的视图。临时聚合不登记为标签。PDD 保存、发布和调用时各自复核授权。
+	if in.PrepareAPI {
+		if sql, err := p.forView(data.View).draftSQL(r.endpointScope()); err == nil {
+			out["apiSQL"] = sql
+		}
+	}
+	return out, nil
 }

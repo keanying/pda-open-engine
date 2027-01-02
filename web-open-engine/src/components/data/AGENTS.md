@@ -8,8 +8,8 @@ Conditions.vue 共享模型、标签和可视化查询的条件组。
 CopyButton.vue 用 hint 展示复制范围。text 接收文本或取值函数。日志、DDL、API ID、密钥和请求示例共用。
 resultCopy.js 将表格数据转为 TSV。writeClipboard 写入剪贴板。useCopyFeedback 只显示最近一次操作的结果，切页或卸载时清除。
 
-SqlAssistant.vue 共用 PDT 草稿确认与 PDQ 问数。按文件显示历史、计算步骤和血缘。空正文及未修改的 AI 草稿逐段写入。保护手写语句，确认后执行。
-queryChat.js 只保存文件内已完成的问答和查询参数。按条数和字节截断。新对话保留旧记录，隔离追问范围。
+SqlAssistant.vue 共用 PDT 草稿确认与 PDQ 问数。按文件显示历史、计算步骤和血缘。本机追问可沿用未改的 AI 草稿。手动附带 SQL 需勾选。确认后执行。
+queryChat.js 只保存文件内已完成的问答和查询参数。按条数和字节截断。按对话提取最近两问和上轮方案。正文一致时才复用已写入的模型草稿。
 MetricWorkbench.vue 共用弹窗标题、返回和关闭。PDQ 转发布时保留查询。关闭后销毁表单、结果与密钥。
 MetricLineage.vue 逐层查看授权模型、来源列、上下游和发布引用。回退保留筛选。向 PDQ 传递问数目标。
 metricLineage.js 将同一份授权定义转换为公式、空值说明、示例 SQL 和问数摘要。核对待问指标版本。构建连续追问上下文。

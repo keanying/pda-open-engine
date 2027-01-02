@@ -1,6 +1,6 @@
 /**
- * [INPUT]: PDT 所选指标和依赖版本、PDS 的查询与开发权限、endpointScope 可见列、请求环境内的 agent.Engine。
- * [OUTPUT]: PDQ 返回只读 SQL 和编译确认的来源、返回列及排序。指标问数返回冻结提案。PDT 只接受单表单项聚合。
+ * [INPUT]: 当前环境的引擎与 PDS 可见列。PDQ 区分用户附带的语句和本机 AI 上轮草稿。PDT 传入指标定义。
+ * [OUTPUT]: PDQ 从上轮草稿重新编译出追问来源。取前几名时核对原输出列。PDT 只接受单表单项聚合。
  * [POS]: 业务层决定字段范围并编译草稿。模型无权执行 SQL，生成过程不查询数据行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,6 +26,7 @@ type assistance struct {
 	History  []string       `json:"history"`
 	Question string         `json:"question"`
 	Current  string         `json:"current"`
+	PriorSQL string         `json:"priorSQL,omitempty"`
 	Model    string         `json:"model"`
 }
 
@@ -48,7 +49,7 @@ func assistant(metric bool) action {
 		if !r.catalog.StarRocks || engine == nil {
 			return nil, agent.ErrOffline
 		}
-		if metric && in.Chat || !in.Chat && (len(in.History) > 0 || in.Previous != nil || in.Selected != nil) {
+		if metric && in.Chat || !in.Chat && (len(in.History) > 0 || in.Previous != nil || in.Selected != nil || in.PriorSQL != "") {
 			return nil, invalid
 		}
 		if in.Chat {
@@ -98,10 +99,16 @@ func (r request) suggestSQL(engine *agent.Engine, in assistance, metric bool) (a
 		if len(plan.Order) > 0 {
 			steps = append(steps, "按 "+strings.Join(plan.Order, "、")+" 排序")
 		}
+		if len(plan.Models) == 1 {
+			in.Model = plan.Models[0]
+		}
 		return row{"draft": answer.Draft, "model": in.Model, "steps": steps}, nil
 	}
 	return answer, nil
 }
+
+// 对已有结果取前几名时仍需显示度量值，不能仅返回排名维度。
+var rankSelection = regexp.MustCompile(`^(只看|只保留|只要|仅看|取).*(前|第|最[高低多少]的?)\s*[一二三四五六七八九十两0-9]+`)
 
 func (r request) sqlTask(in assistance, metric bool) (agent.Task, error) {
 	scope := r.endpointScope()
@@ -118,23 +125,48 @@ func (r request) sqlTask(in assistance, metric bool) (agent.Task, error) {
 	if len(scope.Models) == 0 {
 		return agent.Task{}, denied
 	}
-	models := make([]agent.SQLModel, 0, len(scope.Models))
-	for _, code := range slices.Sorted(maps.Keys(scope.Models)) {
-		models = append(models, agent.SQLModel{Code: code, Name: r.catalog.Models[code].Name, Fields: scope.Models[code].Fields})
+	var keep []endpoint.Field
+	if in.PriorSQL != "" {
+		in.Current = in.PriorSQL
 	}
 	if in.Current != "" {
 		sql, err := execution.Statement(in.Current, true)
 		if err != nil {
 			return agent.Task{}, errors.New("请只附上一条只读 SQL，或取消附带当前语句")
 		}
-		if _, err = endpoint.CompileStatement(sql, scope); errors.Is(err, endpoint.ErrScope) {
+		plan, err := endpoint.CompileStatement(sql, scope)
+		if errors.Is(err, endpoint.ErrScope) {
 			return agent.Task{}, denied
+		}
+		if in.PriorSQL != "" {
+			// 手动附带的语句允许纠错。追问只复用已通过编译的来源，避免同名字段串表。
+			if err != nil || len(plan.Models) == 0 {
+				return agent.Task{}, invalid
+			}
+			maps.DeleteFunc(scope.Models, func(code string, _ endpoint.Model) bool {
+				return !slices.Contains(plan.Models, code)
+			})
+			if rankSelection.MatchString(strings.TrimSpace(in.Question)) {
+				keep = plan.Columns
+				text := "保留其余查询逻辑和 SELECT 不变，" + in.Question
+				if agent.ValidateHistory([]string{text}) == nil {
+					in.Question = text
+				}
+			}
 		}
 		in.Current = sql
 	}
+	models := make([]agent.SQLModel, 0, len(scope.Models))
+	for _, code := range slices.Sorted(maps.Keys(scope.Models)) {
+		models = append(models, agent.SQLModel{Code: code, Name: r.catalog.Models[code].Name, Fields: scope.Models[code].Fields})
+	}
 	check := func(sql string) error {
-		if _, err := endpoint.CompileStatement(sql, scope); err != nil {
+		plan, err := endpoint.CompileStatement(sql, scope)
+		if err != nil {
 			return err
+		}
+		if keep != nil && !slices.Equal(keep, plan.Columns) {
+			return agent.ErrDraft
 		}
 		if metric && !metricShape(sql, in.Model) {
 			return agent.ErrDraft

@@ -1,7 +1,7 @@
 <!--
-[INPUT]: 查询文件与环境执行状态。平台复核原页补权。PDA 带入模型或最近查询编号，PDT 预填问数，AI 小数提供草稿或指标方案。
-[OUTPUT]: 查询文件与 AI 小数对话一同保存。写入 SQL 时禁用执行。原方案支持分页与钻取。编辑后按光标运行，缺权时原页申请。
-[POS]: PDQ 即席查询入口。PDS 受理申请。转 API 传成功语句或模型选列。导出只传快照编号和列信息。
+[INPUT]: 查询文件、记录同步状态与环境执行结果。PDA 带入模型或文件编号，PDT 预填问数。AI 小数提供草稿或指标方案。
+[OUTPUT]: 文件和对话同步保存。重开有对话的文件时展开 AI 小数。写入时禁用执行。按光标运行 SQL 或按方案查询和钻取。SQL 缺权时原页申请。
+[POS]: PDQ 即席查询入口。PDS 受理申请。PDD 接收成功语句、模型选列或当前钻取范围对应的 SQL。导出只传快照编号和列信息。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
@@ -22,6 +22,7 @@ import {queryGrant,queryGrantNotice} from '../../modules/pds/requests.js'
 import TaskLog from '../../components/data/TaskLog.vue'
 import {tasks,addTask,saveTask,activeTaskId,rememberTask} from '../../store/queries'
 import {useEditorSave} from '../../store/editorSave'
+import {recordIssue} from '../../store/records'
 import {sqlHeader,renameSQLFile,withSQLBody} from '../../store/sqlFile'
 import {statementAt} from '../../components/editor/sqlLanguage.js'
 import {cancelQuery,engineName,failure,queryMode} from '../../api/queryExecution'
@@ -42,7 +43,7 @@ const fileSave=useEditorSave(()=>{
  chatDraft.value=null
  if(saved&&saved.id!==current.value)openTask(saved.id)
 },target=>!!task.value&&!target.closest?.('dialog,input,select,[contenteditable=true]:not(.cm-content),textarea'))
-const saveState=fileSave.state
+const saveState=computed(()=>recordIssue.value&&['auto','manual'].includes(fileSave.state.value)?'unsynced':fileSave.state.value)
 function saveChat(chat){
  if(!task.value)return
  chatDraft.value=chat
@@ -56,7 +57,7 @@ function revert(){
  sql.value=task.value.values[2]
  confirmRevert.value=false
 }
-const saveText={pending:'待保存',auto:'已自动保存',manual:'已保存',failed:'保存失败，请重试'}
+const saveText={pending:'待保存',auto:'已自动保存',manual:'已保存',unsynced:'待同步',failed:'保存失败，请重试'}
 watch(sql,()=>{if(dirty.value)fileSave.schedule();else fileSave.reset()},{flush:'sync'})
 
 function selectTask(id){
@@ -68,6 +69,7 @@ function openTask(id,keepChat=false){
  if(!keepChat){chatKey.value++;metricQuestion.value=null}
  current.value=id
  sql.value=task.value?.values[2]??''
+ if(!keepChat&&task.value?.chat?.turns?.length)ai.value=true
  fileSave.reset()
  rememberTask(id)
  resetOutput()
@@ -121,9 +123,14 @@ const input=computed(()=>modelMode.value?plan.value.sql:body.value.trim())
 const lastRun=ref(null),analysis=ref(null)
 let metricController
 const stale=computed(()=>analysis.value?analysis.value.input!==input.value:!!result.value?.ok&&lastRun.value?.input!==input.value)
-const canTransfer=computed(()=>!analysis.value&&!!input.value&&!running.value&&!editor.value?.writing&&!!mode.value&&
- (mode.value!=='starrocks'||(result.value?.ok&&!stale.value)))
+const apiSQL=computed(()=>analysis.value?.data.apiSQL)
+const canTransfer=computed(()=>{
+ if(!input.value||!mode.value||running.value||editor.value?.writing)return false
+ if(analysis.value)return !stale.value&&!!apiSQL.value
+ return mode.value!=='starrocks'||!!result.value?.ok&&!stale.value
+})
 const transferTip=computed(()=>{
+ if(analysis.value&&!stale.value)return apiSQL.value?'用当前层级和筛选范围创建 SQL 接口':'当前方案无法转为 SQL 接口'
  if(!canTransfer.value&&mode.value==='starrocks')return '请先成功运行当前查询'
  if(modelMode.value)return plan.value.model?'沿用数据模型和选中的返回字段':'用 SQL 保留当前字段、筛选和排序'
  return mode.value==='starrocks'?'仅带入最近一次成功执行的语句':'使用光标所在的语句新建 API'
@@ -297,7 +304,8 @@ async function runAnalysis(plan,page,position){
  running.value=true
  selectTab('result')
  try{
-  const data=await metricRequest('pdq','/query',{query,measures,columns,...view,pageSize:50},ac.signal)
+  const prepareAPI=plan.draft&&canCreateApi()?true:undefined
+  const data=await metricRequest('pdq','/query',{query,measures,columns,...view,pageSize:50,prepareAPI},ac.signal)
   if(token!==generation)return
   analysis.value={plan,data,input:plan.draft??input.value,columns:[...hierarchyColumns(data.hierarchy),...query.group,...columns]}
   logs.value=[{level:'INFO',text:'查询成功，共 '+data.total+' 行'}]
@@ -309,16 +317,16 @@ async function runAnalysis(plan,page,position){
   if(token===generation){running.value=false;metricController=undefined}
  }
 }
-// 当前结果对应一条语句。移动光标不会把另一条未执行的语句带到 PDD。
+// 对话结果使用服务端按当前钻取路径重新生成的 SQL。手写查询固定最近一次执行的语句。
 function toApi(){
  if(!canCreateApi()||!canTransfer.value||!fileSave.flush())return
  const remote=mode.value==='starrocks'
  const model=modelMode.value&&plan.value.model
- ui.sql=remote?lastRun.value.sql:statementAt(body.value,editor.value?.bodyCaret()??0).sql
+ ui.sql=remote?(apiSQL.value||lastRun.value?.sql):statementAt(body.value,editor.value?.bodyCaret()??0).sql
  if(!ui.sql)return
  startFlow('new',{
   source:model?'数据模型':'自定义 SQL',asset:modelMode.value?plan.value.name:nameOfQuery.value,
-  model:model||undefined,fields:model?plan.value.fields:undefined,queryId:remote?queryId.value:undefined
+  model:model||undefined,fields:model?plan.value.fields:undefined,queryId:remote?(analysis.value?.data.traceId||queryId.value):undefined
  })
 }
 // ---------- AI小数 ----------
@@ -357,7 +365,7 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
       <i aria-hidden="true" class="fa-solid fa-file-code text-brand-400"></i>
       <h2 class="font-semibold truncate max-w-[min(20rem,84%)]" :title="task?.values[0]">{{task?.values[0]||'未选择查询'}}</h2>
       <span v-if="task" class="query-file-meta text-xs text-slate-400 truncate">{{task.values[1]||'根目录'}}<template v-if="task.values[3]"> · 更新于 {{task.values[3]}}</template></span>
-     <span v-if="task&&saveState" role="status" class="text-xs whitespace-nowrap" :class="saveState==='failed'?'text-rose-600':saveState==='pending'?'text-amber-600':'text-slate-500'">{{saveText[saveState]}}</span>
+     <span v-if="task&&saveState" role="status" class="text-xs whitespace-nowrap" :class="saveState==='failed'?'text-rose-600':['pending','unsynced'].includes(saveState)?'text-amber-600':'text-slate-500'">{{saveText[saveState]}}</span>
      <button v-if="saveState==='failed'" type="button" class="op" @click="revert" @blur="confirmRevert=false" @keydown.esc="confirmRevert=false">
       {{confirmRevert?'确认放弃未保存内容':'恢复上次保存'}}
      </button>

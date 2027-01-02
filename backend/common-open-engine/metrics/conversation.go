@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 用户的本轮问题、最近提问和当前环境中通过权限复核的资源编码。
- * [OUTPUT]: 截断含未授权来源的历史。口径与血缘直接读授权定义。指标方案返回核验过的计算步骤、可编辑 SQL 和版本。
+ * [OUTPUT]: 复核历史后识别追问。本机模型可沿用上一条有效草稿。口径与血缘读取授权定义。指标方案返回计算步骤、SQL 和版本。
  * [POS]: 只读规划。模型无查询工具。确认后由 PDQ 沿用 query 复核版本、模型、字段和行范围。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -167,6 +167,7 @@ func (c conversationCatalog) reviewHistory(in *assistance, all auth.Catalog) err
 	for i := len(in.History) - 1; i >= 0; i-- {
 		if !c.grounded(in.History[i], all) {
 			in.History = in.History[i+1:]
+			in.PriorSQL = ""
 			break
 		}
 	}
@@ -382,7 +383,18 @@ func (c conversationCatalog) measure(text string, models []string, group []strin
 }
 
 var additive = regexp.MustCompile(`^(再加|加上|加个|再看|补充|再补|同时|还要|再来|增加)`)
-var refine = regexp.MustCompile(`^(那|再|改成|改为|还是|换成|换个|换为|只看|只要|限定|仅看|继续|加上|加个|补充|按|分|每|各)`)
+var refine = regexp.MustCompile(`^(那|再|改成|改为|还是|换成|换个|换为|只看|只要|只保留|取前|限定|仅看|继续|加上|加个|补充|按|分|每|各)`)
+var editSQL = regexp.MustCompile(`^(取消|去掉|保留|排序|升序|降序|倒序|筛选|限制|取第)`)
+
+// 只让本机推理复用纯模型草稿。切换来源、显式附带语句或开始新对话均切断旧语境。
+func (c conversationCatalog) continueSQL(in assistance, local bool) bool {
+	if !local || in.PriorSQL == "" || in.Current != "" || in.Previous != nil || len(in.History) == 0 {
+		return false
+	}
+	text := strings.TrimSpace(in.Question)
+	return (refine.MatchString(text) || additive.MatchString(text) || editSQL.MatchString(text)) &&
+		len(namesIn(text, c.Metrics))+len(namesIn(text, c.Models)) == 0
+}
 
 func (c conversationCatalog) context(in assistance) string {
 	text := strings.TrimSpace(in.Question)
@@ -574,11 +586,18 @@ func (r request) planConversation(engine *agent.Engine, in assistance) (any, err
 	if in.Current == "" && asksLineage(in.Question) {
 		return r.explain(c, in)
 	}
+	if c.continueSQL(in, engine.Status().Local) {
+		// 以已经生效的草稿为准，避免被旧提问中的排序或行数限制覆盖。
+		in.History = nil
+		return r.suggestSQL(engine, in, false)
+	}
+	in.PriorSQL = ""
 	if in.Model != "" || in.Current != "" {
 		return r.suggestSQL(engine, in, false)
 	}
 	if len(c.Metrics) == 0 {
-		if !c.mentionsModel(in.Question) {
+		// 排序和筛选常省略表名。只复用已通过 reviewHistory 的追问来源。
+		if !c.mentionsModel(c.context(in)) {
 			return agent.Answer{Ask: "当前范围没有可用标签。请指定已授权的模型名称或字段。"}, nil
 		}
 		return r.suggestSQL(engine, in, false)

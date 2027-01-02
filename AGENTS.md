@@ -39,6 +39,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
   `test:starrocks:stages` 复核 8089 三环境分库与两次发布。仅显式 --publish 才执行本机 PDG 预演和首次打包。
   路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
   PDQ 仅在当前 SQL 执行返回缺权目标时弹出 PDS 申请。追加字段保留原行范围。审批后由本人重跑。
+  PDQ 问数运行后，按当前层级和筛选转为普通 SQL 接口。PDD 按调用账号复核数据范围。
   PDQ、PDT、PDD 在原列表标识他人登记且可见的资产。分享标识不影响 PDS 授权。
   PDT 与 PDD 在未配置数仓时共用本机多维预览。已配置数仓时，PDD 目录与订阅读取服务端版本。PDA 检索和 PDT 引用按接口编号定位。
   PDT 本体关系画布与 PDG 工作流共用坐标、缩放和环路检测。PDQ 与 PDD 共用层级选择和结果导航。刷新目录保留表单，固定批次翻页核对批次号。
@@ -49,7 +50,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
   PDG 新建 SQL、Python 和 Shell 与 PDQ 新建 SQL 共用文件头。
   自动填写文件名、作者和创建日期。用途、说明和变更记录由用户手填。
   PDQ 自动保存查询文件。PDD 和 PDT 的 SQL 编辑器自动保存本地草稿。PDD 恢复时核对来源查询和接口修订号。旧窗口不能覆盖新修订的本机草稿。三处都支持 Ctrl+S。
-  PDQ 按文件保存 AI 小数对话和计算步骤。服务端校验后逐段写入 SQL。手写内容需确认。重跑复核权限和口径版本。
+  PDQ 按文件保存和恢复 AI 小数对话与计算步骤。服务端校验后逐段写入 SQL。本机追问可复用未改动的 AI 草稿。手写内容需确认。重跑复核权限和口径版本。
   PDS 超级管理员配置新建任务类型和 SQL 引擎。全局开关只限制新增任务。Flink SQL 和 Flink JAR 固定实时。
   PDS 功能授权页按角色展示默认模块和功能。点击角色名称筛选账号。
   新账号默认为普通角色。业务模块仅可访问工作台。PDS 另按功能开放，非审批人只看本人记录。

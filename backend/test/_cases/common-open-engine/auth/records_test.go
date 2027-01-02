@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 同一会话从五个模块入口访问当前环境的个人业务记录。
- * [OUTPUT]: 核对查询和对话的环境与账号隔离、批量回滚、空集合、过期版本和非法对话拒绝。
+ * [OUTPUT]: 核对分层混查对话的保存、环境与账号隔离、批量回滚、空集合、过期版本和非法对话拒绝。
  * [POS]: 使用与前端相同的 HTTP 契约。分别运行 SQLite 和同实例或独立实例用例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -42,7 +42,11 @@ func verifyRecords(t *testing.T, s *Identity) {
 	admin := loginRole(t, s, "admin")
 	analyst := loginRole(t, s, "analyst")
 	const initial = `{"environment":"pre","changes":[
-        {"name":"queryTasks","revision":0,"rows":[{"id":88,"values":["预发专用","临时查询","SELECT 1",""],"chat":{"mode":"assistant","start":0,"turns":[{"question":"查看计划差额","steps":["各自求和后相减"],"query":{"metrics":["balance"],"group":[],"versions":{"balance":1}},"draft":"SELECT 1","written":true}]}}]},
+        {"name":"queryTasks","revision":0,"rows":[{"id":88,"values":["预发专用","临时查询","SELECT 1",""],"chat":{"mode":"assistant","start":0,"turns":[
+          {"question":"查看计划差额","steps":["各自求和后相减"],"query":{"metrics":["balance"],"group":[],"versions":{"balance":1}},"draft":"SELECT 1","written":true},
+          {"question":"按城市看退款金额和售票记录数","query":{"metrics":["refund"],"group":[],"versions":{"refund":1},"hierarchy":{"code":"geo","revision":1,"level":"city","finest":"scenic"},"where":{"city":["贵阳"]}},
+           "measures":[{"model":"ticket","field":"*","aggregate":"COUNT"}],"columns":["refund","measure_1"],"groups":["province","city"],"headers":{"refund":"退款金额"}}
+        ]}}]},
         {"name":"favorites","revision":0,"rows":[{"id":"s1","values":["门店"]}]},
         {"name":"endpoints","revision":0,"rows":[{"id":1,"values":["服务一"],"spec":{"id":"API001"}}]},
         {"name":"domains","revision":0,"rows":[{"id":17,"values":["主题域"]}]}
@@ -63,7 +67,7 @@ func verifyRecords(t *testing.T, s *Identity) {
 	put("pre", developer, initial, 409)
 	for _, module := range []string{"pdg", "pdq", "pdd", "pdt", "pdk"} {
 		local := read(module, "pre", developer)
-		for _, expected := range []string{"预发专用", "查看计划差额", "各自求和后相减", "门店", "API001", "主题域"} {
+		for _, expected := range []string{"预发专用", "查看计划差额", "各自求和后相减", "finest", "scenic", "贵阳", "measure_1", "门店", "API001", "主题域"} {
 			if !strings.Contains(local, expected) || strings.Contains(read(module, "prod", developer), expected) ||
 				strings.Contains(read(module, "pre", admin), expected) {
 				t.Fatal(module, expected, "记录不符合环境和账号范围")
@@ -77,6 +81,7 @@ func verifyRecords(t *testing.T, s *Identity) {
 		put("pre", developer, strings.Replace(initial, `"written":true`, extra, 1), 422)
 	}
 	put("pre", developer, strings.Replace(initial, `"queryTasks"`, `"history"`, 1), 422)
+	put("pre", developer, strings.Replace(initial, `"finest":"scenic"`, `"rows":[1]`, 1), 422)
 	// 更新同一集合中的一条，保留另一条。相似的大整数不可因浮点转换而被视为相等。
 	put("pre", developer, `{"environment":"pre","changes":[{"name":"endpoints","revision":1,"rows":[{"id":1,"values":["服务一"],"spec":{"id":"API001"}},{"id":2,"values":["服务二",9007199254740992]}]}]}`, 200)
 	put("pre", developer, `{"environment":"pre","changes":[{"name":"endpoints","revision":2,"rows":[{"spec":{"id":"API001"},"id":1,"values":["服务一"]},{"id":2,"values":["服务三",9007199254740993]}]}]}`, 200)

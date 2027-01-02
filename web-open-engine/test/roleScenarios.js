@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 本机联调实例、共享八类角色与独立的浏览器会话。
+ * [INPUT]: 本机联调实例、八类角色与独立的浏览器会话。--ai 通过 aiQuery 复核问数、行列权限和转 API 上限。
  * [OUTPUT]: 校验 PDS 菜单、超级管理员全量目录、管理员的受限范围与服务端拒绝。核对 PDA 同页搜索、PDQ 新标签重连、PDG 开发目录和旧链接转入 PDQ 的行列权限。拒绝把无权标签改查其他模型。核对手写 SQL 缺权时的原页申请、窄屏选期限和取消。仅在申请弹窗截图。
  * [POS]: 仅 --setup 为本机专用实例建号。开发者只撤回本次申请，删除本次临时查询。保留原授权。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,6 +10,7 @@ import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {chromium} from 'playwright-core'
 import {session,client,work,baseURL,devURL,openModule} from './starrocksClient.js'
+import {roleChat} from './aiQuery.js'
 import rules from '../../shared/permissions.json' with {type:'json'}
 
 const setup=process.argv.includes('--setup')
@@ -334,6 +335,7 @@ async function check(role,browser){
    assert.deepEqual(Object.keys(opts.models).sort(),modelBook.models.map(m=>m.code).sort())
    assert.ok(opts.models.ticket.fields.includes('buyer'))
   }
+  if(process.argv.includes('--ai'))await roleChat(page,request,role,ai,edit)
   assert.deepEqual(errors,[])
   console.log(profile.name,'通过',role==='ordinary'?'工作台与本人申请':role==='superadmin'?'全部模型、字段与指标可见':edit?'受限两列两行，可转接口':'受限两列两行，禁止创建接口')
  }finally{
