@@ -13,6 +13,7 @@
     "build": "pnpm install --frozen-lockfile --prefer-offline && vite build",
     "preview": "vite preview",
     "test:metrics": "vite build && node --test --test-concurrency=1 test/metricScenarios.js test/workbenchScenarios.js",
+    "test:pdg": "vite build && node --test test/pdgScenarios.js",
     "test:starrocks:pdt": "node test/pdtScenarios.js",
     "test:starrocks:pdt:browser": "node test/pdtBrowser.js",
     "test:starrocks:roles": "node test/roleScenarios.js",

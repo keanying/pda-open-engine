@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 顶栏当前环境、审批与发布权限、操作环境内可审批或发布的上线单。
+[INPUT]: 顶栏当前环境、审批与发布权限、操作环境内可审批或发布的上线单及其来源时区。
 [OUTPUT]: 提供当前环境的发布与审批说明、当前处理人搜索、状态筛选、分页与详情入口。
 [POS]: PDS 加载单据时不打开 PDG 工作区，也不领取编辑锁。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -113,7 +113,7 @@ onMounted(() => fetchPage())
               </td>
               <td data-label="变更对象">{{ t.changed }} 项</td>
               <td data-label="提交人"><UserCell :name="t.name" /></td>
-              <td data-label="提交时间" class="whitespace-nowrap text-slate-500">{{ timeOf(t.created) }}</td>
+              <td data-label="提交时间" class="whitespace-nowrap text-slate-500" :title="t.timezone">{{ timeOf(t.created, t.timezone) }}</td>
               <td data-label="状态"><StatusTag :text="labels[t.status]" /></td>
               <td data-label="当前处理人">
                 <span class="handlers" :class="{ vacant: handlerNames(t) === '暂无可处理人' }" v-tip="handlerNames(t)">

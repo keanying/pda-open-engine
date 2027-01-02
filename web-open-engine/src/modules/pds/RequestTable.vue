@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 本人通知状态、当前环境的会话申请列表、当前环境发起的 PDG 本人上线单、处理人、可执行操作与审批轨迹。列表范围由页面指定。
-[OUTPUT]: 本人申请合并上线单，统一筛选和分页。上线操作使用 ReleaseDetail。其他申请保留审批、确认和下载。
+[OUTPUT]: 本人申请合并上线单，统一筛选和分页。上线时间使用来源时区。上线操作使用 ReleaseDetail。其他申请保留审批、确认和下载。
 [POS]: PDA、PDS 与 PDQ 共用申请单。只渲染接口允许的操作，审批视图不读取导出内容。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -157,7 +157,7 @@ defineExpose({ refresh })
             <td>{{ kinds[r.kind] }}</td>
             <td v-if="box!=='mine'">{{ r.name }} <small>{{ r.owner }}</small></td>
             <td><div class="max-w-[18rem] truncate" v-tip="r.reason">{{ r.reason }}</div></td>
-            <td>{{ dateTime(r.created) }}</td><td><StatusTag :text="states[r.state]" /></td>
+            <td :title="r.timezone">{{ dateTime(r.created, r.timezone) }}</td><td><StatusTag :text="states[r.state]" /></td>
             <td>
               <span v-if="r.kind==='release' && ['pending','ready'].includes(r.state)">{{ r.handlers.join('、') || '暂无可处理人' }}</span>
               <span v-else-if="r.state==='pending'">{{ r.handlers.join('、') || '请联系超级管理员分配审批人' }}</span>

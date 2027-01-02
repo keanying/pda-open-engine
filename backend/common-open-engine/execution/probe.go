@@ -1,7 +1,7 @@
 /**
  * [INPUT]: PDG 或 PDQ 的 DLC 配置、联调开关和超时上下文。
  * [OUTPUT]: ProbeDLC 使用固定只读 SQL，验证签名请求、任务状态和单行结果。
- * [POS]: 默认将 SDK 请求送到内存传输层。只有显式 live 模式读取凭据。
+ * [POS]: 离线探针缺省使用 Spark SQL 与内存传输。真实请求只使用显式配置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package execution
@@ -74,6 +74,10 @@ func ProbeDLC(ctx context.Context, o Options, live bool, report func(Event)) err
 	if live {
 		d, err = o.Connect()
 	} else {
+		if o.TaskType == "" {
+			o.TaskType = "SparkSQLTask"
+			report(Event{Message: "离线探针使用默认任务类型 SparkSQLTask"})
+		}
 		if o.Region == "" {
 			o.Region = "ap-guangzhou"
 		}

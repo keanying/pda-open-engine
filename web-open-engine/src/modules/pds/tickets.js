@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 上线单、服务端候选人和核验结果、账号权限与当前查看环境。
+ * [INPUT]: 上线单、来源时区、服务端候选人和核验结果、账号权限与当前查看环境。
  * [OUTPUT]: 按事件生成审批链路。驳回后保留意见并终止后续步骤。按操作环境校验本人发布和管理员发布。源环境详情保留撤回，发布指向目标环境。
  * [POS]: PDS 列表与详情共享展示规则。审批权限由服务端复核。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -15,7 +15,7 @@ export const labels = {
   deployed: '已发布'
 }
 export const actions = { submit: '提交', approve: '通过', reject: '驳回', withdraw: '撤回', deploy: '发布' }
-export const timeOf = (value) => new Date(value).toLocaleString('zh-CN', { hour12: false })
+export { timeOf } from '../../components/release/time.js'
 
 export function available(ticket, user, stage) {
   const own = ticket.applicant === user.id

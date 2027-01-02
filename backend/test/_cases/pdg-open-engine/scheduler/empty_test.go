@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 串行和并行的空任务、空工作流、调度参数和临时调度器。
- * [OUTPUT]: 核对跳过范围、草稿参数、上游失败传播、真实错误和零执行记录。
+ * [OUTPUT]: 核对跳过范围、草稿参数、上游失败传播、真实错误和零执行记录。检查空节点补代码后的计划。
  * [POS]: 使用本地运行计划验证依赖闭合。DLC 只校验计划，不访问云端。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -69,6 +69,44 @@ func TestEmptyBypass(t *testing.T) {
 	req.Target = "main"
 	if v := build(); len(v.steps) != 2 || !v.steps["a"].readonly {
 		t.Fatal("不应下发空脚本或空程序包")
+	}
+}
+
+func TestScheduleRevalidatesChangedDependencies(t *testing.T) {
+	r := openTestRunner(t, t.TempDir())
+	r.Cloud = &execution.DLC{}
+	p := domain.Project{
+		Workspace: json.RawMessage(emptyChain),
+		Ops:       json.RawMessage(`{"schedules":[{"id":"clock","name":"日报","target":"main","execution":"dlc","enabled":true,"cron":"0 8 * * *"}]}`),
+	}
+	// 仅补上已有成员的脚本。计划、父画布和任务类型都不变。
+	script := strings.Replace(emptyChain, "# comments only", "print(1)", 1)
+	if err := r.CheckPlans(p, []byte(script), p.Ops); err == nil || !strings.Contains(err.Error(), "日报") || !strings.Contains(err.Error(), "DLC") {
+		t.Fatalf("已启用的 DLC 计划没有阻止不支持的脚本：%v", err)
+	}
+	sql := strings.Replace(emptyChain, "SELECT 2", "SELECT 20", 1)
+	if err := r.CheckPlans(p, []byte(sql), p.Ops); err != nil {
+		t.Fatalf("可执行的 SQL 变更受阻：%v", err)
+	}
+	// 保留未启用的配置。重新启用时必须检查新代码。
+	enabled := p.Ops
+	p.Ops = json.RawMessage(strings.Replace(string(enabled), "true", "false", 1))
+	if err := r.CheckPlans(p, []byte(script), p.Ops); err != nil {
+		t.Fatal(err)
+	}
+	p.Workspace = []byte(script)
+	if err := r.CheckPlans(p, p.Workspace, enabled); err == nil {
+		t.Fatal("重新启用时未校验 DLC 任务")
+	}
+}
+
+func TestAffectedTargetsIncludeNestedUpstream(t *testing.T) {
+	source := `{"tasks":[{"id":"a","code":"SELECT 1"},{"id":"b","dependsOn":["a"]},{"id":"c"}],
+		"flows":[{"id":"sub","nodes":[{"taskId":"b"}]},{"id":"main","nodes":[{"flowId":"sub"}]},
+		{"id":"next","dependsOn":["main"]},{"id":"other","nodes":[{"taskId":"c"}]}]}`
+	affected := domain.AffectedTargets([]byte(source), []byte(strings.Replace(source, "SELECT 1", "SELECT 2", 1)))
+	if len(affected) != 5 || !affected["a"] || !affected["b"] || !affected["sub"] || !affected["main"] || !affected["next"] {
+		t.Fatalf("受影响范围错误：%v", affected)
 	}
 }
 

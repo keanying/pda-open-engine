@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本环境的并发名额、取消表、服务端工作区快照、依赖计划、进程上下文、持久化运行记录和可选 DLC 客户端。通过 zerolog 记录进度。logging.Outcome 区分终态级别。
- * [OUTPUT]: 按节点标识记录开始、云端回执、重试、跳过与终态。只调度已就绪的节点。收集并发进度、停止、超时和可安全重试的查询失败。
+ * [OUTPUT]: 按节点和尝试次数区分云端回执。只调度已就绪的节点。收集并发进度、停止、超时和可安全重试的查询失败。
  * [POS]: PDG 手动与定时入口共享。只有协调循环写实例。工作协程不直接修改节点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -113,6 +113,14 @@ func (r *Runner) runStep(ctx context.Context, k string, job step, policy domain.
 
 func (v *Instance) update(c change) {
 	n := v.Nodes[c.id]
+	// 新一轮提交失败时，不能把上一轮的回执当成本轮待核对的任务。
+	if c.attempt > n.Attempt {
+		if n.TaskID != "" {
+			v.nodeNote(n, "INFO", fmt.Sprintf("第 %d 次回执 · 任务 %s · 批次 %s · 请求 %s", n.Attempt, n.TaskID, n.BatchID, n.RequestID))
+		}
+		n.Attempt = c.attempt
+		n.TaskID, n.BatchID, n.RequestID = "", "", ""
+	}
 	if c.event.BatchID != "" {
 		n.BatchID = c.event.BatchID
 	}
@@ -121,9 +129,6 @@ func (v *Instance) update(c change) {
 	}
 	if c.event.RequestID != "" {
 		n.RequestID = c.event.RequestID
-	}
-	if c.attempt > 0 {
-		n.Attempt = c.attempt
 	}
 	if !c.done {
 		v.nodeNote(n, "INFO", c.event.Message)

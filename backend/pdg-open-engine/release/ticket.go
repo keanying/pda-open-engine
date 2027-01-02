@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 来源工作区的锁定范围、单据状态、源与目标环境和服务端授权的操作人。
+ * [INPUT]: 来源工作区的锁定范围与运行时区、单据状态、源与目标环境和服务端授权的操作人。
  * [OUTPUT]: Ticket.Transition 禁止自审。发布时核对本人或全局资格、目标环境和审批事件。LocksDevelopment 决定上线锁的起止。旧单在审批通过时另存补验凭据。
  * [POS]: 领域规则不写数据库。接口层把授权失败和状态冲突映射为独立响应。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -26,6 +26,7 @@ type Ticket struct {
 	Applicant          string        `json:"applicant"`
 	Name               string        `json:"name"`
 	Created            int64         `json:"created"`
+	Timezone           string        `json:"timezone,omitempty"`
 	Status             string        `json:"status"`
 	Changed            int           `json:"changed"`
 	Events             []Event       `json:"events"`

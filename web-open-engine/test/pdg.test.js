@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 零售样例、任务图标 SVG 和 PDG 的纯函数。
- * [OUTPUT]: 验证自动排布、模块顺序、目录操作、工作流选区、运行中卡片与进度、任务图标、日期参数解析、实例图、运行人、任务日志隔离、调度与基线。覆盖文件头、多选、查询及草稿历史。
+ * [OUTPUT]: 验证自动排布、模块顺序、目录操作、工作流选区与整体验证限制、运行中卡片与进度、任务图标、日期参数解析、实例图、运行人、任务日志隔离、调度与基线。覆盖文件头、多选、查询及草稿历史。
  * [POS]: 在 Node 中运行。测试只改内存副本，不依赖本机导入的数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -224,7 +224,30 @@ test('手动运行只传当前工作流的选中任务，清空选区和切到�
   assert.equal(manualRunScope(flow, [], 'preview').selection, undefined)
   assert.equal(manualRunScope(flow, undefined, 'preview').label, '运行')
   assert.equal(manualRunScope(flow, [], 'dlc').label, '运行 DLC')
-  assert.deepEqual(manualRunScope(flow, ids, 'dlc').selection, ids)
+  for (const restricted of [manualRunScope(flow, ids, 'dlc'), manualRunScope(flow, ids, 'preview', { controlled: true })]) {
+    assert.deepEqual(restricted.selection, ids)
+    assert.equal(restricted.blocked, true)
+    assert.match(restricted.hint, /仅支持完整运行/)
+    assert.doesNotMatch(restricted.label, /运行选中/)
+  }
+  assert.ok(!scope.blocked)
+  assert.ok(!manualRunScope(flow, [], 'dlc', { controlled: true }).blocked)
+})
+
+test('本地运行区分画布连线与跨对象依赖，检查所有下级但不阻断无关工作流', () => {
+  const parent = { id: 'parent', nodes: [{ flowId: 'child' }, { taskId: 'b' }], edges: [['child', 'b']] }
+  const child = { id: 'child', nodes: [{ taskId: 'a' }] }
+  const a = { id: 'a' }
+  const workspace = { flows: [parent, child], tasks: [a, { id: 'b' }, { id: 'another', dependsOn: ['b'] }] }
+  const run = (ids) => manualRunScope(parent, ids, 'preview', { workspace })
+  assert.equal(run(['child', 'b']).label, '运行选中 (2)')
+  for (const item of [parent, child, a]) {
+    item.dependsOn = ['source']
+    assert.match(run(['b']).hint, /跨对象依赖/)
+    assert.ok(run(['b']).blocked)
+    assert.ok(!run([]).blocked)
+    delete item.dependsOn
+  }
 })
 
 test('局部运行只标记执行过的节点，进度和分组都只统计本次实例', () => {

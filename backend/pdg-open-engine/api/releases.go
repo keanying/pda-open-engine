@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage.Tx 提供业务库事务。release 的审批规则与 repository 单据事务。打包、审批、本人发布与全局发布资格，相邻环境、开发版本、元数据事务和打包清单。日志使用 zerolog。
- * [OUTPUT]: 本人申请按登录账号与来源环境读取。提交时冻结主流程范围并收回旧租约。详情只读补验旧单。审批在写事务复核，按目标执行器复核并发布冻结的代码、参数、调度与基线。
+ * [OUTPUT]: 本人申请按登录账号与来源环境读取。提交时冻结主流程范围和来源时区，收回旧租约。详情只读补验旧单。审批在写事务复核，按目标执行器复核并发布冻结的代码、参数、调度与基线。
  * [POS]: 只在目标环境发布已通过的快照。发布成功、驳回或撤回后解除上线锁。目标版本变化或本地程序包缺失时阻止上线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -145,7 +145,7 @@ func (s *Workspace) getTicket(w http.ResponseWriter, r *http.Request) {
 		dst, err := repository.Head(tx, t.Target)
 		if err == nil {
 			detail.Recheck, detail.Blocked, err = s.reviewProof(r.Context(), tx, t, b, dst)
-			if err == nil && detail.Blocked == "" && dst.OpsRevision != b.Manifest.TargetOpsRevision {
+			if err == nil && detail.Blocked == "" {
 				if _, _, issue := s.releaseOperations(t.Target, dst, b); issue != nil {
 					detail.Blocked = issue.Error()
 				}
@@ -165,13 +165,12 @@ func (s *Workspace) releaseOperations(stage string, dst domain.Project, b releas
 	if err == nil {
 		err = domain.ValidateOperations(next, b.Workspace)
 	}
-	if err == nil && changed && s.runner != nil {
-		dst.Workspace = b.Workspace
+	if err == nil && s.runner != nil {
 		runner, issue := s.runner.ForStage(stage)
 		if issue != nil {
 			return nil, false, issue
 		}
-		err = runner.CheckMode(dst, next)
+		err = runner.CheckPlans(dst, b.Workspace, next)
 	}
 	return next, changed, err
 }
@@ -265,7 +264,11 @@ func (s *Workspace) submit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	t := release.Ticket{Selection: in, EditScope: scope, ID: domain.NewID(), Applicant: u.ID, Name: u.Name, Created: time.Now().UnixMilli(), Status: "pending", Changed: b.Manifest.Changed}
+	t := release.Ticket{
+		Selection: in, EditScope: scope, ID: domain.NewID(), Applicant: u.ID, Name: u.Name,
+		Created: time.Now().UnixMilli(), Timezone: b.Manifest.Verification.Timezone,
+		Status: "pending", Changed: b.Manifest.Changed,
+	}
 	t.Note("submit", in.Source, in.Reason, releaseActor(u))
 
 	finishTicket(w, r, tx, t, repository.InsertTicket(tx, t, b))
@@ -344,6 +347,7 @@ func (s *Workspace) review(w http.ResponseWriter, r *http.Request) {
 		}
 		if action == "approve" && proof != nil {
 			t.ReviewVerification = proof
+			t.Timezone = proof.Timezone
 		}
 		counts, err := domain.Validate(b.Workspace)
 		if err == nil {

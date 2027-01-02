@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台身份、环境、元数据事务、domain 校验规则和 zerolog。
- * [OUTPUT]: 运维写入固定基线创建环境，检查执行模式、调度和基线涉及的上线锁。读取工作区，核对新任务配置、锁和版本，提交开发、查询或运维分区。
+ * [OUTPUT]: 运维写入固定基线创建环境，检查执行模式、调度和基线涉及的上线锁。提交工作区前复核新任务配置、锁、版本和受影响的周期计划。
  * [POS]: 旧项目路径只用于兼容性测试。线上仅提供单工作区入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -154,6 +154,7 @@ func (s *Workspace) projects(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "缺少提交内容", 422)
 			return
 		}
+		before := *p
 		switch part {
 		case "workspace":
 			policy, err := repository.ReadTaskPolicy(tx)
@@ -197,15 +198,6 @@ func (s *Workspace) projects(w http.ResponseWriter, r *http.Request) {
 					http.Error(w, err.Error(), 423)
 					return
 				}
-				runner, err := s.runner.ForStage(stage)
-				if err != nil {
-					http.Error(w, err.Error(), 404)
-					return
-				}
-				if err := runner.CheckMode(*p, in.Data); err != nil {
-					http.Error(w, err.Error(), 422)
-					return
-				}
 			}
 			p.Ops = in.Data
 		case "queries":
@@ -217,6 +209,17 @@ func (s *Workspace) projects(w http.ResponseWriter, r *http.Request) {
 		default:
 			http.NotFound(w, r)
 			return
+		}
+		if s.runner != nil && (part == "workspace" || part == "ops") {
+			runner, err := s.runner.ForStage(stage)
+			if err != nil {
+				http.Error(w, err.Error(), 404)
+				return
+			}
+			if err := runner.CheckPlans(before, p.Workspace, p.Ops); err != nil {
+				http.Error(w, err.Error(), 422)
+				return
+			}
 		}
 	}
 	if r.Method != "DELETE" {

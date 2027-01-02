@@ -1,5 +1,5 @@
 <!--
-[INPUT]: Studio 提供刷新状态。NodeStatus 显示运行结果。group-icons.svg 提供附件原始收展图标。canvasRun 提供当前版本的执行状态。工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
+[INPUT]: Studio 提供刷新状态与选区运行限制。NodeStatus 显示运行结果。group-icons.svg 提供附件原始收展图标。canvasRun 提供当前版本的执行状态。工作流、只读与运行权限、任务与工作流字典、父画布、几何投影、视口和服务端运行状态。
 [OUTPUT]: 单击选中，双击打开任务或子工作流。分组标题在框内居中，右上角独立收起。底栏显示选区和节点详情。只读收展和搜索使用当前画布副本。向 Studio 传递选区、运行、云端刷新、自检和进入子工作流事件。
 [POS]: 开发工作区画布。拖入成员时由 session 同步到共享工作流。移动节点只修改本地草稿。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -30,6 +30,7 @@ const props = defineProps({
   parentFlow: Object,
   readonly: Boolean,
   canRun: Boolean,
+  selectionHint: String,
   refreshing: Boolean
 })
 const emit = defineEmits(['open', 'enter', 'action', 'run-selected', 'refresh', 'inspect'])
@@ -616,15 +617,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
   <footer class="dg-bar canvas-foot">
     <div v-if="selection.size || (!readonly && (linkHint || edge))" class="selection-tip">
       <span>{{ linkHint || (edge ? '已选中依赖' : '已选 ' + selection.size + ' ' + unit) }}</span>
+      <span v-if="selectionHint && !linkHint" class="hint">{{ selectionHint }}</span>
       <button
-        v-if="!readonly && selection.size && !linkHint"
+        v-else-if="!readonly && selection.size && !linkHint"
         :disabled="!canRun"
         class="dg-link"
         @click="emit('run-selected')"
       >
         运行选中
       </button>
-      <button class="dg-link" @click="tool('move')">取消</button>
+      <button class="dg-link" @click="tool('move')">{{ selectionHint && !linkHint ? '取消选择' : '取消' }}</button>
     </div>
     <span v-else class="truncate">{{ memberSummary(flow) }} · {{ flow.edges.length }} 条依赖 · {{ flow.groups.length }} 个分组</span>
     <span v-if="selectedItem" class="selection-detail truncate">{{ hint(selectedItem) }}</span>
@@ -664,7 +666,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keydown))
         <DropdownItem @click="changeSubject('move')">移动到目录</DropdownItem>
       </template>
       <DropdownItem v-if="selection.size > 1" @click="prompt('group')">创建分组</DropdownItem>
-      <DropdownItem @click="emit('run-selected')" :disabled="!canRun || !selection.size">运行选中</DropdownItem>
+      <DropdownItem v-if="!selectionHint" @click="emit('run-selected')" :disabled="!canRun || !selection.size">运行选中</DropdownItem>
       <DropdownItem @click="prompt('remove')"><span class="text-rose-600">从工作流移除</span></DropdownItem>
     </template>
     <template v-else>

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: scope.go 的画布关系、上线范围和 domain 的运行图展开规则。
- * [OUTPUT]: RequiredRuns 返回需要整体通过的根工作流和独立任务。Verification 记录源版本的运行依据。
+ * [OUTPUT]: RequiredRuns 返回需要整体通过的根工作流和独立任务。Verification 记录源版本的运行依据和调度时区。
  * [POS]: 成员单独打包仍需验证所属主流程。上游随整体执行验证，空节点只保留结构。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,6 +17,7 @@ import (
 type Verification struct {
 	Source   string     `json:"source"`
 	Mode     string     `json:"mode"`
+	Timezone string     `json:"timezone,omitempty"`
 	Revision int        `json:"revision"`
 	Runs     []RunProof `json:"runs"`
 }

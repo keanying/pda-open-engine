@@ -1,5 +1,5 @@
 /**
- * [INPUT]: PDS 申请单、PDG 本人上线单、模型与标签目录、PDQ 缺权提示和批准下载的查询预览。
+ * [INPUT]: PDS 申请单、PDG 本人上线单及其来源时区、模型与标签目录、PDQ 缺权提示和批准下载的查询预览。
  * [OUTPUT]: 仅合并当前账号在当前环境提交的申请。区分授权已通过和上线待发布。核对可申请字段和已有单据。补列单沿用原行权限。清理申请输入，生成 CSV 或电子表格。
  * [POS]: 本人申请、运维审批、授权回收与导出记录共享展示逻辑。服务端决定操作资格。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -42,14 +42,14 @@ export function requestStates(includeReleases, kind) {
 export function personalRequests(requests, tickets, account, stage) {
   const rows = tickets.filter(t => account && stage && t.applicant === account && t.source === stage).map(t => ({
     id:t.id, kind:'release', asset:stageName[t.source] + ' → ' + stageName[t.target],
-    name:t.name, owner:t.applicant, reason:t.reason, created:t.created, source:t.source, changed:t.changed,
+    name:t.name, owner:t.applicant, reason:t.reason, created:t.created, timezone:t.timezone, source:t.source, changed:t.changed,
     state:t.status === 'approved' ? 'ready' : t.status,
     handlers:(t.handlers || []).map(u => u.name || u.id), actions:[]
   }))
   return [...requests, ...rows].sort((a,b) => b.created - a.created)
 }
 export const actions = { submit:'提交申请', approve:'通过', reject:'驳回', revoke:'回收', withdraw:'撤回', download:'下载' }
-export const dateTime = n => new Date(n).toLocaleString('zh-CN',{hour12:false})
+export { timeOf as dateTime } from '../../components/release/time.js'
 export const assetName = row => {
   if (row.kind === 'release') return row.asset
   if (row.kind === 'ops') return (stageName[row.asset] || row.asset) + '环境'

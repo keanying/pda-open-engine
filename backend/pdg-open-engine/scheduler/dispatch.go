@@ -1,13 +1,15 @@
 /**
- * [INPUT]: domain 的 Cron 规则、当前发布版本和服务端时钟。
- * [OUTPUT]: 按环境和执行模式派发。读取与领取之间发生发布时，重新核对一次本分钟计划。
+ * [INPUT]: domain 的 Cron 规则、工作区及运维变更、当前发布版本和服务端时钟。
+ * [OUTPUT]: 校验新增、变更及受代码影响的计划。按环境和执行模式派发。版本变化时重新核对一次本分钟计划。
  * [POS]: 周期与手动请求共用调度器。journal 按逻辑分钟去重。指标刷新单独限并发，不阻塞工作流。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package scheduler
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -93,8 +95,8 @@ func (r *Runner) dispatch(at time.Time) error {
 	return errors.Join(failed...)
 }
 
-// 网页显示的模式决定新计划可以使用的执行器。保留旧配置，切换模式后须明确保存。
-func (r *Runner) CheckMode(p domain.Project, next []byte) error {
+// CheckPlans 按即将生效的版本验证计划。保留无关的历史配置，避免阻塞其他工作流。
+func (r *Runner) CheckPlans(p domain.Project, workspace, ops []byte) error {
 	before, err := domain.ReadSchedules(p.Ops)
 	if err != nil {
 		return err
@@ -103,16 +105,21 @@ func (r *Runner) CheckMode(p domain.Project, next []byte) error {
 	for _, v := range before {
 		old[v.ID] = v
 	}
-	after, err := domain.ReadSchedules(next)
+	after, err := domain.ReadSchedules(ops)
 	if err != nil {
 		return err
 	}
+	var affected map[string]bool
+	if len(after) > 0 && !bytes.Equal(p.Workspace, workspace) {
+		affected = domain.AffectedTargets(p.Workspace, workspace)
+	}
+	p.Workspace = workspace
 	for _, v := range after {
-		if old[v.ID] == v {
+		if old[v.ID] == v && (!v.Enabled || !affected[v.Target]) {
 			continue
 		}
 		if (v.Execution == "dlc") != (r.Cloud != nil) {
-			return errors.New("调度执行方式与当前服务不一致，请重新确认")
+			return fmt.Errorf("计划「%s」调度执行方式与当前服务不一致，请重新确认", v.Name)
 		}
 		if v.Enabled && r.Cloud != nil {
 			rule, err := v.Parse()
@@ -120,7 +127,7 @@ func (r *Runner) CheckMode(p domain.Project, next []byte) error {
 				return err
 			}
 			if _, err = r.Build(p, Request{Target: v.Target}, v, time.Now().In(rule.Zone), true); err != nil {
-				return err
+				return fmt.Errorf("计划「%s」无法执行：%w", v.Name, err)
 			}
 		}
 	}

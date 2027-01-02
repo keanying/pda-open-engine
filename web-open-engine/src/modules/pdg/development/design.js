@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 工作流、画布选区、tasks.js 的任务类型与图标、graph.js 分组几何与 sqlFile 文件头更新。
+ * [INPUT]: 工作流、画布选区、执行模式与环境限制、references.js 的嵌套成员、tasks.js 的任务类型与图标、graph.js 分组几何与 sqlFile 文件头更新。
  * [OUTPUT]: 生成手动运行范围和按钮文案。区分工作流和任务的图标。分别生成改名或移动后的条目。按层级筛选目录。计算分组、布局及任务和工作流引用。
  * [POS]: 不依赖界面。调用者只向这些函数传入可修改的草稿副本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -16,7 +16,7 @@ import {
   projectFlow,
   relayout
 } from '../workflow/graph.js'
-import { nodeId } from '../workflow/references.js'
+import { containedIds, nodeId } from '../workflow/references.js'
 import { viewDir, transposeFlow } from '../workflow/links.js'
 
 export const layers = ['ODS', 'DIM', 'DWD', 'DWS', 'ADS']
@@ -25,8 +25,25 @@ export const listOf = (doc) => (isFlow(doc) ? 'flows' : 'tasks')
 export const MAX_FOLDER_DEPTH = 5
 export const WORKFLOW_ICON = { id: 'icon-gongzuoliu', label: '工作流' }
 
-export function manualRunScope(entry, selection, mode) {
+// 画布连线在选区内保留。成员自己声明的上游依赖必须交给服务端整体展开。
+function selectionLimit(entry, mode, { controlled, workspace } = {}) {
+  if (mode === 'dlc') return 'DLC'
+  if (controlled) return '受控环境'
+  if (entry.dependsOn?.length) return '跨对象依赖'
+  if (!workspace) return ''
+  const members = containedIds(workspace.flows, entry.id)
+  const linked = (item) => item.dependsOn?.length && members.has(item.id)
+  return workspace.flows.some(linked) || workspace.tasks.some(linked) ? '跨对象依赖' : ''
+}
+
+export function manualRunScope(entry, selection, mode, context) {
+  const label = mode === 'dlc' ? '运行 DLC' : '运行'
   if (isFlow(entry) && selection?.length) {
+    const limit = selectionLimit(entry, mode, context)
+    if (limit) {
+      const reason = limit + ' 仅支持完整运行'
+      return { blocked: true, selection, label, reason, hint: reason + '，请先取消选择' }
+    }
     return {
       selection,
       label: `运行选中 (${selection.length})`,
@@ -37,7 +54,7 @@ export function manualRunScope(entry, selection, mode) {
   }
   // 完整运行省略 selection。空数组会被服务端判定为无效选区。
   return {
-    label: mode === 'dlc' ? '运行 DLC' : '运行',
+    label,
     hint: isFlow(entry) ? '从头按依赖运行整个工作流' : '按依赖运行当前任务'
   }
 }

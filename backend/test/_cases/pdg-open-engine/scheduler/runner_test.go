@@ -1,6 +1,6 @@
 /**
  * [INPUT]: testdb 显式准备工作流。临时目录、零售案例、两个共享存储的调度器和可控逻辑时间。
- * [OUTPUT]: 验证系统调度归属、同名节点日志隔离、总日志裁剪、停止、周期去重、时区、队列、失联、基线保留、提交时的完整运行依据和云端隔离。
+ * [OUTPUT]: 验证系统调度归属、重试回执、同名节点日志隔离、总日志裁剪、停止、周期去重、时区、队列、失联、基线保留、提交时的完整运行依据和云端隔离。
  * [POS]: 直接测试调度器和实例库。HTTP 行为由 api/runs_test.go 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -70,6 +70,21 @@ func TestTickClaimsAndClock(t *testing.T) {
 	list, err := a.journal.list("retail-mini", "")
 	if err != nil || len(list) != 1 || list[0].Status != "success" || list[0].Planned != "2026-12-29T07:00:00+08:00" || list[0].Trigger != "schedule" || list[0].Initiator != nil {
 		t.Fatal(list, err)
+	}
+}
+
+func TestRetryDoesNotReuseCloudReceipt(t *testing.T) {
+	n := &node{ID: "sql", Name: "汇总", Status: "running", Attempt: 1}
+	v := Instance{Nodes: map[string]*node{n.ID: n}}
+	v.update(change{id: n.ID, event: execution.Event{Message: "已接收", TaskID: "old-task", BatchID: "old-batch", RequestID: "old-request"}})
+	v.update(change{id: n.ID, attempt: 2, event: execution.Event{Message: "第 2 次尝试"}})
+	v.update(change{id: n.ID, event: execution.Event{Message: "回执不完整", RequestID: "new-request"}})
+	v.update(change{id: n.ID, done: true, err: execution.ErrUncertain})
+	if n.Status != "unknown" || n.Attempt != 2 || n.TaskID != "" || n.BatchID != "" || n.RequestID != "new-request" {
+		t.Fatalf("回执混入了历史任务：%+v", n)
+	}
+	if len(n.Log) < 2 || !strings.Contains(n.Log[1].Text, "old-task") {
+		t.Fatal("上一次尝试的任务编号未留在节点日志中")
 	}
 }
 

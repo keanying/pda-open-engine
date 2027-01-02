@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SDK 本地传输与回执、跨页数据、取消竞态和临时配置。
- * [OUTPUT]: 验证两个引擎的离线探针和缺失配置拦截。验证提交次数、身份边界、任务归属、结果完整性和失败分类。
+ * [OUTPUT]: 验证空配置离线探针、两种引擎与真实模式缺项拦截。验证提交次数、身份边界、任务归属、结果完整性和失败分类。
  * [POS]: PDG 与 PDQ 共用的执行契约测试。客户端不连接腾讯云。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -302,7 +302,7 @@ func TestDLCSDKWireFormat(t *testing.T) {
 }
 
 func TestProbeDLC(t *testing.T) {
-	for _, kind := range []string{"SQLTask", "SparkSQLTask"} {
+	for _, kind := range []string{"", "SQLTask", "SparkSQLTask"} {
 		o := Options{TaskType: kind}
 		if err := ProbeDLC(context.Background(), o, false, func(Event) {}); err != nil {
 			t.Fatal(err)
@@ -310,5 +310,8 @@ func TestProbeDLC(t *testing.T) {
 		if err := ProbeDLC(context.Background(), o, true, func(Event) {}); err == nil {
 			t.Fatal("真实模式不能使用离线默认值")
 		}
+	}
+	if err := ProbeDLC(context.Background(), Options{TaskType: "typo"}, false, func(Event) {}); err == nil {
+		t.Fatal("不能用默认引擎覆盖无效任务类型")
 	}
 }

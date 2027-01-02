@@ -1,18 +1,50 @@
 /**
  * [INPUT]: 已提交的工作区或待预演草稿，当前任务或工作流标识。
- * [OUTPUT]: 按目标校验依赖。空节点不解析参数，保留选区内最近的有效前驱。
+ * [OUTPUT]: 按目标校验依赖。按成员和上游变更找出受影响的运行目标。空节点保留选区内最近的有效前驱。
  * [POS]: 运行范围与提交分离。空节点保留图上的位置，待选区确定后再跨过它连接上下游。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 package domain
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
 
 	"pda-open-engine/backend/common-open-engine/execution"
 )
+
+// AffectedTargets 只用于校验通过后的工作区。成员移除或断开上游时，父对象本身也已变更。
+func AffectedTargets(before, after []byte) map[string]bool {
+	old := Assets(before)
+	consumers := map[string][]string{}
+	changed := map[string]bool{}
+	var queue []string
+	for id, raw := range Assets(after) {
+		var g Graph
+		if !SameJSON(old[id], raw) || json.Unmarshal(raw, &g) != nil {
+			changed[id] = true
+			queue = append(queue, id)
+			continue
+		}
+		for _, member := range g.Nodes {
+			consumers[member.ID()] = append(consumers[member.ID()], id)
+		}
+		for _, upstream := range g.DependsOn {
+			consumers[upstream] = append(consumers[upstream], id)
+		}
+	}
+	for i := 0; i < len(queue); i++ {
+		for _, id := range consumers[queue[i]] {
+			if !changed[id] {
+				changed[id] = true
+				queue = append(queue, id)
+			}
+		}
+	}
+	return changed
+}
 
 // 保留原切片中的重复对象，不能用索引覆盖重名标识后再校验。
 func RunNetwork(data []byte, target string) (Network, error) {

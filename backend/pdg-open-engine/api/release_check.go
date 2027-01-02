@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 来源版本、上线范围、调度器完整实例摘要和可选的提交时间上限。
+ * [INPUT]: 来源版本、上线范围、调度器时区、完整实例摘要和可选的提交时间上限。
  * [OUTPUT]: 预检和提交按来源环境执行模式在来源库核验完整运行。旧单比对历史快照、原包及提交前的成功记录。
  * [POS]: 详情和审批共用检查。此处不写单据，审批事务决定是否保存补验结果。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -59,7 +59,7 @@ func (s *Workspace) verifyRuns(ctx context.Context, tx *storage.Tx, src domain.P
 			return nil, "", err
 		}
 	}
-	check := &release.Verification{Source: in.Source, Mode: runner.Mode, Revision: src.Revision}
+	check := &release.Verification{Source: in.Source, Mode: runner.Mode, Timezone: runner.Zone.String(), Revision: src.Revision}
 	var issues []string
 	for _, t := range required {
 		proof := release.RunProof{Target: t.ID, Name: t.Name, Count: len(t.Tasks), Empty: t.Empty}

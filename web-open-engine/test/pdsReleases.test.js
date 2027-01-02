@@ -1,15 +1,26 @@
 /**
  * [INPUT]: PDS 上线单的来源环境和个人申请列表、单据状态、冻结或补验凭据和测试账号。
- * [OUTPUT]: 核对禁止自审、本人和管理员发布、授权回收、源环境确认、阻断提示、候选人、解锁和筛选。
+ * [OUTPUT]: 核对来源时区、禁止自审、本人和管理员发布、授权回收、源环境确认、阻断提示、候选人、解锁和筛选。
  * [POS]: 与后端 Ticket.Transition 的校验保持一致。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { available, releaseDecision, filterTickets, handlerNames, approvalSteps } from '../src/modules/pds/tickets.js'
+import { available, releaseDecision, filterTickets, handlerNames, approvalSteps, timeOf } from '../src/modules/pds/tickets.js'
 
 import { filterRequests, personalRequests, requestStates } from '../src/modules/pds/requests.js'
+
+test('上线运行依据与个人列表沿用来源时区，兼容旧单与未知时区', () => {
+  const created = Date.UTC(2027, 0, 2, 0, 29, 2)
+  const ticket = { source: 'dev', target: 'pre', applicant: 'a', created, timezone: 'Asia/Shanghai' }
+  const [row] = personalRequests([], [ticket], 'a', 'dev')
+  assert.equal(row.timezone, ticket.timezone)
+  assert.equal(timeOf(row.created, row.timezone, true), '2027/1/2 08:29:02 · Asia/Shanghai')
+  assert.match(timeOf(created, 'America/New_York'), /2027\/1\/1 19:29:02/)
+  assert.match(timeOf(created, '', true), /本机时间/)
+  assert.equal(timeOf(created, 'Invalid/Unknown'), '2027-01-02 00:29:02 UTC')
+})
 
 const actor = (id) => ({ id, roles: ['developer', 'reviewer', 'publisher'] })
 const ticket = {

@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 打包时冻结或审批时补验的来源环境、运行模式和完整运行凭据。
+[INPUT]: 打包时冻结或审批时补验的来源环境、时区、运行模式和完整运行凭据。
 [OUTPUT]: 折叠展示核验结论，展开核对运行编号、结束时间和空节点。
 [POS]: PDG 打包预检和 PDS 上线单详情共用。区分本地校验、云端运行和空流程。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,6 +7,7 @@
 <script setup>
 import { computed } from 'vue'
 import { stageName } from '../../store/pdgEnvironment.js'
+import { timeOf } from './time.js'
 
 const props = defineProps({ check: { type: Object, required: true }, rechecked: Boolean })
 const executed = computed(() => props.check.runs.filter((run) => run.count > 0).length)
@@ -29,7 +30,7 @@ const executed = computed(() => props.check.runs.filter((run) => run.count > 0).
         <b>{{ run.name }}</b>
         <template v-if="run.count">
           <span>{{ run.count }} 个任务通过</span>
-          <time>{{ new Date(run.end).toLocaleString('zh-CN', { hour12: false }) }}</time>
+          <time>{{ timeOf(run.end, check.timezone, true) }}</time>
           <code>{{ run.runId }}</code>
         </template>
         <span v-if="run.empty">跳过 {{ run.empty }} 个空节点</span>

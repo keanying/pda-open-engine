@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 隔离的开发、预发工作区，完整运行、选区和草稿实例。
- * [OUTPUT]: 检查空流程、主流程覆盖、无调度旧单补验、旧单锁定与冻结发布。区分审批和发布候选人。
+ * [OUTPUT]: 检查空流程、主流程覆盖、来源时区、目标原有计划、无调度旧单补验、旧单锁定与冻结发布。区分审批和发布候选人。
  * [POS]: 沿用真实 HTTP 路由与本地运行服务，不使用外部数据源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,11 +15,40 @@ import (
 	"testing"
 
 	"pda-open-engine/backend/common-open-engine/auth"
+	"pda-open-engine/backend/common-open-engine/execution"
 	"pda-open-engine/backend/pdg-open-engine/domain"
 	"pda-open-engine/backend/pdg-open-engine/release"
 	"pda-open-engine/backend/pdg-open-engine/repository"
 	"pda-open-engine/backend/pdg-open-engine/scheduler"
 )
+
+func TestReleaseChecksExistingTargetSchedule(t *testing.T) {
+	s, _ := sharedService(t, t.TempDir(), "dev", "pre")
+	pre, err := s.runner.ForStage("pre")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pre.Cloud = &execution.DLC{}
+	pre.Mode = "dlc"
+	dst := domain.Project{
+		Workspace: json.RawMessage(`{"folders":[{"id":"root","name":"目录"}],"tasks":[
+			{"id":"sql","name":"日结","type":"sql","folderId":"root","engine":"sql","code":"SELECT 1"},
+			{"id":"py","name":"脚本","type":"python","folderId":"root","code":"# 待补"}],
+			"flows":[{"id":"main","name":"汇总","folderId":"root","nodes":[{"taskId":"sql"},{"taskId":"py"}],"edges":[],"groups":[]}]}`),
+		Ops: json.RawMessage(`{"instances":[],"baselines":[],"schedules":[
+			{"id":"s","name":"预发计划","target":"main","cron":"0 8 * * *","enabled":true,"execution":"dlc"}]}`),
+	}
+	// 计划只存在于目标环境。原有空节点填入脚本后，预发 DLC 不再能执行它。
+	b := release.Bundle{Workspace: bytes.Replace(dst.Workspace, []byte("# 待补"), []byte("print(1)"), 1)}
+	if _, _, err = s.releaseOperations("pre", dst, b); err == nil || !strings.Contains(err.Error(), "预发计划") || !strings.Contains(err.Error(), "DLC") {
+		t.Fatalf("目标原有调度未复核：%v", err)
+	}
+	b.Workspace = bytes.Replace(dst.Workspace, []byte("SELECT 1"), []byte("SELECT 2"), 1)
+	next, changed, err := s.releaseOperations("pre", dst, b)
+	if err != nil || changed || !domain.SameJSON(next, dst.Ops) {
+		t.Fatalf("只更新 SQL 不应改写目标调度：%v %s", err, next)
+	}
+}
 
 func TestReleaseRequiresWholeRun(t *testing.T) {
 	s, h := sharedService(t, t.TempDir(), "dev", "pre")
@@ -47,7 +76,7 @@ func TestReleaseRequiresWholeRun(t *testing.T) {
 	whole := runForRelease(t, s, dev, src, "flow_day")
 	var m release.Manifest
 	call(t, dev, "POST", "/releases/preview", in, 200, &m)
-	if v := m.Verification; v == nil || len(v.Runs) != 1 || v.Runs[0].RunID != whole.ID || v.Runs[0].Target != "flow_day" || v.Runs[0].Count != 5 {
+	if v := m.Verification; v == nil || v.Timezone != s.runner.Zone.String() || len(v.Runs) != 1 || v.Runs[0].RunID != whole.ID || v.Runs[0].Target != "flow_day" || v.Runs[0].Count != 5 {
 		t.Fatalf("单任务缺少所属工作流凭据 %+v", v)
 	}
 	// 预检之后发起另一轮。运行中和取消后均不能使用之前的成功实例。
@@ -59,7 +88,11 @@ func TestReleaseRequiresWholeRun(t *testing.T) {
 	s.runner.Wait()
 	deny()
 	runForRelease(t, s, dev, src, "flow_day")
-	call(t, dev, "POST", "/releases", in, 200, nil)
+	var ticket release.Ticket
+	call(t, dev, "POST", "/releases", in, 200, &ticket)
+	if ticket.Timezone != m.Verification.Timezone {
+		t.Fatalf("上线单未沿用核验时区 %q", ticket.Timezone)
+	}
 }
 
 func TestReleaseEmptyAndNestedWorkflows(t *testing.T) {

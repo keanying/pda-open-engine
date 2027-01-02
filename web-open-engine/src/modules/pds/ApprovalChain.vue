@@ -1,5 +1,5 @@
 <!--
-[INPUT]: 上线单的不可变操作记录和当前可处理人。
+[INPUT]: 上线单的来源时区、不可变操作记录和当前可处理人。
 [OUTPUT]: 展示实际提交人、审批人、发布人及当前等待步骤。终止时保留原因和环境。
 [POS]: PDS 上线单详情只读展示。状态与候选人随操作回执更新。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -30,7 +30,7 @@ defineProps({ ticket: { type: Object, required: true } })
         </div>
         <div class="identity">
           <strong v-if="step.name">{{ step.name }}</strong>
-          <time v-if="step.time">{{ timeOf(step.time) }}</time>
+          <time v-if="step.time" :title="ticket.timezone">{{ timeOf(step.time, ticket.timezone) }}</time>
           <span v-if="step.hint">{{ step.hint }}</span>
         </div>
         <p v-if="step.comment">{{ step.comment }}</p>
