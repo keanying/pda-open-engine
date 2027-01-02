@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前账号、ledger 提供列表、最新存储快照和单条写入。mock.currentUser 和 sqlFile 提供文件头。
- * [OUTPUT]: 空目录只在用户新建或打开资产时写入文件。维护三级文件夹、查询文件和选中项。另一窗口改过同一文件时另存副本。
+ * [OUTPUT]: 维护查询目录、选中项和文件内的 AI 对话。保存 SQL 时保留对话。另一窗口改过同一文件时另存副本。
  * [POS]: 查询文件全文存在 queryTasks。仅选中项使用 sessionStorage，避免不同窗口互相切换文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -52,7 +52,7 @@ export function removeDir(path){if(!dirEmpty(path))return '文件夹里还有内
 export function addTask(folder='',name='未命名查询',sql=''){
  return createTask(latestTasks(),folder,name,(n,created)=>createSQLFile(n,mock.currentUser.name,created,sql))
 }
-function createTask(rows,folder,name,content){
+function createTask(rows,folder,name,content,chat){
  const created=new Date()
  const base=name.replace(/[\r\n]+/g,' ').trim()||'未命名查询'
  const ext=base.match(/\.sql$/i)?.[0]||''
@@ -62,11 +62,12 @@ function createTask(rows,folder,name,content){
  while(rows.some(t=>t.id===id))id++
  const text=content(n,created)
  const row={id,values:[n,folder,text,now(created)]}
+ if(chat)row.chat=chat
  commit('queryTasks',row,false,rows)
  rememberTask(id)
  return row
 }
-export function saveTask(id,sql){
+export function saveTask(id,sql,chat){
  const previous=tasks().find(t=>t.id===id)
  if(!previous)return
  // 合并到最新列表，保护其他标签页编辑的文件。同一文件发生冲突时保留两份。
@@ -74,9 +75,10 @@ export function saveTask(id,sql){
  const [name,folder,text]=(current||previous).values
  if(!current||(text!==previous.values[2]&&text!==sql)){
   const copy=name.replace(/(\.sql)?$/i,' · 副本$1')
-  return createTask(rows,folder,copy,n=>renameSQLFile(sql,n))
+  return createTask(rows,folder,copy,n=>renameSQLFile(sql,n),chat||previous.chat)
  }
  const row={...current,values:[name,folder,sql,now()]}
+ if(chat)row.chat=chat
  commit('queryTasks',row,false,rows)
  return row
 }

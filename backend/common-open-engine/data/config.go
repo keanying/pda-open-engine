@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 根配置的 data 节点和公共环境变量读取器。
- * [OUTPUT]: Config.Bind 展开连接参数，保留密码引用。BindStages 绑定 MySQL 实例。BindRedis 为各环境校验并分配独立逻辑库。
+ * [OUTPUT]: Config.Bind 展开连接参数，保留密码引用。BindStages 绑定 MySQL 实例。BindWarehouse 按分析库校验专用账号。BindRedis 分配独立逻辑库。
  * [POS]: 主服务和独立服务共用业务库类型与连接参数。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,12 +27,13 @@ type SQLConfig struct {
 }
 
 type Config struct {
-	Business  string `yaml:"business"`
-	Timeout   time.Duration
-	Stages    map[string]SQLConfig `yaml:"-" json:"-"`
-	MySQL     SQLConfig            `yaml:"mysql"`
-	StarRocks SQLConfig            `yaml:"starrocks"`
-	Redis     struct {
+	Business   string `yaml:"business"`
+	Timeout    time.Duration
+	Stages     map[string]SQLConfig `yaml:"-" json:"-"`
+	Warehouses map[string]SQLConfig `yaml:"-" json:"-"`
+	MySQL      SQLConfig            `yaml:"mysql"`
+	StarRocks  SQLConfig            `yaml:"starrocks"`
+	Redis      struct {
 		env               config.Environment
 		Password          string `yaml:"password" json:"-"`
 		Address, Username string
@@ -83,6 +84,38 @@ func (c *Config) BindStages(e *config.Environments) (map[string]string, error) {
 		endpoints[stage] = v.Address
 	}
 	return endpoints, nil
+}
+
+// 同一 StarRocks 实例可按库指定受限账号。仅库名沿用旧连接，凭据不完整时禁止回退。
+func (c *Config) BindWarehouse(stage, database, username, password string) error {
+	if username == "" && password == "" {
+		return nil
+	}
+	base := c.StarRocks
+	if err := base.env.Expand(&username); err != nil {
+		return err
+	}
+	if c.Business == "sqlite" || database == "" || username == "" || password == "" {
+		return fmt.Errorf("独立分析库需同时配置 database、username 和 password，并使用 MySQL 业务库")
+	}
+	secret, err := base.env.Password(password, "", false)
+	if err != nil {
+		return err
+	}
+	if secret == "" || strings.EqualFold(username, base.Username) {
+		return fmt.Errorf("需使用独立的 StarRocks 账号和非空密码")
+	}
+	for other, pool := range c.Warehouses {
+		if strings.EqualFold(username, pool.Username) {
+			return fmt.Errorf("分析库账号与 %s 重复", other)
+		}
+	}
+	if c.Warehouses == nil {
+		c.Warehouses = make(map[string]SQLConfig)
+	}
+	base.Database, base.Username, base.Password, base.PasswordEnv = database, username, password, ""
+	c.Warehouses[stage] = base
+	return nil
 }
 
 // 旧配置从公共库号向后按固定顺序分配。显式配置必须覆盖全部启用环境。

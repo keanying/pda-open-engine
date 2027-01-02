@@ -1,5 +1,5 @@
 /**
- * [INPUT]: config.yaml 的按环境数仓配置、平台身份和共享连接。
+ * [INPUT]: config.yaml 的环境分析库和可选凭据、平台身份、data 按环境选择的 StarRocks 连接池。
  * [OUTPUT]: 按请求绑定环境目录。为即席查询、指标路由与调度绑定同一运行环境，按文件身份隔离离线来源，按环境隔离查询额度和元数据。层级批次和归属检查各占一次执行额度。
  * [POS]: 由 server 在监听前装配。未配置来源时保持空库，不使用样例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -26,6 +26,8 @@ import (
 type Source struct {
 	Database string `yaml:"database"`
 	File     string `yaml:"file"`
+	Username string `yaml:"username"`
+	Password string `yaml:"password" json:"-"`
 }
 type Runtime map[string]*environment
 type environment struct {
@@ -39,7 +41,7 @@ type environment struct {
 }
 type envKey struct{}
 
-func Open(base string, sources map[string]Source, config auth.Config, identity *auth.Identity, star *sql.DB) (Runtime, error) {
+func Open(base string, sources map[string]Source, config auth.Config, identity *auth.Identity, poolFor func(string) *sql.DB) (Runtime, error) {
 	rt := Runtime{}
 	ok := false
 	defer func() {
@@ -74,8 +76,12 @@ func Open(base string, sources map[string]Source, config auth.Config, identity *
 			if config.Mode == "demo" {
 				return nil, errors.New("演示登录不能访问 StarRocks 指标来源")
 			}
-			if src.File != "" || star == nil || !identifier.MatchString(src.Database) || len(src.Database) > 64 || occupied[strings.ToLower(src.Database)] {
+			if src.File != "" || poolFor == nil || !identifier.MatchString(src.Database) || len(src.Database) > 64 || occupied[strings.ToLower(src.Database)] {
 				return nil, fmt.Errorf("metrics.%s.database 需指定独立的 StarRocks 库", stage)
+			}
+			star := poolFor(stage)
+			if star == nil {
+				return nil, fmt.Errorf("metrics.%s 缺少分析库连接", stage)
 			}
 			occupied[strings.ToLower(src.Database)] = true
 			e.warehouse = warehouse{star, src.Database, false}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 用户的本轮问题、最近提问和当前环境中通过权限复核的资源编码。
- * [OUTPUT]: 截断包含未授权来源的历史。口径与血缘问题直接读授权定义。单项查看按编码生成汇总方案。按资源归属返回 SQL 草稿、已冻结版本的指标提案或澄清问题。
+ * [OUTPUT]: 截断含未授权来源的历史。口径与血缘直接读授权定义。指标方案返回核验过的计算步骤、可编辑 SQL 和版本。
  * [POS]: 只读规划。模型无查询工具。确认后由 PDQ 沿用 query 复核版本、模型、字段和行范围。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -661,7 +661,8 @@ func (r request) propose(c conversationCatalog, q Query, measures []modelMeasure
 	groups := q.Group
 	if p.Hierarchy != nil {
 		q.Hierarchy = p.Query.Hierarchy
-		groups = p.atLevel(p.Hierarchy.index(q.Hierarchy.Level), nil).Query.Group
+		p = p.atLevel(p.Hierarchy.index(q.Hierarchy.Level), nil)
+		groups = p.Query.Group
 	}
 	for code, v := range q.Versions {
 		if c.versions[code] != v {
@@ -688,5 +689,45 @@ func (r request) propose(c conversationCatalog, q Query, measures []modelMeasure
 		id := p.Query.Metrics[i+len(q.Metrics)]
 		headers[id] = fmt.Sprintf("%s · %s(%s)", c.Models[m.Model], m.Aggregate, m.Field)
 	}
-	return row{"query": q, "measures": measures, "columns": p.Query.Metrics, "groups": groups, "headers": headers}, nil
+	answer := row{"query": q, "measures": measures, "columns": p.Query.Metrics, "groups": groups, "headers": headers, "steps": p.calculationSteps(c)}
+	if draft, err := p.draftSQL(r.endpointScope()); err == nil {
+		answer["draft"] = draft
+	} else {
+		answer["sqlNotice"] = "当前组合超出即席 SQL 的支持范围。可按指标口径运行，或减少指标和分组后重试。"
+	}
+	return answer, nil
+}
+
+// 只解释本次通过校验的计算依赖。账号行范围、提示词和模型原始输出不进入对话。
+func (p compiled) calculationSteps(c conversationCatalog) []string {
+	steps := make([]string, 0, len(p.order))
+	name := func(key string) string {
+		if label := c.Metrics[key]; label != "" {
+			return label
+		}
+		return key
+	}
+	ops := map[string]string{"SUM": "求和", "COUNT": "计数", "COUNT_DISTINCT": "去重计数", "MIN": "取最小值", "MAX": "取最大值", "AVG": "求平均"}
+	symbols := map[string]string{"+": "+", "-": "−", "*": "×", "/": "÷"}
+	for _, code := range p.order {
+		d := p.Definitions[code]
+		if f := d.Formula; f != nil {
+			steps = append(steps, name(code)+" = "+name(f.Left)+" "+symbols[f.Op]+" "+name(f.Right))
+			continue
+		}
+		action := ops[d.Aggregate]
+		if action == "" {
+			action = d.Aggregate
+		}
+		source := d.Model + "." + d.Field
+		if d.countsRows() {
+			source = d.Model + " 的记录"
+		}
+		step := "对 " + source + " " + action
+		if c.Metrics[code] != "" {
+			step += "，得到" + name(code)
+		}
+		steps = append(steps, step)
+	}
+	return steps
 }

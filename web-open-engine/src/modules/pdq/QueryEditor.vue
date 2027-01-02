@@ -1,12 +1,12 @@
 <!--
 [INPUT]: PDQ 完整 SQL 文件、服务端词表、授权模型与格式化接口、共享编辑器扩展。
-[OUTPUT]: 同步原文和主光标的正文偏移。编辑、格式化和 AI 修改均可撤销。
+[OUTPUT]: 同步正文和主光标。AI 逐段写入已校验的 SQL。临时内容不触发保存或执行。完成后合并为一次可撤销修改。
 [POS]: 只在即席查询挂载。父页按文件切换实例，负责保存、执行与结果展示。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Compartment, Transaction, Prec } from '@codemirror/state'
+import { Compartment, Transaction, Prec, EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { closeCompletion } from '@codemirror/autocomplete'
 import { isolateHistory } from '@codemirror/commands'
@@ -27,8 +27,10 @@ const host = ref()
 const status = ref('')
 const notice = ref('')
 const formatting = ref(false)
+const writing = ref(false)
+const preview = new Compartment()
 const language = new Compartment()
-let view, timer
+let view, timer, cancelWrite
 
 function message(text) {
   clearTimeout(timer)
@@ -37,7 +39,7 @@ function message(text) {
 }
 
 function run(editor) {
-  if (editor.composing) return false
+  if (writing.value || editor.composing) return false
   closeCompletion(editor)
   emit('run')
   return true
@@ -52,13 +54,14 @@ onMounted(() => {
     doc,
     selection: focus ? { anchor: purpose.start } : undefined,
     extensions: [
+      preview.of([]),
       language.of(languageForModels()),
       editorSetup({ label: 'SQL', format }),
       Prec.highest(keymap.of([{ key: 'Mod-Enter', run }])),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           const text = update.state.doc.toString()
-          if (text !== props.modelValue) emit('update:modelValue', text)
+          if (!writing.value && text !== props.modelValue) emit('update:modelValue', text)
         }
         if (update.selectionSet || update.docChanged) status.value = editorStatus(update.state)
       })
@@ -76,6 +79,7 @@ watch(
   () => props.modelValue,
   (text) => {
     if (!view) return
+    cancelWrite?.()
     const current = view.state.doc.toString()
     if (text === current) return
     let start = 0,
@@ -90,6 +94,7 @@ watch(
   }
 )
 onBeforeUnmount(() => {
+  cancelWrite?.()
   clearTimeout(timer)
   view?.destroy()
   view = null
@@ -111,7 +116,7 @@ function replace(from, to, insert, anchor, head = anchor) {
 }
 
 function editBody(start, length, text) {
-  if (!view || view.state.doc.toString() !== props.modelValue) return false
+  if (!view || writing.value || view.state.doc.toString() !== props.modelValue) return false
   const header = sqlHeader(props.modelValue)
   const from = header.length + start
   const prefix = header && !header.endsWith('\n') ? '\n\n' : ''
@@ -119,8 +124,56 @@ function editBody(start, length, text) {
   return true
 }
 
+// 先在当前编辑器中预览变化区，完成时才通知文件保存。中止时恢复原选区、正文和撤销栈。
+async function writeBody(start, length, text, signal) {
+  if (!view || formatting.value || writing.value || signal?.aborted || view.state.doc.toString() !== props.modelValue) return false
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return editBody(start, length, text)
+  const saved = view.state
+  const from = sqlHeader(props.modelValue).length + start
+  const before = saved.sliceDoc(from, from + length)
+  if (before === text) return true
+  let left = 0, right = 0
+  while (left < Math.min(length, text.length) && before[left] === text[left]) left++
+  while (right < Math.min(length, text.length) - left && before.at(-right - 1) === text.at(-right - 1)) right++
+  const chars = Array.from(text.slice(left, text.length - right))
+  if (!chars.length) return editBody(start, length, text)
+  closeCompletion(view)
+  writing.value = true
+  view.dispatch({ effects: preview.reconfigure([EditorState.readOnly.of(true), EditorView.editable.of(false)]) })
+  const completed = await new Promise(resolve => {
+    let written = 0, pos = from + left, tick
+    const size = Math.max(3, Math.ceil(chars.length / 50))
+    function finish(done) {
+      clearTimeout(tick)
+      signal?.removeEventListener('abort', cancelWrite)
+      cancelWrite = undefined
+      view.setState(saved)
+      writing.value = false
+      resolve(done)
+    }
+    cancelWrite = () => finish(false)
+    signal?.addEventListener('abort', cancelWrite, { once: true })
+    function advance() {
+      const insert = chars.slice(written, document.hidden ? chars.length : written + size).join('')
+      const to = written ? pos : from + length - right
+      view.dispatch({
+        changes: { from: pos, to, insert },
+        selection: { anchor: pos + insert.length },
+        scrollIntoView: true,
+        annotations: Transaction.addToHistory.of(false)
+      })
+      pos += insert.length
+      written += document.hidden ? chars.length : size
+      if (written >= chars.length) finish(true)
+      else tick = setTimeout(advance, 22)
+    }
+    advance()
+  })
+  return completed && !signal?.aborted && editBody(start, length, text)
+}
+
 async function format() {
-  if (!view || formatting.value) return
+  if (!view || formatting.value || writing.value) return
   const { doc, selection } = view.state
   // 列选常包含不完整的 SQL 片段。多选时与数据开发一样排版整段正文。
   const range = selection.main
@@ -148,7 +201,7 @@ async function format() {
     formatting.value = false
   }
 }
-defineExpose({ bodyCaret, editBody, focus: () => view?.focus(), format, formatting })
+defineExpose({ bodyCaret, editBody, writeBody, writing, focus: () => view?.focus(), format, formatting })
 </script>
 <template>
   <div class="query-code flex flex-col h-full min-h-0 gap-1.5">

@@ -17,6 +17,7 @@ test/ 使用 Node 内置测试框架。执行 `pnpm test` 运行单元用例。�
 - `pnpm test:pdg` 以临时库核对 SQL、工作流、三环境地址、分钟调度、跨环境审批、基线通知与重跑恢复。腾讯 SDK 只访问进程内的测试传输层。
 - `pnpm test:starrocks:pdt` 核对日月组合、单项授权和正式调用。`pnpm test:starrocks:pdt:browser` 复验标签编辑与试算。
 - `pnpm test:starrocks:roles` 用隔离登录验证角色和行列授权。首次建号需 --setup。
+- `pnpm test:starrocks:stages` 在 8089 复验三环境隔离、冻结运行和上线记录。首次发布须加 --publish。
 - `pnpm test:starrocks:pds` 在独立实例验证 SQL 申请、审批、导出、回收和审计。首次建号需 --setup。
 - `pnpm test:starrocks:pdq` 核对 PDQ 查询和 API。`pnpm test:starrocks:pdq:browser` 验证页面转换。
 - `pnpm test:starrocks` 对账本机独立实例。`pnpm test:starrocks:browser --show` 打开可见窗口。先读 ../docs/StarRocks本机联调.md。

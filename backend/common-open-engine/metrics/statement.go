@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 已授权的模型、层级路径、概念绑定、行范围与分组条件。
- * [OUTPUT]: 为每个物理指标生成带参数的独立聚合。区分临时记录数和非空列计数。检查映射和空值。按共同周期分组。普通接口的参数按每个模型的实际分组表达式下推。
+ * [OUTPUT]: 实际计算与 PDQ 草稿共用维度路径和聚合方式。执行时按指标独立聚合，绑定行范围，检查映射和空值。按共同周期分组。
  * [POS]: 先按下级编码归并再逐层对齐。层级检查与查询复用同一份归属 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -74,32 +74,54 @@ func (w warehouse) binding(refs *sources, p compiled, b Binding) string {
 }
 
 func (w warehouse) sources(p compiled, d Definition) sources {
-	refs := sources{fields: map[string]string{}}
+	var refs sources
+	refs.fields = p.sourceFields(d, func(b Binding) string {
+		col := w.binding(&refs, p, b)
+		if b.Grain != "" {
+			refs.badDates = append(refs.badDates, w.invalidDate(col, b.Grain))
+		}
+		return col
+	}, func(raw string, m *Mapping) string {
+		col := w.lookup(&refs, p, raw, m, true)
+		refs.invalid = append(refs.invalid, col+" IS NULL OR TRIM("+col+") = ''")
+		return col
+	})
+	return refs
+}
+
+func (p compiled) sourceFields(d Definition, bind func(Binding) string, step func(string, *Mapping) string) map[string]string {
+	fields := map[string]string{}
 	if r, ok := p.routes[d.Code]; ok {
-		col := w.binding(&refs, p, r.binding)
+		col := bind(r.binding)
 		for _, level := range p.Hierarchy.Levels[r.start:] {
-			refs.fields[level.Code] = col
+			fields[level.Code] = col
 			if level.Via != nil {
-				col = w.lookup(&refs, p, col, level.Via, true)
-				refs.invalid = append(refs.invalid, col+" IS NULL OR TRIM("+col+") = ''")
+				col = step(col, level.Via)
 			}
 		}
 	}
 	keys := append(slices.Clone(p.Query.Group), slices.Sorted(maps.Keys(p.Query.Where))...)
 	for _, key := range keys {
-		if refs.fields[key] != "" {
+		if fields[key] != "" {
 			continue
 		}
 		if b, ok := p.bindings[key][d.Model]; ok {
-			refs.fields[key] = w.binding(&refs, p, b)
-			if b.Grain != "" {
-				refs.badDates = append(refs.badDates, w.invalidDate(refs.fields[key], b.Grain))
-			}
+			fields[key] = bind(b)
 		} else {
-			refs.fields[key] = "src." + quote(d.Dimensions[key])
+			fields[key] = "src." + quote(d.Dimensions[key])
 		}
 	}
-	return refs
+	return fields
+}
+
+func (d Definition) aggregateSQL() string {
+	if d.countsRows() {
+		return "COUNT(*)"
+	}
+	if d.Aggregate == "COUNT_DISTINCT" {
+		return "COUNT(DISTINCT src." + quote(d.Field) + ")"
+	}
+	return d.Aggregate + "(src." + quote(d.Field) + ")"
 }
 
 func (w warehouse) statement(p compiled, d Definition) (string, []any) {
@@ -136,12 +158,7 @@ func (w warehouse) statement(p compiled, d Definition) (string, []any) {
 		}
 		clauses = append(clauses, condition)
 	}
-	agg := d.Aggregate + "(src." + quote(d.Field) + ")"
-	if d.countsRows() {
-		agg = "COUNT(*)"
-	} else if d.Aggregate == "COUNT_DISTINCT" {
-		agg = "COUNT(DISTINCT src." + quote(d.Field) + ")"
-	}
+	agg := d.aggregateSQL()
 	check := "0"
 	if invalid != "" {
 		check = "MAX(CASE WHEN " + invalid + " THEN 1"

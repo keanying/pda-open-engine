@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 平台只读词法、参数声明和当前调用人的可读模型。
- * [OUTPUT]: PDQ 和 PDD 共用单条 SELECT、非递归 WITH 和只读常量查询。逐表限制行列。PDQ 拒绝后按目录复核申请目标和排序来源。
+ * [OUTPUT]: PDQ 和 PDD 共用单条 SELECT、非递归 WITH 和只读常量查询。全外连接保留单侧分组。逐表限制行列。PDQ 拒绝后按目录复核申请目标和排序来源。
  * [POS]: 不向数据库转发 SQL 原文。只输出校验过的标识符、运算符和绑定槽位。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -250,6 +250,10 @@ func (p *parser) selectSQL(nested bool) (string, []Field) {
 			p.take("OUTER")
 			p.need("JOIN")
 			kind = " LEFT JOIN "
+		} else if p.take("FULL") {
+			p.take("OUTER")
+			p.need("JOIN")
+			kind = " FULL OUTER JOIN "
 		} else if p.take("INNER") {
 			p.need("JOIN")
 		} else if !p.take("JOIN") {

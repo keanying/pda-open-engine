@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 根配置副本、临时变量文件与进程覆盖值。
- * [OUTPUT]: 核对主入口和独立服务的变量绑定、运行环境、独立实例与库名、Redis 库、调度开关、客户端密码、按环境绑定的 StarRocks 与离线启动。
+ * [OUTPUT]: 核对主入口和独立服务的变量绑定、运行环境、独立实例与库名、Redis 库、调度开关、客户端密码、StarRocks 分环境凭据与连接池、离线启动。
  * [POS]: 覆盖配置到客户端的路径。用本地连接池做校验，不访问外部服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -274,6 +274,48 @@ func TestDisabledStageNeedsNoRedisOrScheduler(t *testing.T) {
 	_, cfg, err := load(path, "", "pdg")
 	if err != nil || len(cfg.Data.Redis.Stages) != 2 || cfg.Data.Redis.Stages["pre"] != 2 || cfg.Data.Redis.Stages["prod"] != 3 || !cfg.Execution.ForStage("prod").PDG.Scheduler {
 		t.Fatal("停用环境不应影响其他环境", err)
+	}
+}
+
+func TestStageWarehouseAccounts(t *testing.T) {
+	t.Setenv("STARROCKS_USERNAME", "pda")
+	path := testConfigPath(t, "MYSQL_PASSWORD=local-test\nSR_PRE=pre-test\nSR_PROD=prod-test\n")
+	src, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(pre, prod string) (config, error) {
+		t.Helper()
+		mapping := "metrics:\n  dev: {database: sr_dev}\n  pre: {database: sr_pre" + pre + "}\n  prod: {database: sr_prod" + prod + "}"
+		if err := os.WriteFile(path, []byte(strings.Replace(string(src), "metrics: {}", mapping, 1)), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_, cfg, err := load(path, "", "app")
+		return cfg, err
+	}
+	pre := ", username: pre_reader, password: '${SR_PRE}'"
+	prod := ", username: prod_reader, password: '${SR_PROD}'"
+	for _, bad := range []string{", username: pre_reader", ", password: '${SR_PRE}'", ", username: pre_reader, password: literal", ", username: pda, password: '${SR_PRE}'", ", username: PROD_READER, password: '${SR_PRE}'", ", username: pre_reader, password: '${SR_MISSING_TEST:-}'"} {
+		if _, err := read(bad, prod); err == nil || !strings.Contains(err.Error(), "metrics.") {
+			t.Fatal("接受了无效的环境账号", err)
+		}
+	}
+	cfg, err := read(pre, prod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clients, err := data.Open(cfg.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clients.Close()
+	dev, stage, live := clients.Warehouse("dev"), clients.Warehouse("pre"), clients.Warehouse("prod")
+	if dev != clients.StarRocks || stage == dev || live == dev || stage == live || stage == nil || live == nil {
+		t.Fatal("环境未绑定独立分析连接")
+	}
+	legacy, err := read("", "")
+	if err != nil || len(legacy.Data.Warehouses) != 0 {
+		t.Fatal("仅配置库名时应保留原连接", err)
 	}
 }
 

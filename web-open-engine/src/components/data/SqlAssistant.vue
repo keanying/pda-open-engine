@@ -1,6 +1,6 @@
 <!--
-[INPUT]: 服务端身份、授权目录、PDT 待问指标编码与依赖版本和用户选定的语句。PDQ 提供授权范围内的示例并通过编辑器定位语句，PDT 传入单表 SQL。
-[OUTPUT]: PDQ 底部输入框接受示例或用户输入，按需传最近两问。用服务端定义解释口径。点指标打开双向血缘。确认后交给页面查询。按需生成并高亮草稿。用户确认后替换原语句，可撤销。切换上下文立即取消请求。
+[INPUT]: 当前文件对话、已授权目录和服务端校验的查询方案。PDQ 定位语句。PDT 传入单表 SQL。
+[OUTPUT]: PDQ 显示计算过程。空正文和未修改的 AI 草稿逐段写入 SQL。保留手写内容，按文件保存对话。确认后再执行。口径说明不修改正文。
 [POS]: PDT 和 PDQ 共享的 AI 小数面板。拆分草稿确认与执行，结果和发布归所属页面。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,34 +10,46 @@ import {metricRequest} from '../../api/metrics.js'
 import {statementAt} from '../editor/sqlLanguage.js'
 import MetricLineage from './MetricLineage.vue'
 import {checkIntent,followMetric,summary} from './metricLineage.js'
+import {conversation,restoreChat,followUp} from './queryChat.js'
 import CodeBlock from '../editor/CodeBlock.vue'
 
 const props=defineProps({
-  module:{type:String,required:true},body:{type:String,default:''},initialMetric:Object,model:String,models:Object,editor:Object,running:Boolean,active:{type:Boolean,default:true}
+  module:{type:String,required:true},body:{type:String,default:''},initialMetric:Object,model:String,models:Object,editor:Object,running:Boolean,active:{type:Boolean,default:true},chat:Object
 })
-const emit=defineEmits(['update:body','changed','query','create'])
+const emit=defineEmits(['update:body','changed','query','create','chat'])
 const tag=props.module==='pdt'
+const saved=restoreChat(props.chat,'assistant')
 const trace=ref(),intent=ref(props.initialMetric)
-const status=ref(),question=ref(intent.value?'查看'+intent.value.name:''),selected=ref(''),attach=ref(false)
+const status=ref(),question=ref(intent.value?'查看'+intent.value.name:''),selected=ref(!intent.value&&props.models?.[saved.scope]?saved.scope:''),attach=ref(false)
 const model=computed(()=>props.model||selected.value)
 const current=computed(()=>!!props.body.trim())
-const turns=ref([]),settings=ref(false),log=ref()
+const turns=ref(saved.turns),settings=ref(false),log=ref()
+const startAt=ref(intent.value||saved.scope&&!selected.value?saved.turns.length:saved.start)
+const earlier=ref(false),writing=ref(false)
+const activeTurns=computed(()=>turns.value.slice(startAt.value))
 const pending=ref(false),notice=ref(''),error=ref(''),proposal=ref(),edit=ref(),input=ref()
-let request,loading
+let request,loading,incoming
+function remember(){
+  if(!tag&&turns.value.length)emit('chat',conversation(turns.value,startAt.value,selected.value))
+}
 function cancel(){
   request?.abort()
+  if(incoming&&turns.value.at(-1)===incoming)turns.value.pop()
+  incoming=undefined
   request=undefined
   pending.value=false
 }
 function reset(clearScope=true){
   cancel()
-  turns.value=[]
+  startAt.value=turns.value.length
+  earlier.value=false
   intent.value=trace.value=undefined
   settings.value=false
   if(clearScope)selected.value=''
   question.value=error.value=notice.value=''
   proposal.value=edit.value=undefined
   attach.value=false
+  remember()
   input.value?.focus()
 }
 defineExpose({reset})
@@ -45,7 +57,8 @@ onMounted(async()=>{
   loading=new AbortController()
   try{
     status.value=await metricRequest(props.module,'/assist',undefined,loading.signal)
-    if(!tag&&props.active&&status.value.enabled)await nextTick(()=>input.value?.focus())
+    if(!tag&&props.active&&status.value.enabled)await nextTick(()=>input.value?.focus({preventScroll:true}))
+    bottom()
   }catch(e){if(!loading.signal.aborted)error.value=e.message}
 })
 onBeforeUnmount(()=>{loading?.abort();cancel()})
@@ -57,6 +70,7 @@ watch(()=>props.active,open=>{
 watch([error,notice,settings],bottom)
 watch(()=>props.running,active=>{if(active&&props.active)bottom()},{flush:'post'})
 watch(()=>props.body,body=>{
+  if(writing.value)return
   if(edit.value && edit.value.body!==body){edit.value=undefined;notice.value=''}
   if(!body.trim())attach.value=false
   if(pending.value||proposal.value){
@@ -68,7 +82,7 @@ watch(()=>props.body,body=>{
 function target(){
   return tag?{start:0,sql:props.body}:statementAt(props.body,props.editor?.bodyCaret()??0)
 }
-function last(i){return i===turns.value.length-1}
+function last(i){return i>=startAt.value&&i===turns.value.length-1}
 function bottom(){
   nextTick(()=>{if(log.value)log.value.scrollTop=log.value.scrollHeight})
 }
@@ -85,14 +99,15 @@ function enter(event){
   generate()
 }
 function scopeChanged(){
-  // 切换模型时保留未发出的文字，清除不属于新范围的对话。
+  // 切换范围后旧记录仍可回看，下一问不携带原范围。
   const text=question.value
   reset(false)
   question.value=text
 }
 function stop(){
+  const text=turns.value.at(-1)?.question||''
   cancel()
-  question.value=turns.value.at(-1)?.question||''
+  question.value=text
   input.value?.focus()
 }
 async function generate(){
@@ -111,14 +126,11 @@ async function generate(){
     if(source&&!message.model&&!message.current&&text==='查看'+source.name){
       message.selected={kind:'metric',code:source.code,versions:source.versions}
     }
-    const history=turns.value.filter(t=>t.ask||t.draft||t.query||t.lineage).slice(-2)
-    message.history=history.map(t=>t.question)
-    const prior=history.at(-1)
-    if(prior&&!message.model&&!message.current){
-      message.previous=prior.query?{query:prior.query,measures:prior.measures}:prior.context
-    }
+    const {history,previous}=followUp(turns.value,startAt.value)
+    message.history=history
+    if(!message.model&&!message.current)message.previous=previous
     turns.value.push({question:text})
-    turn=turns.value.at(-1)
+    incoming=turn=turns.value.at(-1)
     settings.value=false
     question.value=''
     attach.value=false
@@ -134,16 +146,70 @@ async function generate(){
       Object.assign(turn,result)
       if(result.lineage)turn.context=followMetric(result.lineage,message.previous)
     }
-    if(result.draft)proposal.value={start,sql,draft:result.draft}
+    if(turn&&result.draft){
+      if(props.body.trim()===turn.draft)turn.written=true
+      else if(!props.running&&(!current.value||props.body.trim()===historyDraft()))await writeQuery(turn,ac)
+      else if(!turn.query)proposal.value={start,sql,draft:result.draft}
+    }else if(result.draft)proposal.value={start,sql,draft:result.draft}
     else if(tag)notice.value=result.ask||'请补充需求后重试。'
+    if(!ac.signal.aborted)remember()
   }catch(e){
     if(!ac.signal.aborted){
       if(turn){turn.error=e.message;question.value=text}
       else error.value=e.message
     }
   }finally{
-    if(request===ac){cancel();bottom()}
+    if(request===ac){incoming=undefined;cancel();bottom()}
   }
+}
+// 追问只更新本轮对话中仍未改动的正文。已有手写 SQL 时，确认后另开文件。
+function historyDraft(){
+  return activeTurns.value.slice(0,-1).findLast(t=>t.written)?.draft
+}
+async function writeQuery(turn,ac){
+  if(props.running||!turn.draft||writing.value)return
+  if(!props.editor||current.value&&props.body.trim()!==historyDraft()){
+    emit('create','')
+    await nextTick()
+    if(!props.editor||current.value||ac?.signal.aborted)return
+    // 新文件仅带入这次对话。
+    turns.value=activeTurns.value
+    startAt.value=0
+    edit.value=undefined
+  }
+  await writeSQL(0,props.body,turn.draft,ac)
+}
+async function writeSQL(start,sql,draft,ac){
+  const own=!ac
+  if(own)ac=request=new AbortController()
+  writing.value=pending.value=true
+  bottom()
+  const before=props.body,turn=turns.value.at(-1)
+  try{
+    if(!await props.editor?.writeBody(start,sql.length,draft,ac.signal)){
+      if(!ac.signal.aborted)error.value='文件已变更，请重新生成。'
+      return false
+    }
+    const body=before.slice(0,start)+draft+before.slice(start+sql.length)
+    edit.value={index:turns.value.length-1,body,start,length:draft.length,sql}
+    turn.written=true
+    emit('changed')
+    if(own)remember()
+    await nextTick()
+    return true
+  }finally{
+    writing.value=false
+    if(own&&request===ac)cancel()
+    bottom()
+  }
+}
+async function runQuery(turn){
+  if(turn.draft&&!turn.written){
+    await writeQuery(turn)
+    await nextTick()
+  }
+  if(turn.draft&&props.body.trim()!==turn.draft)return
+  emit('query',turn)
 }
 function replace(start,length,value){
   if(tag)emit('update:body',value)
@@ -154,7 +220,7 @@ function replace(start,length,value){
   emit('changed')
   return true
 }
-function apply(){
+async function apply(){
   const {start,sql,draft}=proposal.value
   if(!tag&&!props.editor){
     proposal.value=undefined
@@ -168,16 +234,22 @@ function apply(){
     return
   }
   const next=!sql&&props.body.trim()&&!props.body.endsWith('\n')?'\n'+draft:draft
-  if(!replace(start,sql.length,next))return
-  edit.value={index:turns.value.length-1,body:props.body.slice(0,start)+next+props.body.slice(start+sql.length),start,length:next.length,sql}
+  if(tag){
+    if(!replace(start,sql.length,next))return
+    edit.value={index:turns.value.length-1,body:props.body.slice(0,start)+next+props.body.slice(start+sql.length),start,length:next.length,sql}
+  }else if(!await writeSQL(start,sql,next))return
   proposal.value=undefined
   question.value=error.value=''
   notice.value=tag?'已采用，预览后再登记。':'已采用，点击运行查看结果。'
   attach.value=false
 }
 function undo(){
-  const {body,start,length,sql}=edit.value
+  const {body,start,length,sql,index}=edit.value
   if(body!==props.body||!replace(start,length,sql))return
+  if(!tag){
+    turns.value[index].written=false
+    remember()
+  }
   edit.value=undefined
   error.value=''
   notice.value='已撤销本次修改。'
@@ -189,23 +261,30 @@ function undo(){
   <div ref="log" role="log" aria-label="AI小数对话" class="chat-log">
    <p v-if="!status" role="status">{{error||'正在连接 AI 小数…'}}</p>
    <p v-else-if="!status.enabled" role="status">当前环境未启用 AI 小数。请联系管理员配置模型。</p>
-   <div v-else-if="!turns.length" class="greeting">
+   <button v-if="startAt" class="op text-xs mb-3" type="button" @click="earlier=!earlier">{{earlier?'收起历史对话':'查看之前的 '+startAt+' 条对话'}}</button>
+   <div v-if="status?.enabled&&!activeTurns.length&&!earlier" class="greeting">
     <b>想查什么数据？</b>
     <p>我会按问题选择指标和模型。可以追问口径和来源，确认后再运行。</p>
     <slot name="suggestions" :scope="selected" :fill="fill"/>
    </div>
-   <article v-for="(turn,i) in turns" :key="i" class="turn">
+   <template v-for="(turn,i) in turns" :key="i">
+   <p v-if="earlier&&i===startAt" class="text-xs text-center text-slate-400 my-3">新对话</p>
+   <article v-if="earlier||i>=startAt" class="turn">
     <p class="user-bubble">{{turn.question}}</p>
     <div class="reply">
      <i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles"></i>
      <div class="min-w-0">
       <p v-if="turn.error" role="alert" class="text-rose-600">{{turn.error}}</p>
       <p v-else-if="turn.ask">{{turn.ask}}</p>
+      <template v-else-if="turn.explanation">
+       <p v-for="(line,j) in turn.explanation" :key="j" :class="{'font-semibold':!j}">{{line}}</p>
+      </template>
       <template v-else-if="turn.lineage">
        <p v-for="(line,j) in summary(turn.lineage)" :key="j" :class="{'font-semibold':!j}">{{line}}</p>
        <button type="button" class="op mt-1" @click="trace={...turn.lineage.focus,versions:turn.lineage.versions}">查看血缘</button>
       </template>
-      <template v-else-if="turn.query">
+      <template v-else-if="turn.query||turn.draft">
+       <template v-if="turn.query">
        <b>{{turn.measures?.length?'标签与模型组合查询':'标签查询'}}</b>
        <p>指标　<template v-for="(k,j) in turn.query.metrics" :key="k">{{j?'、':''}}<button
          type="button" class="op" :aria-label="'查看'+(turn.headers[k]||k)+'的口径与血缘'" title="查看口径与血缘"
@@ -213,26 +292,48 @@ function undo(){
        <p v-for="m in turn.measures" :key="m.model+'.'+m.aggregate+'.'+m.field">模型　<button type="button" class="op" title="查看模型血缘" @click="trace={kind:'model',code:m.model}">{{models[m.model]?.name||m.model}}</button> · {{m.field==='*'?'记录数':m.aggregate+'('+m.field+')'}}</p>
        <p>分组　{{turn.groups.map(k=>turn.headers[k]||k).join('、')||'汇总'}}</p>
        <p v-for="(values,key) in turn.query.where" :key="key">筛选　{{turn.headers[key]||key}}为{{values.join('、')}}</p>
-       <button v-if="last(i)" type="button" class="primary mt-2" :disabled="running||pending" @click="emit('query',turn)">运行查询</button>
+       </template>
+       <template v-else>
+        <b>模型查询</b><template v-if="turn.model"> · <button type="button" class="op" title="查看模型血缘" @click="trace={kind:'model',code:turn.model}">{{models[turn.model]?.name||turn.model}}</button></template>
+       </template>
+       <details v-if="turn.steps?.length" class="steps" :open="last(i)&&turn.steps.length<=4">
+        <summary>{{turn.query?'计算过程':'查询步骤'}}</summary>
+        <ol><li v-for="(step,j) in turn.steps" :key="j">{{step}}</li></ol>
+       </details>
+       <template v-if="turn.query">
+       <details v-if="turn.draft&&!last(i)" class="steps"><summary>查看 SQL</summary><CodeBlock :text="turn.draft"/></details>
+       <p v-if="turn.sqlNotice" class="text-xs text-amber-700">{{turn.sqlNotice}}</p>
+       <template v-if="last(i)&&!writing">
+        <p v-if="turn.written&&body.trim()!==turn.draft" class="text-xs">SQL 已变更，请在编辑器运行。</p>
+        <template v-else>
+         <button type="button" class="primary mt-2" :disabled="running||pending" @click="runQuery(turn)">运行查询</button>
+         <button v-if="turn.draft&&!turn.written" type="button" class="op ml-2" :disabled="running||pending" @click="writeQuery(turn)">写入新查询</button>
+        </template>
+       </template>
+       </template>
+       <template v-else>
+       <CodeBlock v-if="last(i)&&proposal" :text="turn.draft"/>
+       <details v-else-if="!last(i)||!writing&&body.trim()!==turn.draft" class="steps"><summary>查看 SQL</summary><CodeBlock :text="turn.draft"/></details>
+       <button v-if="last(i)&&proposal&&!writing" type="button" class="primary mt-2" @click="apply">{{editor?'采用草稿':'新建查询并采用'}}</button>
+       <button v-else-if="last(i)&&!writing&&!turn.written" type="button" class="op mt-1" :disabled="running||pending" @click="writeQuery(turn)">写入查询</button>
+       <p v-else-if="last(i)&&!writing&&body.trim()===turn.draft" class="text-xs mt-1">SQL 已写入编辑器</p>
+       </template>
       </template>
-      <template v-else-if="turn.draft">
-       <b>模型查询</b><template v-if="turn.model"> · <button type="button" class="op" title="查看模型血缘" @click="trace={kind:'model',code:turn.model}">{{models[turn.model]?.name||turn.model}}</button></template>
-       <CodeBlock :text="turn.draft"/>
-       <button v-if="last(i)&&proposal" type="button" class="primary mt-2" @click="apply">{{editor?'采用草稿':'新建查询并采用'}}</button>
-      </template>
-      <p v-else-if="pending&&last(i)" role="status"><i class="fa-solid fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>正在分析…</p>
+      <p v-else-if="pending&&last(i)" role="status"><i class="fa-solid fa-circle-notch fa-spin mr-1" aria-hidden="true"></i>正在核对授权范围与查询条件…</p>
       <p v-else>已停止生成</p>
-      <button v-if="edit?.index===i" type="button" class="op mt-1" @click="undo">撤销本次修改</button>
+      <p v-if="writing&&last(i)" role="status" class="mt-2 text-xs text-brand-600">正在写入 SQL…</p>
+      <button v-if="edit?.index===i&&!pending" type="button" class="op mt-1" :class="{'ml-2':turn.query&&last(i)}" @click="undo">撤销本次修改</button>
      </div>
     </div>
    </article>
+   </template>
    <p v-if="notice" role="status" class="feedback">{{notice}}</p>
    <p v-if="status&&error" role="alert" class="feedback text-rose-600">{{error}}</p>
   </div>
   <footer v-if="status?.enabled" class="composer">
    <div v-if="settings" class="scope">
     <span class="truncate text-xs">{{status.local?'本机':'远程'}} · {{status.model}}</span>
-    <InfoTip text="发送当前问题和最近两次提问，以及有权查看的指标、维度、模型和列名。勾选后附带光标所在的语句。请勿输入密钥和敏感信息。"/>
+    <InfoTip text="对话随查询文件保存。发送当前问题和最近两次提问，以及有权查看的指标、维度、模型和列名。勾选后附带光标所在的语句。请勿输入密钥和敏感信息。"/>
     <select v-model="selected" aria-label="AI 模型范围" v-choice class="field" :disabled="pending" @change="scopeChanged">
      <option value="">自动选择指标或模型</option>
      <option v-for="(item,code) in models" :key="code" :value="code">{{item.name}} · {{code}}</option>
@@ -247,7 +348,7 @@ function undo(){
      <i class="fa-solid" :class="settings||selected||attach?'fa-sliders':'fa-magnifying-glass'" aria-hidden="true"></i>
     </button>
     <textarea v-model="question" ref="input" class="vi-field" aria-label="描述查询需求" maxlength="600" rows="1" :readonly="pending" enterkeyhint="send"
-      :placeholder="turns.length?'继续提问或补充条件…':'描述查询需求'" @keydown.enter.stop="enter"/>
+      :placeholder="activeTurns.length?'继续提问或补充条件…':'描述查询需求'" @keydown.enter.stop="enter"/>
     <button v-if="pending" class="vi-submit ready" type="button" aria-label="停止生成" title="停止生成" @click="stop"><i class="fa-solid fa-stop" aria-hidden="true"></i></button>
     <button v-else class="vi-submit" :class="{ready:question.trim()}" type="button" aria-label="发送" v-tip="'发送（Enter），换行（Shift + Enter）'" :disabled="!question.trim()" @click="generate"><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
    </div>
@@ -302,6 +403,11 @@ function undo(){
 .reply>i{display:grid;place-items:center;width:24px;height:24px;border-radius:8px;background:#f0efff;color:#6355da;font-size:12px}
 .reply>div{background:white;border:1px solid #eef1f8;border-radius:4px 14px 14px;padding:10px 12px}
 .reply b{color:#17233e}
+.steps{margin-top:7px;font-size:12px;color:#4e607a}
+.steps summary{cursor:pointer;font-weight:600;color:#475675;width:fit-content}
+.steps ol{list-style:decimal;margin:4px 0 0 1.2em;padding-left:3px}
+.steps li+li{margin-top:3px}
+.steps li::marker{color:#6663df;font-weight:600}
 .reply p+p,.reply b+p{margin-top:4px}
 .reply :deep(.code-block){margin-top:7px;background:#f5f7fc;padding:10px;border-radius:8px;font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:240px}
 .feedback{margin:8px 0 0 33px;font-size:12px}

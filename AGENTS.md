@@ -36,6 +36,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
   `test:starrocks:endpoints` 验证普通 API 的独立调用。`test:starrocks:endpoints:browser` 在页面验证三种来源。
   `test:starrocks:pdq`、`test:starrocks:pdq:browser` 和 `test:starrocks:roles` 对账 SQL、模型、组合指标转 API 和八种角色。见 docs/PDQ即席分析与API联调.md。
   `test:starrocks:pds` 验证 PDQ 缺权原页申请、管理员审批、重查、按列导出、回收与审计。复用八类角色的管理员和运维。
+  `test:starrocks:stages` 复核 8089 三环境分库与两次发布。仅显式 --publish 才执行本机 PDG 预演和首次打包。
   路由入口放 pages/。专用视图放 modules/。共享控件放 components/。请求归 api/。跨页状态归 store/。
   PDQ 仅在当前 SQL 执行返回缺权目标时弹出 PDS 申请。追加字段保留原行范围。审批后由本人重跑。
   PDQ、PDT、PDD 在原列表标识他人登记且可见的资产。分享标识不影响 PDS 授权。
@@ -48,6 +49,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
   PDG 新建 SQL、Python 和 Shell 与 PDQ 新建 SQL 共用文件头。
   自动填写文件名、作者和创建日期。用途、说明和变更记录由用户手填。
   PDQ 自动保存查询文件。PDD 和 PDT 的 SQL 编辑器自动保存本地草稿。PDD 恢复时核对来源查询和接口修订号。旧窗口不能覆盖新修订的本机草稿。三处都支持 Ctrl+S。
+  PDQ 按文件保存 AI 小数对话和计算步骤。服务端校验后逐段写入 SQL。手写内容需确认。重跑复核权限和口径版本。
   PDS 超级管理员配置新建任务类型和 SQL 引擎。全局开关只限制新增任务。Flink SQL 和 Flink JAR 固定实时。
   PDS 功能授权页按角色展示默认模块和功能。点击角色名称筛选账号。
   新账号默认为普通角色。业务模块仅可访问工作台。PDS 另按功能开放，非审批人只看本人记录。
@@ -73,7 +75,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
 
 ## 配置与构建
 
-- metrics 按环境绑定 StarRocks 库或只读离线文件。离线来源按文件身份排重。默认不注入数据。指标执行与发布见 docs/指标执行与发布.md。
+- metrics 按环境绑定 StarRocks 库或只读离线文件。独立分析账号成对声明 username 和 password 引用。离线来源按文件身份排重。默认不注入数据。指标执行与发布见 docs/指标执行与发布.md。
 - config.yaml 声明地址、API 前缀、前端代理、连接、日志和身份来源。agent 按环境读取模型地址、名称和密钥引用。空配置停用。默认平台密码登录。
 - 首次在终端执行 `go run ./backend/pda-open-engine-app -init-admin`。只向指定变量文件追加 admin 的 bcrypt 哈希。未设置密码时拒绝启动。
 - identity.catalogs 按环境声明授权元数据。缺省为空，不提供数据行。前端不为服务端空集合补记录。

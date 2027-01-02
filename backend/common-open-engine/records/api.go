@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 统一身份入口传入已验证的环境、账号和模块列表。客户端只提供集合名、内容和上次读取的版本。
- * [OUTPUT]: 读取当前账号的业务记录。一次提交多项变更，拒绝越权、重复标识和过期写入。
+ * [OUTPUT]: 读取当前账号的业务记录。仅查询文件可附带对话摘要与追问条件。拒绝越权、重复标识和过期写入。
  * [POS]: 只持久化业务页面的个人记录。授权、审批、真实查询结果和密钥由各自入口负责。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -59,6 +59,46 @@ type record struct {
 	position  int
 }
 
+// 个人文件只保存可展示的对话和追问条件。结果集和请求凭据不属于文件。
+// 这里只校验存储结构。恢复后由 PDQ 按当次授权和指标版本重新编译。
+type chatQuery struct {
+	Metrics, Group     []string
+	Concepts, Versions map[string]int64
+	Periods            map[string]string
+	Where              map[string][]string
+	Hierarchy          *struct {
+		Code, Level string
+		Revision    int64
+	}
+}
+
+func validChat(raw json.RawMessage) bool {
+	var chat struct {
+		Mode, Scope string
+		Start       int
+		Turns       []struct {
+			Question, Ask, Draft, Model, SQLNotice string
+			Steps, Groups, Columns, Explanation    []string
+			Headers                                map[string]string
+			Query                                  *chatQuery
+			Measures                               []struct{ Model, Field, Aggregate string }
+			Written                                bool
+		}
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if d.Decode(&chat) != nil || (chat.Mode != "assistant" && chat.Mode != "local") ||
+		len(chat.Turns) > 100 || chat.Start < 0 || chat.Start > len(chat.Turns) {
+		return false
+	}
+	for _, turn := range chat.Turns {
+		if strings.TrimSpace(turn.Question) == "" || len(turn.Measures) > 1 {
+			return false
+		}
+	}
+	return true
+}
+
 func parseRows(c collection) ([]record, error) {
 	if c.Revision < 0 || c.Rows == nil || len(c.Rows) > 5000 {
 		return nil, errors.New("记录数量或版本无效")
@@ -74,6 +114,10 @@ func parseRows(c collection) ([]record, error) {
 		for k := range row {
 			switch k {
 			case "id", "values", "flag":
+			case "chat":
+				if c.Name != "queryTasks" || !validChat(row[k]) {
+					return nil, errors.New("查询文件的对话格式不正确")
+				}
 			case "spec":
 				if c.Name != "endpoints" && c.Name != "definition" {
 					return nil, errors.New("此集合不支持规格定义")

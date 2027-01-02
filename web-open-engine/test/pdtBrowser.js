@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 专用联调账号、可选本机模型与 PDS 授权的真实 StarRocks 表。starrocksClient 提供独立 SQL 对账。
- * [OUTPUT]: 核对 PDT 目录、PDQ 文件标题和模型选择内的分享标识。验证采集、标签试算、保存、批次和双向血缘。核对从 PDT 新开 PDQ 预填问题后按城市查询。--ai 检验示例填入、SQL 草稿、撤销、混合查询四轮追问、城市买家去重与版本冲突。确认后展开结果窗口并对账。
+ * [OUTPUT]: 核对 PDT 资产分享、口径、血缘与预填问数。--ai 检验 PDQ 文件对话重开、写入与中止、撤销、混合查询四轮追问、买家去重与版本冲突。
  * [POS]: 只写联调模型、首版标签和测试查询文件。不覆盖已有定义。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -242,10 +242,16 @@ async function askQuery(question,action,target=page){
   ])
   assert.equal(reply.status(),200)
   await chat.getByText(question,{exact:true}).waitFor()
-  await button(action,chat).waitFor()
+  await button(action,chat).last().waitFor()
+  const answer=await reply.json()
+  if(answer.query){
+    assert.match(answer.draft||'',/^(WITH|SELECT)\s/i,answer.sqlNotice)
+    assert.doesNotMatch(answer.draft,/pda_sr_analytics/)
+    assert.ok(answer.steps?.length,'展示已核验的指标计算步骤')
+  }
   const [box,field]=await Promise.all([chat.boundingBox(),input.boundingBox()])
   assert.ok(box&&field&&box.y+box.height<=field.y+1,'输入区应在对话记录下方')
-  return {sent:reply.request().postDataJSON(),answer:await reply.json()}
+  return {sent:reply.request().postDataJSON(),answer}
 }
 
 async function verifyLineage(ai){
@@ -366,6 +372,8 @@ async function mixedQuery(){
     const rows=page.locator('#query-result .metric-rows tbody tr')
     await rows.first().waitFor()
     assert.equal(runs.length,before+1)
+    assert.match(await page.locator('#editor .cm-content').innerText(),/FULL OUTER JOIN/i)
+    assert.equal(await page.locator('#query-result').getByText('在指标查询中打开').count(),0)
     return rows.evaluateAll(trs=>trs.map(tr=>Array.from(tr.cells,td=>td.textContent.trim())).sort())
   }
   page.on('request',observe)
@@ -459,7 +467,8 @@ async function assistQuery(){
   const area=page.locator('#editor')
   await area.getByRole('heading',{name,exact:true}).waitFor()
   assert.equal(await area.getByText(/更新于/).count(),1)
-  await click('AI小数',page)
+  if(!await panel.isVisible())await click('AI小数',page)
+  await click('新对话',panel)
   const example=panel.locator('button.example').first()
   const prompt=await example.locator('span').innerText()
   const {models}=await api.get('pdq/queries/options')
@@ -472,7 +481,8 @@ async function assistQuery(){
   assert.equal(await label('描述查询需求',panel).inputValue(),'')
   await click('查询范围',panel)
   await label('AI 模型范围',panel).selectOption(model.code)
-  const {sent}=await askQuery('按城市汇总成交金额，按成交总额降序排列','采用草稿')
+  const {sent,answer}=await askQuery('按城市汇总成交金额，按成交总额降序排列','采用草稿')
+  assert.ok(answer.steps?.some(step=>step.includes(model.code)),'模型查询步骤需包含已授权的来源')
   assert.equal(sent.current,'')
   assert.equal(sent.model,model.code)
   assert.equal(await editor.innerText(),before)
@@ -482,6 +492,7 @@ async function assistQuery(){
   assert.equal(await editor.innerText(),before)
   await editor.press('Control+End')
   await click('采用草稿',panel)
+  await button('撤销本次修改',panel).waitFor()
   try{
     const edited=await editor.innerText()
     assert.ok(edited.includes(first))
@@ -510,12 +521,84 @@ async function assistQuery(){
     assert.ok((await synced).ok())
   }
   await mixedQuery()
-  assert.equal(await editor.innerText(),before,'混合查询不修改 SQL 文件')
+  assert.notEqual(await area.getByRole('heading').innerText(),name,'已有手写 SQL 时另开查询，不覆盖原文')
+  const generated=await area.getByRole('heading').innerText()
+  await chat.getByText('加上买家数',{exact:true}).waitFor()
+  await saved.click()
+  assert.equal(await editor.innerText(),before,'混合查询不修改手写文件')
+  assert.equal(await chat.getByText('加上买家数',{exact:true}).count(),0,'另一份文件不得看到后续追问')
+  await files.getByText(generated,{exact:true}).click()
+  await chat.getByText('加上买家数',{exact:true}).waitFor()
   await page.reload()
+  await chat.getByText('加上买家数',{exact:true}).waitFor()
+  assert.equal(await chat.locator('.turn').count(),4)
   await saved.click()
   await editor.press('Control+End')
   assert.equal(await editor.innerText(),before,'重新加载服务端保存的查询文件')
   console.log('PDQ 的 AI 小数保留前一条 SQL，核对撤销和重载。混合查询确认后按景区对账通过')
+}
+
+async function checkFileChat(){
+  const name='PDQ 联调 · 对话重开'
+  const files=page.getByRole('navigation',{name:'查询文件夹'})
+  const saved=files.getByText(name,{exact:true})
+  const editor=page.locator('#editor .cm-content')
+  if(await saved.count()){
+    await saved.click()
+    await editor.press('Control+End')
+    const record=(await api.get('pdq/session/records')).queryTasks.rows.find(r=>r.values[0]===name)
+    const sql=record.values[2].split('\n').filter(line=>!line.startsWith('#')).join('\n').trim()
+    if(sql){
+      assert.ok(record.chat?.turns.some(t=>t.draft===sql)&&sql.includes('balance'),'已有文件含手写 SQL，停止测试')
+      await editor.press('Control+Home')
+      for(let i=0;i<14;i++)await editor.press('ArrowDown')
+      await editor.press('Home')
+      await editor.press('Control+Shift+End')
+      await editor.press('Backspace')
+    }
+  }else{
+    await click('新建查询',page.getByRole('group',{name:'即席目录'}))
+    const input=label('新查询名称',page)
+    await input.fill(name)
+    await input.press('Enter')
+  }
+  if(!await panel.isVisible())await click('AI小数',page)
+  await click('新对话',panel)
+  const before=await editor.innerText()
+  await label('描述查询需求',panel).fill('查看计划差额')
+  await click('发送',panel)
+  await chat.getByText('正在写入 SQL…').waitFor()
+  assert.notEqual(await editor.innerText(),before)
+  assert.ok(await page.locator('.query-tools .primary').isDisabled(),'写入过程中禁止运行片段')
+  await click('停止生成',panel)
+  assert.equal(await editor.innerText(),before,'中止必须恢复原文件')
+  await click('新对话',panel)
+  const initial=await askQuery('查看计划差额','运行查询')
+  assert.deepEqual(initial.sent.history,[])
+  assert.ok((await editor.innerText()).includes(initial.answer.draft))
+  await chat.getByText('计划差额 = 实际成交额 − 月度计划').waitFor()
+  assert.equal(await page.locator('#query-result tbody tr').count(),0)
+  await page.reload()
+  await chat.getByText('查看计划差额',{exact:true}).waitFor()
+  const next=await askQuery('改成按月','运行查询')
+  assert.deepEqual(next.sent.history,['查看计划差额'])
+  assert.deepEqual(next.sent.previous.query,initial.answer.query)
+  assert.match(next.answer.draft,/GROUP BY SUBSTR/)
+  assert.ok((await editor.innerText()).includes(next.answer.draft))
+  await page.locator('.query-tools .primary').click()
+  const results=page.locator('#query-result')
+  await shown('-17.80',results)
+  await shown('48.07',results)
+  await capture('19-重开文件追问经营月份',1520,940)
+  await click('撤销本次修改',chat)
+  assert.ok((await editor.innerText()).includes(initial.answer.draft))
+  await page.locator('.query-tools .primary').click()
+  await shown('30.27',results)
+  await click('新对话',panel)
+  assert.equal(await chat.locator('.turn').count(),0)
+  await chat.getByRole('button',{name:/查看之前的/}).click()
+  await chat.getByText('改成按月',{exact:true}).last().waitFor()
+  console.log('PDQ 停止写入不留片段，文件重开可追问。月差额 -17.80、48.07，撤销后汇总 30.27 元')
 }
 
 try{
@@ -525,7 +608,10 @@ try{
   await define()
   await catalogs()
   await follow()
-  if(process.argv.includes('--ai'))await assistQuery()
+  if(process.argv.includes('--ai')){
+    await assistQuery()
+    await checkFileChat()
+  }
   await verifyLineage(process.argv.includes('--ai'))
   assert.deepEqual(errors,[])
 }catch(error){

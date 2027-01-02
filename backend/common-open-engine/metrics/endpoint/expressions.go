@@ -1,6 +1,6 @@
 /**
  * [INPUT]: sql.go 的词法流、参数声明与已校验的请求值。
- * [OUTPUT]: 按优先级生成受限表达式，将常量与参数写入驱动绑定列表。
+ * [OUTPUT]: 按优先级生成受限表达式，将常量与参数写入驱动绑定列表。三参 IF 区分缺行和空值。
  * [POS]: 语法树只在布尔边界移除空筛选。数组仅允许在 IN 内展开。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -206,6 +206,14 @@ func (p *parser) atom(depth int) expression {
 
 func (p *parser) function(name string, depth int) expression {
 	switch name {
+	case "IF":
+		condition := p.expr(1, depth+1)
+		p.need(",")
+		yes := p.expr(1, depth+1)
+		p.need(",")
+		no := p.expr(1, depth+1)
+		p.need(")")
+		return expression{text: "CASE WHEN " + condition.text + " THEN " + yes.text + " ELSE " + no.text + " END", omit: condition.omit || yes.omit || no.omit}
 	case "COUNT", "SUM", "AVG", "MIN", "MAX", "ROUND", "ABS", "COALESCE", "IFNULL", "NULLIF", "LOWER", "UPPER", "LENGTH", "TRIM", "SUBSTR", "SUBSTRING", "CONCAT", "DATE", "DATE_FORMAT", "YEAR", "MONTH", "DAY":
 	default:
 		p.fail("不支持该函数，请使用常用聚合、日期或文本函数")

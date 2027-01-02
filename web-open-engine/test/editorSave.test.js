@@ -1,6 +1,6 @@
 /**
  * [INPUT]: editorSave、scriptDraft 和 queries。从空目录创建文件，使用 Vue 作用域、可控时钟和内存存储。
- * [OUTPUT]: 验证保存时机、快捷键、失败重试和当前文件。核对转入 SQL 与接口修订的草稿隔离。检查旧窗口的写入与清理。
+ * [OUTPUT]: 验证保存时机、快捷键、重试和查询文件对话隔离。核对转入 SQL 与接口修订。检查旧窗口写入与清理。
  * [POS]: Web 编辑器测试。独立进程模拟浏览器事件，不触发运行、审批或发布。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import {effectScope,reactive,ref} from 'vue'
 import {useEditorSave,flushEditors,SAVE_DELAY} from '../src/store/editorSave.js'
 import {apiDraftSource,useScriptDraft} from '../src/store/scriptDraft.js'
-import {activeTaskId,rememberTask,addTask,saveTask,removeTask,tasks} from '../src/store/queries.js'
+import {activeTaskId,rememberTask,addTask,saveTask,renameTask,removeTask,tasks} from '../src/store/queries.js'
 
 globalThis.window=new EventTarget()
 globalThis.document=new EventTarget()
@@ -120,6 +120,19 @@ test('PDQ 按标签页记住文件。空正文可保存，删除后不恢复旧�
  saveTask(id,'旧正文')
  assert.equal(activeTaskId(),first)
  assert.ok(!tasks().some(t=>t.id===id))
+})
+
+test('同名查询按文件编号隔离对话。保存和改名保留，删除后重建无旧对话',()=>{
+ const a=addTask('甲','月报'),b=addTask('乙','月报')
+ const chat={mode:'assistant',start:0,turns:[{question:'月报金额',ask:'已确认'}]}
+ saveTask(a.id,'SELECT 1',chat)
+ saveTask(b.id,'SELECT 2')
+ renameTask(a.id,'经营月报')
+ saveTask(a.id,'SELECT 3')
+ assert.deepEqual(tasks().find(t=>t.id===a.id).chat,chat)
+ assert.ok(!tasks().find(t=>t.id===b.id).chat)
+ removeTask(a.id)
+ assert.ok(!addTask('甲','经营月报').chat)
 })
 
 test('两窗口交替保存不同查询时，保留另一窗口的原文',()=>{

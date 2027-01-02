@@ -1,6 +1,6 @@
 <!--
 [INPUT]: backend/test/starrocks、本机 8089 主入口及 web-open-engine/test 下的实库脚本。
-[OUTPUT]: 复现开发环境单节点启动、模型采集、标签定义、任务详情、AI 辅助、即席分析转 API、分组对账、定时恢复、权限申请、审计与可见浏览器的表格和原文核对。
+[OUTPUT]: 复现 8089 三环境分库、逐级上线、模型采集、标签计算、问数转 API、定时恢复、权限审批和浏览器验收。
 [POS]: 开发联调手册。配合指标执行与发布及指标场景回归使用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -10,7 +10,7 @@
 
 ## 先看结果
 
-打开[即席查询](http://127.0.0.1:8089/#/query)。使用本机账号 `alice`。
+打开[开发环境即席查询](http://127.0.0.1:8089/?env=dev#/query)。使用本机账号 `alice`。
 密码取自 `bin/starrocks-local/access.json` 的同名字段。
 检查查询来源为 StarRocks。查询通过 Go 主入口执行。
 门票、退款、目标和计划使用专用样本。
@@ -37,18 +37,30 @@ FE 与 BE 放在同一容器。Docker Desktop 本次分配约 4 GiB。
 
 | 服务 | 宿主机回环端口 | 职责 |
 | --- | --- | --- |
-| StarRocks 4.0.6 | 9030 | `pda_sr_analytics` 保存七张样本表和一张结果表 |
-| MySQL 8.4.8 | 13306 | `pda_sr` 保存公共账号。`pda_sr_dev` 保存授权、指标、订阅与批次指针 |
-| Redis 7.4.7 | 16379 | 逻辑库 0、1 分开存放平台和开发环境缓存 |
-| PDA | 8089 | 宿主机 Go 主入口嵌入 Vue。只启用 dev |
+| StarRocks 4.0.6 | 9030 | 三个分析库各自有七张业务表和一张结果表。仅开发库装入样本 |
+| MySQL 8.4.8 | 13306 | `pda_sr` 保存账号、角色、会话、审计和上线单。各环境分库存放授权、业务记录、指标、订阅与批次指针 |
+| Redis 7.4.7 | 16379 | 逻辑库 0 存平台缓存。三个环境分别使用 1、2、3 |
+| PDA | 8089 | Go 主入口嵌入 Vue。环境地址显式包含 dev、pre 或 prod |
 
 [专用配置](../backend/test/starrocks/config.yaml)独立于根目录的 `config.yaml` 和 `.env`。
-普通 API 和指标链路使用 `metrics.dev` 与 StarRocks 连接池。
+普通 API、指标链路和即席查询按环境选取 StarRocks 连接池。
 PDG 的通用执行器使用 preview。调度器每分钟检查到期的指标任务。
 PDQ 选择 `starrocks`。SQL、模型和组合指标共用环境绑定与数仓并发额度。
 平台只读查询由 PDQ 提供。本机样本的[即席查询](http://127.0.0.1:8089/?env=dev#/query)使用开发环境。需要[单独启动 PDQ](PDQ即席分析与API联调.md#单独启动-pdq)时，另留出本机 8083 端口。
 此链路无需 DLC 和 Kafka。全站探针中的 Kafka 未配置为可用服务。
-平台使用 `pda_metric` 读表。它仅能对结果表执行 INSERT 和 DELETE。
+三个分析账号只能读取各自的库。写权限限于本库结果表的 INSERT 和 DELETE。
+
+| 环境与入口 | MySQL 业务库 / 账号 | StarRocks 分析库 / 账号 | Redis |
+| --- | --- | --- | --- |
+| [开发 · 数据开发](http://127.0.0.1:8089/?env=dev#/development) | pda_sr_dev / pda_it | pda_sr_analytics / pda_metric | 1 |
+| [预发 · 上线审批](http://127.0.0.1:8089/?env=pre#/releases) | pda_sr_pre / pda_it_pre | pda_sr_analytics_pre / pda_metric_pre | 2 |
+| [生产 · 上线审批](http://127.0.0.1:8089/?env=prod#/releases) | pda_sr_prod / pda_it_prod | pda_sr_analytics_prod / pda_metric_prod | 3 |
+
+同一端口使用 `X-PDA-Environment` 标明请求环境。服务端复核当前环境授权。
+开发账号沿用公共库连接。预发与生产分别配置 `environments.connections`。
+分析库仅指定库名时沿用公共连接。使用独立账号时，成对填写 `metrics.<环境>.username` 和 `password` 变量引用。
+超级管理员可访问三个环境。其他角色的数据范围逐环境授予。
+三套目录使用同一组表结构。开发环境的业务行、任务实例、权限和密钥不会随上线包复制。
 
 ## 首次运行
 
@@ -66,6 +78,9 @@ try { .\pda.exe -config config.yaml -env .env } finally { Pop-Location }
 
 启动脚本在 `bin/starrocks-local` 生成配置和变量文件。
 `access.json` 保存测试账号与数据库密码。`docker.env` 仅供独立 Compose 项目使用。
+`stage-access.json` 单独保存预发和生产库的密码。
+更新旧联调目录时，保留原凭据和数据卷，重新执行上述初始化和构建。
+初始化会重新生成专用配置。自定义配置请先备份。
 `.env` 供主入口使用。此目录由 Git 忽略。保留它和对应数据卷。
 请勿设置同名的 `PDA_IT_*` 进程变量。
 
@@ -82,6 +97,32 @@ pnpm --dir web-open-engine run test:starrocks
 - [快速模式](../web-open-engine/test/starrocksScenarios.js)读取真实自动批次，刷新两次预计算。它不改源表。专用账号 `scope_a` 验证行权限，测试结束后撤销其临时密钥和订阅。
 - 完整模式先暂存并移除一条异常月份，再临时修改退款、日成交和编码三行，最后复原。请单独运行。执行期间不要修改样本、手工刷新任务或同时运行演示。
 - 源表按景区与日月两组分别初始化。每组全空时才写入。脚本被强行中止后，先核对样本。如果确定要重写样本主键，用 `go run ./backend/test/starrocks -seed`。该命令不会移除新增行。
+
+## 三环境逐级上线
+
+先完成上面的快速初始化，等待其他样本测试结束。使用第二个终端。
+
+```powershell
+pnpm --dir web-open-engine run test:starrocks:roles --setup
+pnpm --dir web-open-engine run test:starrocks:stages --publish
+pnpm --dir web-open-engine run test:starrocks:stages
+```
+
+[验收脚本](../web-open-engine/test/stageScenarios.js)只针对本机 8089。
+首次带 `--publish` 创建「三环境发布验收」。两个 SQL 节点为「来源校验 → 结果核对」。
+若同名任务的内容或依赖不符，脚本终止。后续复验省略 `--publish`。
+
+1. 开发在开发环境运行完整工作流并打包。管理员到预发环境审批，再发布。
+2. 运维在预发环境运行完整工作流。开发依据这次运行提交生产上线单。
+3. 管理员在生产环境审批并发布。运维在[生产数据运维](http://127.0.0.1:8089/?env=prod#/operations)核对两节点成功。
+4. 复验按上线单的来源版本查找冻结实例。移动画布节点不改变已发布的运行依据。
+
+PDG 使用本机 `preview`，只校验依赖、脚本和参数，不向腾讯 DLC 提交任务。
+脚本另由 PDQ 在各自的 StarRocks 实际执行两条常量 SQL，两条均返回 42。
+同时核对普通、分析师、开发、运维、管理员和超级管理员的授权。
+验证开发不可直发生产，运维不可审批或发布，未审批不可发布。
+带 `--publish` 时用随机样本键核对三库分离。开发查不到该键，预发读到 71，生产读到 93。
+脚本结束时清理本次临时样本。跨环境的查询快照和实例应返回 404。
 
 ## PDT 模型到标签
 

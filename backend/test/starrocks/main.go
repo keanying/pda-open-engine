@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本目录的 Compose 拓扑、样本表、共享景区数据和正式结果表脚本。
- * [OUTPUT]: 启动隔离的联调容器，核验执行节点，首次装载对账样本并授权指标账号。
+ * [OUTPUT]: 启动本机容器，建立三套独立的元数据库和分析库并分库授权。样本和 -seed 限开发环境。
  * [POS]: 从项目根目录手动运行。只向本项目容器内的客户端发送初始化语句，服务启动不依赖此命令。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -51,7 +51,7 @@ func main() {
 	if err = seed(ctx, c, *reload); err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("StarRocks 样本与结果表已就绪。使用 bin/starrocks-local/config.yaml 启动主入口。")
+	fmt.Println("开发、预发和生产的独立库已就绪。使用 bin/starrocks-local/config.yaml 启动本机主入口。")
 }
 
 // 通过标准输入传入初始化脚本，避免 Windows 目录挂载依赖。
@@ -62,9 +62,14 @@ func initMetadata(ctx context.Context, c credentials) error {
 	}
 	cmd := compose(ctx, "exec", "-T", "-e", "MYSQL_PWD", "mysql", "mysql", "-uroot")
 	cmd.Env = append(os.Environ(), "MYSQL_PWD="+c.Root)
-	cmd.Stdin = bytes.NewReader(script)
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	cmd.Stdin = strings.NewReader(strings.NewReplacer(
+		"${PDA_IT_MYSQL_PRE}", c.Stages.MySQLPre, "${PDA_IT_MYSQL_PROD}", c.Stages.MySQLProd,
+	).Replace(string(script)))
+	// mysql 客户端报错会回显建号语句，不输出含凭据的标准错误。
+	if err = cmd.Run(); err != nil {
+		return fmt.Errorf("初始化本机 MySQL 三环境失败，请核对联调卷与凭据: %w", err)
+	}
+	return nil
 }
 
 // 只在指定容器内连接 127.0.0.1，禁止向宿主机同端口的其他数据库授予权限。
@@ -131,16 +136,31 @@ func seed(ctx context.Context, c credentials, reload bool) error {
 	if err := ready(ctx, c); err != nil {
 		return err
 	}
-	if _, err := rootSQL(ctx, c.StarRoot, "CREATE DATABASE IF NOT EXISTS pda_sr_analytics;"); err != nil {
-		return err
-	}
+	var ddl strings.Builder
 	for _, file := range []string{kit + "sources.sql", "docs/指标结果表.sql"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			return err
 		}
-		if _, err = rootSQL(ctx, c.StarRoot, useDB+string(raw)); err != nil {
-			return fmt.Errorf("%s: %w", file, err)
+		ddl.Write(raw)
+		ddl.WriteByte('\n')
+	}
+	// 只建同构空表。测试数据不得随建库或重启复制到预发、生产。
+	for _, env := range []struct{ suffix, password string }{
+		{"", c.Star}, {"_pre", c.Stages.StarPre}, {"_prod", c.Stages.StarProd},
+	} {
+		db := "pda_sr_analytics" + env.suffix
+		user := "'pda_metric" + env.suffix + "'@'%'"
+		if _, err := rootSQL(ctx, c.StarRoot, "CREATE DATABASE IF NOT EXISTS "+db+"; USE "+db+";\n"+ddl.String()); err != nil {
+			return fmt.Errorf("创建 %s 表结构: %w", db, err)
+		}
+		if _, err := rootSQL(ctx, c.StarRoot, "CREATE USER IF NOT EXISTS "+user+" IDENTIFIED BY '"+env.password+"';"); err != nil {
+			return fmt.Errorf("创建 %s 联调账号失败", db)
+		}
+		if _, err := rootSQL(ctx, c.StarRoot,
+			"GRANT SELECT ON ALL TABLES IN DATABASE "+db+" TO USER "+user+";"+
+				"GRANT INSERT, DELETE ON TABLE "+db+".src_opr_pdt_result_f TO USER "+user+";"); err != nil {
+			return fmt.Errorf("授予 %s 权限: %w", db, err)
 		}
 	}
 	for file, tables := range map[string][]string{
@@ -151,14 +171,7 @@ func seed(ctx context.Context, c credentials, reload bool) error {
 			return fmt.Errorf("%s: %w", file, err)
 		}
 	}
-	const user = "'pda_metric'@'%'"
-	if _, err := rootSQL(ctx, c.StarRoot, "CREATE USER IF NOT EXISTS "+user+" IDENTIFIED BY '"+c.Star+"';"); err != nil {
-		return errors.New("创建 StarRocks 联调账号失败")
-	}
-	_, err := rootSQL(ctx, c.StarRoot,
-		"GRANT SELECT ON ALL TABLES IN DATABASE pda_sr_analytics TO USER "+user+";"+
-			"GRANT INSERT, DELETE ON TABLE pda_sr_analytics.src_opr_pdt_result_f TO USER "+user+";")
-	return err
+	return nil
 }
 
 // 空表组才自动装载。按组保护用户追加的样本和故障复现场景。

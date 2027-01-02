@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 景区样本、PDS 真实会话、版本路径与本地只读分析库。
- * [OUTPUT]: 覆盖普通 API 的创建、会话试跑、版本订阅、正式调用、权限收窄和失效。
+ * [OUTPUT]: 覆盖普通 API 创建、试跑、订阅、调用、权限收窄和失效。复核全外连接和条件表达式的权限与空值。
  * [POS]: 与 StarRocks 脚本共用正式契约。通过 overlay 注入 metrics 包。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,6 +15,30 @@ import (
 
 	"pda-open-engine/backend/common-open-engine/metrics/endpoint"
 )
+
+func TestAssistantJoinsAndMissingRows(t *testing.T) {
+	w, c, _, _ := geoScene(t)
+	scope := draftScope("main", c)
+	for _, sql := range []string{
+		"SELECT IF(1, 2) AS value",
+		"SELECT IF(1, 2, 3, 4) AS value",
+		"SELECT t.poi FROM ticket t FULL JOIN returned r",
+		"SELECT IF(t.poi IS NULL,0,r.hidden) AS amount FROM ticket t FULL JOIN returned r ON t.poi=r.scenic",
+		"SELECT t.poi FROM ticket t FULL OUTER JOIN secret s ON s.id=t.poi",
+	} {
+		if _, err := endpoint.CompileStatement(sql, scope); err == nil {
+			t.Fatal("不应通过", sql)
+		}
+	}
+	statement, err := endpoint.CompileStatement("SELECT IF(1 = 1, NULL, 8) AS explicit_null, IF(2 = 2, 0, NULL) AS missing_row", scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var null, zero any
+	if err = w.db.QueryRow(statement.PreviewSQL(1), statement.Args...).Scan(&null, &zero); err != nil || null != nil || fmt.Sprint(zero) != "0" {
+		t.Fatal(null, zero, err)
+	}
+}
 
 func endpointSpec(method, sql string) row {
 	return row{"id": "daily", "name": "售票点销售", "path": "/v1/tickets/sales", "method": method, "paging": true,

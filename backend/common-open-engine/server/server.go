@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 按环境配置的指标来源。各启用环境的云执行开关、已校验的配置、服务生命周期、公共连接池和可选前端资源。
+ * [INPUT]: 分环境分析库连接池与指标来源。各启用环境的云执行开关、已校验的配置、服务生命周期、公共连接池和可选前端资源。
  * [OUTPUT]: 为独立服务和主入口绑定同一环境目录和按环境启用的 AI 小数。run 在打开连接前检查平台密码。按配置传递旧文件导入开关。监听前执行 MySQL 结构迁移，为统一身份与各环境业务库注入公共连接和各环境独立连接。-check-data 仅核对连接与已启用库的绑定。
  * [POS]: 公共 HTTP 服务。退出时先等待任务再关闭会话和数据连接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -92,7 +92,7 @@ func run(path, addr string, c config, web fs.FS, services []common.Service, chec
 	if err != nil {
 		return err
 	}
-	registry, err := metrics.Open(filepath.Dir(path), c.Metrics, c.Identity, identity, clients.StarRocks)
+	registry, err := metrics.Open(filepath.Dir(path), c.Metrics, c.Identity, identity, clients.Warehouse)
 	if err != nil {
 		return err
 	}

@@ -1,20 +1,25 @@
 <!--
 [INPUT]: PDT 预选指标、当前查询名、SQL 正文、QueryEditor 的主光标和编辑接口。StarRocks 使用 SqlAssistant 多轮选取授权来源，离线仅对可见订单模型提供规则建议。
 [OUTPUT]: 展示当前文件。本地优先用当前语句中的授权模型生成可编辑示例。转交确认后的指标提案或新文件草稿。无匹配模型时保留原文。有可用模型时追问缺少的条件，直接更新当前语句。修改或撤销后通知页面清除旧结果。
-[POS]: 即席查询按文件挂载。关闭服务端面板时取消生成。对话只在本页生效，不触发查询。
+[POS]: 按查询文件恢复和保存对话。关闭服务端面板时取消生成。重开文件不执行查询。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
 <script setup>
 import {ref,shallowRef,computed,watch,nextTick,onMounted} from 'vue'
 import SqlAssistant from '../../components/data/SqlAssistant.vue'
+import {conversation,restoreChat} from '../../components/data/queryChat.js'
 import VanishingInput from '../../components/base/VanishingInput.vue'
 import {firstSQLSource,statementAt} from '../../components/editor/sqlLanguage.js'
 import {assist,orderModel} from '../../mock/sqlrun.js'
 
-const props=defineProps({initialMetric:Object,open:Boolean,name:String,body:String,editor:Object,live:Boolean,models:Object,running:Boolean})
+const props=defineProps({initialMetric:Object,open:Boolean,name:String,body:String,editor:Object,live:Boolean,models:Object,running:Boolean,chat:Object})
 const assistant=ref(),opened=ref(props.open)
-const emit=defineEmits(['close','changed','query','create'])
-const draft=ref(''),messages=ref([]),box=ref(),prompt=ref()
+const emit=defineEmits(['close','changed','query','create','chat'])
+const saved=restoreChat(props.chat,'local'),startAt=ref(saved.start),earlier=ref(false)
+const draft=ref(''),messages=ref(saved.turns.map(t=>({question:t.question,text:t.ask}))),box=ref(),prompt=ref()
+function remember(){
+ if(messages.value.length)emit('chat',conversation(messages.value,startAt.value,'','local'))
+}
 const context=shallowRef(null),lastEdit=shallowRef(null)
 const available=computed(()=>orderModel(props.body))
 const examples=[
@@ -38,7 +43,7 @@ function prompts(scope){
  if(props.body?.trim())options.push(['fa-wrench','检查并修正当前 SQL',true])
  return options
 }
-const hints=computed(()=>!available.value?['描述查询需求']:messages.value.length
+const hints=computed(()=>!available.value?['描述查询需求']:messages.value.length>startAt.value
  ?['继续补充查询条件','试试：改成按渠道','试试：只看小程序']
  :['描述查询需求','输入指标、分组和筛选条件'])
 function focusPrompt(){
@@ -56,7 +61,9 @@ watch(()=>props.body,body=>{
 })
 function reset(){
  if(props.live){assistant.value?.reset();return}
- messages.value=[]
+ startAt.value=messages.value.length
+ earlier.value=false
+ remember()
  draft.value=''
  context.value=lastEdit.value=null
  nextTick(focusPrompt)
@@ -78,6 +85,7 @@ function send(text){
  }else if(answer.sql)message.status='代码已符合要求'
  context.value={body,start:body===props.body?start:statementAt(body,start).start,ctx:answer.ctx}
  messages.value.push(message)
+ remember()
  draft.value=''
  nextTick(focusPrompt)
 }
@@ -108,8 +116,8 @@ function undo(){
   <span class="truncate">{{name||'临时查询'}}</span>
   <span class="ml-auto whitespace-nowrap">{{live?'智能问数':'本地规则'}}</span>
  </div>
- <SqlAssistant v-if="live" ref="assistant" :active="open" module="pdq" :initial-metric="initialMetric" :body="body" :editor="editor" :models="models" :running="running"
-   @changed="emit('changed')" @query="emit('query',$event)" @create="emit('create',$event)">
+ <SqlAssistant v-if="live" ref="assistant" :active="open" module="pdq" :initial-metric="initialMetric" :body="body" :editor="editor" :models="models" :running="running" :chat="chat"
+   @changed="emit('changed')" @query="emit('query',$event)" @create="emit('create',$event)" @chat="emit('chat',$event)">
   <template #suggestions="{scope,fill}">
    <div v-if="Object.keys(models||{}).length" class="grid gap-2 mt-4">
     <p class="text-xs text-slate-500">试试这样问</p>
@@ -124,7 +132,8 @@ function undo(){
  </SqlAssistant>
  <template v-else>
  <div ref="box" role="log" aria-label="AI小数对话" class="conversation flex-1 min-h-0 overflow-y-auto p-4">
-  <div v-if="!messages.length">
+  <button v-if="startAt" class="op text-xs mb-3" type="button" @click="earlier=!earlier">{{earlier?'收起历史对话':'查看之前的 '+startAt+' 条对话'}}</button>
+  <div v-if="messages.length===startAt&&!earlier">
    <h3 class="font-semibold text-slate-900 mb-1">想查什么数据？</h3>
    <p class="text-slate-500">我会直接修改光标所在的语句。点击「运行」后才会查询。</p>
    <p v-if="!available" class="mt-4 text-xs text-slate-500">当前语句未匹配到可用的订单模型，暂不提供自动改写。</p>
@@ -137,7 +146,7 @@ function undo(){
     </button>
    </div>
   </div>
-  <div v-for="(m,i) in messages" :key="i" class="mb-5 last:mb-0">
+  <div v-for="(m,i) in messages" v-show="earlier||i>=startAt" :key="i" class="mb-5 last:mb-0">
    <p class="ml-auto w-fit max-w-[92%] whitespace-pre-wrap rounded-xl rounded-tr-sm bg-brand-500 text-white px-3 py-2">{{m.question}}</p>
    <div class="flex items-center gap-1.5 mt-3 mb-1 font-semibold text-xs">
     <i aria-hidden="true" class="fa-solid" :class="m.status==='已更新 SQL'?'fa-circle-check text-emerald-600':'fa-wand-magic-sparkles text-brand-500'"></i>
@@ -147,7 +156,7 @@ function undo(){
     </button>
    </div>
    <p class="text-slate-600 whitespace-pre-wrap">{{m.text}}</p>
-   <div v-if="i===messages.length-1&&m.options&&m.status!=='已撤销'" class="flex flex-wrap gap-1.5 mt-2">
+   <div v-if="i>=startAt&&i===messages.length-1&&m.options&&m.status!=='已撤销'" class="flex flex-wrap gap-1.5 mt-2">
     <button v-for="o in m.options" :key="o" type="button" class="chip-btn text-xs" @click="send(o)">{{o}}</button>
    </div>
   </div>

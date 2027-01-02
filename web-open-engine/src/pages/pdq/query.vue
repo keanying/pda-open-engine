@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 查询文件与环境执行状态。平台复核原页补权。PDA 带入模型或最近查询编号，PDT 预填问数，AI 小数提供草稿或指标方案。
-[OUTPUT]: 按光标执行 SQL。缺权时显示申请或待审状态。获批后手动重跑，保留编辑器。结果支持分页与钻取。
+[OUTPUT]: 查询文件与 AI 小数对话一同保存。写入 SQL 时禁用执行。原方案支持分页与钻取。编辑后按光标运行，缺权时原页申请。
 [POS]: PDQ 即席查询入口。PDS 受理申请。转 API 传成功语句或模型选列。导出只传快照编号和列信息。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -34,16 +34,25 @@ if(ui.queryTask){rememberTask(ui.queryTask);ui.queryTask=null}
 const current=ref(activeTaskId())
 const task=computed(()=>tasks().find(t=>t.id===current.value))
 const sql=ref(task.value?.values[2]||'')
-const dirty=computed(()=>!!task.value&&sql.value!==task.value.values[2])
+const chatDraft=ref(null)
+const dirty=computed(()=>!!task.value&&(!!chatDraft.value||sql.value!==task.value.values[2]))
 const fileSave=useEditorSave(()=>{
  if(!dirty.value)return
- const saved=saveTask(current.value,sql.value)
+ const saved=saveTask(current.value,sql.value,chatDraft.value)
+ chatDraft.value=null
  if(saved&&saved.id!==current.value)openTask(saved.id)
 },target=>!!task.value&&!target.closest?.('dialog,input,select,[contenteditable=true]:not(.cm-content),textarea'))
 const saveState=fileSave.state
+function saveChat(chat){
+ if(!task.value)return
+ chatDraft.value=chat
+ fileSave.schedule()
+ fileSave.flush()
+}
 const confirmRevert=ref(false)
 function revert(){
  if(!confirmRevert.value){confirmRevert.value=true;return}
+ chatDraft.value=null
  sql.value=task.value.values[2]
  confirmRevert.value=false
 }
@@ -111,8 +120,8 @@ const nameOfQuery=computed(()=>modelMode.value?plan.value.name+' · 模型查询
 const input=computed(()=>modelMode.value?plan.value.sql:body.value.trim())
 const lastRun=ref(null),analysis=ref(null)
 let metricController
-const stale=computed(()=>!!result.value?.ok&&lastRun.value?.input!==input.value)
-const canTransfer=computed(()=>!analysis.value&&!!input.value&&!running.value&&!!mode.value&&
+const stale=computed(()=>analysis.value?analysis.value.input!==input.value:!!result.value?.ok&&lastRun.value?.input!==input.value)
+const canTransfer=computed(()=>!analysis.value&&!!input.value&&!running.value&&!editor.value?.writing&&!!mode.value&&
  (mode.value!=='starrocks'||(result.value?.ok&&!stale.value)))
 const transferTip=computed(()=>{
  if(!canTransfer.value&&mode.value==='starrocks')return '请先成功运行当前查询'
@@ -217,7 +226,7 @@ async function stopQuery(){
  }
 }
 async function run(){
- if(!can('query')||running.value)return
+ if(!can('query')||running.value||editor.value?.writing)return
  if(!mode.value)return connect()
  if(!input.value||!modelMode.value&&!task.value)return
  if(grantNotice.value){
@@ -279,6 +288,7 @@ async function run(){
 // 首次确认从默认层级开始。翻页沿用当前路径，上卷和下钻回到第一页。
 async function runAnalysis(plan,page,position){
  if(!can('query')||running.value||!fileSave.flush())return
+ if(plan.draft&&input.value!==plan.draft)return
  const view=resultPage(analysis.value?.data,page,position)
  resetOutput()
  const token=generation
@@ -289,7 +299,7 @@ async function runAnalysis(plan,page,position){
  try{
   const data=await metricRequest('pdq','/query',{query,measures,columns,...view,pageSize:50},ac.signal)
   if(token!==generation)return
-  analysis.value={plan,data,columns:[...hierarchyColumns(data.hierarchy),...query.group,...columns]}
+  analysis.value={plan,data,input:plan.draft??input.value,columns:[...hierarchyColumns(data.hierarchy),...query.group,...columns]}
   logs.value=[{level:'INFO',text:'查询成功，共 '+data.total+' 行'}]
  }catch(e){
   if(token!==generation)return
@@ -312,9 +322,9 @@ function toApi(){
  })
 }
 // ---------- AI小数 ----------
-const ai=ref(false),aiToggle=ref(),chatKey=ref(0)
+const ai=ref(!!task.value?.chat?.turns?.length),aiToggle=ref(),chatKey=ref(0)
 function acceptNewQuery(draft){
- if(task.value||!fileSave.flush())return
+ if(!fileSave.flush())return
  openTask(addTask('','未命名查询',draft).id,true)
 }
 watch(ai,open=>{if(!open)aiToggle.value?.focus()},{flush:'post'})
@@ -357,13 +367,13 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
       <button type="button" class="op-icon" aria-label="指标查询" v-tip="'指标查询'" @click="workbench.open()"><i aria-hidden="true" class="fa-solid fa-chart-column"></i></button>
       <MetricWorkbench headless ref="workbench" module="pdq"/>
       <button v-if="modelMode" class="minor !h-8" :disabled="!plan.sql||running" v-tip="'用生成的语句新建 SQL 文件'" @click="openSQL"><i class="fa-solid fa-code" aria-hidden="true"></i>转 SQL</button>
-      <button v-else type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'单选格式化所选 SQL，多选或无选区时格式化全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
-      <button v-if="!modelMode" ref="aiToggle" :disabled="!task&&mode!=='starrocks'" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>
+      <button v-else type="button" class="minor !h-8" aria-label="格式化 SQL" v-tip="'单选格式化所选 SQL，多选或无选区时格式化全文 (Shift + Alt + F)'" :disabled="!task||!body.trim()||editor?.formatting||editor?.writing" @mousedown.prevent @click="editor?.format()"><i aria-hidden="true" class="fa-solid text-xs" :class="editor?.formatting?'fa-spinner fa-spin':'fa-align-left'"></i>格式化</button>
+      <button v-if="!modelMode" ref="aiToggle" :disabled="!mode||!task&&mode!=='starrocks'" class="minor !h-8" :class="{'!bg-brand-50':ai}" :aria-expanded="ai" :aria-controls="ai?'ai-panel':undefined" @click="ai=!ai"><i aria-hidden="true" class="fa-solid fa-wand-magic-sparkles text-xs"></i>AI小数</button>
       <button v-if="canCreateApi()" class="minor !h-8" :disabled="!canTransfer" v-tip="transferTip" @click="toApi"><i aria-hidden="true" class="fa-solid fa-plug text-xs"></i>转为 API</button>
       <button v-if="!modelMode" type="button" class="minor !h-8" :disabled="!dirty" v-tip="'立即保存文件（Ctrl + S）'" aria-keyshortcuts="Control+s Meta+s" @click="fileSave.save"><i aria-hidden="true" class="fa-regular fa-floppy-disk text-xs"></i>保存</button>
       <button v-if="running" type="button" class="primary danger !h-8" :disabled="(!queryId&&!metricController)||canceling" @click="stopQuery"><i aria-hidden="true" class="fa-solid fa-stop text-xs"></i>{{canceling?'取消中':'停止'}}</button>
       <button v-else-if="!can('query')" class="minor !h-8" disabled>未获查询执行权限</button>
-      <button v-else class="primary !h-8" :disabled="connecting||!!mode&&!input" v-tip="!mode?'重新读取查询选项':modelMode?'执行模型查询（Ctrl + Enter）':'运行光标所在的 SQL（Ctrl + Enter）'" @click="run"><i aria-hidden="true" class="fa-solid text-xs fa-play"></i>{{connecting?'连接中…':mode==='dlc'?'运行 DLC':mode?'运行':'重新连接'}}<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
+      <button v-else class="primary !h-8" :disabled="connecting||editor?.writing||!!mode&&!input" v-tip="!mode?'重新读取查询选项':modelMode?'执行模型查询（Ctrl + Enter）':'运行光标所在的 SQL（Ctrl + Enter）'" @click="run"><i aria-hidden="true" class="fa-solid text-xs fa-play"></i>{{connecting?'连接中…':mode==='dlc'?'运行 DLC':mode?'运行':'重新连接'}}<kbd class="hidden sm:inline ml-1 text-10 opacity-70 font-sans">Ctrl ↵</kbd></button>
      </div>
     </div>
     <p v-if="grantNotice" role="status" class="mb-2 text-xs text-emerald-700">{{grantNotice}}</p>
@@ -377,8 +387,8 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
     </div>
    </section>
 
-   <QueryAssistant v-if="!modelMode&&(task||mode==='starrocks')" :key="chatKey" :initial-metric="metricQuestion" :open="ai" :live="mode==='starrocks'" :models="catalog" :name="task?.values[0]" :body="body" :editor="editor" :running="running"
-    @close="ai=false" @changed="resetOutput" @query="runAnalysis" @create="acceptNewQuery"/>
+   <QueryAssistant v-if="mode&&!modelMode&&(task||mode==='starrocks')" :key="chatKey" :initial-metric="metricQuestion" :open="ai" :live="mode==='starrocks'" :models="catalog" :name="task?.values[0]" :body="body" :editor="editor" :running="running" :chat="task?.chat"
+    @close="ai=false" @changed="resetOutput" @query="runAnalysis" @create="acceptNewQuery" @chat="saveChat"/>
   </div>
 
    <ResultDock ref="dock" title="查询输出">
@@ -402,7 +412,6 @@ const status=computed(()=>running.value?(canceling.value?'取消中':'运行中'
     <div v-show="tab==='result'" id="query-result" role="tabpanel" aria-labelledby="tab-result" class="h-full overflow-auto" tabindex="0">
      <div v-if="analysis" class="p-3">
       <MetricRows :data="analysis.data" :columns="analysis.columns" :metrics="analysis.plan.columns" :headers="analysis.plan.headers" @page="runAnalysis(analysis.plan,$event)" @navigate="runAnalysis(analysis.plan,1,$event)"/>
-      <button v-if="!analysis.plan.measures?.length" class="op mt-2" @click="workbench.open({asset:{query:analysis.plan.query}})">在指标查询中打开</button>
      </div>
      <QueryResults v-else-if="result?.ok&&result.rows.length" ref="grid" :result="result"/>
      <EmptyState v-else-if="result&&!result.ok" :text="status" :hint="result.error"/>

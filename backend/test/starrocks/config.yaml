@@ -1,5 +1,5 @@
 # [INPUT]: 本机联调容器及 bin/starrocks-local/.env 中的专用凭据。
-# [OUTPUT]: 主入口用 8089，独立 PDT 和 PDQ 用 8082 和 8083。AI 小数按变量启用。仅启用开发环境。PDS 校验密码，PDQ 读取 StarRocks，PDG 每分钟检查到期指标。
+# [OUTPUT]: 8089 按开发、预发、生产逐级发布。各环境独立绑定业务库、分析库和缓存。AI 小数只在开发环境按变量启用。
 # [POS]: 仅由联调工具复制到 bin。独立于根配置，不读取项目开发库。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 app: {domain: "http://127.0.0.1:8089"}
@@ -18,7 +18,7 @@ identity:
     - {id: alice, name: 景区经营分析, roles: [developer], hash_env: PDA_IT_ALICE_HASH}
   catalogs:
     dev:
-      models:
+      models: &sample_models
         ticket: {name: 门票售票明细, level: F2, fields: [poi, buyer, cents]}
         returned: {name: 景区退款明细, level: F2, fields: [scenic, cents]}
         codes: {name: 售票点对照, level: F2, fields: [poi, scenic]}
@@ -36,13 +36,22 @@ identity:
         trade: 实际成交额
         budget: 月度计划
         balance: 计划差额
+    # 仅复用字段定义。预发和生产不复制开发数据、标签和授权。
+    pre: {models: *sample_models}
+    prod: {models: *sample_models}
 environments:
-  enabled: [dev]
+  enabled: [dev, pre, prod]
   runtime: dev
-  databases: {dev: pda_sr_dev}
+  databases: {dev: pda_sr_dev, pre: pda_sr_pre, prod: pda_sr_prod}
+  connections:
+    pre: {address: "127.0.0.1:13306", username: pda_it_pre, password: "${PDA_IT_MYSQL_PRE}"}
+    prod: {address: "127.0.0.1:13306", username: pda_it_prod, password: "${PDA_IT_MYSQL_PROD}"}
 execution:
   pdg: {mode: preview, scheduler: true, timezone: Asia/Shanghai}
   pdq: {mode: starrocks}
+  stages:
+    pre: {pdq: {mode: starrocks}}
+    prod: {pdq: {mode: starrocks}}
 agent:
   dev:
     base_url: "${PDA_AGENT_BASE_URL:-}"
@@ -50,6 +59,8 @@ agent:
     api_key: "${PDA_AGENT_API_KEY:-}"
 metrics:
   dev: {database: pda_sr_analytics}
+  pre: {database: pda_sr_analytics_pre, username: pda_metric_pre, password: "${PDA_IT_SR_PRE}"}
+  prod: {database: pda_sr_analytics_prod, username: pda_metric_prod, password: "${PDA_IT_SR_PROD}"}
 data:
   business: mysql
   timeout: 10s
@@ -72,7 +83,7 @@ data:
   redis:
     address: "127.0.0.1:16379"
     password: "${PDA_IT_REDIS}"
-    databases: {dev: "1"}
+    databases: {dev: "1", pre: "2", prod: "3"}
     pool_size: 4
   # 指标不经队列。禁止向本机已有的 Kafka 发送联调流量。
   kafka: {brokers: ["127.0.0.1:1"], client_id: pda-it}

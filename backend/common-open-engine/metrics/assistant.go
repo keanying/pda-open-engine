@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDT 所选指标和依赖版本、PDS 的查询与开发权限、endpointScope 可见列、请求环境内的 agent.Engine。
- * [OUTPUT]: 返回只读 SQL 草稿或经校验的 PDQ 查询提案。标签只接受当前单表的单项聚合。
+ * [OUTPUT]: PDQ 返回只读 SQL 和编译确认的来源、返回列及排序。指标问数返回冻结提案。PDT 只接受单表单项聚合。
  * [POS]: 业务层决定字段范围并编译草稿。模型无权执行 SQL，生成过程不查询数据行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -82,7 +82,23 @@ func (r request) suggestSQL(engine *agent.Engine, in assistance, metric bool) (a
 		}
 	}
 	if !metric && in.Chat && answer.Draft != "" {
-		return row{"draft": answer.Draft, "model": in.Model}, nil
+		// 从最终可执行的语句提取说明，避免把模型自述当成查询依据。
+		plan, err := endpoint.CompileStatement(answer.Draft, r.endpointScope())
+		if err != nil {
+			return nil, agent.ErrDraft
+		}
+		var steps, fields []string
+		if len(plan.Models) > 0 {
+			steps = append(steps, "读取 "+strings.Join(plan.Models, "、"))
+		}
+		for _, field := range plan.Columns {
+			fields = append(fields, field.Name)
+		}
+		steps = append(steps, "返回 "+strings.Join(fields, "、"))
+		if len(plan.Order) > 0 {
+			steps = append(steps, "按 "+strings.Join(plan.Order, "、")+" 排序")
+		}
+		return row{"draft": answer.Draft, "model": in.Model, "steps": steps}, nil
 	}
 	return answer, nil
 }

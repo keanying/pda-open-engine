@@ -1,6 +1,6 @@
 /**
  * [INPUT]: fixtures 显式提供测试目录。AI小数本地规则、SQL 着色器的语句边界和订单样例查询。
- * [OUTPUT]: 验证追问、修改、纠错、结果口径、多语句定位和提问示例的来源。
+ * [OUTPUT]: 验证文件对话、追问边界、修改、纠错、结果口径、多语句定位和示例来源。
  * [POS]: 使用内存存储。只在测试中执行生成的 SQL。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {assist,runSql} from '../src/mock/sqlrun.js'
 import {firstSQLSource,statementAt} from '../src/components/editor/sqlLanguage.js'
+import {conversation,restoreChat,followUp} from '../src/components/data/queryChat.js'
 
 const storage=new Map()
 Object.defineProperty(globalThis,'localStorage',{value:{
@@ -16,6 +17,33 @@ Object.defineProperty(globalThis,'localStorage',{value:{
  setItem:(key,value)=>storage.set(key,value)
 }})
 installRecords()
+
+test('PDQ 对话只保留当前文件的问答、计算步骤、SQL 和可复核方案',()=>{
+ const query={metrics:['balance'],group:[],versions:{balance:2}}
+ const response={question:'改成按月',query,steps:['交易与计划分别汇总'],draft:'SELECT amount FROM day_trade',written:true}
+ const turns=[{question:'其他对话',ask:'请补充'}, {question:'查看计划差额',query},
+   {...response,rows:[['secret']],current:'private',authorization:'token',error:'backend'}, {question:'未完成'}]
+ const saved=conversation(turns,1)
+ assert.deepEqual(saved.turns.at(-1),response)
+ assert.ok(!JSON.stringify(saved).includes('secret'))
+ const chat=restoreChat(saved,'assistant')
+ assert.deepEqual(followUp(chat.turns,chat.start),{history:['查看计划差额','改成按月'],previous:{query,measures:undefined}})
+ chat.turns.at(-1).query.group.push('city')
+ assert.deepEqual(saved.turns.at(-1).query.group,[])
+ assert.deepEqual(restoreChat(saved,'local').turns,[])
+ assert.deepEqual(followUp(chat.turns,chat.turns.length).history,[])
+})
+
+test('PDQ 历史按完整问答截取。新对话后不会把旧问题带入追问',()=>{
+ const entries=Array.from({length:102},(_,i)=>({question:'问题'+i,ask:'回答'}))
+ const saved=conversation(entries,101)
+ assert.equal(saved.turns.length,100)
+ assert.deepEqual(followUp(saved.turns,saved.start).history,['问题101'])
+ const many=conversation(entries.map(t=>({...t,draft:'字'.repeat(4000)})),102)
+ assert.ok(many.turns.length<20)
+ assert.equal(many.turns.at(-1).draft.length,4000)
+ assert.deepEqual(followUp(many.turns,many.start).history,[])
+})
 
 test('对话示例只按当前语句选表，忽略注释、常量和前一条语句',()=>{
  const sql="SELECT * FROM codes; SELECT 'FROM other' FROM /* 样例 */ `day_trade`"

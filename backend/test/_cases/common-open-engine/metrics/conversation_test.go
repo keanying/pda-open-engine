@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 复用 geography 中的景区、城市和版本。用结构化模型回复模拟选源。
- * [OUTPUT]: 覆盖临时计数、追问、历史撤权、歧义、越权、筛选值、版本与时间粒度。
+ * [OUTPUT]: 覆盖追问、撤权、筛选、版本与粒度。核验计算过程、同源聚合、只读 SQL 的行列权限和空值语义。
  * [POS]: 单测在编译前核对对话提案。真实模型及 StarRocks 结果由 PDQ 浏览器测试核验。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,10 +9,95 @@ package metrics
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"pda-open-engine/backend/common-open-engine/agent"
+	"pda-open-engine/backend/common-open-engine/auth"
+	"pda-open-engine/backend/common-open-engine/metrics/endpoint"
 )
+
+func draftScope(name string, c auth.Catalog) endpoint.Scope {
+	scope := endpoint.Scope{Database: name, Models: map[string]endpoint.Model{}}
+	for k, m := range c.Models {
+		scope.Models[k] = endpoint.Model{Fields: m.Fields}
+	}
+	return scope
+}
+
+func TestMetricDraftSQL(t *testing.T) {
+	w, c, u, plan := geoScene(t)
+	plan.Query.Metrics = []string{"net", "buyers"}
+	p, err := compile(c, u, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := draftScope("main", c)
+	p = p.atLevel(1, nil)
+	draft, err := p.draftSQL(scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(draft, "FULL OUTER JOIN") || !strings.Contains(draft, "COUNT(DISTINCT") || strings.Contains(draft, "main.") || strings.Count(draft, "FROM `ticket`") != 1 {
+		t.Fatal(draft)
+	}
+	if steps := strings.Join(p.calculationSteps(chatCatalog()), " "); !strings.Contains(steps, "ticket.buyer 去重计数") || !strings.Contains(steps, "净支付 = 支付金额 − 退款金额") {
+		t.Fatal("缺失实际计算步骤", steps)
+	}
+	statement, err := endpoint.CompileStatement(draft, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := w.db.Query(statement.PreviewSQL(100), statement.Args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		n++
+	}
+	if rows.Err() != nil || n != 3 {
+		t.Fatal(n, rows.Err())
+	}
+	// 受限账号写入的正文不包含 PDS 行条件。每次运行重新绑定。
+	meta := scope.Models["ticket"]
+	meta.RowField, meta.RowValues = "poi", []string{"private_row"}
+	scope.Models["ticket"] = meta
+	if saved, err := p.draftSQL(scope); err != nil || saved != draft {
+		t.Fatal("草稿暴露行值", err)
+	}
+	statement, err = endpoint.CompileStatement(draft, scope)
+	if err != nil || !slices.Contains(statement.Args, any("private_row")) {
+		t.Fatal("执行未复核行条件", err)
+	}
+	meta.Fields = []string{"poi", "cents"}
+	scope.Models["ticket"] = meta
+	if _, err := p.draftSQL(scope); !errors.Is(err, endpoint.ErrScope) {
+		t.Fatal("撤权后仍能写入草稿", err)
+	}
+}
+
+func TestDraftDifferentFilters(t *testing.T) {
+	_, c, u, plan := geoScene(t)
+	plan.Query.Metrics = []string{"paid", "buyers"}
+	buyers := plan.Definitions["buyers"]
+	buyers.Filters = []Filter{{Field: "buyer", Op: "=", Value: "O'Brien"}}
+	plan.Definitions["buyers"] = buyers
+	p, err := compile(c, u, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := draftScope("main", c)
+	draft, err := p.atLevel(1, nil).draftSQL(scope)
+	if err != nil || strings.Count(draft, "FROM `ticket`") != 2 || !strings.Contains(draft, "'O''Brien'") {
+		t.Fatal("不同筛选条件必须分开聚合", draft, err)
+	}
+	stmt, err := endpoint.CompileStatement(draft, scope)
+	if err != nil || !slices.Contains(stmt.Args, any("O'Brien")) {
+		t.Fatal(stmt.Args, err)
+	}
+}
 
 func chatCatalog() conversationCatalog {
 	_, p := geography()
