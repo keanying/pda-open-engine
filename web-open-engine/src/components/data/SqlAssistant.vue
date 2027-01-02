@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前文件对话、已授权目录和服务端校验的查询方案。PDQ 定位语句。PDT 传入单表 SQL。
-[OUTPUT]: PDQ 显示计算步骤并按文件保存对话。本机追问可复用未修改的 AI 草稿。保护手写语句。确认后再执行。口径说明不修改正文。
+[OUTPUT]: PDQ 按文件保存对话。PDT 暴露草稿待确认状态。本机追问沿用未改动的 AI 语句。手写 SQL 由用户勾选。
 [POS]: PDT 和 PDQ 共享的 AI 小数面板。拆分草稿确认与执行，结果和发布归所属页面。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -52,7 +52,8 @@ function reset(clearScope=true){
   remember()
   input.value?.focus()
 }
-defineExpose({reset})
+const awaitingDraft=computed(()=>pending.value||!!proposal.value)
+defineExpose({reset,awaitingDraft})
 onMounted(async()=>{
   loading=new AbortController()
   try{
@@ -72,7 +73,7 @@ watch(()=>props.running,active=>{if(active&&props.active)bottom()},{flush:'post'
 watch(()=>props.body,body=>{
   if(writing.value)return
   if(edit.value && edit.value.body!==body){edit.value=undefined;notice.value=''}
-  if(!body.trim())attach.value=false
+  if(!body.trim()||tag&&edit.value?.body!==body)attach.value=false
   if(pending.value||proposal.value){
     cancel()
     proposal.value=undefined
@@ -243,7 +244,8 @@ async function apply(){
   proposal.value=undefined
   question.value=error.value=''
   notice.value=tag?'已采用，预览后再登记。':'已采用，点击运行查看结果。'
-  attach.value=false
+  // 只给本机模型续用刚采用的草稿。取消勾选、手工改写或撤销均终止续用。
+  attach.value=tag&&!!status.value?.local
 }
 function undo(){
   const {body,start,length,sql,index}=edit.value
@@ -253,6 +255,7 @@ function undo(){
     remember()
   }
   edit.value=undefined
+  if(tag)attach.value=false
   error.value=''
   notice.value='已撤销本次修改。'
 }
@@ -363,13 +366,13 @@ function undo(){
     <i class="fa-solid fa-wand-magic-sparkles text-brand-500" aria-hidden="true"></i>
     <span class="truncate">{{status.local?'本机':'远程'}} · {{status.model}}</span>
    </span>
-   <InfoTip text="向模型发送需求和已选范围内的表名、字段名。勾选后附带当前语句。请勿输入密钥和敏感信息。"/>
-   <label v-if="current" class="ml-auto flex items-center gap-1.5"><input type="checkbox" v-model="attach" :disabled="pending">附带当前语句</label>
+   <InfoTip text="发送需求和授权表名、字段名。本机采用草稿后自动勾选附带语句，手动修改或撤销会取消。请勿输入密钥和敏感信息。"/>
+   <label v-if="current" class="ml-auto flex items-center gap-1.5"><input type="checkbox" v-model="attach" :disabled="awaitingDraft">附带当前语句</label>
   </div>
   <template v-if="status?.enabled">
    <p v-if="proposal" class="question">{{question}}</p>
    <textarea v-else v-model="question" ref="input" class="field" aria-label="描述查询需求" maxlength="600" rows="2" :readonly="pending"
-    placeholder="描述统计字段、分组和筛选条件" @keydown.ctrl.enter.prevent.stop="generate" @keydown.meta.enter.prevent.stop="generate" @input="proposal=undefined;notice=error=''"/>
+    :placeholder="attach?'继续修改分组、统计方式或筛选条件':'描述统计字段、分组和筛选条件'" @keydown.ctrl.enter.prevent.stop="generate" @keydown.meta.enter.prevent.stop="generate" @input="proposal=undefined;notice=error=''"/>
    <div v-if="!proposal" class="flex flex-wrap items-center gap-2">
     <button v-if="pending" type="button" class="minor ml-auto" @click="cancel">停止生成</button>
     <template v-else>

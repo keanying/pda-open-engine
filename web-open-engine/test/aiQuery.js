@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机 pda-coder、StarRocks 景区样本和独立浏览器会话。
- * [OUTPUT]: 对照分析师与超级管理员的七轮修改。验证混查、保存重试、文件恢复和下钻转接口。用独立 SQL 和受限调用方核对返回范围。
+ * [OUTPUT]: 提供查询文件隔离和问数断言。验证混查、保存重试、文件恢复和下钻转接口。用独立 SQL 和受限调用方核对返回范围。
  * [POS]: PDT、PDQ 和八角色浏览器用例共用。仅清理本次创建的查询文件。发布和调用沿用 analysisBrowser。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -52,7 +52,7 @@ export async function savedChat(api,name,questions){
   throw Error(name+' 的对话或 SQL 未保存到服务端')
 }
 
-async function withFile(page,check){
+export async function withFile(page,check){
   const name='AI 回归 · '+randomBytes(6).toString('hex')
   await button('新建查询',page.getByRole('group',{name:'即席目录'})).click()
   const input=page.getByLabel('新查询名称',{exact:true})

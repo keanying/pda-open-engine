@@ -1,6 +1,6 @@
 <!--
 [INPUT]: 当前任务或接口、可见本体、账号权限、确认操作及目标账号。
-[OUTPUT]: 展示业务口径与状态。按需查看冻结版本，确认订阅变更与停用。仅提交明确选择的操作。
+[OUTPUT]: 展示业务口径与当前账号的订阅状态。按需查看冻结版本，确认目标账号的订阅变更与停用。
 [POS]: MetricRegistry 的单项管理页。危险操作与接口调试分离，不持有密钥或响应。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -62,7 +62,7 @@ const versions=group=>Object.entries(group||{}).map(([k,v])=>k+' v'+v).join('、
    </dl>
   </details>
   <section v-if="api&&!item.disabled" class="block-info">
-   <header><strong>版本订阅</strong><span :class="item.subscribed?'ok':''">{{item.subscribed?'已订阅':'未订阅'}}</span></header>
+   <header><strong>版本订阅</strong><span :class="item.subscribed?'ok':''">当前账号 {{identity.user.id}} · {{item.subscribed?'已订阅':'未订阅'}}</span></header>
    <template v-if="can('grant')">
     <div class="line-actions">
      <input v-model.trim="account" class="field" aria-label="订阅账号 ID" placeholder="输入订阅账号 ID" @input="confirm=''">

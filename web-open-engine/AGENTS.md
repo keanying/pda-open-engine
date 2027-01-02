@@ -16,6 +16,7 @@ src/ 登录与刷新优先使用地址中的环境。旧链接按标签页和账
 test/ 使用 Node 内置测试框架。执行 `pnpm test` 运行单元用例。执行 `pnpm test:metrics` 运行隔离的指标、普通 API、标签与窄屏浏览器场景。覆盖多模块环境切换、草稿隔离、记录保存冲突、本地数据、审批、API、查询和脚本文件头、多选、SQL 编辑、AI小数追问与纠错、自动保存与草稿恢复、结果复制、浮层定位、查询取消、快照分页、PDG 工作流、基线、草稿合并、打包差异和 PDS 上线分权。用例见 test/AGENTS.md。
 - `pnpm test:pdg` 以临时库核对 SQL、工作流、三环境地址、分钟调度、跨环境审批、基线通知与重跑恢复。腾讯 SDK 只访问进程内的测试传输层。
 - `pnpm test:starrocks:pdt` 核对日月组合、单项授权和正式调用。`pnpm test:starrocks:pdt:browser` 复验标签编辑与试算。
+- `pnpm test:starrocks:pdt:ai` 按同一个 AI 标签验收 SQL 追问、口径确认、定时与实时查询、应用调用和权限回收。
 - `pnpm test:starrocks:roles` 用隔离登录验证角色和行列授权。首次建号需 --setup。
 - `pnpm test:starrocks:stages` 在 8089 复验三环境隔离、冻结运行和上线记录。首次发布须加 --publish。
 - `pnpm test:starrocks:pds` 在独立实例验证 SQL 申请、审批、导出、回收和审计。首次建号需 --setup。

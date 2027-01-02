@@ -1,6 +1,6 @@
 <!--
-[INPUT]: PDT 采集的物理表与初选标签。已确认的本体映射、PDS 的指标和字段目录、PDT 已登记版本及个人标签。
-[OUTPUT]: 用模型聚合、单表 SQL、AI 小数草稿或公式试算和登记共享标签。两种单表编辑方式双向同步。提示下游影响，复核单位冲突，编辑物理字段映射或组合公式。核对依赖版本，说明补零条件，定义和试算分开显示。返回定义保留未改动的试算与层级。
+[INPUT]: 授权模型与指标、已确认的本体、SqlAssistant 的草稿状态和 metricLineage 的口径说明。
+[OUTPUT]: 双向转换聚合和 SQL。核对公式依赖与影响。采用 AI 草稿后按当前口径试算，确认分组、条件、单位和样例再登记。
 [POS]: 从个人标签显式导入单表口径。不会把原始 SQL 送到共享执行器。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 -->
@@ -12,6 +12,7 @@ import {tables,labels,specs} from '../../store/catalog.js'
 import {identity,canTag,canModel,canField,can} from '../../store/identity.js'
 import {M,metricDefinition,modelRow,tags} from '../../mock/catalog.js'
 import {metricRequest} from '../../api/metrics.js'
+import {calculation,conditions} from './metricLineage.js'
 import {aggregates,baseDefinition,definitionFromSql,definitionSql,dependentMetrics,conceptVersions,inspectMetrics,dimensionMap} from './metricPlan.js'
 import MetricRows from './MetricRows.vue'
 import HierarchySelect from './HierarchySelect.vue'
@@ -46,6 +47,9 @@ const draft=computed(()=>tags().find(t=>t.values[1]===code.value && t.spec))
 const operands=computed(()=>props.book.metrics.filter(m=>m.code!==code.value&&!dependents.value.has(m.code)))
 const pendingFields=computed(()=>fields.value.filter(k=>!entries.value.some(r=>r.field===k)))
 const nextField=ref(''),showPreview=ref(false),ai=ref(false)
+const assistant=ref(),aiChanged=ref(false)
+const awaitingDraft=computed(()=>!!assistant.value?.awaitingDraft)
+const needsPreview=computed(()=>(creating.value||aiChanged.value)&&!preview.value)
 watch(preview,v=>{showPreview.value=!!v})
 
 const previewChoice=ref({})
@@ -71,9 +75,18 @@ const formulaGrain=computed(()=>{
 })
 watch(pendingFields,list=>{if(!list.includes(nextField.value))nextField.value=list[0]||''},{immediate:true})
 const metricName=k=>labels.find(([,c])=>c===k)?.[0]||k
+const previewRule=computed(()=>{
+  const {body,keys}=draftInfo.value
+  if(!body)return ''
+  const focus={name:body.name||metricName(body.code)}
+  const upstream=body.formula?[body.formula.left,body.formula.right].map(code=>({code,name:metricName(code)})):[]
+  const groups=body.formula?keys:Object.keys(body.dimensions)
+  return [calculation({definition:body,focus,upstream}),body.unit,'分组 '+(groups.join('、')||'总计'),conditions(body)].filter(Boolean).join(' · ')
+})
 
 function fill(body) {
   ai.value=false
+  aiChanged.value=false
   revision.value=stored.value?.revision||0
   previewChoice.value={}
   nextField.value=''
@@ -158,6 +171,7 @@ function definition(){
     dimensions:dimensionMap(entries.value),filters:f.filters}
 }
 function submit(save,position={}){
+  if(awaitingDraft.value||save&&needsPreview.value)return
   props.act(async()=>{
     const info=draftInfo.value
     if(info.error)throw Error(info.error)
@@ -169,6 +183,7 @@ function submit(save,position={}){
       const concepts=body.formula?conceptVersions(group,info.concepts):{}
       try{
         const result=await metricRequest('pdt','/preview',{definition:body,versions,group,concepts,hierarchy,...position})
+        if(info!==draftInfo.value)throw Error('定义已变更，请按当前口径重新预览')
         columns.value=[...hierarchyColumns(result.hierarchy),...group,code.value]
         preview.value=result
       }catch(e){preview.value=null;throw e}
@@ -242,9 +257,10 @@ function submit(save,position={}){
       <span v-if="fields.length" class="text-xs text-slate-500 truncate" :title="fields.join('、')">可用字段　{{fields.join('、')}}</span>
       <div class="live-sql grow"><SqlEditor v-model="sql" label="标签 SQL"/></div>
      </div>
-     <SqlAssistant v-if="ai&&form.model" :key="form.model" module="pdt" :model="form.model" v-model:body="sql"/>
+     <SqlAssistant v-if="ai&&form.model" ref="assistant" :key="form.model" module="pdt" :model="form.model" v-model:body="sql" @changed="aiChanged=true"/>
     </div>
-    <p class="text-xs text-slate-500" :class="{'text-amber-700':draftInfo.error}">{{draftInfo.error||'已识别 '+draftInfo.body.aggregate+'('+draftInfo.body.field+') · 分组 '+(Object.keys(draftInfo.body.dimensions).join('、')||'总计')}}</p>
+    <p v-if="awaitingDraft" role="status" class="text-xs text-slate-500">采用草稿后可预览。要保留原 SQL，请关闭 AI 小数。</p>
+    <p v-else class="text-xs text-slate-500" :class="{'text-amber-700':draftInfo.error}">{{draftInfo.error||previewRule}}</p>
    </template>
    <template v-else>
    <div class="flex items-center flex-wrap gap-2">
@@ -295,13 +311,19 @@ function submit(save,position={}){
   <label v-if="live">业务口径<input v-model.trim="form.description" aria-label="业务口径" class="field mt-1" maxlength="500" placeholder="说明统计范围和计算方式（选填）"></label>
   <HierarchySelect :options="options" :choice="previewChoice" :selection="selection" analysis @change="previewChoice=$event"/>
   </div>
-  <MetricRows v-if="showPreview" :data="preview" :columns="columns" :metrics="[code]" preview @navigate="submit(false,$event)"/>
+  <template v-if="showPreview">
+   <div class="text-sm leading-6" role="group" aria-label="口径确认">
+    <strong class="mr-2">口径确认</strong>{{previewRule}}
+    <p v-if="form.description" class="text-slate-500">{{form.description}}</p>
+   </div>
+   <MetricRows :data="preview" :columns="columns" :metrics="[code]" preview @navigate="submit(false,$event)"/>
+  </template>
   <div class="def-actions">
-   <button v-if="preview" class="op mr-auto" type="button" @click="showPreview=!showPreview">{{showPreview?'修改定义':'返回预览'}}</button>
+   <button v-if="preview" class="op mr-auto" type="button" :disabled="awaitingDraft" @click="showPreview=!showPreview">{{showPreview?'修改定义':'返回预览'}}</button>
    <span v-if="!own" class="mr-auto text-xs text-slate-500">当前版本由 {{stored.owner}} 维护</span>
-   <button v-if="!showPreview" type="button" class="minor" v-tip="'层级仅用于预览，登记时保留原始粒度'" :disabled="!book.ready || !can('query') || !!selection?.error" @click="submit(false)">预览前 20 行</button>
+   <button v-if="!showPreview" type="button" class="minor" v-tip="'层级仅用于预览，登记时保留原始粒度'" :disabled="awaitingDraft || !book.ready || !can('query') || !!selection?.error" @click="submit(false)">预览前 20 行</button>
    <button v-if="live&&stored&&can('develop')&&can('query')" class="minor" type="button" v-tip="'使用已登记版本 v'+stored.revision+'，修改后请先保存'" @click="emit('calculate',stored.code)">创建计算任务</button>
-   <button v-if="own&&can('develop')&&can('query')" type="button" class="primary" :disabled="changed||creating&&!preview" @click="submit(true)">{{creating?'创建标签':stored?'保存新版本':'登记指标'}}</button>
+   <button v-if="own&&can('develop')&&can('query')" type="button" class="primary" :disabled="changed||awaitingDraft||needsPreview" @click="submit(true)">{{creating?'创建标签':stored?'保存新版本':'登记指标'}}</button>
   </div>
  </section>
  <p v-else class="py-8 text-center text-slate-500">未找到可用指标。请在当前环境的授权目录中登记标签编码，并向安全中心申请标签及模型字段权限。</p>

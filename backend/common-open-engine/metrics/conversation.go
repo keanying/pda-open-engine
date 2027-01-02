@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 用户的本轮问题、最近提问和当前环境中通过权限复核的资源编码。
- * [OUTPUT]: 复核历史后识别追问。本机模型可沿用上一条有效草稿。口径与血缘读取授权定义。指标方案返回计算步骤、SQL 和版本。
+ * [OUTPUT]: 复核历史后合并追加指标与分组。本机模型可沿用上一条有效草稿。指标方案返回固定口径、计算步骤、SQL 和版本。
  * [POS]: 只读规划。模型无查询工具。确认后由 PDQ 沿用 query 复核版本、模型、字段和行范围。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -382,7 +382,9 @@ func (c conversationCatalog) measure(text string, models []string, group []strin
 	return []modelMeasure{{Model: model, Field: fields[0], Aggregate: agg}}, ""
 }
 
-var additive = regexp.MustCompile(`^(再加|加上|加个|再看|补充|再补|同时|还要|再来|增加)`)
+var additive = regexp.MustCompile(`^(再加|加上|加个|再看|补充|再补|同时|还要|再来|再?(增加|追加|加入))`)
+var groupClause = regexp.MustCompile(`(?:^|[，,；;]\s*)(?:再|改成|改为|换成|换为)?(?:按|每|各|逐)[^，,；;。\n]+?` +
+	`(?:(?:分组|汇总|统计)(?:[以之]?后)?|[，,；;]|$)[，,；;\s]*`)
 var refine = regexp.MustCompile(`^(那|再|改成|改为|还是|换成|换个|换为|只看|只要|只保留|取前|限定|仅看|继续|加上|加个|补充|按|分|每|各)`)
 var editSQL = regexp.MustCompile(`^(取消|去掉|保留|排序|升序|降序|倒序|筛选|限制|取第)`)
 
@@ -396,13 +398,27 @@ func (c conversationCatalog) continueSQL(in assistance, local bool) bool {
 		len(namesIn(text, c.Metrics))+len(namesIn(text, c.Models)) == 0
 }
 
+// “按城市分组，再加目标”承接上一轮。“按城市看退款，再加目标”已另指来源。
+func (c conversationCatalog) addsSources(text string) bool {
+	if additive.MatchString(text) {
+		return true
+	}
+	group := groupClause.FindString(text)
+	return group != "" && strings.HasPrefix(text, group) && additive.MatchString(text[len(group):]) &&
+		len(namesIn(group, c.Metrics))+len(namesIn(group, c.Models)) == 0
+}
+
+func (c conversationCatalog) continuesPlan(text string) bool {
+	return c.addsSources(text) || refine.MatchString(text) && len(namesIn(text, c.Metrics))+len(namesIn(text, c.Models)) == 0
+}
+
 func (c conversationCatalog) context(in assistance) string {
 	text := strings.TrimSpace(in.Question)
-	if len(in.History) > 0 && (additive.MatchString(text) || refine.MatchString(text) && len(namesIn(text, c.Metrics))+len(namesIn(text, c.Models)) == 0) {
+	if len(in.History) > 0 && c.continuesPlan(text) {
 		for i := len(in.History) - 1; i >= 0; i-- {
 			prev := in.History[i]
 			text = prev + "\n" + text
-			if !additive.MatchString(prev) && len(namesIn(prev, c.Metrics))+len(namesIn(prev, c.Models)) > 0 {
+			if !c.addsSources(prev) && len(namesIn(prev, c.Metrics))+len(namesIn(prev, c.Models)) > 0 {
 				break
 			}
 		}
@@ -433,7 +449,7 @@ func (c conversationCatalog) followUp(in assistance) *previousPlan {
 		return nil
 	}
 	text := strings.TrimSpace(in.Question)
-	if additive.MatchString(text) || refine.MatchString(text) && len(namesIn(text, c.Metrics))+len(namesIn(text, c.Models)) == 0 {
+	if c.continuesPlan(text) {
 		return in.Previous
 	}
 	return nil
@@ -441,10 +457,15 @@ func (c conversationCatalog) followUp(in assistance) *previousPlan {
 
 func (c conversationCatalog) buildChoice(in assistance, answer agent.Choice, prev *previousPlan) (Query, []string, error) {
 	text := strings.TrimSpace(in.Question)
+	add := prev != nil && c.addsSources(text)
 	if prev != nil {
 		last := prev.choice()
 		answer.Sources = append(last.Sources, answer.Sources...)
-		if additive.MatchString(text) || oneFilter.MatchString(text) {
+		if group := groupClause.FindString(text); add && group != "" {
+			if keys := namesIn(group, c.Dimensions); len(keys) > 0 {
+				answer.Group = keys
+			}
+		} else if add || oneFilter.MatchString(text) {
 			answer.Group = last.Group
 		}
 		for k, values := range prev.Query.Where {
@@ -463,7 +484,7 @@ func (c conversationCatalog) buildChoice(in assistance, answer agent.Choice, pre
 		q.Where = map[string][]string{}
 	}
 	metrics := slices.Clone(prev.Query.Metrics)
-	if additive.MatchString(text) {
+	if add {
 		for _, code := range q.Metrics {
 			metrics = include(metrics, code)
 		}
@@ -743,6 +764,13 @@ func (p compiled) calculationSteps(c conversationCatalog) []string {
 			source = d.Model + " 的记录"
 		}
 		step := "对 " + source + " " + action
+		if len(d.Filters) > 0 {
+			conditions := make([]string, len(d.Filters))
+			for i, f := range d.Filters {
+				conditions[i] = fmt.Sprintf("%s %s %q", f.Field, f.Op, f.Value)
+			}
+			step = "限定 " + strings.Join(conditions, " 且 ") + " 后，" + step
+		}
 		if c.Metrics[code] != "" {
 			step += "，得到" + name(code)
 		}

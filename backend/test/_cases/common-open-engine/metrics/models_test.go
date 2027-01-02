@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 支付样本、PDS 授权范围、独立 MySQL 测试库和模型结构。
- * [OUTPUT]: 核对元数据脱敏、来源变更、标签版本、并发目录快照和本机追问的重新编译。验证临时聚合的授权、层级起点、对齐和隔离。
+ * [OUTPUT]: 核对元数据脱敏、来源变更、标签版本和目录快照。复核 PDT 单表追问的授权字段与 PDQ 临时聚合的层级、对齐和隔离。
  * [POS]: 不向模型发送测试数据。真实表和批次另由 StarRocks 联调用例验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -135,7 +135,22 @@ func TestAssistantUsesCurrentScope(t *testing.T) {
 			}
 		}
 		if metric {
-			for _, sql := range []string{"SELECT store FROM payment", "SELECT SUM(cents) AS a, COUNT(store) AS b FROM payment", "SELECT store,SUM(cents) AS total FROM payment GROUP BY cents", "SELECT SUM(cents) AS total FROM payment LIMIT 1"} {
+			if !strings.HasPrefix(task.Metadata, "表名 payment（") || !strings.Contains(task.Metadata, "\n可用字段 store, cents\n") {
+				t.Fatal("标签提示须分开标记表名和可见列", task.Metadata)
+			}
+			prior := "SELECT store, SUM(cents) AS tag_value FROM payment WHERE cents >= 100 GROUP BY store"
+			next, err := req.sqlTask(assistance{Model: "payment", Current: prior, Question: "改成至少 150 分"}, true)
+			if err != nil || next.Current != prior || next.Validate(strings.Replace(prior, "100", "150", 1)+";") != nil {
+				t.Fatal("合法的单表追问应保留原分组和条件", err)
+			}
+			for _, sql := range []string{
+				"SELECT store FROM payment",
+				"SELECT SUM(cents) AS a, COUNT(store) AS b FROM payment",
+				"SELECT store,SUM(cents) AS total FROM payment GROUP BY cents",
+				"SELECT SUM(cents) AS total FROM payment LIMIT 1",
+				"SELECT store, SUM(cents) AS tag_value FROM store GROUP BY store",
+				"SELECT SUM(cents) AS tag_value FROM payment WHERE buyer = 'A'",
+			} {
 				if task.Validate(sql) == nil {
 					t.Fatal("标签草稿未受限", sql)
 				}

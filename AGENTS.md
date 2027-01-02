@@ -32,6 +32,7 @@ AI 小数使用 CloudWeGo Eino 0.9.24 和 eino-ext/components/model/openai 0.1.1
   test/ 集中放置前端测试。执行 `pnpm --dir web-open-engine test`。`pnpm --dir web-open-engine test:metrics` 另用 playwright-core 1.55.1 验证指标钻取、标签与普通 API 的浏览器流程。
   `test:pdg` 通过 backend/test/pdg 启动隔离的开发、预发和生产样本环境。验证八种角色、工作流、离线 DLC 回执、分钟调度、审批发布、跨账号告警、重跑恢复和补数。见 docs/PDG协作发布与联调.md。
   `test:starrocks:pdt`、`test:starrocks:pdt:browser` 复验模型、AI 标签、定时计算、单项授权与发布。见 docs/PDT模型与标签联调.md。
+  `test:starrocks:pdt:ai` 跟踪同一 AI 标签。核对追问、试算、定时批次、跨月组合和已订阅调用。
   `test:starrocks` 对账实际调度和订阅调用。`test:starrocks:browser` 操作 8089 本机联调页面。
   `test:starrocks:endpoints` 验证普通 API 的独立调用。`test:starrocks:endpoints:browser` 在页面验证三种来源。
   `test:starrocks:pdq`、`test:starrocks:pdq:browser` 和 `test:starrocks:roles` 对账 SQL、模型、组合指标转 API 和八种角色。见 docs/PDQ即席分析与API联调.md。

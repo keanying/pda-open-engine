@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 复用 geography 中的景区、城市和版本。用结构化模型回复模拟选源。
- * [OUTPUT]: 覆盖纯模型追问、本机草稿边界、撤权、筛选与版本。核对计算步骤和行列权限。按下钻路径执行转出的 SQL，验证去重和空值。
+ * [OUTPUT]: 覆盖纯模型追问、改分组并追加指标、撤权与版本。核对口径筛选和行列权限。按下钻路径执行转出的 SQL，验证去重和空值。
  * [POS]: 单测在编译前核对对话提案。真实模型及 StarRocks 结果由 PDQ 浏览器测试核验。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -142,6 +142,10 @@ func TestDraftDifferentFilters(t *testing.T) {
 	if err != nil || !slices.Contains(stmt.Args, any("O'Brien")) {
 		t.Fatal(stmt.Args, err)
 	}
+	steps := p.calculationSteps(chatCatalog())
+	if strings.Count(strings.Join(steps, "\n"), "buyer = \"O'Brien\"") != 1 {
+		t.Fatal("仅在有固定筛选的指标中解释条件", steps)
+	}
 }
 
 func chatCatalog() conversationCatalog {
@@ -277,6 +281,35 @@ func TestConversationKeepsPlan(t *testing.T) {
 	in.Question = "查看售票明细"
 	if c.followUp(in) != nil {
 		t.Error("新问题不沿用上一轮指标")
+	}
+}
+
+func TestConversationRegroupAndAdd(t *testing.T) {
+	c := chatCatalog()
+	base := &previousPlan{Query: Query{
+		Metrics: []string{"refund"}, Group: []string{"province"}, Where: map[string][]string{"city": {"贵阳"}},
+	}}
+	in := assistance{Chat: true, History: []string{"按省份看退款金额"}, Previous: base}
+	for _, question := range []string{
+		"按城市和月份分组，再加上支付金额和城市目标",
+		"改为按城市和月份分组再加支付金额和城市目标",
+		"加上支付金额和城市目标，按城市和月份分组",
+		"按城市和月份分组，追加支付金额和城市目标",
+		"按城市和月份分组后，再加上支付金额和城市目标",
+	} {
+		in.Question = question
+		choice := agent.Choice{Sources: []string{"paid", "goal"}, Group: []string{"city"}}
+		q, _, err := c.buildChoice(in, choice, c.followUp(in))
+		if err != nil || !slices.Equal(q.Metrics, []string{"refund", "paid", "goal"}) || !slices.Equal(q.Group, []string{"city", "biz_date"}) ||
+			q.Periods["biz_date"] != "month" || !slices.Equal(q.Where["city"], []string{"贵阳"}) || q.Concepts["biz_date"] != 9 {
+			t.Fatalf("%s 丢失原指标、筛选或新分组 %+v %v", question, q, err)
+		}
+	}
+	for _, text := range []string{"按城市看支付金额", "按城市看支付金额，再加城市目标", "查看城市目标"} {
+		in.Question = text
+		if c.followUp(in) != nil || c.context(in) != text {
+			t.Fatalf("独立问题 %q 不应保留退款金额", text)
+		}
 	}
 }
 
